@@ -91,6 +91,8 @@ import {
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const ENVIRONMENT_VARIABLE_NAME_PATTERN = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+// A managed Codex picks its own runtime, so only these settings stay the user's.
+const MANAGED_CODEX_EDITABLE_FIELDS = ["autoCompactTokenLimit"];
 
 function ProviderStatusDiagnostic({
   detail,
@@ -1404,17 +1406,20 @@ export function ProviderInstanceCard({
     </>
   );
 
-  const runtimeFields = driverOption ? (
-    <ProviderSettingsForm
-      definition={driverOption}
-      value={instance.config}
-      idPrefix={`provider-instance-${instanceId}`}
-      variant="settings"
-      onChange={updateConfig}
-      managed={instanceLocks && { keys: instanceLocks.configKeys, reason: instanceLocks.reason }}
-      environmentId={environmentId}
-    />
-  ) : (
+  const settingsForm = (only?: ReadonlyArray<string>) =>
+    driverOption ? (
+      <ProviderSettingsForm
+        definition={driverOption}
+        value={instance.config}
+        idPrefix={`provider-instance-${instanceId}`}
+        variant="settings"
+        onChange={updateConfig}
+        managed={instanceLocks && { keys: instanceLocks.configKeys, reason: instanceLocks.reason }}
+        environmentId={environmentId}
+        only={only}
+      />
+    ) : null;
+  const runtimeFields = settingsForm() ?? (
     <SettingsRow
       title={gt`Driver`}
       description={
@@ -1528,6 +1533,7 @@ export function ProviderInstanceCard({
             headerPlacement="outside"
           >
             {runtime ?? runtimeFields}
+            {runtime === undefined ? null : settingsForm(MANAGED_CODEX_EDITABLE_FIELDS)}
           </FoldedSettingsSection>
         </div>
       ) : !driverOption || deriveProviderSettingsFields(driverOption, undefined, m).length > 0 ? (
