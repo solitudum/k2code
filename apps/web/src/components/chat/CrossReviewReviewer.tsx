@@ -97,6 +97,7 @@ export function CrossReviewerPicker({
   providers,
   settings,
   disabled = false,
+  className,
   triggerClassName,
   onChange,
 }: {
@@ -106,6 +107,7 @@ export function CrossReviewerPicker({
   readonly providers: ReadonlyArray<ServerProvider>;
   readonly settings: UnifiedSettings;
   readonly disabled?: boolean;
+  readonly className?: string;
   readonly triggerClassName?: string;
   readonly onChange: (selection: ModelSelection) => void;
 }) {
@@ -140,7 +142,7 @@ export function CrossReviewerPicker({
     triggerClassName,
   );
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    <div className={cn("flex min-w-0 flex-wrap items-center gap-1.5", className)}>
       <ProviderModelPicker
         environmentId={environmentId}
         activeInstanceId={selection.instanceId}

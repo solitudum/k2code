@@ -13,6 +13,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   CROSS_REVIEW_MAX_REVIEWERS,
+  crossReviewChoices,
+  crossReviewChoicesPatch,
   crossReviewersFor,
   isCrossReviewLoopActive,
   isCrossReviewProviderReady,
@@ -42,6 +44,7 @@ import { providerInstanceEntriesFor } from "~/providerInstances";
 import {
   closeCrossReviewDialog,
   crossReviewDialogAtom,
+  hasFullAuditSettingsAtom,
   openCrossReviewDialog,
   startCrossReview,
 } from "~/state/crossReview";
@@ -166,12 +169,16 @@ function CrossReviewStartDialog({
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(threadRef.environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
-  const saved = settings.crossReview;
+  const hasAuditChoices = useAtomValue(hasFullAuditSettingsAtom(threadRef.environmentId));
+  // Older servers keep no audit choices; an audit there starts as before and saves nothing.
+  const sharedChoices = audit && !hasAuditChoices;
+  const saved = crossReviewChoices(settings.crossReview, sharedChoices ? "changes" : scope);
   const implementer = shell?.modelSelection ?? null;
   // Null: the server picks one model from each other provider that can hand back a review.
   const [picked, setPicked] = useState<ReadonlyArray<ModelSelection> | null>(null);
-  // In an audit the thread's own model audits too, so its findings sit beside everyone else's.
-  const [includeImplementer, setIncludeImplementer] = useState(audit || saved.includeImplementer);
+  const [includeImplementer, setIncludeImplementer] = useState(
+    sharedChoices || saved.includeImplementer,
+  );
   const [focus, setFocus] = useState("");
   const [ownPicked, setOwnPicked] = useState<ModelSelection | null>(null);
   const [maxRounds, setMaxRounds] = useState<CrossReviewMaxRounds>(saved.maxRounds);
@@ -237,15 +244,15 @@ function CrossReviewStartDialog({
   );
 
   const rememberChoices = () => {
-    if (!canSaveDefaults) return;
-    const patch = {
+    if (!canSaveDefaults || sharedChoices) return;
+    const patch = crossReviewChoicesPatch(scope, {
       ...(JSON.stringify(rememberedReviewers) === JSON.stringify(saved.reviewers)
         ? {}
         : { reviewers: rememberedReviewers }),
-      ...(audit || includeImplementer === saved.includeImplementer ? {} : { includeImplementer }),
+      ...(includeImplementer === saved.includeImplementer ? {} : { includeImplementer }),
       ...(maxRounds === saved.maxRounds ? {} : { maxRounds }),
       ...(askEachStep === saved.askEachStep ? {} : { askEachStep }),
-    };
+    });
     if (Object.keys(patch).length > 0) updateSettings({ crossReview: patch });
   };
 
@@ -277,8 +284,8 @@ function CrossReviewStartDialog({
           <DialogDescription>
             {audit
               ? implementer === null
-                ? gt`Every agent audits the whole project from scratch. The thread's agent then weighs all the findings, its own included, and fixes the ones it agrees with.`
-                : gt`Every agent audits the whole project from scratch. ${{ agent: modelName(providers, implementer) }} then weighs all the findings, its own included, and fixes the ones it agrees with.`
+                ? gt`Every agent audits the whole project from scratch. The thread's agent then weighs all the findings and fixes the ones it agrees with.`
+                : gt`Every agent audits the whole project from scratch. ${{ agent: modelName(providers, implementer) }} then weighs all the findings and fixes the ones it agrees with.`
               : implementer === null
                 ? gt`Other agents review what this thread changed. The thread's agent then weighs their findings and fixes the ones it agrees with.`
                 : gt`Other agents review what this thread changed. ${{ agent: modelName(providers, implementer) }} then weighs their findings and fixes the ones it agrees with.`}

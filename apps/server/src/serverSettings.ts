@@ -16,6 +16,7 @@ import {
   ProviderInstanceId,
   resolveProviderInstanceEnabled,
   ResponseStreamingMode,
+  seedCrossReviewAudit,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
@@ -153,6 +154,16 @@ function migrateProviderDisplayNames(settings: ServerSettings): ServerSettings {
     ]),
   );
   return { ...settings, providerInstances, providerDisplayNamesMigrated: true };
+}
+
+// The flag is saved with the next write, so later cross-review changes don't reach audits.
+function migrateCrossReviewAudit(settings: ServerSettings): ServerSettings {
+  if (settings.crossReviewAuditSeeded) return settings;
+  return {
+    ...settings,
+    crossReview: seedCrossReviewAudit(settings.crossReview),
+    crossReviewAuditSeeded: true,
+  };
 }
 
 const normalizeServerSettings = (
@@ -1154,11 +1165,13 @@ const make = Effect.gen(function* () {
             ),
           );
 
-    const loaded = migrateProviderDisplayNames(
-      normalizeProviderInstances(
-        legacyProviders === undefined
-          ? settings
-          : migrateLegacyProviderSettings(settings, legacyProviders, yield* readProviderHistory),
+    const loaded = migrateCrossReviewAudit(
+      migrateProviderDisplayNames(
+        normalizeProviderInstances(
+          legacyProviders === undefined
+            ? settings
+            : migrateLegacyProviderSettings(settings, legacyProviders, yield* readProviderHistory),
+        ),
       ),
     );
     const folded = settingsFileTrusted

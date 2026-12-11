@@ -77,6 +77,7 @@ export interface SettingsSearchItem {
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
   readonly crossReviewOnly?: boolean;
+  readonly fullAuditSettingsOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
   readonly secondary?: boolean;
   readonly requiresThreadAutoSettlement?: boolean;
@@ -95,6 +96,7 @@ export interface SettingsSearchAvailability {
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
   readonly hasCrossReviewEnvironment?: boolean;
+  readonly hasFullAuditSettingsEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
@@ -974,12 +976,48 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("cross review findings approve choose pause confirm automatic")],
   },
   {
+    id: "full-audit-reviewers",
+    title: msg("Full audit reviewers"),
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    fullAuditSettingsOnly: true,
+    searchTerms: [
+      msg(
+        "full audit whole project auditors agents providers model effort reasoning codex claude antigravity",
+      ),
+    ],
+  },
+  {
+    id: "full-audit-include-implementer",
+    title: msg("Also audit with the thread's model"),
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    fullAuditSettingsOnly: true,
+    searchTerms: [msg("full audit same model own provider self audit")],
+  },
+  {
+    id: "full-audit-rounds",
+    title: msg("Full audit rounds"),
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    fullAuditSettingsOnly: true,
+    searchTerms: [msg("full audit rounds repeat again until clean fixes")],
+  },
+  {
+    id: "full-audit-ask-each-step",
+    title: msg("Ask before each full audit step"),
+    to: "/settings/chat",
+    scope: "environment-defaults",
+    fullAuditSettingsOnly: true,
+    searchTerms: [msg("full audit findings approve choose pause confirm automatic")],
+  },
+  {
     id: "cross-review-files",
-    title: msg("Review files"),
+    title: msg("Save reviews"),
     to: "/settings/chat",
     scope: "environment-defaults",
     crossReviewOnly: true,
-    searchTerms: [msg("cross review markdown files git ignore commit save reviews")],
+    searchTerms: [msg("cross review full audit markdown files git ignore commit save reviews")],
   },
   {
     id: "cross-review-folder",
@@ -987,7 +1025,7 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/chat",
     scope: "environment-defaults",
     crossReviewOnly: true,
-    searchTerms: [msg("cross review folder path docs reviews markdown")],
+    searchTerms: [msg("cross review full audit folder path docs reviews markdown")],
   },
   {
     id: "provider-update-checks",
@@ -1866,6 +1904,7 @@ export function filterAvailableSettingsSearchItems(
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
       (!item.crossReviewOnly || availability.hasCrossReviewEnvironment === true) &&
+      (!item.fullAuditSettingsOnly || availability.hasFullAuditSettingsEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
       (!item.mcpGatewayOnly || availability.hasMcpGatewayEnvironment === true),

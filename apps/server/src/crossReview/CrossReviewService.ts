@@ -25,6 +25,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   type ProjectId,
   type RunId,
+  crossReviewChoices,
   crossReviewersFor,
   isCrossReviewProviderReady,
   isListedThreadLineage,
@@ -1007,14 +1008,13 @@ const make = Effect.gen(function* () {
       const current = (yield* settings.getSettings.pipe(
         Effect.mapError(failed("Could not read settings")),
       )).crossReview;
+      const scope = input.scope ?? "changes";
+      const saved = crossReviewChoices(current, scope);
       const available = yield* providers.getProviders;
       const implementer = shell.modelSelection;
       const chosen =
-        input.reviewers ?? (yield* defaultReviewers(available, implementer, current.reviewers));
-      const scope = input.scope ?? "changes";
-      // A full audit's own agent audits too, so it weighs its findings next to everyone else's.
-      const includeImplementer =
-        input.includeImplementer ?? (scope === "project" || current.includeImplementer);
+        input.reviewers ?? (yield* defaultReviewers(available, implementer, saved.reviewers));
+      const includeImplementer = input.includeImplementer ?? saved.includeImplementer;
       const own = input.implementerSelection ?? implementer;
       if (own.instanceId !== implementer.instanceId) {
         return yield* new CrossReviewError({
@@ -1071,8 +1071,8 @@ const make = Effect.gen(function* () {
             },
             config: {
               reviewers,
-              maxRounds: input.maxRounds ?? current.maxRounds,
-              askEachStep: input.askEachStep ?? current.askEachStep,
+              maxRounds: input.maxRounds ?? saved.maxRounds,
+              askEachStep: input.askEachStep ?? saved.askEachStep,
               files: current.files,
               folder: current.folder,
               scope,
