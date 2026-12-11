@@ -7,7 +7,7 @@ import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
 import { GaugeIcon, CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
-import { ComposerControl } from "./ComposerControl";
+import { ComposerControl, ComposerControlIcon } from "./ComposerControl";
 import {
   ComposerFooterModeControls,
   ComposerModelPicker,
@@ -285,13 +285,13 @@ export function ComposerControlsBar(props: {
                 aria-label={quotaDetail}
                 onClick={() => onModelPickerOpenChange(true)}
                 className={cn(
-                  "gap-1 tabular-nums",
+                  "tabular-nums",
                   limitingQuota.remaining === 0
                     ? "font-semibold text-destructive"
                     : limitingQuota.remaining <= 15 && "font-semibold text-warning-foreground",
                 )}
               >
-                <GaugeIcon className="size-3.5" />
+                <ComposerControlIcon icon={GaugeIcon} size={controlSize} />
                 <span className="max-w-36 truncate">{limitingQuota.description}</span>
               </ComposerControl>
             }

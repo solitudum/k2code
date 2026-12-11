@@ -178,6 +178,7 @@ import {
   useEnvironmentSpeechInput,
   type VoiceInputPersistentDraft,
 } from "../../speech/useEnvironmentSpeechInput";
+import { ComposerContextMeter } from "./ComposerContextMeter";
 import { ComposerSpeechButton, ComposerSpeechRecordingPill } from "./ComposerSpeechButton";
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import { shortcutLabelForCommand, type ShortcutMatchContext } from "../../keybindings";
@@ -481,6 +482,11 @@ export interface ChatComposerProps {
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
   resumeCompactionTokens: number | null;
+  /** The thread's context window use; the meter beside the attach button shows it when the max is known. */
+  contextUsedTokens?: number | null | undefined;
+  contextMaxTokens?: number | null | undefined;
+  contextUsedPercentage?: number | null | undefined;
+  contextAutoCompactThreshold?: number | null | undefined;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
   onUsageLimitsCommand?: (() => void) | undefined;
@@ -4334,6 +4340,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onRemoveFile={removeComposerFileFromDraft}
       />
     ) : null;
+  const composerContextMeter =
+    props.contextUsedTokens != null &&
+    props.contextMaxTokens &&
+    props.contextUsedPercentage != null ? (
+      <ComposerContextMeter
+        usedTokens={props.contextUsedTokens}
+        maxTokens={props.contextMaxTokens}
+        usedPercentage={props.contextUsedPercentage}
+        autoCompactThreshold={props.contextAutoCompactThreshold ?? null}
+      />
+    ) : null;
   const composerAttachButton = showComposerAttachAction ? (
     <ComposerAttachButton
       onOpenPicker={() => composerAttachInputRef.current?.click()}
@@ -4799,8 +4816,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     "hidden sm:flex",
                 )}
               >
-                {composerAttachButton && !dictationTakesFooter ? (
-                  <div className="me-2">{composerAttachButton}</div>
+                {(composerAttachButton || composerContextMeter) && !dictationTakesFooter ? (
+                  <div className="me-2 flex items-center gap-0.5">
+                    {composerAttachButton}
+                    {composerContextMeter}
+                  </div>
                 ) : null}
                 <div
                   data-chat-composer-actions="right"
@@ -4808,7 +4828,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   data-chat-composer-primary-actions-compact={
                     isComposerPrimaryActionsCompact ? "true" : "false"
                   }
-                  className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2"
+                  // The dictation pill is 28px; the row keeps its height when it swaps in.
+                  className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-2 sm:min-h-7"
                 >
                   <div
                     ref={attachExpandedComposerControls}
