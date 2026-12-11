@@ -68,6 +68,10 @@ const DEFAULT_CROSS_REVIEW_SETTINGS = {
   includeImplementer: false,
   maxRounds: 3,
   askEachStep: false,
+  auditReviewers: [],
+  auditIncludeImplementer: true,
+  auditMaxRounds: 3,
+  auditAskEachStep: false,
   files: "local",
   folder: DEFAULT_CROSS_REVIEW_FOLDER,
 } as const;
@@ -81,6 +85,15 @@ export const CrossReviewSettings = Schema.Struct({
     Schema.withDecodingDefaultKey(Effect.succeed<CrossReviewMaxRounds>(3)),
   ),
   askEachStep: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+  /** A full audit's own choices, kept apart so tuning audits leaves cross-reviews alone. */
+  auditReviewers: Schema.Array(ModelSelection).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed([])),
+  ),
+  auditIncludeImplementer: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  auditMaxRounds: CrossReviewMaxRounds.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed<CrossReviewMaxRounds>(3)),
+  ),
+  auditAskEachStep: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   files: CrossReviewFilesMode.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed<CrossReviewFilesMode>("local")),
   ),
@@ -95,10 +108,58 @@ export const CrossReviewSettingsPatch = Schema.Struct({
   includeImplementer: Schema.optionalKey(Schema.Boolean),
   maxRounds: Schema.optionalKey(CrossReviewMaxRounds),
   askEachStep: Schema.optionalKey(Schema.Boolean),
+  auditReviewers: Schema.optionalKey(Schema.Array(ModelSelection).check(Schema.isMaxLength(32))),
+  auditIncludeImplementer: Schema.optionalKey(Schema.Boolean),
+  auditMaxRounds: Schema.optionalKey(CrossReviewMaxRounds),
+  auditAskEachStep: Schema.optionalKey(Schema.Boolean),
   files: Schema.optionalKey(CrossReviewFilesMode),
   folder: Schema.optionalKey(ReviewFolder),
 });
 export type CrossReviewSettingsPatch = typeof CrossReviewSettingsPatch.Type;
+
+/** The saved choices a cross-review or a full audit starts with. */
+export interface CrossReviewChoices {
+  readonly reviewers: ReadonlyArray<ModelSelection>;
+  readonly includeImplementer: boolean;
+  readonly maxRounds: CrossReviewMaxRounds;
+  readonly askEachStep: boolean;
+}
+
+export const crossReviewChoices = (
+  settings: CrossReviewSettings,
+  scope: CrossReviewScope,
+): CrossReviewChoices =>
+  scope === "project"
+    ? {
+        reviewers: settings.auditReviewers,
+        includeImplementer: settings.auditIncludeImplementer,
+        maxRounds: settings.auditMaxRounds,
+        askEachStep: settings.auditAskEachStep,
+      }
+    : settings;
+
+export const crossReviewChoicesPatch = (
+  scope: CrossReviewScope,
+  choices: Partial<CrossReviewChoices>,
+): CrossReviewSettingsPatch =>
+  scope === "project"
+    ? {
+        ...(choices.reviewers === undefined ? {} : { auditReviewers: choices.reviewers }),
+        ...(choices.includeImplementer === undefined
+          ? {}
+          : { auditIncludeImplementer: choices.includeImplementer }),
+        ...(choices.maxRounds === undefined ? {} : { auditMaxRounds: choices.maxRounds }),
+        ...(choices.askEachStep === undefined ? {} : { auditAskEachStep: choices.askEachStep }),
+      }
+    : choices;
+
+/** Full audits start from the cross-review choices made before they had their own. */
+export const seedCrossReviewAudit = (settings: CrossReviewSettings): CrossReviewSettings => ({
+  ...settings,
+  auditReviewers: settings.reviewers,
+  auditMaxRounds: settings.maxRounds,
+  auditAskEachStep: settings.askEachStep,
+});
 
 /** A provider a loop can hand a review to: on, installed, signed in and healthy. */
 export const isCrossReviewProviderReady = (provider: ServerProvider): boolean =>
