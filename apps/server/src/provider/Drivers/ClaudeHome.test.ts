@@ -52,7 +52,7 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
   });
 
   it.effect(
-    "drops the launching Claude session and Electron's run-as-Node flag, and labels processes t3-code unless overridden, without reading settings while turned off",
+    "drops the launching Claude session and Electron's run-as-Node flag, and labels processes t3-code, or sdk-ts for API credits, unless overridden, without reading settings while turned off",
     () =>
       Effect.gen(function* () {
         const fileSystem = yield* FileSystem.FileSystem;
@@ -85,6 +85,14 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
           CLAUDE_EFFORT: "low",
           KEEP: "1",
         });
+        const apiCredits = { homePath, enabled: true, useApiCredits: true };
+        expect(
+          (yield* mergeClaudeProcessEnvironment(apiCredits, undefined, host))
+            .CLAUDE_CODE_ENTRYPOINT,
+        ).toBe("sdk-ts");
+        expect(
+          (yield* mergeClaudeProcessEnvironment(apiCredits, instance, host)).CLAUDE_CODE_ENTRYPOINT,
+        ).toBe("instance");
 
         yield* fileSystem.writeFileString(
           path.join(homePath, "settings.json"),
@@ -92,6 +100,10 @@ it.layer(NodeServices.layer)("ClaudeHome", (it) => {
         );
         expect(
           (yield* mergeClaudeProcessEnvironment({ homePath, enabled: true }, instance, host))
+            .CLAUDE_CODE_ENTRYPOINT,
+        ).toBe("custom");
+        expect(
+          (yield* mergeClaudeProcessEnvironment(apiCredits, undefined, host))
             .CLAUDE_CODE_ENTRYPOINT,
         ).toBe("custom");
         expect(

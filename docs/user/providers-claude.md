@@ -28,6 +28,15 @@ Add a second Claude instance in **Settings → Providers** pointing **CLAUDE_CON
 - Put API keys and endpoint overrides in **Environment variables** (not **Launch arguments**).
 - Paths in `--settings` and `--append-system-prompt-file` expand `~` to the server's home directory; other relative paths resolve from the thread's workspace.
 
+## Use your plan's API credits
+
+A Claude plan's monthly API credit pays for Agent SDK usage, not Claude Code usage, so sessions that spend it otherwise fail with "Credit balance is too low".
+
+1. Add a Claude account that signs in with **Anthropic Console**, or set `ANTHROPIC_API_KEY` in its **Environment variables** to a key from the organization your plan is linked to.
+2. Turn on **Use API credits** in that account's settings. New sessions then run as Agent SDK usage.
+
+The Console's billing page shows what is left under **Promotional credits**.
+
 ## Compact long conversations
 
 - **Auto-compact threshold**: Set **Auto-compact after** (`100000`–`1000000` tokens) in **Settings → Providers → Claude → Runtime** to trigger summarization earlier without changing the model's context window.

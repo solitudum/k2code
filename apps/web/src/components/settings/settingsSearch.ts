@@ -814,6 +814,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "use-api-credits",
+    title: msg("Use API credits"),
+    to: "/settings/providers",
+    searchTerms: [msg("claude max plan api credit promotional billing console agent sdk")],
+  },
+  {
     id: "compact-idle-threads",
     title: msg("Compact idle threads"),
     to: "/settings/providers",

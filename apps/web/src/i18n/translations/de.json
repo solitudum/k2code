@@ -23646,5 +23646,8 @@
   ],
   "5f35021e1c9329ed": "Was soll sich hier ändern?",
   "8952c7b5414527c2": "Zur Nachricht hinzufügen",
-  "47bca3b6bfacba11": "Design-Leinwand anzeigen"
+  "47bca3b6bfacba11": "Design-Leinwand anzeigen",
+  "1a192ffbee754f6a": "API-Guthaben verwenden",
+  "7d2cc40ed5086825": "Sitzungen als Agent-SDK-Nutzung ausführen, die das monatliche API-Guthaben eines Claude-Tarifs abdeckt. Melde dich mit Anthropic Console an oder setze einen API-Schlüssel aus der Organisation, mit der der Tarif verknüpft ist.",
+  "2c8644f4ac330bd1": "claude max tarif api guthaben credit promotion abrechnung console agent sdk"
 }

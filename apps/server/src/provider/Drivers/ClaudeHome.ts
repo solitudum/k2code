@@ -81,13 +81,16 @@ export const CLAUDE_AMBIENT_CREDENTIAL_VARIABLES = [
  * Claude Code reads its entrypoint from the process env, not its settings `env`, so K2 Code applies that override itself.
  */
 export const mergeClaudeProcessEnvironment = Effect.fn("mergeClaudeProcessEnvironment")(function* (
-  config: Pick<ClaudeSettings, "homePath" | "enabled" | "managedHome">,
+  config: Pick<ClaudeSettings, "homePath" | "enabled" | "managedHome"> &
+    Partial<Pick<ClaudeSettings, "useApiCredits">>,
   instanceEnvironment: ProviderInstanceEnvironment | undefined,
   hostEnvironment: NodeJS.ProcessEnv,
 ) {
   const baseEnvironment: NodeJS.ProcessEnv = {
     ...hostEnvironment,
-    CLAUDE_CODE_ENTRYPOINT: "t3-code",
+    // A Claude plan's API credit pays for Agent SDK usage, which Anthropic tells apart by the SDK's
+    // own entrypoint; any other entrypoint counts as Claude Code, which the credit doesn't cover.
+    CLAUDE_CODE_ENTRYPOINT: config.useApiCredits ? "sdk-ts" : "t3-code",
   };
   for (const name of CLAUDE_HOST_SESSION_VARIABLES) delete baseEnvironment[name];
   if (config.managedHome) {
