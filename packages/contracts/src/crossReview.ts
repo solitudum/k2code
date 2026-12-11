@@ -62,7 +62,7 @@ const DEFAULT_CROSS_REVIEW_SETTINGS = {
 } as const;
 
 export const CrossReviewSettings = Schema.Struct({
-  /** Empty: every other ready provider that can return structured results. */
+  /** The model and options each kind of provider reviews with; kinds left out use their default. */
   reviewers: Schema.Array(ModelSelection).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   /** Also review with the model the thread runs on, in a thread of its own. */
   includeImplementer: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -80,9 +80,7 @@ export const CrossReviewSettings = Schema.Struct({
 export type CrossReviewSettings = typeof CrossReviewSettings.Type;
 
 export const CrossReviewSettingsPatch = Schema.Struct({
-  reviewers: Schema.optionalKey(
-    Schema.Array(ModelSelection).check(Schema.isMaxLength(CROSS_REVIEW_MAX_REVIEWERS)),
-  ),
+  reviewers: Schema.optionalKey(Schema.Array(ModelSelection).check(Schema.isMaxLength(32))),
   includeImplementer: Schema.optionalKey(Schema.Boolean),
   maxRounds: Schema.optionalKey(CrossReviewMaxRounds),
   askEachStep: Schema.optionalKey(Schema.Boolean),
@@ -99,25 +97,33 @@ export const isCrossReviewProviderReady = (provider: ServerProvider): boolean =>
   provider.auth.status !== "unauthenticated" &&
   provider.unavailableReason === undefined;
 
-/** One ready model per other kind of provider, so a review is a second opinion, not an echo. */
-export const defaultCrossReviewers = (
+/**
+ * One ready model per other kind of provider, so a review is a second opinion, not an echo. A kind
+ * reviews with the model and options saved for it, else with its default model.
+ */
+export const crossReviewersFor = (
   providers: ReadonlyArray<ServerProvider>,
-  implementer: ModelSelection,
+  implementer: ModelSelection | null,
+  saved: ReadonlyArray<ModelSelection>,
 ): ReadonlyArray<ModelSelection> => {
-  const implementerDriver = providers.find(
-    (provider) => provider.instanceId === implementer.instanceId,
-  )?.driver;
+  const ready = providers.filter(isCrossReviewProviderReady);
+  const driverOf = (selection: ModelSelection) =>
+    ready.find((provider) => provider.instanceId === selection.instanceId)?.driver;
+  const implementerDriver = implementer === null ? undefined : driverOf(implementer);
   const drivers = new Set(implementerDriver === undefined ? [] : [implementerDriver]);
   const picked: Array<ModelSelection> = [];
-  for (const provider of providers) {
-    if (drivers.has(provider.driver) || !isCrossReviewProviderReady(provider)) continue;
+  for (const provider of ready) {
+    if (drivers.has(provider.driver)) continue;
     const model =
       provider.models.find((candidate) => candidate.isDefault === true) ??
       provider.models.find((candidate) => candidate.isLegacy !== true) ??
       provider.models[0];
-    if (model === undefined) continue;
+    const choice =
+      saved.find((selection) => driverOf(selection) === provider.driver) ??
+      (model === undefined ? undefined : { instanceId: provider.instanceId, model: model.slug });
+    if (choice === undefined) continue;
     drivers.add(provider.driver);
-    picked.push({ instanceId: provider.instanceId, model: model.slug });
+    picked.push(choice);
   }
   return picked;
 };

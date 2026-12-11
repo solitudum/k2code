@@ -9,7 +9,7 @@ Have other agents review what a thread changed. Each reviewer reads the change a
 
 The start dialog sets up one cross-review:
 
-- **Reviewers**: **Automatic** picks one model from each other provider that is signed in and can return a review. Choose **Choose** to pick reviewers and models yourself.
+- **Reviewers**: Each other provider that is signed in and can return a review joins, with the model and effort set for it in **Settings → Chat → Cross-review**, or its default model. Choose **Choose** to change who reviews this time, or a reviewer's model or effort.
 - **Also review with the thread's model**: The thread's own model reviews too, in a thread of its own, so it reads the change without its earlier reasoning. Turn this on with no other reviewers for a self-review.
 - **Rounds**: 1 to 5, or **Until reviewers find nothing new** (at most 10 rounds).
 - **Ask before each step**: Pause when reviews come in and after each round.

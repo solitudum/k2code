@@ -1,23 +1,30 @@
 import {
   CrossReviewFilesMode,
   CrossReviewSettingsPatch,
+  crossReviewersFor,
+  isCrossReviewProviderReady,
   type CrossReviewMaxRounds,
   type CrossReviewSettings,
   type EnvironmentId,
-  type ModelSelection,
-  type ServerProvider,
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
+import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { CrossReviewerPicker, withCrossReviewer } from "../chat/CrossReviewReviewer";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { ScopedSwitch } from "./ScopedSwitch";
-import { SettingResetButton, SettingsRow, SettingsSection } from "./settingsLayout";
+import {
+  SETTINGS_PICKER_TRIGGER_CLASSNAME,
+  SettingResetButton,
+  SettingsRow,
+  SettingsSection,
+} from "./settingsLayout";
 import { useSearchableSetting } from "./settingsSearch";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -42,12 +49,6 @@ const FILE_MODE_DESCRIPTIONS: Record<CrossReviewFilesMode, string> = {
 
 const isValidPatch = Schema.is(CrossReviewSettingsPatch);
 
-function reviewerLabel(providers: ReadonlyArray<ServerProvider>, selection: ModelSelection) {
-  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-  const model = provider?.models.find((candidate) => candidate.slug === selection.model);
-  return `${provider?.displayName ?? selection.instanceId} · ${model?.name ?? selection.model}`;
-}
-
 export function CrossReviewSettingsSection() {
   const { scope, connectedEnvironments, environment } = useSettingsScope();
   if (
@@ -66,7 +67,8 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
   const setting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
-  const settings = useScopedSettings().crossReview;
+  const allSettings = useScopedSettings();
+  const settings = allSettings.crossReview;
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["crossReview"]);
   const providersByEnvironment = useEnvironmentProviders();
@@ -74,6 +76,23 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
     (environmentId === null ? undefined : providersByEnvironment.get(environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
   const update = (patch: Partial<CrossReviewSettings>) => updateSettings({ crossReview: patch });
+  const instanceEntries = providerInstanceEntriesFor(providers, allSettings, null).filter((entry) =>
+    providers.some(
+      (provider) =>
+        provider.instanceId === entry.instanceId && isCrossReviewProviderReady(provider),
+    ),
+  );
+  const reviewers = crossReviewersFor(
+    providers.filter((provider) =>
+      instanceEntries.some((entry) => entry.instanceId === provider.instanceId),
+    ),
+    null,
+    settings.reviewers,
+  );
+  const sameKind = (instanceId: string) => {
+    const driver = providers.find((provider) => provider.instanceId === instanceId)?.driver;
+    return instanceEntries.filter((entry) => entry.driverKind === driver);
+  };
   const roundsLabel = (rounds: CrossReviewMaxRounds) =>
     rounds === "untilClean"
       ? gt`Until reviewers find nothing new`
@@ -88,20 +107,45 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
         mixed={mixed}
         {...setting("cross-review-reviewers")}
         description={
-          settings.reviewers.length === 0
-            ? gt`Every other ready provider reviews with its default model. Pick reviewers when you start a cross-review to change this.`
-            : settings.reviewers.map((reviewer) => reviewerLabel(providers, reviewer)).join(", ")
+          <T>
+            The model and effort each provider reviews with. A thread's own provider sits out unless
+            the next setting is on.
+          </T>
         }
         resetAction={
           settings.reviewers.length > 0 ? (
             <SettingResetButton
-              ariaLabel={gt`Review with every other provider`}
-              tooltip={gt`Review with every other provider`}
+              ariaLabel={gt`Review with each provider's default model`}
+              tooltip={gt`Review with each provider's default model`}
               onClick={() => update({ reviewers: [] })}
             />
           ) : null
         }
-      />
+      >
+        {environmentId === null || mixed ? null : reviewers.length === 0 ? (
+          <p className="pb-2 text-muted-foreground text-xs">
+            <T>No provider is ready to review. Turn one on in Providers.</T>
+          </p>
+        ) : (
+          <ul className="space-y-1.5 pb-2">
+            {reviewers.map((reviewer) => (
+              <li key={reviewer.instanceId}>
+                <CrossReviewerPicker
+                  environmentId={environmentId}
+                  selection={reviewer}
+                  instanceEntries={sameKind(reviewer.instanceId)}
+                  providers={providers}
+                  settings={allSettings}
+                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                  onChange={(next) =>
+                    update({ reviewers: withCrossReviewer(settings.reviewers, providers, next) })
+                  }
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </SettingsRow>
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}

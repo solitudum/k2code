@@ -25,7 +25,7 @@ import {
   PROVIDER_DISPLAY_NAMES,
   type ProjectId,
   type RunId,
-  defaultCrossReviewers,
+  crossReviewersFor,
   isCrossReviewProviderReady,
   isListedThreadLineage,
   type ServerProvider,
@@ -436,9 +436,10 @@ const make = Effect.gen(function* () {
   const defaultReviewers = Effect.fn("CrossReviewService.defaultReviewers")(function* (
     available: ReadonlyArray<ServerProvider>,
     implementer: ModelSelection,
+    saved: ReadonlyArray<ModelSelection>,
   ) {
     const reviewable = yield* Effect.filter(available, canSubmitOutput);
-    return defaultCrossReviewers(reviewable, implementer);
+    return crossReviewersFor(reviewable, implementer, saved);
   });
 
   const taskContext = Effect.fn("CrossReviewService.taskContext")(function* (threadId: ThreadId) {
@@ -972,12 +973,8 @@ const make = Effect.gen(function* () {
       )).crossReview;
       const available = yield* providers.getProviders;
       const implementer = shell.modelSelection;
-      // Saved settings use an empty list for "every other provider"; a start's own empty list means none.
       const chosen =
-        input.reviewers ??
-        (current.reviewers.length > 0
-          ? current.reviewers
-          : yield* defaultReviewers(available, implementer));
+        input.reviewers ?? (yield* defaultReviewers(available, implementer, current.reviewers));
       const reviewers = [
         ...chosen,
         ...((input.includeImplementer ?? current.includeImplementer) ? [implementer] : []),

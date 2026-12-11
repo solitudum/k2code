@@ -13,7 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   CROSS_REVIEW_MAX_REVIEWERS,
-  defaultCrossReviewers,
+  crossReviewersFor,
   isCrossReviewLoopActive,
   isCrossReviewProviderReady,
   type CrossReviewDecisionKind,
@@ -37,7 +37,6 @@ import { useState } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
-import { getCustomModelOptionsByInstance } from "~/modelSelection";
 import { providerInstanceEntriesFor } from "~/providerInstances";
 import {
   closeCrossReviewDialog,
@@ -68,7 +67,12 @@ import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useCrossReviewLoops } from "./CrossReviewBanner";
-import { ProviderModelPicker } from "./ProviderModelPicker";
+import {
+  CrossReviewerPicker,
+  crossReviewerLabel,
+  crossReviewerModelLabel,
+  withCrossReviewer,
+} from "./CrossReviewReviewer";
 
 export function CrossReviewDialogHost() {
   const dialog = useAtomValue(crossReviewDialogAtom);
@@ -151,9 +155,7 @@ function CrossReviewStartDialog({
   const saved = settings.crossReview;
   const implementer = shell?.modelSelection ?? null;
   // Null: the server picks one model from each other provider that can hand back a review.
-  const [picked, setPicked] = useState<ReadonlyArray<ModelSelection> | null>(
-    saved.reviewers.length > 0 ? saved.reviewers : null,
-  );
+  const [picked, setPicked] = useState<ReadonlyArray<ModelSelection> | null>(null);
   const [includeImplementer, setIncludeImplementer] = useState(saved.includeImplementer);
   const [maxRounds, setMaxRounds] = useState<CrossReviewMaxRounds>(saved.maxRounds);
   const [askEachStep, setAskEachStep] = useState(saved.askEachStep);
@@ -169,10 +171,12 @@ function CrossReviewStartDialog({
     const provider = providers.find((candidate) => candidate.instanceId === entry.instanceId);
     return provider !== undefined && isCrossReviewProviderReady(provider);
   });
-  const taken = (selection: ModelSelection) =>
+  const taken = (selection: ModelSelection, except?: number) =>
     reviewers.some(
-      (reviewer) =>
-        reviewer.instanceId === selection.instanceId && reviewer.model === selection.model,
+      (reviewer, at) =>
+        at !== except &&
+        reviewer.instanceId === selection.instanceId &&
+        reviewer.model === selection.model,
     );
   const nextReviewer = (): ModelSelection | null => {
     const unused = instanceEntries.filter(
@@ -190,24 +194,24 @@ function CrossReviewStartDialog({
     picked !== null && reviewers.length < CROSS_REVIEW_MAX_REVIEWERS && nextReviewer() !== null;
   const canStart =
     shell !== null && (picked === null || reviewers.length > 0 || includeImplementer) && !starting;
-  const chooseReviewers = () =>
-    setPicked(
-      implementer === null
-        ? []
-        : defaultCrossReviewers(
-            providers.filter((provider) =>
-              instanceEntries.some((entry) => entry.instanceId === provider.instanceId),
-            ),
-            implementer,
-          ),
-    );
+  const automatic = crossReviewersFor(
+    providers.filter((provider) =>
+      instanceEntries.some((entry) => entry.instanceId === provider.instanceId),
+    ),
+    implementer,
+    saved.reviewers,
+  );
+  const rememberedReviewers = (picked ?? []).reduce(
+    (all, reviewer) => withCrossReviewer(all, providers, reviewer),
+    saved.reviewers,
+  );
 
   const rememberChoices = () => {
     if (!canSaveDefaults) return;
     const patch = {
-      ...(picked === saved.reviewers || (picked === null && saved.reviewers.length === 0)
+      ...(JSON.stringify(rememberedReviewers) === JSON.stringify(saved.reviewers)
         ? {}
-        : { reviewers: picked ?? [] }),
+        : { reviewers: rememberedReviewers }),
       ...(includeImplementer === saved.includeImplementer ? {} : { includeImplementer }),
       ...(maxRounds === saved.maxRounds ? {} : { maxRounds }),
       ...(askEachStep === saved.askEachStep ? {} : { askEachStep }),
@@ -267,11 +271,26 @@ function CrossReviewStartDialog({
                 <T>Reviewers</T>
               </h3>
               {picked === null ? (
-                <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
-                  <span className="min-w-0 text-muted-foreground">
-                    <T>Automatic: one model from each other ready provider.</T>
-                  </span>
-                  <Button size="xs" variant="ghost" disabled={starting} onClick={chooseReviewers}>
+                <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
+                  {automatic.length === 0 ? (
+                    <span className="min-w-0 text-muted-foreground">
+                      <T>No other provider is ready to review.</T>
+                    </span>
+                  ) : (
+                    <ul className="min-w-0 space-y-1">
+                      {automatic.map((reviewer) => (
+                        <li key={reviewer.instanceId} className="truncate">
+                          {crossReviewerLabel(providers, reviewer, m)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    disabled={starting}
+                    onClick={() => setPicked(automatic)}
+                  >
                     <T>Choose</T>
                   </Button>
                 </div>
@@ -286,25 +305,17 @@ function CrossReviewStartDialog({
                   {reviewers.map((reviewer, index) => (
                     <li
                       key={`${reviewer.instanceId}:${reviewer.model}`}
-                      className="flex items-center gap-1.5"
+                      className="flex items-center justify-between gap-1.5"
                     >
-                      <ProviderModelPicker
+                      <CrossReviewerPicker
                         environmentId={threadRef.environmentId}
-                        activeInstanceId={reviewer.instanceId}
-                        model={reviewer.model}
-                        lockedProvider={null}
+                        selection={reviewer}
                         instanceEntries={instanceEntries}
-                        modelOptionsByInstance={getCustomModelOptionsByInstance(
-                          settings,
-                          providers,
-                          reviewer.instanceId,
-                          reviewer.model,
-                        )}
-                        isComposerOwned={false}
+                        providers={providers}
+                        settings={settings}
                         disabled={starting}
-                        onInstanceModelChange={(instanceId, model) => {
-                          const next = createModelSelection(instanceId, model);
-                          if (taken(next)) return;
+                        onChange={(next) => {
+                          if (taken(next, index)) return;
                           setPicked(
                             reviewers.map((current, at) => (at === index ? next : current)),
                           );
@@ -338,7 +349,7 @@ function CrossReviewStartDialog({
                     <T>Add reviewer</T>
                   </Button>
                 ) : null}
-                {picked !== null && saved.reviewers.length === 0 ? (
+                {picked !== null ? (
                   <Button
                     size="xs"
                     variant="ghost"
@@ -699,13 +710,19 @@ function ReviewBlock(props: {
 }) {
   const { review, round } = props;
   const gt = useGT();
+  const m = useMessages();
+  const providers =
+    useAtomValue(serverEnvironment.providersValueAtom(props.threadRef.environmentId)) ??
+    EMPTY_SERVER_PROVIDERS;
   const state = reviewState(review, gt);
   const findings = sortCrossReviewFindings(review.findings.map((finding) => ({ finding })));
   return (
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="font-medium">{review.label}</span>
-        <span className="text-muted-foreground text-xs">{review.modelSelection.model}</span>
+        <span className="text-muted-foreground text-xs">
+          {crossReviewerModelLabel(providers, review.modelSelection, m)}
+        </span>
         <Badge size="sm" variant={state.variant}>
           {state.label}
         </Badge>

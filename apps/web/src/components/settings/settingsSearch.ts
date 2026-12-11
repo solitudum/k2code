@@ -944,7 +944,9 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
     crossReviewOnly: true,
     searchTerms: [
-      msg("cross review second opinion reviewer agents providers codex claude antigravity"),
+      msg(
+        "cross review second opinion reviewer agents providers model effort reasoning codex claude antigravity",
+      ),
     ],
   },
   {
