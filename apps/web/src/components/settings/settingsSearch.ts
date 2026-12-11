@@ -806,7 +806,9 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Auto-compact after"),
     to: "/settings/providers",
     searchTerms: [
-      msg("claude codex account runtime context compaction token limit window summary"),
+      msg(
+        "claude codex antigravity account runtime context compaction token limit window percent summary",
+      ),
     ],
   },
   {
