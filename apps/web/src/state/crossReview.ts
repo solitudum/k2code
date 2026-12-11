@@ -43,6 +43,15 @@ export const canFullAuditAtom = Atom.family((environmentId: EnvironmentId) =>
   ).pipe(Atom.withLabel(`cross-review:full-audit:${environmentId}`)),
 );
 
+/** Whether `environmentId` saves a full audit's choices apart; older servers share one set. */
+export const hasFullAuditSettingsAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
+        .fullAuditSettings === true,
+  ).pipe(Atom.withLabel(`cross-review:full-audit-settings:${environmentId}`)),
+);
+
 export type CrossReviewDialog =
   | {
       readonly view: "start";

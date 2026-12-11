@@ -1,9 +1,13 @@
 import {
   CrossReviewFilesMode,
   CrossReviewSettingsPatch,
+  crossReviewChoices,
+  crossReviewChoicesPatch,
   crossReviewersFor,
   isCrossReviewProviderReady,
+  type CrossReviewChoices,
   type CrossReviewMaxRounds,
+  type CrossReviewScope,
   type CrossReviewSettings,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -49,6 +53,24 @@ const FILE_MODE_DESCRIPTIONS: Record<CrossReviewFilesMode, string> = {
 
 const isValidPatch = Schema.is(CrossReviewSettingsPatch);
 
+const CHOICE_FIELDS: Record<
+  CrossReviewScope,
+  Record<keyof CrossReviewChoices, keyof CrossReviewSettings>
+> = {
+  changes: {
+    reviewers: "reviewers",
+    includeImplementer: "includeImplementer",
+    maxRounds: "maxRounds",
+    askEachStep: "askEachStep",
+  },
+  project: {
+    reviewers: "auditReviewers",
+    includeImplementer: "auditIncludeImplementer",
+    maxRounds: "auditMaxRounds",
+    askEachStep: "auditAskEachStep",
+  },
+};
+
 export function CrossReviewSettingsSection() {
   const { scope, connectedEnvironments, environment } = useSettingsScope();
   if (
@@ -60,22 +82,43 @@ export function CrossReviewSettingsSection() {
     )
   )
     return null;
-  return <CrossReviewRows environmentId={environment?.environmentId ?? null} />;
+  const environmentId = environment?.environmentId ?? null;
+  const auditChoices = connectedEnvironments.every(
+    (candidate) => candidate.serverConfig?.environment.capabilities.fullAuditSettings === true,
+  );
+  return (
+    <>
+      <CrossReviewChoicesSection environmentId={environmentId} scope="changes" />
+      {auditChoices ? (
+        <CrossReviewChoicesSection environmentId={environmentId} scope="project" />
+      ) : null}
+      <ReviewFilesSection />
+    </>
+  );
 }
 
-function CrossReviewRows({ environmentId }: { readonly environmentId: EnvironmentId | null }) {
+function CrossReviewChoicesSection({
+  environmentId,
+  scope,
+}: {
+  readonly environmentId: EnvironmentId | null;
+  readonly scope: CrossReviewScope;
+}) {
   const setting = useSearchableSetting();
   const gt = useGT();
-  const m = useMessages();
   const allSettings = useScopedSettings();
-  const settings = allSettings.crossReview;
+  const choices = crossReviewChoices(allSettings.crossReview, scope);
+  const defaults = crossReviewChoices(DEFAULTS, scope);
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["crossReview"]);
   const providersByEnvironment = useEnvironmentProviders();
   const providers =
     (environmentId === null ? undefined : providersByEnvironment.get(environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
-  const update = (patch: Partial<CrossReviewSettings>) => updateSettings({ crossReview: patch });
+  const audit = scope === "project";
+  const update = (patch: Partial<CrossReviewChoices>) =>
+    updateSettings({ crossReview: crossReviewChoicesPatch(scope, patch) });
+  const field = (name: keyof CrossReviewChoices) => CHOICE_FIELDS[scope][name];
   const instanceEntries = providerInstanceEntriesFor(providers, allSettings, null).filter((entry) =>
     providers.some(
       (provider) =>
@@ -87,7 +130,7 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
       instanceEntries.some((entry) => entry.instanceId === provider.instanceId),
     ),
     null,
-    settings.reviewers,
+    choices.reviewers,
   );
   const sameKind = (instanceId: string) => {
     const driver = providers.find((provider) => provider.instanceId === instanceId)?.driver;
@@ -95,28 +138,48 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
   };
   const roundsLabel = (rounds: CrossReviewMaxRounds) =>
     rounds === "untilClean"
-      ? gt`Until reviewers find nothing new`
+      ? audit
+        ? gt`Until auditors find nothing new`
+        : gt`Until reviewers find nothing new`
       : gt`${plural({ count: rounds }, { one: part`${{ count: rounds }} round`, other: part`${{ count: rounds }} rounds` })}`;
+  const defaultModelsLabel = audit
+    ? gt`Audit with each provider's default model`
+    : gt`Review with each provider's default model`;
 
   return (
-    <SettingsSection id="cross-review" title={gt`Cross-review`}>
+    <SettingsSection
+      id={audit ? "full-audit" : "cross-review"}
+      title={audit ? gt`Full audit` : gt`Cross-review`}
+      description={
+        audit
+          ? gt`Every agent audits the whole project from scratch, and the thread's agent fixes the findings it agrees with. Start one with Full audit… in a thread's menu, or /audit.`
+          : gt`Other agents review what a thread changed, and its agent fixes the findings it agrees with. Start one with Cross-review… in a thread's menu, or /cross-review.`
+      }
+    >
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}
-        settingField="reviewers"
+        settingField={field("reviewers")}
         mixed={mixed}
-        {...setting("cross-review-reviewers")}
+        {...setting(audit ? "full-audit-reviewers" : "cross-review-reviewers")}
         description={
-          <T>
-            The model and effort each provider reviews with. A thread's own provider sits out unless
-            the next setting is on.
-          </T>
+          audit ? (
+            <T>
+              The model and effort each provider audits with. A thread's own provider sits out
+              unless the next setting is on.
+            </T>
+          ) : (
+            <T>
+              The model and effort each provider reviews with. A thread's own provider sits out
+              unless the next setting is on.
+            </T>
+          )
         }
         resetAction={
-          settings.reviewers.length > 0 ? (
+          choices.reviewers.length > 0 ? (
             <SettingResetButton
-              ariaLabel={gt`Review with each provider's default model`}
-              tooltip={gt`Review with each provider's default model`}
+              ariaLabel={defaultModelsLabel}
+              tooltip={defaultModelsLabel}
               onClick={() => update({ reviewers: [] })}
             />
           ) : null
@@ -127,18 +190,26 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
             <T>No provider is ready to review. Turn one on in Providers.</T>
           </p>
         ) : (
-          <ul className="space-y-1.5 pb-2">
+          <ul className="mt-2 divide-y divide-border/60 pb-1">
             {reviewers.map((reviewer) => (
-              <li key={reviewer.instanceId}>
+              <li
+                key={reviewer.instanceId}
+                className="flex min-h-11 flex-col items-start gap-1.5 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4"
+              >
+                <span className="min-w-0 truncate text-foreground/80 text-sm">
+                  {instanceEntries.find((entry) => entry.instanceId === reviewer.instanceId)
+                    ?.displayName ?? reviewer.instanceId}
+                </span>
                 <CrossReviewerPicker
                   environmentId={environmentId}
                   selection={reviewer}
                   instanceEntries={sameKind(reviewer.instanceId)}
                   providers={providers}
                   settings={allSettings}
+                  className="sm:ms-auto sm:justify-end"
                   triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                   onChange={(next) =>
-                    update({ reviewers: withCrossReviewer(settings.reviewers, providers, next) })
+                    update({ reviewers: withCrossReviewer(choices.reviewers, providers, next) })
                   }
                 />
               </li>
@@ -149,54 +220,76 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}
-        settingField="includeImplementer"
+        settingField={field("includeImplementer")}
         mixed={mixed}
-        {...setting("cross-review-include-implementer")}
+        {...setting(audit ? "full-audit-include-implementer" : "cross-review-include-implementer")}
         description={
-          <T>
-            The thread's own model also reviews, in a thread of its own, so it reads the change
-            without its earlier reasoning.
-          </T>
+          audit ? (
+            <T>
+              The thread's own model also audits, in a thread of its own, so its findings sit beside
+              everyone else's.
+            </T>
+          ) : (
+            <T>
+              The thread's own model also reviews, in a thread of its own, so it reads the change
+              without its earlier reasoning.
+            </T>
+          )
         }
         control={
           <ScopedSwitch
             settingKeys={["crossReview"]}
-            checked={settings.includeImplementer}
+            checked={choices.includeImplementer}
             onCheckedChange={(includeImplementer) => update({ includeImplementer })}
-            aria-label={gt`Also review with the thread's model`}
+            aria-label={
+              audit
+                ? gt`Also audit with the thread's model`
+                : gt`Also review with the thread's model`
+            }
           />
         }
       />
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}
-        settingField="maxRounds"
+        settingField={field("maxRounds")}
         mixed={mixed}
-        {...setting("cross-review-rounds")}
+        {...setting(audit ? "full-audit-rounds" : "cross-review-rounds")}
         description={
-          <T>
-            How many times reviewers look again after the agent applies their findings. A
-            cross-review also ends when they find nothing new.
-          </T>
+          audit ? (
+            <T>
+              How many times auditors look again after the agent applies their findings. Later
+              rounds review only the fixes.
+            </T>
+          ) : (
+            <T>
+              How many times reviewers look again after the agent applies their findings. A
+              cross-review also ends when they find nothing new.
+            </T>
+          )
         }
         resetAction={
-          settings.maxRounds !== DEFAULTS.maxRounds ? (
+          choices.maxRounds !== defaults.maxRounds ? (
             <SettingResetButton
-              ariaLabel={gt`Reset cross-review rounds to default`}
-              onClick={() => update({ maxRounds: DEFAULTS.maxRounds })}
+              ariaLabel={
+                audit
+                  ? gt`Reset full audit rounds to default`
+                  : gt`Reset cross-review rounds to default`
+              }
+              onClick={() => update({ maxRounds: defaults.maxRounds })}
             />
           ) : null
         }
         control={
           <Select
-            value={mixed ? null : String(settings.maxRounds)}
+            value={mixed ? null : String(choices.maxRounds)}
             onValueChange={(value) => {
               const choice = ROUND_CHOICES.find((candidate) => String(candidate) === value);
               if (choice !== undefined) update({ maxRounds: choice });
             }}
           >
             <SelectTrigger size="sm" className="w-full sm:w-auto" aria-label={gt`Rounds`}>
-              <SelectValue>{mixed ? gt`Mixed` : roundsLabel(settings.maxRounds)}</SelectValue>
+              <SelectValue>{mixed ? gt`Mixed` : roundsLabel(choices.maxRounds)}</SelectValue>
             </SelectTrigger>
             <SelectPopup align="end" alignItemWithTrigger={false}>
               {ROUND_CHOICES.map((choice) => (
@@ -211,24 +304,49 @@ function CrossReviewRows({ environmentId }: { readonly environmentId: Environmen
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}
-        settingField="askEachStep"
+        settingField={field("askEachStep")}
         mixed={mixed}
-        {...setting("cross-review-ask-each-step")}
+        {...setting(audit ? "full-audit-ask-each-step" : "cross-review-ask-each-step")}
         description={
-          <T>
-            Pause when reviews come in and after each round, so you choose which findings reach the
-            agent and whether to review again.
-          </T>
+          audit ? (
+            <T>
+              Pause when audits come in and after each round, so you choose which findings reach the
+              agent and whether to audit again.
+            </T>
+          ) : (
+            <T>
+              Pause when reviews come in and after each round, so you choose which findings reach
+              the agent and whether to review again.
+            </T>
+          )
         }
         control={
           <ScopedSwitch
             settingKeys={["crossReview"]}
-            checked={settings.askEachStep}
+            checked={choices.askEachStep}
             onCheckedChange={(askEachStep) => update({ askEachStep })}
-            aria-label={gt`Ask before each step`}
+            aria-label={audit ? gt`Ask before each full audit step` : gt`Ask before each step`}
           />
         }
       />
+    </SettingsSection>
+  );
+}
+
+function ReviewFilesSection() {
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const m = useMessages();
+  const settings = useScopedSettings().crossReview;
+  const updateSettings = useUpdateScopedSettings();
+  const mixed = useScopedSettingsMixed(["crossReview"]);
+  const update = (patch: CrossReviewSettingsPatch) => updateSettings({ crossReview: patch });
+  return (
+    <SettingsSection
+      id="review-files"
+      title={gt`Review files`}
+      description={gt`Where cross-reviews and full audits keep their reports.`}
+    >
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}

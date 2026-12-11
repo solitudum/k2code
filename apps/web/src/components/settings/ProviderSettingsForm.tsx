@@ -140,6 +140,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Additional CLI arguments passed to codex app-server on session start."),
   ],
   [
+    "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use Antigravity's default.",
+    msg(
+      "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use Antigravity's default.",
+    ),
+  ],
+  [
     "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
     msg(
       "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",

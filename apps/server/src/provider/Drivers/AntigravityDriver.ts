@@ -421,6 +421,9 @@ export const AntigravityDriver: ProviderDriver<
       gcpLocation: settings.gcpLocation,
     };
     const authConfigIssue = antigravityAuthConfigIssue(auth);
+    const autoCompactEnvironment = settings.autoCompactAt
+      ? { AGY_CLI_AUTO_COMPACT_OVERRIDE: settings.autoCompactAt }
+      : {};
     const processEnvironment = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment),
     );
@@ -678,7 +681,7 @@ export const AntigravityDriver: ProviderDriver<
           installation: executable,
           profile,
           cwd,
-          baseEnv,
+          baseEnv: { ...baseEnv, ...autoCompactEnvironment },
           auth,
           logFile,
         }),

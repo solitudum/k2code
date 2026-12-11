@@ -239,6 +239,35 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
+  it.effect("copies cross-review choices to full audits once", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const reviewer = { instanceId: "claudeAgent", model: "claude-opus-5-5" };
+      yield* fs.writeFileString(
+        config.settingsPath,
+        JSON.stringify({ crossReview: { reviewers: [reviewer], maxRounds: 2, askEachStep: true } }),
+      );
+
+      const seeded = (yield* service.getSettings).crossReview;
+      assert.deepEqual(seeded.auditReviewers, seeded.reviewers);
+      assert.equal(seeded.auditMaxRounds, 2);
+      assert.isTrue(seeded.auditAskEachStep);
+      assert.isTrue(seeded.auditIncludeImplementer);
+
+      // Back at the default, the audit value is not stored; the saved flag keeps it from being re-copied.
+      yield* service.updateSettings({ crossReview: { maxRounds: 4, auditMaxRounds: 3 } });
+      const persisted = yield* decodeServerSettingsJson(
+        yield* fs.readFileString(config.settingsPath),
+      );
+      assert.isTrue(persisted.crossReviewAuditSeeded);
+      assert.equal(persisted.crossReview.maxRounds, 4);
+      assert.equal(persisted.crossReview.auditMaxRounds, 3);
+      assert.deepEqual(persisted.crossReview.auditReviewers, seeded.reviewers);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
   it.effect("deep merges nested settings updates without dropping siblings", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
