@@ -18,7 +18,7 @@ import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const CrossReviewTool = Tool.make("t3_cross_review", {
   description:
-    "Cross-review a thread's changes: other agents review them, the thread's agent weighs each finding and fixes what it accepts, round after round. start: one for `threadId`; `reviewers`, `includeImplementer`, `maxRounds` and `askEachStep` default to the environment's settings. `scope: \"project\"` runs a full audit instead: every reviewer and the thread's own model audit the whole project from scratch, optionally steered by `focus`, and later rounds review the fixes. status: the thread's latest loops. stop: end `loopId`.",
+    "Cross-review a thread's changes: other agents review them, the thread's agent weighs each finding and fixes what it accepts, round after round. start: one for `threadId`; `reviewers`, `includeImplementer`, `maxRounds` and `askEachStep` default to the environment's settings; `implementerSelection` sets the thread's own review model, on its provider. `scope: \"project\"` runs a full audit instead: every reviewer and the thread's own model audit the whole project from scratch, optionally steered by `focus`, and later rounds review the fixes. status: the thread's latest loops. stop: end `loopId`.",
   parameters: Schema.Struct({
     action: Schema.Literals(["start", "status", "stop"]),
     threadId: Schema.optional(ThreadId),
@@ -28,6 +28,7 @@ const CrossReviewTool = Tool.make("t3_cross_review", {
     ),
     includeImplementer: Schema.optional(Schema.Boolean),
     maxRounds: Schema.optional(CrossReviewMaxRounds),
+    implementerSelection: Schema.optional(ModelSelection),
     askEachStep: Schema.optional(Schema.Boolean),
     scope: Schema.optional(CrossReviewScope),
     focus: Schema.optional(CrossReviewFocus),

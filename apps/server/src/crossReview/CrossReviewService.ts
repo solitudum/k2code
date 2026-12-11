@@ -1015,7 +1015,13 @@ const make = Effect.gen(function* () {
       // A full audit's own agent audits too, so it weighs its findings next to everyone else's.
       const includeImplementer =
         input.includeImplementer ?? (scope === "project" || current.includeImplementer);
-      const reviewers = [...chosen, ...(includeImplementer ? [implementer] : [])]
+      const own = input.implementerSelection ?? implementer;
+      if (own.instanceId !== implementer.instanceId) {
+        return yield* new CrossReviewError({
+          problem: "The thread's own review runs on the thread's provider.",
+        });
+      }
+      const reviewers = [...chosen, ...(includeImplementer ? [own] : [])]
         .filter(
           (selection, index, all) =>
             all.findIndex((other) => sameSelection(other, selection)) === index,

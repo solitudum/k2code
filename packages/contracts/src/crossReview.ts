@@ -352,6 +352,8 @@ export const CrossReviewStartInput = Schema.Struct({
     Schema.Array(ModelSelection).check(Schema.isMaxLength(CROSS_REVIEW_MAX_REVIEWERS)),
   ),
   includeImplementer: Schema.optional(Schema.Boolean),
+  /** The model and options the thread's own review runs with, on the thread's provider; its current ones by default. */
+  implementerSelection: Schema.optional(ModelSelection),
   maxRounds: Schema.optional(CrossReviewMaxRounds),
   askEachStep: Schema.optional(Schema.Boolean),
   /** "project" audits the whole project; the thread's own model then audits too unless told not to. */

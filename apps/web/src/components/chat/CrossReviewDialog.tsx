@@ -173,6 +173,7 @@ function CrossReviewStartDialog({
   // In an audit the thread's own model audits too, so its findings sit beside everyone else's.
   const [includeImplementer, setIncludeImplementer] = useState(audit || saved.includeImplementer);
   const [focus, setFocus] = useState("");
+  const [ownPicked, setOwnPicked] = useState<ModelSelection | null>(null);
   const [maxRounds, setMaxRounds] = useState<CrossReviewMaxRounds>(saved.maxRounds);
   const [askEachStep, setAskEachStep] = useState(saved.askEachStep);
   const [starting, setStarting] = useState(false);
@@ -217,7 +218,12 @@ function CrossReviewStartDialog({
     implementer,
     saved.reviewers,
   );
-  const implementerName = implementer === null ? null : modelName(providers, implementer);
+  const ownReviewer = ownPicked ?? implementer;
+  // The thread's own review stays on its provider; only the model and effort change.
+  const ownEntries = instanceEntries.filter(
+    (entry) => entry.instanceId === implementer?.instanceId,
+  );
+  const implementerName = ownReviewer === null ? null : modelName(providers, ownReviewer);
   const includeImplementerLabel = audit
     ? implementerName === null
       ? gt`Also audit with this thread's model`
@@ -250,6 +256,7 @@ function CrossReviewStartDialog({
     void startCrossReview(threadRef, {
       ...(picked === null ? {} : { reviewers: picked }),
       includeImplementer,
+      ...(includeImplementer && ownPicked !== null ? { implementerSelection: ownPicked } : {}),
       maxRounds,
       askEachStep,
       ...(audit ? { scope } : {}),
@@ -406,22 +413,35 @@ function CrossReviewStartDialog({
               </div>
             </section>
 
-            <label className="flex cursor-pointer items-start justify-between gap-4 text-sm">
-              <span className="min-w-0 space-y-0.5">
-                <span className="block font-medium">{includeImplementerLabel}</span>
-                <span className="block text-muted-foreground text-xs">
-                  {audit
-                    ? gt`In a thread of its own, so it reads the project with fresh eyes.`
-                    : gt`In a thread of its own, so it reads the change without its earlier reasoning.`}
+            <div className="space-y-2">
+              <label className="flex cursor-pointer items-start justify-between gap-4 text-sm">
+                <span className="min-w-0 space-y-0.5">
+                  <span className="block font-medium">{includeImplementerLabel}</span>
+                  <span className="block text-muted-foreground text-xs">
+                    {audit
+                      ? gt`In a thread of its own, so it reads the project with fresh eyes.`
+                      : gt`In a thread of its own, so it reads the change without its earlier reasoning.`}
+                  </span>
                 </span>
-              </span>
-              <Switch
-                aria-label={includeImplementerLabel}
-                checked={includeImplementer}
-                disabled={starting}
-                onCheckedChange={setIncludeImplementer}
-              />
-            </label>
+                <Switch
+                  aria-label={includeImplementerLabel}
+                  checked={includeImplementer}
+                  disabled={starting}
+                  onCheckedChange={setIncludeImplementer}
+                />
+              </label>
+              {includeImplementer && ownReviewer !== null && ownEntries.length > 0 ? (
+                <CrossReviewerPicker
+                  environmentId={threadRef.environmentId}
+                  selection={ownReviewer}
+                  instanceEntries={ownEntries}
+                  providers={providers}
+                  settings={settings}
+                  disabled={starting}
+                  onChange={setOwnPicked}
+                />
+              ) : null}
+            </div>
 
             <div className="flex items-center justify-between gap-4 text-sm">
               <span className="font-medium" id="cross-review-rounds">
