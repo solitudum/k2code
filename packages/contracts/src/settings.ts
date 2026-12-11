@@ -950,6 +950,9 @@ const antigravityGcpFieldVisibility = {
   values: ["oauth-business", "agent-platform"],
 } satisfies ProviderSettingsFormAnnotation["visibleWhen"];
 
+// agy also takes 800K or 0.5M; a percentage fits every model it runs, whatever its window.
+const ANTIGRAVITY_AUTO_COMPACT_AT_PATTERN = /^(?:|[5-9]\d{4}|[1-9]\d{5,6}|(?:[1-9]\d|100)%)$/;
+
 export const AntigravitySettings = makeProviderSettingsSchema(
   {
     enabled: Schema.Boolean.pipe(
@@ -1016,12 +1019,23 @@ export const AntigravitySettings = makeProviderSettingsSchema(
         providerSettingsForm: { placeholder: "Automatic", clearWhenEmpty: "persist" },
       }),
     ),
+    autoCompactAt: TrimmedString.check(Schema.isPattern(ANTIGRAVITY_AUTO_COMPACT_AT_PATTERN)).pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Auto-compact after",
+        description:
+          "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use Antigravity's default.",
+        providerSettingsForm: { placeholder: "e.g. 300000 or 80%", clearWhenEmpty: "omit" },
+      }),
+    ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
-  { order: ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath"] },
+  {
+    order: ["authMethod", "apiKey", "gcpProject", "gcpLocation", "binaryPath", "autoCompactAt"],
+  },
 );
 export type AntigravitySettings = typeof AntigravitySettings.Type;
 
