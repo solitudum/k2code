@@ -143,9 +143,9 @@ export function ComposerSpeechButton(props: {
         onClick={() => {
           if (!props.disabled) props.onStart();
         }}
-        className="shrink-0"
+        className={cn("shrink-0", props.size !== "compact" && "sm:size-6")}
       >
-        <MicIcon />
+        <MicIcon className={props.size === "compact" ? undefined : "size-4.5 sm:size-3.5"} />
       </Button>
     </ShortcutTooltip>
   );
