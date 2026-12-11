@@ -31,6 +31,16 @@ With **Ask before each step** on:
 
 **Copy as Markdown** in the details copies the whole cross-review, ready to paste into a pull request or an issue.
 
+## Full audit
+
+A full audit reads the whole project from scratch instead of what a thread changed. Each reviewer, and the thread's own model unless you turn it off, audits the project on its own. The thread's agent then weighs all the findings, its own included, fixes the ones it agrees with and says why it rejected or deferred the rest. Later rounds review those fixes, as in a cross-review.
+
+- **Menu**: Choose **Full audit…** in the thread's menu. **Focus** tells every auditor what to look at most closely, such as the sign-in flow or how data is saved.
+- **Composer**: Type `/audit`, or `/audit` followed by a focus, and press Enter. It starts right away with your saved choices.
+- **Mobile**: Choose **Full audit** in the thread menu. It starts with your saved choices and no focus.
+
+A full audit needs no changes to start, so any thread in the project can run one; its agent makes the fixes there. Each auditor reports at most 40 findings, the most severe first, so a focus helps in a large project. Reading a whole project takes longer and uses more of each provider's usage than a cross-review.
+
 ## Review files
 
 **Settings → Chat → Cross-review → Review files** saves each review as Markdown in the project, in **Review folder** (`docs/reviews` by default):

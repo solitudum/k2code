@@ -35,6 +35,17 @@ export const CrossReviewMaxRounds = Schema.Union([
 ]);
 export type CrossReviewMaxRounds = typeof CrossReviewMaxRounds.Type;
 
+/** What a loop reviews: what the thread changed, or the whole project from scratch (a full audit). */
+export const CrossReviewScope = Schema.Literals(["changes", "project"]);
+export type CrossReviewScope = typeof CrossReviewScope.Type;
+
+export const CROSS_REVIEW_FOCUS_MAX_LENGTH = 2000;
+
+/** What a full audit should look at most closely, in the user's words. */
+export const CrossReviewFocus = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(CROSS_REVIEW_FOCUS_MAX_LENGTH),
+);
+
 /** Where review files go: nowhere, the workspace but kept out of Git, or the workspace for Git. */
 export const CrossReviewFilesMode = Schema.Literals(["off", "local", "git"]);
 export type CrossReviewFilesMode = typeof CrossReviewFilesMode.Type;
@@ -137,6 +148,10 @@ export const CrossReviewLoopConfig = Schema.Struct({
   askEachStep: Schema.Boolean,
   files: CrossReviewFilesMode,
   folder: ReviewFolder,
+  scope: CrossReviewScope.pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed<CrossReviewScope>("changes")),
+  ),
+  focus: Schema.optionalKey(CrossReviewFocus),
 });
 export type CrossReviewLoopConfig = typeof CrossReviewLoopConfig.Type;
 
@@ -339,6 +354,10 @@ export const CrossReviewStartInput = Schema.Struct({
   includeImplementer: Schema.optional(Schema.Boolean),
   maxRounds: Schema.optional(CrossReviewMaxRounds),
   askEachStep: Schema.optional(Schema.Boolean),
+  /** "project" audits the whole project; the thread's own model then audits too unless told not to. */
+  scope: Schema.optional(CrossReviewScope),
+  /** Only for a full audit. */
+  focus: Schema.optional(CrossReviewFocus),
 });
 export type CrossReviewStartInput = typeof CrossReviewStartInput.Type;
 
