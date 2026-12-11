@@ -2963,10 +2963,10 @@ export default function ChatView(props: ChatViewProps) {
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
+  const composerContextWindow =
+    pendingHandoff === null && !freshSessionPending ? activeContextWindow : null;
   const resumeCompactionTokens =
-    activeContextWindow &&
-    pendingHandoff === null &&
-    !freshSessionPending &&
+    composerContextWindow &&
     resolveIdleCompaction(
       settings,
       activeProviderInstanceId ?? ProviderInstanceId.make("claudeAgent"),
@@ -2978,12 +2978,12 @@ export default function ChatView(props: ChatViewProps) {
     multipleModelSelections === null &&
     shouldOfferResumeCompaction({
       provider: selectedProvider,
-      usedTokens: activeContextWindow.usedTokens,
-      updatedAt: activeContextWindow.updatedAt,
+      usedTokens: composerContextWindow.usedTokens,
+      updatedAt: composerContextWindow.updatedAt,
       promptCacheTtlMs: activeThreadLiveTokenUsage?.promptCacheTtlMs,
       now: `${nowMinute}:00.000Z`,
     })
-      ? activeContextWindow.usedTokens
+      ? composerContextWindow.usedTokens
       : null;
   const [fullHistoryThreadKeys, setFullHistoryThreadKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -4382,6 +4382,12 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
+                                contextUsedTokens={composerContextWindow?.usedTokens}
+                                contextMaxTokens={composerContextWindow?.maxTokens}
+                                contextUsedPercentage={composerContextWindow?.usedPercentage}
+                                contextAutoCompactThreshold={
+                                  composerContextWindow?.autoCompactThreshold
+                                }
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}
