@@ -164,6 +164,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as CrossReview from "./crossReview/CrossReviewService.ts";
+import * as Design from "./design/DesignService.ts";
 import * as Workflows from "./workflows/Workflows.ts";
 import * as WorkflowRuntime from "./workflows/WorkflowRuntime.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
@@ -2070,6 +2071,7 @@ export const layerWsRpc = (
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const crossReview = yield* CrossReview.CrossReviewService;
+      const design = yield* Design.DesignService;
       const workflows = yield* Workflows.Workflows;
       const workflowDefinitions = yield* WorkflowRuntime.WorkflowDefinitions;
       // The service's messages are built from its own attributes, so they are safe to send.
@@ -3204,6 +3206,10 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
         [WS_METHODS.crossReviewRespond]: (input) => crossReview.respond(input),
+        [WS_METHODS.designSubscribeThread]: (input) => design.subscribeThread(input),
+        [WS_METHODS.designEditText]: (input) => design.editText(input),
+        [WS_METHODS.designMoveBoard]: (input) => design.moveBoard(input),
+        [WS_METHODS.designRemoveBoard]: (input) => design.removeBoard(input),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),
@@ -4090,6 +4096,7 @@ export const layerWsRpc = (
               input.resource._tag === "native-app-icon" ||
               input.resource._tag === "environment-theme-background" ||
               input.resource._tag === "tool-output-image" ||
+              input.resource._tag === "design-board" ||
               input.resource._tag === SOURCE_CONTROL_MEDIA_ASSET ||
               // A network path is served only from the thread's project, looked up below.
               (input.resource._tag === "media-file" &&

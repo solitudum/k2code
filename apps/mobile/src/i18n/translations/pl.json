@@ -15316,5 +15316,23 @@
   "b049c0ebc0dc0bcb": "Pełny audyt zatrzymany",
   "bd35bf68e923c403": "Pełny audyt zatrzymany: nie nadszedł żaden audyt",
   "1fffdf5e7b24b7d9": "Pełny audyt nie powiódł się",
-  "df1f54fca9a20b32": "Pełny audyt zakończony"
+  "df1f54fca9a20b32": "Pełny audyt zakończony",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Pracowano na płótnie projektowym",
+        "few": ["Pracowano na płótnie projektowym w ", ["count"], " krokach"],
+        "many": ["Pracowano na płótnie projektowym w ", ["count"], " krokach"],
+        "other": ["Pracowano na płótnie projektowym w ", ["count"], " kroku"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Próbowano pracować na płótnie projektowym",
+  "32f47ed89434ad8f": "Projekt",
+  "4db74c50f48aa67f": "Zaprojektuj to na płótnie projektowym: ",
+  "47bca3b6bfacba11": "Pokaż płótno projektowe",
+  "34162805805d30c8": "Poproś agenta o rysowanie na płótnie projektowym",
+  "cf9a7c662d8d7a9e": "Poproś agenta, by coś zaprojektował, albo zacznij wiadomość od /design. Jego plansze pojawią się tutaj."
 }

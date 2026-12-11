@@ -1136,6 +1136,21 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "design": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Worked on the design canvas`,
+                other: part`Worked on the design canvas in ${{ count }} steps`,
+              },
+            )}`,
+          )
+        : resolve(msg`Tried to work on the design canvas`);
+      break;
+    }
     case "send-to-user": {
       const count = selected.length;
       label = done

@@ -14069,5 +14069,21 @@
   "b049c0ebc0dc0bcb": "Fullständig granskning stoppad",
   "bd35bf68e923c403": "Fullständig granskning stoppad: ingen granskning kom tillbaka",
   "1fffdf5e7b24b7d9": "Den fullständiga granskningen misslyckades",
-  "df1f54fca9a20b32": "Fullständig granskning klar"
+  "df1f54fca9a20b32": "Fullständig granskning klar",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Arbetade på designduken",
+        "other": ["Arbetade på designduken i ", ["count"], " steg"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Försökte arbeta på designduken",
+  "32f47ed89434ad8f": "Design",
+  "4db74c50f48aa67f": "Designa det här på designduken: ",
+  "47bca3b6bfacba11": "Visa designduken",
+  "34162805805d30c8": "Be agenten rita på designduken",
+  "cf9a7c662d8d7a9e": "Be agenten designa något, eller börja ett meddelande med /design. Dess tavlor visas här."
 }

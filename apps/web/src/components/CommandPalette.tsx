@@ -80,6 +80,7 @@ import {
   LinkIcon,
   MessageSquareIcon,
   PaletteIcon,
+  PenToolIcon,
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
@@ -130,6 +131,7 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
+import { canDesignAtom } from "../state/design";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
@@ -575,6 +577,9 @@ function OpenCommandPaletteDialog(props: {
   );
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
+  );
+  const canDesignActiveThread = useAtomValue(
+    canDesignAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
   const activeThreadReferenceCopyTarget =
     referenceThreadRef === null || (pathname === "/pull-requests" && !openPanelPullRequestUrl)
@@ -1747,6 +1752,20 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
+      },
+    });
+  }
+
+  if (activeThread != null && canDesignActiveThread) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:open-design-canvas",
+      searchTerms: ["design", "canvas", "boards", "mockup", "panel"],
+      title: gt`Show design canvas`,
+      icon: <PenToolIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        useRightPanelStore.getState().open(threadRef, "design");
       },
     });
   }

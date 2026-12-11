@@ -23215,5 +23215,37 @@
   "77cf869866e6b93f": "Add the models the lead can hand work to. Each can run on its own account and effort.",
   "5c9f42e61e834f2e": "Remove member",
   "ef5bdad1dc3b9333": "Change the lead with the composer's model picker.",
-  "2204aec5bd4be989": "Add member"
+  "2204aec5bd4be989": "Add member",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Worked on the design canvas",
+        "other": ["Worked on the design canvas in ", ["count"], " steps"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Tried to work on the design canvas",
+  "32f47ed89434ad8f": "Design",
+  "3c9809a66b47819b": "See the agent's designs, move them, retype text and comment.",
+  "4db74c50f48aa67f": "Design this on the design canvas: ",
+  "34162805805d30c8": "Ask the agent to draw on the design canvas",
+  "1f55eba47365a74e": "No designs yet",
+  "9a2e5c272a682de7": "Ask the agent to design something, or start a message with /design. Its boards appear here, where you can move them, retype their text and comment on any element.",
+  "6ba2db9af32abb02": "Text not saved",
+  "785612804ee87976": "Board not moved",
+  "6b0c9a67d4b82bf6": "Board not deleted",
+  "d077b51d0ce8b287": "Delete board",
+  "be7f40b9c2545a8f": "Fit all boards",
+  "ec24ab6be24df157": "Download HTML",
+  "7f3a5fc3c5941a52": "Delete this board?",
+  "b50cfe4f0d58c55d": [
+    "\"",
+    ["title"],
+    "\" and your text edits on it will be gone. The agent can draw it again if you ask."
+  ],
+  "5f35021e1c9329ed": "What should change here?",
+  "8952c7b5414527c2": "Add to message",
+  "47bca3b6bfacba11": "Show design canvas"
 }

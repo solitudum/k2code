@@ -23527,5 +23527,37 @@
   "77cf869866e6b93f": "Adicione os modelos para os quais o líder pode passar trabalho. Cada um pode rodar com sua própria conta e esforço.",
   "5c9f42e61e834f2e": "Remover membro",
   "ef5bdad1dc3b9333": "Troque o líder no seletor de modelo do editor de mensagens.",
-  "2204aec5bd4be989": "Adicionar membro"
+  "2204aec5bd4be989": "Adicionar membro",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Trabalhou na tela de design",
+        "other": ["Trabalhou na tela de design em ", ["count"], " etapas"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Tentou trabalhar na tela de design",
+  "32f47ed89434ad8f": "Design",
+  "3c9809a66b47819b": "Veja os designs do agente, mova-os, reescreva o texto e comente.",
+  "4db74c50f48aa67f": "Crie isto na tela de design: ",
+  "34162805805d30c8": "Peça ao agente para desenhar na tela de design",
+  "1f55eba47365a74e": "Nenhum design ainda",
+  "9a2e5c272a682de7": "Peça ao agente para criar um design ou comece uma mensagem com /design. Os quadros dele aparecem aqui, onde você pode movê-los, reescrever o texto e comentar qualquer elemento.",
+  "6ba2db9af32abb02": "Texto não salvo",
+  "785612804ee87976": "Quadro não movido",
+  "6b0c9a67d4b82bf6": "Quadro não excluído",
+  "d077b51d0ce8b287": "Excluir quadro",
+  "be7f40b9c2545a8f": "Ajustar todos os quadros",
+  "ec24ab6be24df157": "Baixar HTML",
+  "7f3a5fc3c5941a52": "Excluir este quadro?",
+  "b50cfe4f0d58c55d": [
+    "\"",
+    ["title"],
+    "\" e suas edições de texto nele serão perdidos. O agente pode desenhá-lo de novo se você pedir."
+  ],
+  "5f35021e1c9329ed": "O que deve mudar aqui?",
+  "8952c7b5414527c2": "Adicionar à mensagem",
+  "47bca3b6bfacba11": "Mostrar tela de design"
 }

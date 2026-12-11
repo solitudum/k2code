@@ -492,6 +492,8 @@ export interface ChatComposerProps {
   onCrossReview?: (() => void) | undefined;
   /** Starts a full audit with the saved settings and an optional focus note. */
   onFullAudit?: ((focus: string | undefined) => void) | undefined;
+  /** Set where `/design` can ask for the design canvas; opens the Design tab where there is one. */
+  onOpenDesign?: (() => void) | undefined;
   environmentUnavailable: {
     readonly label: string;
     readonly connection: EnvironmentConnectionPresentation;
@@ -1426,6 +1428,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     freshSessionAvailable: props.onFreshSession !== undefined,
     crossReviewAvailable: props.onCrossReview !== undefined,
     fullAuditAvailable: props.onFullAudit !== undefined,
+    designAvailable: props.onOpenDesign !== undefined,
     compactSlashCommandAvailable,
     selectedProvider,
     selectedProviderSkills,
@@ -2403,6 +2406,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (applied) {
           setComposerHighlightedItemId(null);
           props.onFreshSession?.();
+        }
+        return;
+      }
+      if (item.command === "design") {
+        const applied = applyPromptReplacement(
+          trigger.rangeStart,
+          trigger.rangeEnd,
+          gt`Design this on the design canvas: `,
+          { expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd) },
+        );
+        if (applied) {
+          setComposerHighlightedItemId(null);
+          props.onOpenDesign?.();
         }
         return;
       }

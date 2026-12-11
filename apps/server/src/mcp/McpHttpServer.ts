@@ -106,6 +106,8 @@ import {
 } from "./toolkits/preview/tools.ts";
 import * as CrossReviewHandlers from "./toolkits/crossReview/handlers.ts";
 import { CrossReviewToolkit } from "./toolkits/crossReview/tools.ts";
+import * as DesignHandlers from "./toolkits/design/handlers.ts";
+import { DesignToolkit } from "./toolkits/design/tools.ts";
 import * as WorktreeHandlers from "./toolkits/worktree/handlers.ts";
 import { WorktreeToolkit } from "./toolkits/worktree/tools.ts";
 import * as WorktreeMcpService from "./WorktreeMcpService.ts";
@@ -1579,6 +1581,7 @@ export const layerOrchestratorToolkit = toolkitRegistration(
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
 const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 const layerCrossReviewToolkit = toolkitRegistration(CrossReviewToolkit, CrossReviewHandlers.layer);
+const layerDesignToolkit = toolkitRegistration(DesignToolkit, DesignHandlers.layer);
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
@@ -1677,6 +1680,7 @@ export const layerTools = Layer.mergeAll(
   layerThreadToolkit,
   layerWorkflowToolkit,
   layerCrossReviewToolkit,
+  layerDesignToolkit,
   layerAttachmentToolkit,
   layerProjectRegistration,
   layerFeedbackToolkit,

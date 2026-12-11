@@ -14272,5 +14272,21 @@
   "b049c0ebc0dc0bcb": "Audit complet arrêté",
   "bd35bf68e923c403": "Audit complet arrêté : aucun audit n’est revenu",
   "1fffdf5e7b24b7d9": "Échec de l’audit complet",
-  "df1f54fca9a20b32": "Audit complet terminé"
+  "df1f54fca9a20b32": "Audit complet terminé",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "A travaillé sur le canevas de design",
+        "other": ["A travaillé sur le canevas de design en ", ["count"], " étapes"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "A tenté de travailler sur le canevas de design",
+  "32f47ed89434ad8f": "Design",
+  "4db74c50f48aa67f": "Conçois ceci sur le canevas de design : ",
+  "47bca3b6bfacba11": "Afficher le canevas de design",
+  "34162805805d30c8": "Demander à l’agent de dessiner sur le canevas de design",
+  "cf9a7c662d8d7a9e": "Demandez à l’agent de concevoir quelque chose ou commencez un message par /design. Ses planches apparaissent ici."
 }

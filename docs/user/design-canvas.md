@@ -1,0 +1,26 @@
+# Design canvas
+
+An agent can draw designs, such as screens, layouts and variations, on a canvas that belongs to the thread. You view the boards in the **Design** tab of the right panel, move them around, retype their text and comment on any element. The agent reads your changes before it edits a board again.
+
+## Start a design
+
+- Ask the agent to design something, or start a message with `/design`. `/design` opens the Design tab and tells the agent to draw on the canvas.
+- Open the Design tab yourself from the right panel's add menu or with **Show design canvas** in the command palette. When the right panel is closed, it also opens on the Design tab when the agent draws a new board.
+
+A one-off chart or diagram still appears in the reply as a [visual reply](./html-renders.md); the canvas is for design work you will iterate on.
+
+## Work on boards
+
+- **Pan and zoom**: drag the empty canvas, scroll, or pinch. The buttons in the corner zoom and fit every board.
+- **Move a board**: drag its title.
+- **Retype text**: double-click a heading, paragraph or button label, type, and press `Enter`. `Esc` cancels. Only an element that holds just text can be retyped; ask the agent for anything else.
+- **Comment**: click an element and write what should change. **Add to message** puts the comment in the composer, tied to that element, so you can collect several before you send them.
+- **Download or delete**: hover a board's title. Downloads are the board's own HTML file. Deleting asks first and cannot be undone, but the agent can draw the board again.
+
+If the agent changes a board while you retype its text, your edit is refused with **Text not saved** and the board reloads with the agent's version.
+
+## Limits
+
+- Boards are static HTML and CSS. Scripts do not run, and images must be `https` or `data:` URLs.
+- Each thread has its own canvas. Forking a thread, rolling it back or moving it to another environment leaves the canvas where it was. Deleting the thread deletes its canvas.
+- On mobile, `/design` also asks the agent to draw on the canvas, and the paintbrush button in a thread's header opens its boards once it has some. Tap a board to see it alone and pinch to zoom. Moving, retyping and commenting are only on web and desktop.

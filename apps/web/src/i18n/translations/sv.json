@@ -23360,5 +23360,37 @@
   "77cf869866e6b93f": "Lägg till modellerna som ledaren kan lämna arbete till. Var och en kan köras med eget konto och egen ansträngning.",
   "5c9f42e61e834f2e": "Ta bort medlem",
   "ef5bdad1dc3b9333": "Byt ledare med modellväljaren i inmatningsfältet.",
-  "2204aec5bd4be989": "Lägg till medlem"
+  "2204aec5bd4be989": "Lägg till medlem",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Arbetade på designduken",
+        "other": ["Arbetade på designduken i ", ["count"], " steg"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Försökte arbeta på designduken",
+  "32f47ed89434ad8f": "Design",
+  "3c9809a66b47819b": "Se agentens designer, flytta dem, skriv om text och kommentera.",
+  "4db74c50f48aa67f": "Designa det här på designduken: ",
+  "34162805805d30c8": "Be agenten rita på designduken",
+  "1f55eba47365a74e": "Inga designer än",
+  "9a2e5c272a682de7": "Be agenten designa något, eller börja ett meddelande med /design. Dess tavlor visas här, där du kan flytta dem, skriva om texten och kommentera vilket element som helst.",
+  "6ba2db9af32abb02": "Texten sparades inte",
+  "785612804ee87976": "Tavlan flyttades inte",
+  "6b0c9a67d4b82bf6": "Tavlan togs inte bort",
+  "d077b51d0ce8b287": "Ta bort tavla",
+  "be7f40b9c2545a8f": "Visa alla tavlor",
+  "ec24ab6be24df157": "Ladda ned HTML",
+  "7f3a5fc3c5941a52": "Ta bort den här tavlan?",
+  "b50cfe4f0d58c55d": [
+    "”",
+    ["title"],
+    "” och dina textändringar i den försvinner. Agenten kan rita den igen om du ber om det."
+  ],
+  "5f35021e1c9329ed": "Vad ska ändras här?",
+  "8952c7b5414527c2": "Lägg till i meddelandet",
+  "47bca3b6bfacba11": "Visa designduken"
 }

@@ -14207,5 +14207,21 @@
   "b049c0ebc0dc0bcb": "Auditoria completa interrompida",
   "bd35bf68e923c403": "Auditoria completa interrompida: nenhuma auditoria voltou",
   "1fffdf5e7b24b7d9": "A auditoria completa falhou",
-  "df1f54fca9a20b32": "Auditoria completa concluída"
+  "df1f54fca9a20b32": "Auditoria completa concluída",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Trabalhou na tela de design",
+        "other": ["Trabalhou na tela de design em ", ["count"], " etapas"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Tentou trabalhar na tela de design",
+  "32f47ed89434ad8f": "Design",
+  "4db74c50f48aa67f": "Crie isto na tela de design: ",
+  "47bca3b6bfacba11": "Mostrar tela de design",
+  "34162805805d30c8": "Peça ao agente para desenhar na tela de design",
+  "cf9a7c662d8d7a9e": "Peça ao agente para criar um design ou comece uma mensagem com /design. Os quadros dele aparecem aqui."
 }

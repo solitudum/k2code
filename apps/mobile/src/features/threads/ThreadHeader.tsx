@@ -1,3 +1,4 @@
+import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
@@ -11,6 +12,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { useDesignBoards } from "../../state/design";
 import { serverEnvironment } from "../../state/server";
 import { shellEnvironment } from "../../state/shell";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
@@ -46,9 +48,14 @@ export function ThreadHeader(props: {
   readonly onOpenAgentsInspector?: () => void;
   /** Set for a thread that can be cross-reviewed: a server thread that is not a side chat. */
   readonly crossReviewThreadRef?: ScopedThreadRef | null;
+  /** Set for a server thread, whose design boards the header can open. */
+  readonly designThreadRef?: ScopedThreadRef | null;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const navigation = useNavigation();
+  const designThreadRef = props.designThreadRef ?? null;
+  const designBoards = useDesignBoards(designThreadRef);
   const goBack = useWorkspaceBackNavigation();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
@@ -74,6 +81,18 @@ export function ThreadHeader(props: {
       selected: agentsVisible,
       separateBackground: false,
       onPress: agentsVisible ? toggleAuxiliaryPane : props.onOpenAgentsInspector,
+    });
+  }
+  if (designThreadRef !== null && (designBoards?.length ?? 0) > 0) {
+    actions.push({
+      accessibilityLabel: gt`Show design canvas`,
+      icon: "paintbrush",
+      separateBackground: false,
+      onPress: () =>
+        navigation.navigate("ThreadDesign", {
+          environmentId: String(designThreadRef.environmentId),
+          threadId: String(designThreadRef.threadId),
+        }),
     });
   }
   if (props.hasThreadCwd) {

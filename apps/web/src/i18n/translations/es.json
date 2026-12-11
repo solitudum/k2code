@@ -23518,5 +23518,37 @@
   "77cf869866e6b93f": "Añade los modelos a los que el líder puede pasar trabajo. Cada uno puede usar su propia cuenta y esfuerzo.",
   "5c9f42e61e834f2e": "Quitar miembro",
   "ef5bdad1dc3b9333": "Cambia el líder con el selector de modelo del cuadro de mensaje.",
-  "2204aec5bd4be989": "Añadir miembro"
+  "2204aec5bd4be989": "Añadir miembro",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Trabajó en el lienzo de diseño",
+        "other": ["Trabajó en el lienzo de diseño en ", ["count"], " pasos"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Intentó trabajar en el lienzo de diseño",
+  "32f47ed89434ad8f": "Diseño",
+  "3c9809a66b47819b": "Mira los diseños del agente, muévelos, reescribe el texto y comenta.",
+  "4db74c50f48aa67f": "Diseña esto en el lienzo de diseño: ",
+  "34162805805d30c8": "Pide al agente que dibuje en el lienzo de diseño",
+  "1f55eba47365a74e": "Aún no hay diseños",
+  "9a2e5c272a682de7": "Pide al agente que diseñe algo o empieza un mensaje con /design. Sus tableros aparecen aquí, donde puedes moverlos, reescribir su texto y comentar cualquier elemento.",
+  "6ba2db9af32abb02": "Texto no guardado",
+  "785612804ee87976": "Tablero no movido",
+  "6b0c9a67d4b82bf6": "Tablero no eliminado",
+  "d077b51d0ce8b287": "Eliminar tablero",
+  "be7f40b9c2545a8f": "Ajustar todos los tableros",
+  "ec24ab6be24df157": "Descargar HTML",
+  "7f3a5fc3c5941a52": "¿Eliminar este tablero?",
+  "b50cfe4f0d58c55d": [
+    "Se perderán «",
+    ["title"],
+    "» y tus ediciones de texto. El agente puede volver a dibujarlo si se lo pides."
+  ],
+  "5f35021e1c9329ed": "¿Qué debería cambiar aquí?",
+  "8952c7b5414527c2": "Añadir al mensaje",
+  "47bca3b6bfacba11": "Mostrar lienzo de diseño"
 }

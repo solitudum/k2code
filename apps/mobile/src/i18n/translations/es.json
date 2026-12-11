@@ -14226,5 +14226,21 @@
   "b049c0ebc0dc0bcb": "Auditoría completa detenida",
   "bd35bf68e923c403": "Auditoría completa detenida: no llegó ninguna auditoría",
   "1fffdf5e7b24b7d9": "La auditoría completa falló",
-  "df1f54fca9a20b32": "Auditoría completa terminada"
+  "df1f54fca9a20b32": "Auditoría completa terminada",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Trabajó en el lienzo de diseño",
+        "other": ["Trabajó en el lienzo de diseño en ", ["count"], " pasos"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Intentó trabajar en el lienzo de diseño",
+  "32f47ed89434ad8f": "Diseño",
+  "4db74c50f48aa67f": "Diseña esto en el lienzo de diseño: ",
+  "47bca3b6bfacba11": "Mostrar lienzo de diseño",
+  "34162805805d30c8": "Pide al agente que dibuje en el lienzo de diseño",
+  "cf9a7c662d8d7a9e": "Pide al agente que diseñe algo o empieza un mensaje con /design. Sus tableros aparecen aquí."
 }
