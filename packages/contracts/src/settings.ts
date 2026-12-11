@@ -760,6 +760,9 @@ export function makeProviderSettingsSchema<const Fields extends Schema.Struct.Fi
   );
 }
 
+// At 10,000 Codex compacted before every turn: its own instructions and tools nearly fill that.
+const CODEX_AUTO_COMPACT_TOKEN_LIMIT_PATTERN = /^(?:|[5-9]\d{4}|[1-9]\d{5,6})$/;
+
 export const CodexSettings = makeProviderSettingsSchema(
   {
     setupMode: Schema.optionalKey(Schema.Literals(["managed", "existing"])).pipe(
@@ -810,13 +813,27 @@ export const CodexSettings = makeProviderSettingsSchema(
         description: "Additional CLI arguments passed to codex app-server on session start.",
       }),
     ),
+    autoCompactTokenLimit: TrimmedString.check(
+      Schema.isPattern(CODEX_AUTO_COMPACT_TOKEN_LIMIT_PATTERN),
+    ).pipe(
+      Schema.withDecodingDefault(Effect.succeed("")),
+      Schema.annotateKey({
+        title: "Auto-compact after",
+        description:
+          "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
+        providerSettingsForm: {
+          placeholder: "e.g. 200000",
+          clearWhenEmpty: "omit",
+        },
+      }),
+    ),
     customModels: Schema.Array(CustomModelSetting).pipe(
       Schema.withDecodingDefault(Effect.succeed([])),
       Schema.annotateKey({ providerSettingsForm: { hidden: true } }),
     ),
   },
   {
-    order: ["binaryPath", "homePath", "shadowHomePath", "launchArgs"],
+    order: ["binaryPath", "homePath", "shadowHomePath", "autoCompactTokenLimit", "launchArgs"],
   },
 );
 export type CodexSettings = typeof CodexSettings.Type;

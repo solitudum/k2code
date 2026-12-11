@@ -140,6 +140,12 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Additional CLI arguments passed to codex app-server on session start."),
   ],
   [
+    "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
+    msg(
+      "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
+    ),
+  ],
+  [
     "Path to the Claude binary used by this instance.",
     msg("Path to the Claude binary used by this instance."),
   ],
@@ -574,6 +580,8 @@ interface ProviderSettingsFormProps {
   readonly managed?: { readonly keys: ReadonlySet<string>; readonly reason: string } | undefined;
   /** Where the secret providers offered for `SettingsSecretValue` fields are configured. */
   readonly environmentId?: EnvironmentId | undefined;
+  /** Shows only these config keys. */
+  readonly only?: ReadonlyArray<string> | undefined;
 }
 
 function SecretSettingsControl({
@@ -964,9 +972,12 @@ export function ProviderSettingsForm({
   onChange,
   managed,
   environmentId,
+  only,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve);
+  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve).filter(
+    (field) => only === undefined || only.includes(field.key),
+  );
   const isLocalAcp =
     definition.driverKind === "acpRegistry" &&
     readProviderConfigString(value, "source") === "local";
