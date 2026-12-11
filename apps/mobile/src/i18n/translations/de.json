@@ -14263,5 +14263,21 @@
   "b049c0ebc0dc0bcb": "Vollständiges Audit gestoppt",
   "bd35bf68e923c403": "Vollständiges Audit gestoppt: Es kam kein Audit zurück",
   "1fffdf5e7b24b7d9": "Vollständiges Audit fehlgeschlagen",
-  "df1f54fca9a20b32": "Vollständiges Audit abgeschlossen"
+  "df1f54fca9a20b32": "Vollständiges Audit abgeschlossen",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "An der Design-Leinwand gearbeitet",
+        "other": ["In ", ["count"], " Schritten an der Design-Leinwand gearbeitet"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Versucht, an der Design-Leinwand zu arbeiten",
+  "32f47ed89434ad8f": "Design",
+  "4db74c50f48aa67f": "Entwirf das auf der Design-Leinwand: ",
+  "47bca3b6bfacba11": "Design-Leinwand anzeigen",
+  "34162805805d30c8": "Den Agenten auf der Design-Leinwand zeichnen lassen",
+  "cf9a7c662d8d7a9e": "Bitte den Agenten, etwas zu entwerfen, oder beginne eine Nachricht mit /design. Seine Boards erscheinen hier."
 }

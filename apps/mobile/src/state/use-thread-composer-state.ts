@@ -89,6 +89,7 @@ import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { appAtomRegistry } from "./atom-registry";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
+import { designCommandPrompt, fillDesignPrompt } from "../features/design/designCommand";
 import {
   composerAttachmentUploadBlockReason,
   composerAttachmentUploadsAtom,
@@ -666,14 +667,20 @@ export function useThreadComposerState(input: {
     const draft = getComposerDraftSnapshot(threadKey);
     if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
     const thread = selectedThreadShell;
-    const text = trimMessageText(draft.text);
+    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
+    // A redirect's text answers its approval, so `/design` there is that text, not the command.
+    const designCommand =
+      beforeDispatch === undefined && serverConfig?.environment.capabilities.design === true
+        ? designCommandPrompt(trimMessageText(draft.text))
+        : null;
+    const text = designCommand?.prompt ?? trimMessageText(draft.text);
     const attachments = draft.attachments;
     if (
       composerAttachmentUploadBlockReason({
         environmentId: selectedThreadShell.environmentId,
         attachments,
         connected: selectedEnvironmentRuntime?.connectionState === "connected",
-        serverConfig: selectedEnvironmentRuntime?.serverConfig ?? null,
+        serverConfig: serverConfig ?? null,
         states: appAtomRegistry.get(composerAttachmentUploadsAtom),
       }) !== null
     )
@@ -681,7 +688,10 @@ export function useThreadComposerState(input: {
     if (text.length === 0 && attachments.length === 0) {
       return null;
     }
-    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
+    if (designCommand?.brief === "") {
+      fillDesignPrompt(threadKey, text);
+      return null;
+    }
     const modelSelection =
       draft.modelSelection ?? resolveThreadModelSelection(serverConfig, thread);
     const modelUnavailable =

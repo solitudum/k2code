@@ -25180,5 +25180,39 @@
   "77cf869866e6b93f": "Dodaj modele, którym lider może przekazywać pracę. Każdy może działać na własnym koncie i z własnym wysiłkiem.",
   "5c9f42e61e834f2e": "Usuń członka",
   "ef5bdad1dc3b9333": "Zmień lidera w wyborze modelu w kompozytorze.",
-  "2204aec5bd4be989": "Dodaj członka"
+  "2204aec5bd4be989": "Dodaj członka",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Pracowano na płótnie projektowym",
+        "few": ["Pracowano na płótnie projektowym w ", ["count"], " krokach"],
+        "many": ["Pracowano na płótnie projektowym w ", ["count"], " krokach"],
+        "other": ["Pracowano na płótnie projektowym w ", ["count"], " kroku"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Próbowano pracować na płótnie projektowym",
+  "32f47ed89434ad8f": "Projekt",
+  "3c9809a66b47819b": "Przeglądaj projekty agenta, przesuwaj je, zmieniaj tekst i komentuj.",
+  "4db74c50f48aa67f": "Zaprojektuj to na płótnie projektowym: ",
+  "34162805805d30c8": "Poproś agenta o rysowanie na płótnie projektowym",
+  "1f55eba47365a74e": "Nie ma jeszcze projektów",
+  "9a2e5c272a682de7": "Poproś agenta, by coś zaprojektował, albo zacznij wiadomość od /design. Jego plansze pojawią się tutaj: możesz je przesuwać, zmieniać ich tekst i komentować dowolny element.",
+  "6ba2db9af32abb02": "Nie zapisano tekstu",
+  "785612804ee87976": "Nie przesunięto planszy",
+  "6b0c9a67d4b82bf6": "Nie usunięto planszy",
+  "d077b51d0ce8b287": "Usuń planszę",
+  "be7f40b9c2545a8f": "Dopasuj wszystkie plansze",
+  "ec24ab6be24df157": "Pobierz HTML",
+  "7f3a5fc3c5941a52": "Usunąć tę planszę?",
+  "b50cfe4f0d58c55d": [
+    "„",
+    ["title"],
+    "” i twoje zmiany tekstu na niej przepadną. Agent może ją narysować ponownie, jeśli poprosisz."
+  ],
+  "5f35021e1c9329ed": "Co powinno się tu zmienić?",
+  "8952c7b5414527c2": "Dodaj do wiadomości",
+  "47bca3b6bfacba11": "Pokaż płótno projektowe"
 }

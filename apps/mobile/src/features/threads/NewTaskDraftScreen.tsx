@@ -62,6 +62,7 @@ import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
 import {
   clearComposerDraftContent,
   getComposerDraftSnapshot,
+  setComposerDraftText,
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
@@ -82,6 +83,7 @@ import {
   useRemoteEnvironmentRuntime,
 } from "../../state/use-remote-environment-registry";
 import { useNewTaskFlow } from "./new-task-flow-provider";
+import { designCommandPrompt, fillDesignPrompt } from "../design/designCommand";
 import {
   nextEnvironmentId,
   useHardwareKeyboardCommand,
@@ -698,6 +700,16 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
+    const designCommand =
+      selectedEnvironmentServerConfig?.environment.capabilities.design === true
+        ? designCommandPrompt(initialMessageText)
+        : null;
+    if (designCommand?.brief === "") {
+      fillDesignPrompt(draftKey, designCommand.prompt);
+      return null;
+    }
+    // The pending message is built from the draft, so the rewrite goes there.
+    if (designCommand) setComposerDraftText(draftKey, designCommand.prompt);
     const message = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
     });

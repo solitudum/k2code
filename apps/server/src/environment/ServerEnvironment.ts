@@ -299,6 +299,7 @@ export const make = Effect.gen(function* () {
       providerAccounts: true,
       crossReview: true,
       fullAudit: true,
+      design: true,
       fullAuditSettings: true,
       threadTeam: true,
       npmReleaseLookup: true,

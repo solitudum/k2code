@@ -252,6 +252,7 @@ import {
   crossReviewable,
   startCrossReview,
 } from "../state/crossReview";
+import { canDesignAtom } from "../state/design";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
@@ -407,6 +408,7 @@ import {
 } from "./chat/ThreadErrorBanner";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
+import { useDesignAutoOpen } from "../hooks/useDesignAutoOpen";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
@@ -1378,6 +1380,7 @@ export default function ChatView(props: ChatViewProps) {
       : null;
   const activeProject = useProject(activeProjectRef);
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
+  const designOffered = useAtomValue(canDesignAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);
   const workspaceError =
@@ -2427,6 +2430,7 @@ export default function ChatView(props: ChatViewProps) {
       )
     : linkedThreadPullRequestKey;
   const activeRunningTurnId = activeRuntime?.activeRunId ?? null;
+  useDesignAutoOpen(routeThreadRef, isServerThread && !embedded && !shouldUsePlanSidebarSheet);
   useProactivePanels({
     threadRef: isServerThread && !embedded ? activeThreadRef : null,
     enabled: settings.proactivePanelsEnabled && !shouldUsePlanSidebarSheet && !embedded,
@@ -2813,6 +2817,7 @@ export default function ChatView(props: ChatViewProps) {
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addSubagentsSurfaceStable,
+    addDesignSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,
@@ -2852,6 +2857,12 @@ export default function ChatView(props: ChatViewProps) {
     activeProjectCwd,
     onDiffPanelOpen,
   });
+  // A draft has no canvas yet, so `/design` there only asks the agent; the board opens the tab.
+  const onDesignCommand = designOffered
+    ? () => {
+        if (isServerThread) addDesignSurfaceStable();
+      }
+    : undefined;
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
   const {
     acknowledgeActiveThreadWoke,
@@ -3515,6 +3526,7 @@ export default function ChatView(props: ChatViewProps) {
     freshSessionAvailable: freshSessionCommandAvailable,
     onCrossReview: crossReviewCommandAvailable ? startCrossReviewStable : undefined,
     onFullAudit: fullAuditCommandAvailable ? startFullAuditStable : undefined,
+    onOpenDesign: onDesignCommand,
     resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
@@ -4389,6 +4401,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onFullAudit={
                                   fullAuditCommandAvailable ? startFullAuditStable : undefined
                                 }
+                                onOpenDesign={onDesignCommand}
                                 onUsageLimitsCommand={
                                   usageLimitsOffered &&
                                   usageLimitsKey !== null &&
@@ -4761,6 +4774,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddDesign={isServerThread && designOffered ? addDesignSurfaceStable : undefined}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}

@@ -14000,5 +14000,21 @@
   "b049c0ebc0dc0bcb": "Full audit stopped",
   "bd35bf68e923c403": "Full audit stopped: no audit came back",
   "1fffdf5e7b24b7d9": "Full audit failed",
-  "df1f54fca9a20b32": "Full audit done"
+  "df1f54fca9a20b32": "Full audit done",
+  "01c2ad91ccfa3185": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Worked on the design canvas",
+        "other": ["Worked on the design canvas in ", ["count"], " steps"]
+      }
+    ]
+  ],
+  "d0d9ae30ea5abcd5": "Tried to work on the design canvas",
+  "32f47ed89434ad8f": "Design",
+  "4db74c50f48aa67f": "Design this on the design canvas: ",
+  "47bca3b6bfacba11": "Show design canvas",
+  "34162805805d30c8": "Ask the agent to draw on the design canvas",
+  "cf9a7c662d8d7a9e": "Ask the agent to design something, or start a message with /design. Its boards appear here."
 }

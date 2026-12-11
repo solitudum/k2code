@@ -495,6 +495,15 @@ import {
   CrossReviewThreadEvent,
   CrossReviewThreadInput,
 } from "./crossReview.ts";
+import {
+  DesignBoard,
+  DesignEditTextInput,
+  DesignError,
+  DesignMoveBoardInput,
+  DesignRemoveBoardInput,
+  DesignThreadEvent,
+  DesignThreadInput,
+} from "./design.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -705,6 +714,11 @@ export const WS_METHODS = {
   crossReviewStart: "crossReview.start",
   crossReviewStop: "crossReview.stop",
   crossReviewRespond: "crossReview.respond",
+
+  designSubscribeThread: "design.subscribeThread",
+  designEditText: "design.editText",
+  designMoveBoard: "design.moveBoard",
+  designRemoveBoard: "design.removeBoard",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
@@ -2641,6 +2655,31 @@ const WsCrossReviewRespondRpc = Rpc.make(WS_METHODS.crossReviewRespond, {
   error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignSubscribeThreadRpc = Rpc.make(WS_METHODS.designSubscribeThread, {
+  payload: DesignThreadInput,
+  success: DesignThreadEvent,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsDesignEditTextRpc = Rpc.make(WS_METHODS.designEditText, {
+  payload: DesignEditTextInput,
+  success: DesignBoard,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignMoveBoardRpc = Rpc.make(WS_METHODS.designMoveBoard, {
+  payload: DesignMoveBoardInput,
+  success: DesignBoard,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignRemoveBoardRpc = Rpc.make(WS_METHODS.designRemoveBoard, {
+  payload: DesignRemoveBoardInput,
+  success: Schema.Void,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -2837,6 +2876,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewStartRpc,
   WsCrossReviewStopRpc,
   WsCrossReviewRespondRpc,
+  WsDesignSubscribeThreadRpc,
+  WsDesignEditTextRpc,
+  WsDesignMoveBoardRpc,
+  WsDesignRemoveBoardRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

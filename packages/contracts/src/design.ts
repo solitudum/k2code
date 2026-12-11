@@ -1,0 +1,148 @@
+import * as Schema from "effect/Schema";
+
+import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+export const DESIGN_BOARD_HTML_MAX_CHARS = 262_144;
+const DESIGN_BOARD_MAX_SIZE = 8_000;
+const DESIGN_BOARD_TITLE_MAX_CHARS = 120;
+export const DESIGN_BOARDS_PER_THREAD = 40;
+const DESIGN_TEXT_MAX_CHARS = 10_000;
+const DESIGN_CANVAS_EXTENT = 1_000_000;
+
+export const DesignBoardId = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[a-z0-9-]+$/),
+).pipe(Schema.brand("DesignBoardId"));
+export type DesignBoardId = typeof DesignBoardId.Type;
+
+/** An element's position among the elements written in a board's source, in document order. */
+export const DesignElementId = Schema.String.check(Schema.isPattern(/^\d{1,6}$/));
+export type DesignElementId = typeof DesignElementId.Type;
+
+export const DesignBoardTitle = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(DESIGN_BOARD_TITLE_MAX_CHARS),
+);
+export const DesignBoardSize = PositiveInt.check(Schema.isLessThanOrEqualTo(DESIGN_BOARD_MAX_SIZE));
+export const DesignCanvasCoordinate = Schema.Int.check(
+  Schema.isBetween({ minimum: -DESIGN_CANVAS_EXTENT, maximum: DESIGN_CANVAS_EXTENT }),
+);
+
+/** A board's place on its thread's canvas. Its HTML is served over HTTP, never sent in events. */
+export const DesignBoard = Schema.Struct({
+  id: DesignBoardId,
+  threadId: ThreadId,
+  title: DesignBoardTitle,
+  x: DesignCanvasCoordinate,
+  y: DesignCanvasCoordinate,
+  width: DesignBoardSize,
+  height: DesignBoardSize,
+  /** Bumped by every change to the board's HTML, by the agent or the user. */
+  revision: PositiveInt,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type DesignBoard = typeof DesignBoard.Type;
+
+export const DesignThreadInput = Schema.Struct({ threadId: ThreadId });
+export type DesignThreadInput = typeof DesignThreadInput.Type;
+
+/** A thread's boards: all of them on subscribe, then each change. */
+export const DesignThreadEvent = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("snapshot"), boards: Schema.Array(DesignBoard) }),
+  Schema.Struct({ type: Schema.Literal("upsert"), board: DesignBoard }),
+  Schema.Struct({ type: Schema.Literal("remove"), boardId: DesignBoardId }),
+]);
+export type DesignThreadEvent = typeof DesignThreadEvent.Type;
+
+export const applyDesignThreadEvent = (
+  boards: ReadonlyArray<DesignBoard>,
+  event: DesignThreadEvent,
+): ReadonlyArray<DesignBoard> => {
+  if (event.type === "snapshot") return event.boards;
+  if (event.type === "remove") return boards.filter((board) => board.id !== event.boardId);
+  const index = boards.findIndex((board) => board.id === event.board.id);
+  if (index === -1) return [...boards, event.board];
+  return boards.map((board, at) => (at === index ? event.board : board));
+};
+
+const boardTarget = { threadId: ThreadId, boardId: DesignBoardId } as const;
+
+export const DesignEditTextInput = Schema.Struct({
+  ...boardTarget,
+  /** The revision the user edited; a board changed since then refuses the edit. */
+  revision: PositiveInt,
+  elementId: DesignElementId,
+  text: Schema.String.check(Schema.isMaxLength(DESIGN_TEXT_MAX_CHARS)),
+});
+export type DesignEditTextInput = typeof DesignEditTextInput.Type;
+
+export const DesignMoveBoardInput = Schema.Struct({
+  ...boardTarget,
+  x: DesignCanvasCoordinate,
+  y: DesignCanvasCoordinate,
+});
+export type DesignMoveBoardInput = typeof DesignMoveBoardInput.Type;
+
+export const DesignRemoveBoardInput = Schema.Struct(boardTarget);
+export type DesignRemoveBoardInput = typeof DesignRemoveBoardInput.Type;
+
+export class DesignError extends Schema.TaggedError<DesignError>()("DesignError", {
+  problem: Schema.String,
+}) {
+  override get message(): string {
+    return this.problem;
+  }
+}
+
+/**
+ * Messages between a served board and the canvas that frames it. The board's only script is the
+ * server's bridge, so a message from the frame comes from it; the canvas still checks each one.
+ */
+export const DESIGN_BRIDGE_TAG = "k2-design";
+
+const FiniteNumber = Schema.Number.check(Schema.isFinite());
+const bridgeBase = { [DESIGN_BRIDGE_TAG]: Schema.Literal(1), revision: PositiveInt } as const;
+
+export const DesignSelectedElement = Schema.Struct({
+  id: DesignElementId,
+  tagName: Schema.String.check(Schema.isMaxLength(64)),
+  /** Page text: shown to the user and quoted to the agent, never acted on. */
+  text: Schema.String.check(Schema.isMaxLength(500)),
+  html: Schema.String.check(Schema.isMaxLength(4_000)),
+  editable: Schema.Boolean,
+  rect: Schema.Struct({
+    x: FiniteNumber,
+    y: FiniteNumber,
+    width: FiniteNumber,
+    height: FiniteNumber,
+  }),
+});
+export type DesignSelectedElement = typeof DesignSelectedElement.Type;
+
+/** What a board's bridge tells the canvas. */
+export const DesignBridgeMessage = Schema.Union([
+  Schema.Struct({ ...bridgeBase, type: Schema.Literal("ready") }),
+  Schema.Struct({
+    ...bridgeBase,
+    type: Schema.Literal("select"),
+    element: Schema.NullOr(DesignSelectedElement),
+    editing: Schema.Boolean,
+  }),
+  Schema.Struct({
+    ...bridgeBase,
+    type: Schema.Literal("edit"),
+    elementId: DesignElementId,
+    text: Schema.String.check(Schema.isMaxLength(DESIGN_TEXT_MAX_CHARS)),
+  }),
+  Schema.Struct({
+    ...bridgeBase,
+    type: Schema.Literal("wheel"),
+    deltaX: FiniteNumber,
+    deltaY: FiniteNumber,
+    deltaMode: Schema.Int,
+    zoom: Schema.Boolean,
+    clientX: FiniteNumber,
+    clientY: FiniteNumber,
+  }),
+]);
+export type DesignBridgeMessage = typeof DesignBridgeMessage.Type;

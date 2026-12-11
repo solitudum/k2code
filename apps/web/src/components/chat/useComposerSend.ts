@@ -5,6 +5,7 @@ import { m } from "~/i18n/messages";
 import {
   isClearComposerCommand,
   isCrossReviewComposerCommand,
+  parseDesignCommand,
   parseFullAuditCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
@@ -283,6 +284,8 @@ interface ComposerSendInput {
   readonly freshSessionAvailable: boolean;
   readonly onCrossReview: (() => void) | undefined;
   readonly onFullAudit: ((focus: string | undefined) => void) | undefined;
+  /** Set where `/design` can ask for the design canvas; opens the Design tab where there is one. */
+  readonly onOpenDesign: (() => void) | undefined;
   readonly resumeCompactionTokens: number | null;
   readonly usageLimitsKey: string | null;
   readonly usageLimitsOffered: boolean;
@@ -384,6 +387,7 @@ export function useComposerSend(input: ComposerSendInput) {
     freshSessionAvailable,
     onCrossReview,
     onFullAudit,
+    onOpenDesign,
     resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
@@ -494,6 +498,25 @@ export function useComposerSend(input: ComposerSendInput) {
         }
       }
       return;
+    }
+
+    const designCommand =
+      onOpenDesign && !directAnnotation && !detachedOverride && !activePendingUserInput
+        ? parseDesignCommand(promptAtSend)
+        : null;
+    if (onOpenDesign && designCommand) {
+      onOpenDesign();
+      // Rewritten in the draft, not only here, so the sent text matches what the composer clears.
+      promptAtSend = `${m(msg("Design this on the design canvas: "))}${designCommand.brief}`;
+      setComposerDraftPrompt(composerDraftTarget, promptAtSend);
+      if (currentRouteThreadKeyRef.current === routeThreadKey) {
+        promptRef.current = promptAtSend;
+        composerRef.current?.resetCursorState({
+          prompt: promptAtSend,
+          cursor: promptAtSend.length,
+        });
+      }
+      if (designCommand.brief === "") return;
     }
 
     // Read before any wait; the composer on screen may belong to another thread after it.

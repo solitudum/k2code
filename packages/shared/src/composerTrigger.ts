@@ -192,6 +192,12 @@ export function parseFullAuditCommand(text: string): { focus: string | undefined
   return { focus: focus === "" ? undefined : focus };
 }
 
+/** `/design [brief]` as the whole message asks for work on the design canvas. */
+export function parseDesignCommand(text: string): { brief: string } | null {
+  const match = /^\/design(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());
+  return match ? { brief: trimMessageText(match[1] ?? "") } : null;
+}
+
 /** `/side [prompt]`, or its alias `/btw [prompt]`, as the whole message. */
 export function parseSideChatCommand(text: string): { prompt: string } | null {
   const match = /^\/(?:side|btw)(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());

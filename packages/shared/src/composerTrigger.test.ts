@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   detectComposerTrigger,
+  parseDesignCommand,
   parseFullAuditCommand,
   parseSideChatCommand,
   serializeComposerFileLink,
@@ -143,6 +144,17 @@ describe("parseFullAuditCommand", () => {
     });
     expect(parseFullAuditCommand("/auditor")).toBeNull();
     expect(parseFullAuditCommand("please /audit")).toBeNull();
+  });
+});
+
+describe("parseDesignCommand", () => {
+  it("reads an optional brief after /design and leaves other words alone", () => {
+    expect(parseDesignCommand(" /design ")).toEqual({ brief: "" });
+    expect(parseDesignCommand("/Design a pricing page\nwith three tiers")).toEqual({
+      brief: "a pricing page\nwith three tiers",
+    });
+    expect(parseDesignCommand("/designer")).toBeNull();
+    expect(parseDesignCommand("please /design")).toBeNull();
   });
 });
 

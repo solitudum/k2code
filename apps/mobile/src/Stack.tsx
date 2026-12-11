@@ -63,6 +63,7 @@ import { ReviewSheet } from "./features/review/ReviewSheet";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
 import { DevicePreviewRouteScreen } from "./features/devices/DevicePreviewRouteScreen";
 import { BrowserPreviewRouteScreen } from "./features/browser/BrowserPreviewRouteScreen";
+import { DesignCanvasScreen } from "./features/design/DesignCanvasScreen";
 import { LocalPreviewRouteScreen } from "./features/browser/LocalPreviewRouteScreen";
 import { GitBranchesSheet } from "./features/threads/git/GitBranchesSheet";
 import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
@@ -220,6 +221,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   NewTaskRepositories: msg("Repositories"),
   AddProject: msg("Add project"),
   ThreadFiles: msg("Files"),
+  ThreadDesign: msg("Design"),
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
   SettingsLegal: msg("Legal"),
   ConnectOnboarding: msg`Set up ${{ product: "T3 Connect" }}`,
@@ -775,6 +777,16 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadFiles: createNativeStackScreen({
       screen: ThreadFilesTreeScreen,
       linking: `${THREAD_LINKING_PREFIX}/files`,
+      options: pageRoute(),
+    }),
+    ThreadDesign: createNativeStackScreen({
+      screen: DesignCanvasScreen,
+      linking: `${THREAD_LINKING_PREFIX}/design`,
+      options: pageRoute(),
+    }),
+    ThreadDesignBoard: createNativeStackScreen({
+      screen: DesignCanvasScreen,
+      linking: `${THREAD_LINKING_PREFIX}/design/:boardId`,
       options: pageRoute(),
     }),
     ThreadFile: createNativeStackScreen({

@@ -126,6 +126,8 @@ export function buildComposerSlashCommandItems(
     /** T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live. */
     readonly offersFreshSession?: boolean;
     readonly offersSideChat?: boolean;
+    /** K2's `/design` is caught at send, so the provider's own `/design` could never run. */
+    readonly offersDesign?: boolean;
     readonly selectedProviderStatus: Pick<ServerProvider, "driver" | "slashCommands"> | null;
   },
   resolve: MessageResolver = m,
@@ -170,9 +172,19 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
+  if (input.offersDesign && "design".includes(query)) {
+    items.push({
+      id: "cmd:design",
+      type: "slash-command",
+      command: "design",
+      label: "/design",
+      description: resolve(msg("Ask the agent to draw on the design canvas")),
+    });
+  }
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
     if (!command.name.toLowerCase().includes(query)) continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
+    if (command.name === "design" && input.offersDesign) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
       continue;
@@ -284,6 +296,7 @@ export function useComposerCommandMenu({
   modelProviders,
   onFreshSession,
   offersSideChat = false,
+  offersDesign = false,
 }: {
   readonly draftMessage: string;
   readonly ownerKey: string | null;
@@ -312,6 +325,7 @@ export function useComposerCommandMenu({
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   readonly onFreshSession?: () => void;
   readonly offersSideChat?: boolean;
+  readonly offersDesign?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -421,6 +435,7 @@ export function useComposerCommandMenu({
           offersUsageLimits,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,
+          offersDesign,
           selectedProviderStatus: selectedProviderStatus
             ? {
                 ...selectedProviderStatus,

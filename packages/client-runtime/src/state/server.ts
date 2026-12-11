@@ -23,7 +23,9 @@ import {
   type ServerSelfUpdateOutcome,
   applyWorkflowRunsUpdate,
   applyCrossReviewThreadEvent,
+  applyDesignThreadEvent,
   type CrossReviewLoop,
+  type DesignBoard,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
   resolveProviderInstanceEnabled,
@@ -2211,6 +2213,21 @@ export function createServerEnvironmentAtoms<R, E>(
           ),
         ),
     }),
+    // A thread's design boards, without their HTML: the list, then each change.
+    designBoards: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:design:boards",
+      tag: WS_METHODS.designSubscribeThread,
+      transform: (stream) =>
+        stream.pipe(
+          Stream.mapAccum(
+            (): ReadonlyArray<DesignBoard> => [],
+            (boards, event) => {
+              const next = applyDesignThreadEvent(boards, event);
+              return [next, [next]] as const;
+            },
+          ),
+        ),
+    }),
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
@@ -2623,6 +2640,18 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:cross-review:respond",
       tag: WS_METHODS.crossReviewRespond,
       concurrency: crossReviewLoopConcurrency,
+    }),
+    editDesignText: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:edit-text",
+      tag: WS_METHODS.designEditText,
+    }),
+    moveDesignBoard: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:move-board",
+      tag: WS_METHODS.designMoveBoard,
+    }),
+    removeDesignBoard: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:remove-board",
+      tag: WS_METHODS.designRemoveBoard,
     }),
     cancelWorkflowRun: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:cancel",

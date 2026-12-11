@@ -57,6 +57,7 @@ import { OtlpTracer, OtlpSerialization } from "effect/observability";
 import * as ServerConfig from "./config.ts";
 import { ASSET_ROUTE_PREFIX, readMcpAppHtml, resolveAsset } from "./assets/AssetAccess.ts";
 import { sourceControlMediaResponse } from "./assets/sourceControlMediaResponse.ts";
+import * as Design from "./design/DesignService.ts";
 import { statMediaFile, streamMediaFile, type OpenMediaFile } from "./assets/MediaFile.ts";
 import {
   ATTACHMENT_UPLOAD_ROUTE_PREFIX,
@@ -743,6 +744,31 @@ export const layerAssetRoute = HttpRouter.add(
         headers,
         request.method === "HEAD" ? "HEAD" : "GET",
         asset.mimeType,
+      );
+    }
+    if (asset.kind === "design-board") {
+      const design = yield* Effect.serviceOption(Design.DesignService);
+      const download = url.value.searchParams.has("download");
+      const served = Option.isNone(design)
+        ? null
+        : yield* design.value
+            .serve(asset.threadId, asset.boardId, download ? "source" : "frame")
+            .pipe(Effect.orElseSucceed(() => null));
+      if (served === null) return HttpServerResponse.text("Not Found", { status: 404 });
+      // Each response carries a fresh nonce, so a cached copy could never run its bridge.
+      return bytesOrHeadResponse(
+        new TextEncoder().encode(served.html),
+        {
+          "cache-control": "private, no-store",
+          "content-security-policy": served.contentSecurityPolicy,
+          "referrer-policy": "no-referrer",
+          "x-content-type-options": "nosniff",
+          ...(download
+            ? { "content-disposition": `attachment; filename="${asset.boardId}.html"` }
+            : {}),
+        },
+        request.method === "HEAD" ? "HEAD" : "GET",
+        "text/html; charset=utf-8",
       );
     }
     if (asset.kind === "source-control-media") {

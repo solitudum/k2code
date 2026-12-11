@@ -13,6 +13,7 @@ import {
   AssetWorkspacePathValidationError,
   AssetWorkspaceResolutionError,
   AssetWorkspaceRootNormalizationError,
+  DesignBoardId,
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
   NativeAppIconReference,
@@ -195,6 +196,13 @@ const AssetClaimsSchema = Schema.Union([
   }),
   Schema.Struct({
     version: Schema.Literal(1),
+    kind: Schema.Literal("design-board"),
+    threadId: ThreadId,
+    boardId: DesignBoardId,
+    expiresAt: Schema.Number,
+  }),
+  Schema.Struct({
+    version: Schema.Literal(1),
     kind: Schema.Literal("tool-output-image"),
     threadId: ThreadId,
     itemId: TurnItemId,
@@ -232,6 +240,11 @@ export type ResolvedAsset =
       readonly kind: "bytes";
       readonly bytes: Uint8Array;
       readonly mimeType: string;
+    }
+  | {
+      readonly kind: "design-board";
+      readonly threadId: ThreadId;
+      readonly boardId: DesignBoardId;
     }
   | {
       readonly kind: "source-control-media";
@@ -944,6 +957,17 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
       imageDimensions = readImageDimensions(image.bytes);
       break;
     }
+    case "design-board": {
+      claims = {
+        version: 1,
+        kind: "design-board",
+        threadId: input.resource.threadId,
+        boardId: input.resource.boardId,
+        expiresAt,
+      };
+      fileName = "board.html";
+      break;
+    }
     case "environment-theme-background": {
       // Published themes go to every client, so any client may read their backgrounds.
       claims = {
@@ -1107,6 +1131,14 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
   if (claims.kind === SOURCE_CONTROL_MEDIA_ASSET) {
     const { version: _version, ...media } = claims;
     return { ...media, kind: "source-control-media" } satisfies ResolvedAsset;
+  }
+
+  if (claims.kind === "design-board") {
+    return {
+      kind: "design-board",
+      threadId: claims.threadId,
+      boardId: claims.boardId,
+    } satisfies ResolvedAsset;
   }
 
   if (claims.kind === "tool-output-image") {

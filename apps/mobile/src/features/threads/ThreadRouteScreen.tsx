@@ -1521,6 +1521,7 @@ function ThreadRouteContent(
               crossReviewThreadRef={
                 isListedThreadLineage(selectedThread.lineage) ? selectedThreadDetailRef : null
               }
+              designThreadRef={selectedThreadCreation === null ? selectedThreadDetailRef : null}
             />
           )
         }

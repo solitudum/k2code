@@ -82,6 +82,23 @@ describe("mobile slash commands", () => {
     expect(build(false)).toEqual(["pcmd:clear"]);
     expect(build(true, false)).toEqual([]);
   });
+
+  it("offers K2's /design in place of the provider's where the canvas exists", () => {
+    const build = (offersDesign: boolean, atMessageStart = true) =>
+      buildComposerSlashCommandItems({
+        query: "des",
+        atMessageStart,
+        hasThread: true,
+        offersDesign,
+        selectedProviderStatus: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+          slashCommands: [{ name: "design" }],
+        },
+      }).map((item) => item.id);
+    expect(build(true)).toEqual(["cmd:design"]);
+    expect(build(false)).toEqual(["pcmd:design"]);
+    expect(build(true, false)).toEqual([]);
+  });
 });
 
 describe("mobile model mentions", () => {
