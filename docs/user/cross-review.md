@@ -39,7 +39,7 @@ A full audit reads the whole project from scratch instead of what a thread chang
 - **Composer**: Type `/audit`, or `/audit` followed by a focus, and press Enter. It starts right away with your saved choices.
 - **Mobile**: Choose **Full audit** in the thread menu. It starts with your saved choices and no focus.
 
-A full audit needs no changes to start, so any thread in the project can run one; its agent makes the fixes there. Each auditor reports at most 40 findings, the most severe first, so a focus helps in a large project. Reading a whole project takes longer and uses more of each provider's usage than a cross-review.
+A full audit needs no changes to start: any thread that has sent its first message can run one, and its agent makes the fixes there. Each auditor reports at most 40 findings, the most severe first, so a focus helps in a large project. Reading a whole project takes longer and uses more of each provider's usage than a cross-review.
 
 ## Review files
 
