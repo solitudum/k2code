@@ -9,6 +9,7 @@ import {
 } from "@t3tools/shared/model";
 import { useMessages } from "gt-react";
 
+import { cn } from "~/lib/utils";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "~/modelSelection";
 import type { ProviderInstanceEntry } from "~/providerInstances";
 import { getProviderModelCapabilities } from "~/providerModels";
@@ -133,6 +134,11 @@ export function CrossReviewerPicker({
           onModelOptionsChange: (options) =>
             onChange(createModelSelection(selection.instanceId, selection.model, options)),
         } satisfies TraitsSelectionInput);
+  // These pickers live in dialogs and settings, not the composer footer, so they keep the regular size.
+  const trigger = cn(
+    "sm:h-7 sm:px-2 sm:text-sm sm:[&_svg:not([class*='size-'])]:size-4",
+    triggerClassName,
+  );
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
       <ProviderModelPicker
@@ -149,19 +155,14 @@ export function CrossReviewerPicker({
         )}
         isComposerOwned={false}
         disabled={disabled}
-        {...(triggerClassName === undefined ? {} : { triggerClassName })}
+        triggerClassName={trigger}
         onInstanceModelChange={(instanceId, model) =>
           onChange(pickModelSelection(selection, instanceId, model))
         }
       />
       {traits === null ? null : (
         <>
-          <TraitsPicker
-            {...traits}
-            omitSpeed
-            disabled={disabled}
-            {...(triggerClassName === undefined ? {} : { triggerClassName })}
-          />
+          <TraitsPicker {...traits} omitSpeed disabled={disabled} triggerClassName={trigger} />
           <SpeedControl traits={traits} disabled={disabled} />
         </>
       )}
