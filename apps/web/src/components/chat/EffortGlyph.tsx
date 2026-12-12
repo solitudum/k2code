@@ -17,7 +17,7 @@ const OFF_LEVELS = new Set(["off", "none"]);
 // More bars than this no longer fit the glyph's height in whole pixels.
 const MAX_BARS = 7;
 
-export function effortScale(listed: SelectDescriptor["options"]) {
+function effortScale(listed: SelectDescriptor["options"]) {
   if (listed.length < 2 || listed.length > MAX_BARS) return null;
   // ACP agents may list levels high to low; an off level last marks that order.
   const levels = OFF_LEVELS.has(listed.at(-1)!.id) ? listed.toReversed() : listed;

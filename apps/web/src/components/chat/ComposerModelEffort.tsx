@@ -8,7 +8,7 @@ import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { msg, T, useGT, useMessages } from "gt-react";
-import { InfoIcon, InfinityIcon, ChevronDownIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
@@ -25,7 +25,7 @@ import { Switch } from "../ui/switch";
 import type { ComposerControlSize } from "./ComposerControl";
 import { ComposerPermissionsSection, type RuntimeModeOption } from "./ComposerFooterControls";
 import { composerFloatingLayerProps, focusCheckedPermission } from "./composerEventScope";
-import { EffortGlyph, effortScale, FastBolt, resolveEffortGlyph } from "./EffortGlyph";
+import { EffortGlyph, FastBolt, resolveEffortGlyph } from "./EffortGlyph";
 import { DockedPickerContext } from "./ProviderModelPicker";
 import {
   getTraitsSectionVisibility,
@@ -181,17 +181,17 @@ export function describeComposerEffort(
 }
 
 const LEVELS =
-  "order-last flex w-full flex-wrap gap-1 rounded-xl border border-border/60 bg-background/30 p-1";
+  "grid w-full flex-1 items-center rounded-lg border border-border/80 bg-foreground/[0.045] p-0.5 inset-shadow-xs dark:bg-background/55";
 const LEVEL =
-  "flex min-h-12 min-w-0 flex-1 basis-18 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-xs font-medium text-muted-foreground outline-none enabled:hover:bg-foreground/[0.06] enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-checked:bg-picker-accent/20 aria-checked:font-semibold aria-checked:text-picker-accent aria-checked:ring-1 aria-checked:ring-inset aria-checked:ring-picker-accent/40 aria-checked:enabled:hover:bg-picker-accent/25 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:gap-0.5 sm:py-0.5";
+  'relative flex h-5.5 min-w-0 cursor-pointer items-center justify-center rounded-md px-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-checked:bg-background aria-checked:font-semibold aria-checked:text-foreground aria-checked:shadow-xs dark:aria-checked:bg-foreground/12 dark:aria-checked:inset-shadow-2xs dark:aria-checked:inset-shadow-foreground/10 disabled:cursor-not-allowed disabled:opacity-60 not-last:after:pointer-events-none not-last:after:absolute not-last:after:inset-y-1 not-last:after:end-0 not-last:after:w-px not-last:after:bg-foreground/[0.08] aria-checked:after:opacity-0 [&:has(+_[aria-checked="true"])]:after:opacity-0';
 
 function EffortChoice(props: {
   label: string;
-  icon?: ReactNode;
   description?: string | undefined;
   selected: boolean;
   /** The column's one tab stop: the selected level, else the first when none shows as selected. */
   tabStop: boolean;
+  dense?: boolean;
   isDefault?: boolean | undefined;
   disabled?: boolean;
   onPick: () => void;
@@ -207,7 +207,7 @@ function EffortChoice(props: {
     "data-effort-level": props.label,
     // Up and Down move between rows.
     tabIndex: props.tabStop ? 0 : -1,
-    className: LEVEL,
+    className: cn(LEVEL, props.dense && "px-1 text-2xs max-sm:after:hidden"),
     onClick: props.onPick,
   } as const;
   const defaultLabel = props.isDefault
@@ -215,7 +215,6 @@ function EffortChoice(props: {
     : null;
   const content = (
     <>
-      {props.icon}
       <span className="max-w-full truncate first-letter:uppercase">{props.label}</span>
       {defaultLabel && <span className="sr-only">{defaultLabel}</span>}
     </>
@@ -301,45 +300,67 @@ function EffortLevels(props: { traits: TraitsSelectionInput }) {
   // Ultrathink in the prompt locks the levels; the first option then holds the tab stop.
   const locked =
     effort?.descriptor.id === traits.primarySelectDescriptor?.id && traits.ultrathinkInBodyText;
-  return (
-    <>
-      <div className="flex h-7 items-center gap-2 text-xs font-semibold">
-        {effort
-          ? effort.descriptor.label ||
-            gt({ context: "heading for reasoning effort levels" })`Effort`
-          : gt({ context: "heading for model options" })`Options`}
-        {picker.modelLabel && (
-          <SharedTooltipTrigger
-            render={<span className="text-muted-foreground" />}
-            label={gt`Model: ${{ model: picker.modelLabel }}`}
-          >
-            <InfoIcon className="size-3.5" />
-          </SharedTooltipTrigger>
+  const headingText = effort
+    ? effort.descriptor.label || gt({ context: "heading for reasoning effort levels" })`Effort`
+    : gt({ context: "heading for model options" })`Options`;
+  const heading = picker.modelLabel ? (
+    <SharedTooltipTrigger
+      render={
+        <span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground/80" />
+      }
+      label={gt`Model: ${{ model: picker.modelLabel }}`}
+    >
+      {headingText}
+    </SharedTooltipTrigger>
+  ) : (
+    <span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground/80">
+      {headingText}
+    </span>
+  );
+  const otherRows =
+    others.length > 0 ? (
+      <div
+        className={cn(
+          "flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1",
+          effort ? "border-t border-border/45 pt-1" : "ms-auto",
+        )}
+      >
+        {others.map((control, index) =>
+          control.kind === "boolean" ? (
+            <OptionSwitchRow
+              key={control.descriptor.id}
+              descriptor={control.descriptor}
+              traits={traits}
+              tabStop={(!effort || locked) && index === 0}
+            />
+          ) : (
+            <OptionMenuRow
+              key={control.descriptor.id}
+              descriptor={control.descriptor}
+              traits={traits}
+              tabStop={(!effort || locked) && index === 0}
+            />
+          ),
         )}
       </div>
-      {effort ? <EffortRows control={effort} traits={traits} locked={locked} /> : null}
-      {others.length > 0 ? (
-        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1">
-          {others.map((control, index) =>
-            control.kind === "boolean" ? (
-              <OptionSwitchRow
-                key={control.descriptor.id}
-                descriptor={control.descriptor}
-                traits={traits}
-                tabStop={(!effort || locked) && index === 0}
-              />
-            ) : (
-              <OptionMenuRow
-                key={control.descriptor.id}
-                descriptor={control.descriptor}
-                traits={traits}
-                tabStop={(!effort || locked) && index === 0}
-              />
-            ),
-          )}
-        </div>
-      ) : null}
-    </>
+    ) : null;
+
+  if (!effort) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        {heading}
+        {otherRows}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5">
+        {heading}
+        <EffortRows control={effort} traits={traits} locked={locked} />
+      </div>
+      {otherRows}
+    </div>
   );
 }
 
@@ -352,7 +373,11 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   const { descriptor } = control;
   if (control.kind === "boolean") {
     return (
-      <div role="radiogroup" aria-label={descriptor.label} className={LEVELS}>
+      <div
+        role="radiogroup"
+        aria-label={descriptor.label}
+        className={cn(LEVELS, "h-7 grid-flow-col auto-cols-fr sm:max-w-44")}
+      >
         {([true, false] as const).map((value) => (
           <EffortChoice
             key={String(value)}
@@ -370,29 +395,27 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
   const { locked } = props;
   const value = traits.selectValue(control.descriptor);
   const choices = selectableProviderOptionChoices(control.descriptor);
-  const scale = effortScale(choices.filter((option) => option.id !== "persistent"));
+  const dense = choices.length > 4;
   // An "Ultrathink:" prefix may select a level outside the available choices.
   const shown = choices.some((option) => option.id === value);
-  return (
-    <div role="radiogroup" aria-label={descriptor.label} className={LEVELS}>
-      {locked ? (
-        <div className="w-full px-2 pb-1.5 text-muted-foreground/80 text-xs">
-          {messages(ULTRATHINK_IN_BODY_NOTE)}
-        </div>
-      ) : null}
+  const group = (
+    <div
+      role="radiogroup"
+      aria-label={descriptor.label}
+      className={cn(
+        LEVELS,
+        dense
+          ? "grid-cols-3 gap-0.5 sm:h-7 sm:grid-flow-col sm:auto-cols-fr sm:gap-0"
+          : "h-7 grid-flow-col auto-cols-fr sm:max-w-[24rem]",
+      )}
+    >
       {choices.map((option, index) => (
         <EffortChoice
           key={option.id}
           label={option.label}
-          icon={
-            option.id === "persistent" ? (
-              <InfinityIcon className="h-3.5 w-5" aria-hidden />
-            ) : scale ? (
-              <EffortGlyph count={scale.count} filled={scale.filled(option.id) ?? 0} size="sm" />
-            ) : null
-          }
           selected={option.id === value}
           tabStop={shown ? option.id === value : index === 0}
+          dense={dense}
           description={option.description}
           isDefault={option.isDefault}
           disabled={locked}
@@ -401,10 +424,17 @@ function EffortRows(props: { control: ColumnControl; traits: TraitsSelection; lo
       ))}
     </div>
   );
+  if (!locked) return group;
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="text-muted-foreground/80 text-xs">{messages(ULTRATHINK_IN_BODY_NOTE)}</div>
+      {group}
+    </div>
+  );
 }
 
 const OPTION_ROW =
-  "flex min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-xs outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+  "flex min-w-0 max-w-full cursor-pointer items-center gap-2 rounded-md px-2 py-0.5 text-xs outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 
 function OptionRowText(props: { label: string; value: string }) {
   return (
@@ -561,7 +591,7 @@ function OptionSwitchRow(props: {
 
 function NoEffortRow() {
   return (
-    <div className="flex h-8 items-center px-2 text-muted-foreground text-sm">
+    <div className="flex h-7 items-center px-1 text-muted-foreground text-xs">
       <T>No effort levels</T>
     </div>
   );
@@ -569,17 +599,14 @@ function NoEffortRow() {
 
 export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | null }) {
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 pt-2 pb-3 sm:gap-y-1 sm:px-4 sm:pt-1 sm:pb-2"
-      onKeyDownCapture={moveBetweenRows}
-    >
+    <div className="px-3 py-1.5" onKeyDownCapture={moveBetweenRows}>
       {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
     </div>
   );
 }
 
 const FOOTER_SEGMENT =
-  "flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-muted-foreground text-xs font-medium outline-none hover:text-foreground data-checked:bg-foreground/12 data-checked:text-foreground data-checked:shadow-sm data-checked:[&_svg]:text-warning-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-64";
+  "flex h-6 cursor-pointer items-center justify-center gap-1 rounded-md px-2.5 text-muted-foreground text-xs font-medium outline-none hover:text-foreground data-checked:bg-foreground/12 data-checked:text-foreground data-checked:shadow-sm data-checked:[&_svg]:text-warning-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-64";
 
 function SpeedSegment(props: {
   checked: boolean;
@@ -628,7 +655,7 @@ export function SpeedControl(props: { traits: TraitsSelectionInput; disabled?: b
     <div
       role="radiogroup"
       aria-label={speedSelect?.label ?? fastToggle?.label}
-      className="flex rounded-lg border border-border/80 bg-background/30 p-0.75"
+      className="flex rounded-lg border border-border/80 bg-background/30 p-0.5"
     >
       {speedSelect
         ? selectableProviderOptionChoices(speedSelect).map((option) => (
@@ -667,7 +694,7 @@ function UltracodeControl(props: { traits: TraitsSelectionInput }) {
   if (traits.modelIsUnavailable || !ultracodeToggle) return null;
   const on = ultracodeToggle.currentValue === true;
   return (
-    <div className="flex rounded-lg border border-border/80 bg-background/30 p-0.75">
+    <div className="flex rounded-lg border border-border/80 bg-background/30 p-0.5">
       <button
         type="button"
         aria-pressed={on}
@@ -709,7 +736,7 @@ function PermissionsMenu(props: {
             type="button"
             data-composer-permissions-trigger
             aria-label={gt`Permissions: ${{ mode: current.label }}`}
-            className="ms-auto flex h-7 cursor-pointer items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none hover:bg-foreground/[0.09] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-foreground/[0.09] data-popup-open:text-foreground"
+            className="ms-auto flex h-6.5 cursor-pointer items-center gap-1.5 rounded-md px-2 text-muted-foreground text-xs outline-none hover:bg-foreground/[0.09] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-popup-open:bg-foreground/[0.09] data-popup-open:text-foreground"
           />
         }
       >
@@ -758,7 +785,7 @@ export function ComposerPickerFooter(props: {
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   return (
-    <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-t border-border/70 bg-background/15 px-3 py-2 sm:min-h-11 sm:px-4 sm:py-1">
+    <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-t border-border/70 bg-background/15 px-3 py-1.5 sm:min-h-9 sm:px-3 sm:py-1">
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
       <PermissionsMenu

@@ -22362,5 +22362,6 @@
   "47bca3b6bfacba11": "디자인 캔버스 표시",
   "1a192ffbee754f6a": "API 크레딧 사용",
   "7d2cc40ed5086825": "세션을 Agent SDK 사용으로 실행합니다. Claude 플랜의 월간 API 크레딧이 적용됩니다. Anthropic Console로 로그인하거나 플랜에 연결된 조직의 API 키를 설정하세요.",
-  "2c8644f4ac330bd1": "claude max 플랜 api 크레딧 프로모션 결제 console agent sdk"
+  "2c8644f4ac330bd1": "claude max 플랜 api 크레딧 프로모션 결제 console agent sdk",
+  "fd1357081a5f9ba7": "주"
 }

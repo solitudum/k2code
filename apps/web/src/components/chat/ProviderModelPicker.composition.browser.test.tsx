@@ -105,6 +105,11 @@ it("keeps composition keys out of model selection and dismissal", async () => {
 });
 
 it("shows each Codex account's own quota before choosing a model", async () => {
+  const previousViewport = { width: window.innerWidth, height: window.innerHeight };
+  await page.viewport(1280, 800);
+  await using _viewport = {
+    [Symbol.asyncDispose]: () => page.viewport(previousViewport.width, previousViewport.height),
+  };
   const checkedAt = "2026-11-26T19:00:00.000Z";
   const entries = deriveProviderInstanceEntries(
     [21, 100].map((usedPercent, index) => ({
@@ -152,18 +157,21 @@ it("shows each Codex account's own quota before choosing a model", async () => {
   const firstAccount = page.getByRole("button", {
     name: "Account 0, 5h: 79% left, Weekly: 16% left",
   });
+  const secondAccount = page.getByRole("button", {
+    name: "Account 1, 5h: 0% left, Weekly: 16% left",
+  });
   await expect.element(firstAccount).toHaveAttribute("aria-pressed", "true");
-  const usage = page.getByRole("group", { name: "Usage limits" });
-  await expect.element(usage.getByText("Account 0", { exact: true })).toBeVisible();
-  await expect.element(usage.getByText("16% left", { exact: true })).toBeVisible();
-  await expect.element(usage.getByText("79% left", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Account 1, 5h: 0% left, Weekly: 16% left" }).click();
-  await expect.element(usage.getByText("Account 1", { exact: true })).toBeVisible();
-  await expect.element(usage.getByText("0% left", { exact: true })).toBeVisible();
+  await expect.element(firstAccount.getByText("79%", { exact: true })).toBeVisible();
+  await expect.element(firstAccount.getByText("16%", { exact: true })).toBeVisible();
+  // Both accounts' limits are visible in the sidebar without clicking through them.
+  await expect.element(secondAccount.getByText("0%", { exact: true })).toBeVisible();
+  await expect.element(secondAccount.getByText("16%", { exact: true })).toBeVisible();
+  await secondAccount.click();
+  await expect.element(secondAccount).toHaveAttribute("aria-pressed", "true");
   const favorites = page.getByRole("button", { name: "Favorites", exact: true });
   await favorites.click();
   await favorites.click();
-  await expect.element(usage.getByText("Account 1", { exact: true })).toBeVisible();
+  await expect.element(secondAccount).toHaveAttribute("aria-pressed", "true");
   expect(onChange).not.toHaveBeenCalled();
   await page.getByRole("option", { name: /Shared model/ }).click();
   expect(onChange).toHaveBeenCalledExactlyOnceWith(entries[1]!.instanceId, "shared");
