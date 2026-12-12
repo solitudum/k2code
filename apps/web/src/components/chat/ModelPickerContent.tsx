@@ -313,10 +313,10 @@ function ModelPickerList({
           extraData={extraData}
           keyExtractor={(modelKey) => modelKey}
           renderItem={renderItem}
-          estimatedItemSize={39}
+          estimatedItemSize={34}
           drawDistance={480}
           recycleItems
-          contentContainerClassName="ps-3 pe-1"
+          contentContainerClassName="ps-2 pe-1.5"
           ItemSeparatorComponent={ModelListSeparator}
           onLayout={updateScrollFades}
           onScroll={updateScrollFades}
@@ -333,7 +333,7 @@ function ModelPickerList({
           }}
           className={cn(
             "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-2",
-            "pb-3 [scrollbar-width:thin]",
+            "pb-2",
             getVirtualizedScrollFadeClassName({
               top: showTopScrollFade,
               bottom: showBottomScrollFade,
@@ -1070,7 +1070,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             selectItem(modelKey, "shiftKey" in details.event && details.event.shiftKey === true);
           }}
         >
-          <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border/70 px-3 sm:px-5">
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/70 px-3 sm:px-4">
             {search}
             {isSearching && (
               <Button
@@ -1106,7 +1106,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
               </InlineButton>
             </div>
           </div>
-          <div className="flex min-h-32 flex-1 max-sm:min-h-46 max-sm:flex-col">
+          <div className="flex min-h-32 flex-1 max-sm:min-h-40 max-sm:flex-col">
             {showSidebar && (
               <ModelPickerSidebar
                 selectedInstanceId={selectedInstanceId}
@@ -1126,7 +1126,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             )}
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <div className="flex h-10.75 shrink-0 items-center gap-2 px-5.5 text-muted-foreground">
+              <div className="flex h-8 shrink-0 items-center gap-2 px-4.5 text-muted-foreground">
                 <span className="min-w-0 truncate text-xs font-medium">
                   {showingFavorites
                     ? gt`Favorites`

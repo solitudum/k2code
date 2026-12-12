@@ -122,7 +122,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
     <Toolbar.Button
       className={cn(
         RAIL_BUTTON_CLASS_NAME,
-        "h-9.25 justify-start gap-2 rounded-lg px-2.5 text-foreground/90 sm:justify-between",
+        "h-9.25 sm:h-8 justify-start gap-1 rounded-md px-2 text-foreground/90 sm:justify-between",
         isDisabled && "cursor-not-allowed opacity-50 hover:bg-transparent",
       )}
       data-provider-accent-color={props.entry.accentColor}
@@ -133,7 +133,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
       type="button"
       aria-label={description}
     >
-      <span className="flex min-w-0 items-center gap-2.5 font-medium">
+      <span className="flex min-w-0 items-center gap-2 font-medium">
         <ProviderInstanceIcon
           driverKind={props.entry.driverKind}
           displayName={props.entry.displayName}
@@ -142,8 +142,8 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
           acpRegistryIconUrl={props.entry.acpRegistryIconUrl}
           showBadge={showInstanceBadge && !!props.entry.accentColor}
           badgeContent="none"
-          className="size-5"
-          iconClassName="size-5"
+          className="size-4.5"
+          iconClassName="size-4.5"
           badgeClassName="size-2 min-w-0 p-0"
         />
         <PickerProviderName entry={props.entry} />
@@ -182,7 +182,7 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
           <span className="truncate">
             {limiting.remaining}%
             {!label.account && (
-              <span className="hidden @min-[13rem]:inline"> {limiting.label}</span>
+              <span className="hidden @min-[11.75rem]:inline"> {limiting.label}</span>
             )}
           </span>
         </span>
@@ -226,7 +226,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
   const horizontal = useMediaQuery("max-sm");
   return (
     <Toolbar.Root
-      className="flex min-h-0 w-[34%] shrink-0 flex-col overflow-hidden border-e border-border/70 bg-background/15 px-3 pb-3 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:gap-1 max-sm:border-e-0 max-sm:border-b max-sm:p-2"
+      className="flex min-h-0 w-[34%] shrink-0 flex-col overflow-hidden border-e border-border/70 bg-background/15 ps-2 pe-1 pb-1.5 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:gap-1 max-sm:border-e-0 max-sm:border-b max-sm:p-2"
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}
       orientation={horizontal ? "horizontal" : "vertical"}
@@ -239,11 +239,11 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         }
       }}
     >
-      <div className="hidden h-10.75 shrink-0 items-center px-2.5 text-xs font-medium text-muted-foreground sm:flex">
+      <div className="hidden h-8 shrink-0 items-center px-2.5 text-xs font-medium text-muted-foreground sm:flex">
         {m(msg("Providers"))}
       </div>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain [scrollbar-width:thin] max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[scrollbar-width:none]">
-        <div className="flex flex-col gap-0.75 max-sm:flex-row">
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain sm:scrollbar-gutter-stable max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[scrollbar-width:none]">
+        <div className="flex flex-col gap-0.5 sm:pe-1 max-sm:flex-row">
           {props.instanceEntries.map((entry) => (
             <ModelPickerSidebarItem
               key={entry.instanceId}
@@ -260,7 +260,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
         </div>
       </div>
       {props.onAddProvider ? (
-        <div className="shrink-0 sm:mt-0.75">
+        <div className="shrink-0 sm:mt-1">
           <Tooltip>
             <TooltipTrigger
               render={
@@ -268,7 +268,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
                   className={cn(
                     RAIL_BUTTON_CLASS_NAME,
                     "justify-start font-medium",
-                    "h-9.25 gap-2.5 rounded-lg px-3 text-sm max-sm:justify-center max-sm:px-2",
+                    "h-9.25 sm:h-8 gap-2 rounded-md px-2 text-sm max-sm:justify-center max-sm:px-2",
                   )}
                   onClick={props.onAddProvider}
                   type="button"

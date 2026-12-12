@@ -483,14 +483,14 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
         {...(docked
           ? { side: "top" as const, collisionAvoidance: { side: "shift", align: "shift" } as const }
           : {})}
-        className="before:hidden"
+        className="before:hidden [--app-scrollbar-width:3px] [--app-scrollbar-thumb:color-mix(in_srgb,var(--foreground)_16%,transparent)] [--app-scrollbar-thumb-hover:color-mix(in_srgb,var(--foreground)_34%,transparent)]"
         variant="picker"
         padding="none"
         touchBackdrop
       >
         {props.effortColumn ? (
           <DockedPickerContext value={{ modelLabel: triggerTitle }}>
-            <div className="flex h-[36rem] max-h-[calc(var(--available-height)-2px)] w-[44.25rem] max-w-[calc(var(--available-width)-2px)] flex-col overflow-y-auto overscroll-contain bg-picker-surface max-sm:h-[42rem]">
+            <div className="flex h-[30rem] max-h-[calc(var(--available-height)-2px)] w-[39rem] max-w-[calc(var(--available-width)-2px)] flex-col overflow-y-auto overscroll-contain bg-picker-surface max-sm:h-[39rem]">
               {picker}
               <div
                 data-model-picker-effort
