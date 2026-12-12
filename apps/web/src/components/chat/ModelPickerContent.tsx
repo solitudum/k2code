@@ -37,7 +37,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { ModelListRow } from "./ModelListRow";
-import { ModelPickerAccountUsage } from "./ModelPickerQuota";
+import { ModelPickerAccountUsage, ModelPickerResetStrip } from "./ModelPickerQuota";
 import { ModelPickerSidebar, pickerProviderLabel } from "./ModelPickerSidebar";
 import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
 import { getProviderStatusMessage, hasProviderSetup } from "./ProviderStatusBanner";
@@ -69,6 +69,7 @@ import {
   useToggleEnvironmentModelFavorite,
 } from "~/hooks/useSettings";
 import { announce } from "~/lib/announce";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
 import { TooltipProvider } from "../ui/tooltip";
@@ -313,10 +314,10 @@ function ModelPickerList({
           extraData={extraData}
           keyExtractor={(modelKey) => modelKey}
           renderItem={renderItem}
-          estimatedItemSize={34}
+          estimatedItemSize={30}
           drawDistance={480}
           recycleItems
-          contentContainerClassName="ps-2 pe-1.5"
+          contentContainerClassName="ps-1.5 pe-1"
           ItemSeparatorComponent={ModelListSeparator}
           onLayout={updateScrollFades}
           onScroll={updateScrollFades}
@@ -332,8 +333,8 @@ function ModelPickerList({
             }
           }}
           className={cn(
-            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-2",
-            "pb-2",
+            "scrollbar-gutter-stable h-full overflow-x-hidden overscroll-y-contain [&::-webkit-scrollbar-track]:my-1.5",
+            "pb-1.5",
             getVirtualizedScrollFadeClassName({
               top: showTopScrollFade,
               bottom: showBottomScrollFade,
@@ -1026,8 +1027,11 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
       onTouchStart={(e) => e.stopPropagation()}
     />
   );
+  const isCompactViewport = useMediaQuery("max-sm");
+  const showDesktopSidebarQuotas = showSidebar && !isCompactViewport;
+  const hasAccountUsage = selectedEntry !== undefined && accountQuotas.length > 0 && !isSearching;
   const usage =
-    selectedEntry && accountQuotas.length > 0 && !isSearching ? (
+    hasAccountUsage && !showDesktopSidebarQuotas ? (
       <ModelPickerAccountUsage account={selectedEntry.displayName} quotas={accountQuotas} />
     ) : null;
 
@@ -1070,7 +1074,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             selectItem(modelKey, "shiftKey" in details.event && details.event.shiftKey === true);
           }}
         >
-          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/70 px-3 sm:px-4">
+          <div className="flex h-9.5 shrink-0 items-center gap-1.5 border-b border-border/70 px-2.5 sm:px-3">
             {search}
             {isSearching && (
               <Button
@@ -1089,24 +1093,27 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             )}
             <Button
               variant="ghost"
-              size="sm"
+              size="xs"
               aria-pressed={showingFavorites}
               onClick={() => {
                 handleSelectInstance(showingFavorites ? browsedInstanceId : "favorites");
               }}
             >
               <StarIcon
-                className={cn("size-4 text-warning-foreground", showingFavorites && "fill-current")}
+                className={cn(
+                  "size-3.5 text-warning-foreground",
+                  showingFavorites && "fill-current",
+                )}
               />
               <T>Favorites</T>
             </Button>
-            <div className="hidden border-s border-border ps-4 sm:block pointer-coarse:hidden">
+            <div className="hidden border-s border-border ps-2.5 sm:block pointer-coarse:hidden">
               <InlineButton onClick={onRequestClose} aria-label={gt`Close`}>
                 <Kbd>esc</Kbd>
               </InlineButton>
             </div>
           </div>
-          <div className="flex min-h-32 flex-1 max-sm:min-h-40 max-sm:flex-col">
+          <div className="flex min-h-28 flex-1 max-sm:min-h-36 max-sm:flex-col">
             {showSidebar && (
               <ModelPickerSidebar
                 selectedInstanceId={selectedInstanceId}
@@ -1126,15 +1133,15 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             )}
 
             <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <div className="flex h-8 shrink-0 items-center gap-2 px-4.5 text-muted-foreground">
-                <span className="min-w-0 truncate text-xs font-medium">
+              <div className="flex h-6.5 shrink-0 items-center gap-1.5 px-3 text-muted-foreground">
+                <span className="min-w-0 truncate text-2xs font-medium">
                   {showingFavorites
                     ? gt`Favorites`
                     : isSearching || !selectedEntry
                       ? gt`Models`
                       : gt`${{ name: pickerProviderLabel(selectedEntry).text }} models`}
                 </span>
-                <span className="rounded bg-foreground/[0.06] px-1.5 text-2xs tabular-nums">
+                <span className="rounded bg-foreground/[0.06] px-1.25 text-3xs tabular-nums">
                   {filteredModels.length}
                 </span>
                 {filteredItemKeys.length > 0 && (
@@ -1145,7 +1152,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                     <ArrowUpIcon className="size-3" />
                     <ArrowDownIcon className="-ms-1 size-3" />
                     <T>Navigate</T>
-                    <CornerDownLeftIcon className="ms-2.5 size-3" />
+                    <CornerDownLeftIcon className="ms-2 size-3" />
                     {gt`Select`}
                   </span>
                 )}
@@ -1271,6 +1278,9 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
                 onOpenProviderSetup={onOpenProviderSetup}
               />
               {props.listFooter}
+              {hasAccountUsage && showDesktopSidebarQuotas ? (
+                <ModelPickerResetStrip account={selectedEntry.displayName} quotas={accountQuotas} />
+              ) : null}
             </div>
           </div>
           {usage}
@@ -1281,7 +1291,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             !props.selectedModels && (
               <button
                 type="button"
-                className="flex h-13 shrink-0 cursor-pointer items-center gap-3 border-t border-border/70 bg-background/20 px-5 text-xs text-muted-foreground hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                className="flex h-9 shrink-0 cursor-pointer items-center gap-2 border-t border-border/70 bg-background/20 px-3 text-xs text-muted-foreground hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 onClick={() => {
                   handleSelectInstance(props.activeInstanceId);
                 }}

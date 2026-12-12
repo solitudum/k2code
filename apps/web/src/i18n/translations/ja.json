@@ -22529,5 +22529,6 @@
   "47bca3b6bfacba11": "デザインキャンバスを表示",
   "1a192ffbee754f6a": "API クレジットを使う",
   "7d2cc40ed5086825": "セッションを Agent SDK の利用として実行します。Claude プランの毎月の API クレジットが適用されます。Anthropic Console でサインインするか、プランにリンクされた組織の API キーを設定してください。",
-  "2c8644f4ac330bd1": "claude max プラン api クレジット プロモーション 請求 console agent sdk"
+  "2c8644f4ac330bd1": "claude max プラン api クレジット プロモーション 請求 console agent sdk",
+  "fd1357081a5f9ba7": "週"
 }

@@ -21988,5 +21988,6 @@
   "47bca3b6bfacba11": "显示设计画布",
   "1a192ffbee754f6a": "使用 API 额度",
   "7d2cc40ed5086825": "将会话作为 Agent SDK 用量运行，Claude 套餐每月的 API 额度可支付这部分用量。请使用 Anthropic Console 登录，或设置该套餐所关联组织的 API 密钥。",
-  "2c8644f4ac330bd1": "claude max 套餐 api 额度 促销 计费 console agent sdk"
+  "2c8644f4ac330bd1": "claude max 套餐 api 额度 促销 计费 console agent sdk",
+  "fd1357081a5f9ba7": "周"
 }

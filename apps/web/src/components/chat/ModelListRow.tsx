@@ -62,11 +62,11 @@ export const ModelListRow = memo(function ModelListRow(props: {
       <span
         aria-hidden
         className={cn(
-          "me-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
+          "me-0.5 flex size-3.5 shrink-0 items-center justify-center rounded-full",
           props.isSelected && "bg-picker-accent",
         )}
       >
-        {props.isSelected && <CheckIcon className="size-3 text-background" strokeWidth={3} />}
+        {props.isSelected && <CheckIcon className="size-2.5 text-background" strokeWidth={3} />}
       </span>
       {props.mixedProviders && (
         <ProviderInstanceIcon
@@ -120,7 +120,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         <SharedTooltipTrigger
           render={
             <Button
@@ -138,7 +138,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
             >
               <StarIcon
                 className={cn(
-                  "size-4",
+                  "size-3.5",
                   props.isFavorite && "fill-current text-warning",
                   !props.isSelected &&
                     (!props.isFavorite || props.favoriteStarOnHover) &&
