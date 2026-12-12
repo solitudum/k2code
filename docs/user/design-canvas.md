@@ -15,7 +15,7 @@ A one-off chart or diagram still appears in the reply as a [visual reply](./html
 - **Move a board**: drag its title. Boards snap to align with nearby boards and keep a gap between them so they do not overlap.
 - **Tidy up**: select **Tidy up** in the bottom-right corner to arrange every board into neat, non-overlapping rows.
 - **Retype text**: double-click a heading, paragraph or button label, type, and press `Enter`. `Esc` cancels. Only an element that holds just text can be retyped; ask the agent for anything else.
-- **Comment**: click an element and write what should change. **Add to message** puts the comment in the composer, tied to that element, so you can collect several before you send them.
+- **Comment**: click an element and write what should change, or copy or save its image as a PNG. **Add to message** puts the comment in the composer, tied to that element, so you can collect several before you send them.
 - **Download, copy or delete**: hover a board's title. Open the image menu to save the board as a PNG or copy it to the clipboard, or use the HTML button to download the board's own HTML file. Deleting asks first and cannot be undone, but the agent can draw the board again.
 - **Full screen**: hover a board's title and choose **Full screen** to view it scaled to the window. Use the header buttons or `←`/`→` to move between boards, save or copy a PNG, and keep retyping text or commenting as on the canvas. Press `Esc` to close and return to the canvas as you left it.
 
