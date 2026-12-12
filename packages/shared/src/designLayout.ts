@@ -1,4 +1,4 @@
-export const MIN_BOARD_GAP = 48;
+export const MIN_BOARD_GAP = 160;
 
 const TIDY_ROW_WIDTH = 3_200;
 const CANVAS_EXTENT = 1_000_000;

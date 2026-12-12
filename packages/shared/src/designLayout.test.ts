@@ -55,9 +55,10 @@ describe("designLayout", () => {
   describe("resolveBoardPosition", () => {
     it("keeps a free position unchanged and normalizes fractional or negative-zero inputs", () => {
       const existing: ReadonlyArray<BoardRect> = [{ x: 0, y: 0, width: 400, height: 300 }];
+      const freeX = 400 + MIN_BOARD_GAP + 50;
       expect(
-        resolveBoardPosition({ x: 500.4, y: -0.2, width: 400, height: 300 }, existing),
-      ).toEqual({ x: 500, y: 0 });
+        resolveBoardPosition({ x: freeX + 0.4, y: -0.2, width: 400, height: 300 }, existing),
+      ).toEqual({ x: freeX, y: 0 });
     });
 
     it("pushes a colliding request to the nearest free edge deterministically", () => {
@@ -178,14 +179,15 @@ describe("designLayout", () => {
     });
 
     it("plans collision-free sequential moves even when targets swap or cycle", () => {
+      const stride = 400 + MIN_BOARD_GAP;
       const initial = [
         board("a", 0, 0, 400, 300),
-        board("b", 448, 0, 400, 300),
-        board("c", 896, 0, 400, 300),
+        board("b", stride, 0, 400, 300),
+        board("c", stride * 2, 0, 400, 300),
       ];
       const targets = [
-        { id: "a", x: 448, y: 0 },
-        { id: "b", x: 896, y: 0 },
+        { id: "a", x: stride, y: 0 },
+        { id: "b", x: stride * 2, y: 0 },
         { id: "c", x: 0, y: 0 },
       ];
       const steps = planBoardMoves(initial, targets);

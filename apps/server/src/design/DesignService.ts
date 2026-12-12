@@ -26,8 +26,6 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import { boardContentSecurityPolicy, replaceElementText, serveBoard } from "./designHtml.ts";
 import * as DesignStore from "./DesignStore.ts";
 
-const BOARD_GAP = 80;
-
 type Change =
   | { readonly type: "upsert"; readonly board: DesignBoard }
   | { readonly type: "remove"; readonly threadId: ThreadId; readonly boardId: DesignBoardId };
@@ -107,7 +105,7 @@ const rightOf = (boards: ReadonlyArray<DesignBoard>) =>
   boards.length === 0
     ? { x: 0, y: 0 }
     : {
-        x: Math.max(...boards.map((board) => board.x + board.width)) + BOARD_GAP,
+        x: Math.max(...boards.map((board) => board.x + board.width)) + MIN_BOARD_GAP,
         y: Math.min(...boards.map((board) => board.y)),
       };
 

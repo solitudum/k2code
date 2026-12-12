@@ -29,7 +29,7 @@ const makeTestLayer = () => {
 };
 
 describe("DesignService layout enforcement", () => {
-  it.effect("keeps auto-placement gap at 80 and relocates explicit overlapping writes", () =>
+  it.effect("keeps auto-placement at MIN_BOARD_GAP and relocates explicit overlapping writes", () =>
     Effect.gen(function* () {
       const design = yield* DesignService.DesignService;
       const first = yield* design.write({
@@ -46,7 +46,7 @@ describe("DesignService layout enforcement", () => {
         width: 400,
         height: 300,
       });
-      expect(autoPlaced.x).toBe(first.x + first.width + 80);
+      expect(autoPlaced.x).toBe(first.x + first.width + MIN_BOARD_GAP);
       expect(autoPlaced.y).toBe(first.y);
 
       const colliding = yield* design.write({
