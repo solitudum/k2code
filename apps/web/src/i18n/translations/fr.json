@@ -23682,5 +23682,7 @@
   "1a192ffbee754f6a": "Utiliser les crédits API",
   "7d2cc40ed5086825": "Exécute les sessions comme usage de l'Agent SDK, que couvre le crédit API mensuel d'un forfait Claude. Connectez-vous avec Anthropic Console ou définissez une clé API de l'organisation liée au forfait.",
   "2c8644f4ac330bd1": "claude max forfait api crédit promotionnel facturation console agent sdk",
-  "fd1357081a5f9ba7": "Sem"
+  "fd1357081a5f9ba7": "Sem",
+  "fdd818a2de560272": "Ranger",
+  "6e3c05d6b7a1f462": "Impossible de ranger les planches"
 }

@@ -23271,5 +23271,7 @@
   "1a192ffbee754f6a": "Use API credits",
   "7d2cc40ed5086825": "Run sessions as Agent SDK usage, which a Claude plan's monthly API credit covers. Sign in with Anthropic Console, or set an API key from the organization the plan is linked to.",
   "2c8644f4ac330bd1": "claude max plan api credit promotional billing console agent sdk",
-  "fd1357081a5f9ba7": "Wk"
+  "fd1357081a5f9ba7": "Wk",
+  "fdd818a2de560272": "Tidy up",
+  "6e3c05d6b7a1f462": "Could not tidy up boards"
 }

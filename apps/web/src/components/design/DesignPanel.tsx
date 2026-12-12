@@ -16,6 +16,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import {
   DownloadIcon,
+  GripVerticalIcon,
+  LayoutGridIcon,
   MaximizeIcon,
   MinusIcon,
   PenToolIcon,
@@ -58,6 +60,8 @@ import {
   parseDesignBridgeMessage,
   zoomAt,
 } from "./designCanvas.logic";
+import { DesignSnapGuides } from "./DesignSnapGuides";
+import { useDesignBoardLayout } from "./useDesignBoardLayout";
 
 const LABEL_HEIGHT = 22;
 const COMMENT_BOX_WIDTH = 280;
@@ -112,11 +116,6 @@ function DesignCanvas(props: {
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   // Null follows `fitView` until the user pans or zooms, so new boards and resizes stay in view.
   const [view, setView] = useState<CanvasView | null>(null);
-  const [moving, setMoving] = useState<{
-    readonly boardId: DesignBoardId;
-    readonly x: number;
-    readonly y: number;
-  } | null>(null);
   const [panning, setPanning] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [ownRevisions, setOwnRevisions] = useState<ReadonlyMap<DesignBoardId, ReadonlySet<number>>>(
@@ -127,16 +126,19 @@ function DesignCanvas(props: {
   const frames = useRef(new Map<Window, DesignBoardId>());
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const editText = useAtomCommand(serverEnvironment.editDesignText, { reportFailure: false });
-  const moveBoard = useAtomCommand(serverEnvironment.moveDesignBoard, { reportFailure: false });
   const removeBoard = useAtomCommand(serverEnvironment.removeDesignBoard, { reportFailure: false });
   const canWrite = useAtomValue(
     serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId),
   );
+  const { placed, guides, draggingBoardId, canTidy, tidying, startMove, tidyBoards } =
+    useDesignBoardLayout({
+      threadRef,
+      boards,
+      canWrite,
+      onDragStart: setView,
+    });
 
-  const shown = view ?? fitView(boards, size);
-  const placed = boards.map((board) =>
-    moving?.boardId === board.id ? { ...board, x: moving.x, y: moving.y } : board,
-  );
+  const shown = view ?? fitView(placed, size);
   const selectedBoard =
     selection === null ? undefined : placed.find((board) => board.id === selection.boardId);
 
@@ -225,7 +227,7 @@ function DesignCanvas(props: {
   }, []);
 
   const onCanvasWheel = useEffectEvent((event: WheelEvent, box: DOMRect) => {
-    const fitted = fitView(boards, size);
+    const fitted = fitView(placed, size);
     const wheel = {
       deltaX: event.deltaX,
       deltaY: event.deltaY,
@@ -303,44 +305,6 @@ function DesignCanvas(props: {
     target.addEventListener("pointercancel", onUp);
   };
 
-  const startMove = (board: DesignBoard, event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || !canWrite) return;
-    event.stopPropagation();
-    setView(shown);
-    const origin = { x: event.clientX, y: event.clientY, zoom: shown.zoom };
-    const target = event.currentTarget;
-    target.setPointerCapture(event.pointerId);
-    let position = { x: board.x, y: board.y };
-    const onMove = (move: PointerEvent) => {
-      position = {
-        x: Math.round(board.x + (move.clientX - origin.x) / origin.zoom),
-        y: Math.round(board.y + (move.clientY - origin.y) / origin.zoom),
-      };
-      setMoving({ boardId: board.id, ...position });
-    };
-    const onUp = async () => {
-      target.removeEventListener("pointermove", onMove);
-      target.removeEventListener("pointerup", onUp);
-      target.removeEventListener("pointercancel", onUp);
-      if (position.x === board.x && position.y === board.y) {
-        setMoving(null);
-        return;
-      }
-      const result = await moveBoard({
-        environmentId: threadRef.environmentId,
-        input: { threadId: threadRef.threadId, boardId: board.id, ...position },
-      });
-      setMoving(null);
-      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        reportFailure(gt`Board not moved`, error instanceof Error ? error.message : String(error));
-      }
-    };
-    target.addEventListener("pointermove", onMove);
-    target.addEventListener("pointerup", onUp);
-    target.addEventListener("pointercancel", onUp);
-  };
-
   const deleteBoard = async (board: DesignBoard) => {
     if (selection?.boardId === board.id) setSelection(null);
     const result = await removeBoard({
@@ -404,13 +368,14 @@ function DesignCanvas(props: {
         });
 
   const dotStep = gridStep(shown.zoom);
+  const tidyLabel = gt({ context: "verb, arranges design boards into neat rows" })`Tidy up`;
 
   return (
     <div
       ref={observeCanvas}
       className={cn(
         "relative size-full touch-none overflow-hidden bg-muted/40 select-none",
-        panning ? "cursor-grabbing" : "cursor-grab",
+        panning || draggingBoardId !== null ? "cursor-grabbing" : "cursor-grab",
       )}
       style={{
         backgroundImage:
@@ -423,7 +388,7 @@ function DesignCanvas(props: {
       <div
         className={cn(
           "absolute top-0 left-0 origin-top-left",
-          (panning || moving) && "pointer-events-none",
+          (panning || draggingBoardId !== null) && "pointer-events-none",
         )}
         style={
           {
@@ -445,14 +410,18 @@ function DesignCanvas(props: {
           />
         ))}
       </div>
+      <DesignSnapGuides guides={guides} view={shown} />
       {placed.map((board) => {
         const corner = boardPointInView(shown, board, { x: 0, y: 0 });
         return (
           <div
             key={board.id}
             className={cn(
-              "group absolute flex items-end gap-1 px-0.5 pb-1 text-muted-foreground text-xs",
-              canWrite && "cursor-move hover:text-foreground",
+              "group absolute flex touch-none items-end gap-1 px-0.5 pb-1 text-muted-foreground text-xs",
+              canWrite &&
+                (draggingBoardId === board.id
+                  ? "cursor-grabbing text-foreground"
+                  : "cursor-grab hover:text-foreground"),
               selection?.boardId === board.id && "text-foreground",
             )}
             style={{
@@ -461,8 +430,19 @@ function DesignCanvas(props: {
               height: LABEL_HEIGHT,
               width: Math.max(board.width * shown.zoom, 80),
             }}
-            onPointerDown={(event) => startMove(board, event)}
+            onPointerDown={(event) => startMove(board, event, shown)}
           >
+            {canWrite ? (
+              <GripVerticalIcon
+                className={cn(
+                  "mb-0.5 size-3 shrink-0 transition-opacity",
+                  draggingBoardId === board.id
+                    ? "opacity-100"
+                    : "opacity-45 group-hover:opacity-90",
+                )}
+                aria-hidden="true"
+              />
+            ) : null}
             <SharedTooltipTrigger render={<span className="truncate" />} label={board.title}>
               {board.title}
             </SharedTooltipTrigger>
@@ -530,6 +510,22 @@ function DesignCanvas(props: {
         >
           <MaximizeIcon />
         </Button>
+        {canWrite ? (
+          <SharedTooltipTrigger
+            label={tidyLabel}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={tidyLabel}
+                disabled={!canTidy || tidying}
+                onClick={() => void tidyBoards()}
+              />
+            }
+          >
+            <LayoutGridIcon />
+          </SharedTooltipTrigger>
+        ) : null}
       </div>
       <DeleteBoardDialog
         board={deleting}
