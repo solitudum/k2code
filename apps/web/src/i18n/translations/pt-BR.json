@@ -23539,10 +23539,8 @@
   "d896c5e04ebd2340": "Equipe: adicione modelos para o agente desta thread liderar",
   "905f4b4cc9e7dacb": ["Equipe de ", ["count"]],
   "bf1eaad21319e24e": "Equipe",
-  "62ecbd5199ae204d": [
-    ["lead"],
-    " lidera esta thread. Ele divide seu pedido em tarefas, entrega-as aos membros e revisa o que eles devolvem antes de responder a você."
-  ],
+  "9fbcdff10c162afe": "O agente líder atribui tarefas e revisa o trabalho da equipe.",
+  "11f954c98e3f7740": "Já está nesta equipe",
   "f4c7ba92808e5ce8": "Líder",
   "7cbb077c92b90863": "Membros",
   "8b4bd7590ba9b2eb": "Nenhum provedor está pronto. Ative um nas configurações.",

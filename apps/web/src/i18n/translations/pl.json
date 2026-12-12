@@ -25170,10 +25170,8 @@
   "d896c5e04ebd2340": "Zespół: dodaj modele, którymi pokieruje agent tego wątku",
   "905f4b4cc9e7dacb": ["Zespół (", ["count"], ")"],
   "bf1eaad21319e24e": "Zespół",
-  "62ecbd5199ae204d": [
-    ["lead"],
-    " prowadzi ten wątek. Dzieli Twoją prośbę na zadania, przekazuje je członkom i sprawdza, co odeślą, zanim Ci odpowie."
-  ],
+  "9fbcdff10c162afe": "Agent prowadzący przydziela zadania i sprawdza pracę zespołu.",
+  "11f954c98e3f7740": "Już w tym zespole",
   "f4c7ba92808e5ce8": "Lider",
   "7cbb077c92b90863": "Członkowie",
   "8b4bd7590ba9b2eb": "Żaden dostawca nie jest gotowy. Włącz jednego w Ustawieniach.",

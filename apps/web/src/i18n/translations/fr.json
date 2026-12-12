@@ -23638,10 +23638,8 @@
   "d896c5e04ebd2340": "Équipe : ajoutez des modèles que l’agent de ce fil dirigera",
   "905f4b4cc9e7dacb": ["Équipe de ", ["count"]],
   "bf1eaad21319e24e": "Équipe",
-  "62ecbd5199ae204d": [
-    ["lead"],
-    " dirige ce fil. Il découpe votre demande en tâches, les confie aux membres et examine ce qu’ils renvoient avant de vous répondre."
-  ],
+  "9fbcdff10c162afe": "Le responsable attribue les tâches et vérifie le travail de l’équipe.",
+  "11f954c98e3f7740": "Déjà dans cette équipe",
   "f4c7ba92808e5ce8": "Responsable",
   "7cbb077c92b90863": "Membres",
   "8b4bd7590ba9b2eb": "Aucun fournisseur n’est prêt. Activez-en un dans les paramètres.",

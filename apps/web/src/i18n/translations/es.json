@@ -23530,10 +23530,8 @@
   "d896c5e04ebd2340": "Equipo: añade modelos para que los dirija el agente de este hilo",
   "905f4b4cc9e7dacb": ["Equipo de ", ["count"]],
   "bf1eaad21319e24e": "Equipo",
-  "62ecbd5199ae204d": [
-    ["lead"],
-    " dirige este hilo. Divide tu petición en tareas, las reparte entre los miembros y revisa lo que le devuelven antes de responderte."
-  ],
+  "9fbcdff10c162afe": "El líder asigna tareas y revisa el trabajo del equipo.",
+  "11f954c98e3f7740": "Ya está en este equipo",
   "f4c7ba92808e5ce8": "Líder",
   "7cbb077c92b90863": "Miembros",
   "8b4bd7590ba9b2eb": "Ningún proveedor está listo. Activa uno en los ajustes.",

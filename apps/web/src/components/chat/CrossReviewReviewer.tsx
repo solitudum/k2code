@@ -1,5 +1,10 @@
 import { buildTraitsTriggerDisplay } from "@t3tools/client-runtime/model-traits";
-import type { EnvironmentId, ModelSelection, ServerProvider } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  ModelSelection,
+  ProviderInstanceId,
+  ServerProvider,
+} from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import {
   createModelSelection,
@@ -37,11 +42,11 @@ export function withCrossReviewer(
 }
 
 /** The effort and speed a reviewer runs with, when it was given its own. */
-function traitsLabel(
+export function reviewerTraits(
   providers: ReadonlyArray<ServerProvider>,
   selection: ModelSelection,
   resolve: MessageResolver,
-): string | null {
+) {
   const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
   if (provider === undefined || (selection.options?.length ?? 0) === 0) return null;
   const traits = getTraitsSectionVisibility({
@@ -64,8 +69,7 @@ function traitsLabel(
     resolve,
   );
   const effort = getProviderOptionCurrentLabel(traits.primarySelectDescriptor, selection);
-  const label = [effort, speedLabel].filter((part) => part != null).join(" · ");
-  return label === "" ? null : label;
+  return { effort, speedLabel };
 }
 
 export function crossReviewerModelLabel(
@@ -76,8 +80,10 @@ export function crossReviewerModelLabel(
   const model = providers
     .find((provider) => provider.instanceId === selection.instanceId)
     ?.models.find((candidate) => candidate.slug === selection.model);
-  const traits = traitsLabel(providers, selection, resolve);
-  return [model?.name ?? selection.model, traits].filter((part) => part !== null).join(" · ");
+  const traits = reviewerTraits(providers, selection, resolve);
+  return [model?.name ?? selection.model, traits?.effort, traits?.speedLabel]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function crossReviewerLabel(
@@ -99,6 +105,8 @@ export function CrossReviewerPicker({
   disabled = false,
   className,
   triggerClassName,
+  getModelDisabledReason,
+  modelLabel,
   onChange,
 }: {
   readonly environmentId: EnvironmentId;
@@ -109,6 +117,11 @@ export function CrossReviewerPicker({
   readonly disabled?: boolean;
   readonly className?: string;
   readonly triggerClassName?: string;
+  readonly modelLabel?: string;
+  readonly getModelDisabledReason?: (
+    instanceId: ProviderInstanceId,
+    model: string,
+  ) => string | null;
   readonly onChange: (selection: ModelSelection) => void;
 }) {
   const entry = instanceEntries.find((candidate) => candidate.instanceId === selection.instanceId);
@@ -146,6 +159,8 @@ export function CrossReviewerPicker({
       <ProviderModelPicker
         environmentId={environmentId}
         activeInstanceId={selection.instanceId}
+        {...(modelLabel ? { triggerLabel: modelLabel } : {})}
+        {...(getModelDisabledReason ? { getModelDisabledReason } : {})}
         model={selection.model}
         lockedProvider={null}
         instanceEntries={instanceEntries}

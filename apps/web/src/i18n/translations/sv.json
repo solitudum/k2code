@@ -23372,10 +23372,8 @@
   "d896c5e04ebd2340": "Team: lägg till modeller som trådens agent leder",
   "905f4b4cc9e7dacb": ["Team om ", ["count"]],
   "bf1eaad21319e24e": "Team",
-  "62ecbd5199ae204d": [
-    ["lead"],
-    " leder den här tråden. Den delar upp din förfrågan i uppgifter, lämnar dem till medlemmarna och granskar det de skickar tillbaka innan den svarar dig."
-  ],
+  "9fbcdff10c162afe": "Huvudagenten tilldelar uppgifter och granskar teamets arbete.",
+  "11f954c98e3f7740": "Redan i det här teamet",
   "f4c7ba92808e5ce8": "Ledare",
   "7cbb077c92b90863": "Medlemmar",
   "8b4bd7590ba9b2eb": "Ingen leverantör är redo. Aktivera en i Inställningar.",
