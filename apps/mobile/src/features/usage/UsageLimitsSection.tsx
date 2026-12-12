@@ -202,6 +202,7 @@ export function AccountLimits(props: {
   if (!limits) return null;
   const notice = limitsNotice(limits, m);
   const externalUsage = limits.externalUsage;
+  const unavailableAction = limits.unavailable?.action;
   const padding = dense ? "px-4 py-3" : "p-4";
   return (
     <View
@@ -233,6 +234,15 @@ export function AccountLimits(props: {
           ))}
         </View>
       )}
+      {unavailableAction ? (
+        <Pressable
+          accessibilityRole="link"
+          className="min-h-11 justify-center"
+          onPress={() => void tryOpenExternalUrl(unavailableAction.url)}
+        >
+          <Text className="text-sm font-t3-medium text-primary">{unavailableAction.label}</Text>
+        </Pressable>
+      ) : null}
       {externalUsage ? (
         <Pressable
           accessibilityRole="link"

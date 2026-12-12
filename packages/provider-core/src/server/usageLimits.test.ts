@@ -104,10 +104,20 @@ describe("resolveUsageLimitsAfterProbe", () => {
     expect(resolveUsageLimitsAfterProbe({ published: live, probed: newer })).toEqual(newer);
   });
 
-  it("keeps the last good windows through a failed probe but not an unsupported one", () => {
+  it("keeps the last good windows through a failed probe but not an unsupported or actionable one", () => {
     const failed = { checkedAt, windows: [], unavailable: { reason: "probeFailed" as const } };
+    const actionable = {
+      checkedAt,
+      windows: [],
+      unavailable: {
+        reason: "probeFailed" as const,
+        message: "Verify your Google account to see Antigravity limits, then refresh.",
+        action: { label: "Verify account", url: "https://accounts.google.com/v3/signin/continue" },
+      },
+    };
     const unsupported = { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } };
     expect(resolveUsageLimitsAfterProbe({ published, probed: failed })).toBe(published);
+    expect(resolveUsageLimitsAfterProbe({ published, probed: actionable })).toBe(actionable);
     expect(resolveUsageLimitsAfterProbe({ published, probed: unsupported })).toBe(unsupported);
     expect(resolveUsageLimitsAfterProbe({ published: undefined, probed: failed })).toBe(failed);
   });

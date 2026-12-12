@@ -175,13 +175,28 @@ export function limitsNotice(
 }
 
 /** @public */
+export interface LimitNotice {
+  readonly text: string;
+  readonly action?: {
+    readonly label: string;
+    readonly url: string;
+  };
+}
+
+/** @public */
 export function collectLimitNotices(
   presentations: LimitPresentations,
   resolve: M = mFallback,
-): readonly string[] {
+): readonly LimitNotice[] {
   const label = (environmentLabel: string, subject: string) =>
     presentations.size > 1 ? `${environmentLabel} · ${subject}` : subject;
-  const notices = new Set<string>();
+  const notices = new Map<string, LimitNotice>();
+  const addNotice = (text: string, action?: LimitNotice["action"]) => {
+    const existing = notices.get(text);
+    if (!existing || (!existing.action && action)) {
+      notices.set(text, action ? { text, action } : { text });
+    }
+  };
   // A failed hub read needs no notice when another report already shows the account's row.
   const failedAccounts = unshownFailedHubAccounts(presentations);
   for (const presentation of presentations.values()) {
@@ -197,13 +212,14 @@ export function collectLimitNotices(
       }
       const notice = limits ? limitsNotice(limits, resolve) : null;
       const name = provider.displayName?.trim() || String(provider.driver);
-      if (notice) notices.add(`${label(environmentLabel, name)}: ${notice}`);
+      if (notice)
+        addNotice(`${label(environmentLabel, name)}: ${notice}`, limits?.unavailable?.action);
     }
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       if (source.error) {
-        notices.add(`${label(environmentLabel, source.label)}: ${source.error}`);
+        addNotice(`${label(environmentLabel, source.label)}: ${source.error}`);
       } else if (source.accounts.length === 0 && source.unreadProviders?.length) {
-        notices.add(
+        addNotice(
           resolve(
             msg`${{ source: label(environmentLabel, source.label) }}: No Codex, Claude, or Grok accounts. Skipped ${{ providers: source.unreadProviders.join(", ") }}.`,
           ),
@@ -213,7 +229,7 @@ export function collectLimitNotices(
           ? source.accounts.length
           : (source.quotaAccounts?.length ?? 0)) === 0
       ) {
-        notices.add(
+        addNotice(
           resolve(msg`${{ source: label(environmentLabel, source.label) }}: No accounts reported.`),
         );
       }
@@ -221,11 +237,16 @@ export function collectLimitNotices(
         const name = failedAccounts.get(account);
         if (name === undefined) continue;
         const notice = limitsNotice(account.usageLimits, resolve);
-        notices.add(`${label(environmentLabel, source.label)} · ${name}: ${notice}`);
+        if (notice) {
+          addNotice(
+            `${label(environmentLabel, source.label)} · ${name}: ${notice}`,
+            account.usageLimits.unavailable?.action,
+          );
+        }
       }
     }
   }
-  return [...notices];
+  return [...notices.values()];
 }
 
 /** @public */

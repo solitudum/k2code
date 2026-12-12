@@ -46,6 +46,7 @@ import {
   cursorUsageWindowDetails,
   formatDuration,
   formatResetsIn,
+  type LimitNotice,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
 
@@ -907,16 +908,31 @@ export function UsageLimitsPooled({
   );
 }
 
-function LimitNotices({ notices }: { readonly notices: readonly string[] }) {
+function LimitNotices({ notices }: { readonly notices: readonly LimitNotice[] }) {
   if (notices.length === 0) return null;
   return (
     <Alert variant="warning" controlAlignment="first-line">
       <AlertTriangleIcon />
-      {notices.map((notice) => (
-        <AlertTitle key={notice} className="break-words">
-          {notice}
-        </AlertTitle>
-      ))}
+      {notices.map((notice) => {
+        const action = notice.action;
+        return (
+          <AlertTitle key={notice.text} className="break-words">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span>{notice.text}</span>
+              {action ? (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => void ensureLocalApi().shell.openExternal(action.url)}
+                >
+                  {action.label}
+                  <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                </Button>
+              ) : null}
+            </div>
+          </AlertTitle>
+        );
+      })}
     </Alert>
   );
 }

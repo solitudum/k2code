@@ -35,7 +35,29 @@ const ANTIGRAVITY_USAGE_MIN_VERSION = "1.5.22";
 
 const UPDATE_MESSAGE = `Update Antigravity to ${ANTIGRAVITY_USAGE_MIN_VERSION} or newer to see limits.`;
 const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
+const VERIFY_ACCOUNT_MESSAGE =
+  "Verify your Google account to see Antigravity limits, then refresh.";
+const INELIGIBLE_MESSAGE = "This Google account is not eligible for Antigravity limits.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
+const MAX_VERIFICATION_URL_LENGTH = 16_384;
+
+function extractVerificationUrl(stderr: string): string | undefined {
+  for (const match of stderr.matchAll(/https:\/\/accounts\.google\.com\/\S+/g)) {
+    const raw = match[0].replace(/[),.;]+$/, "");
+    if (raw.length > MAX_VERIFICATION_URL_LENGTH) continue;
+    const url = URL.parse(raw);
+    if (
+      url !== null &&
+      url.protocol === "https:" &&
+      url.hostname === "accounts.google.com" &&
+      url.username === "" &&
+      url.password === ""
+    ) {
+      return url.href;
+    }
+  }
+  return undefined;
+}
 
 const UsageBucket = Schema.Struct({
   id: Schema.String,
@@ -69,7 +91,18 @@ const WINDOWS: Record<
   weekly: { kind: "weekly", label: "Weekly", mins: 7 * 24 * 60 },
 };
 
-/** Maps `agy usage --json` output; groups such as Gemini and Claude/GPT are metered apart. */
+function isThirdPartyBucket(groupName: string | undefined, bucketId: string): boolean {
+  const normalizedId = bucketId.trim().toLowerCase();
+  const normalizedGroup = groupName?.trim().toLowerCase() ?? "";
+  return (
+    normalizedId === "3p" ||
+    normalizedId.startsWith("3p-") ||
+    normalizedGroup.includes("claude") ||
+    normalizedGroup.includes("gpt")
+  );
+}
+
+/** Maps `agy usage --json` output, omitting third-party (Claude/GPT) buckets. */
 function antigravityUsageOutputToLimits(
   stdout: string,
   checkedAt: string,
@@ -85,6 +118,7 @@ function antigravityUsageOutputToLimits(
   const windows: ServerProviderUsageWindow[] = [];
   for (const group of decoded.value.command.data.groups) {
     for (const bucket of group.buckets ?? []) {
+      if (isThirdPartyBucket(group.name, bucket.id)) continue;
       const fraction = bucket.remaining_fraction;
       if (fraction === undefined || !Number.isFinite(fraction)) continue;
       const window = WINDOWS[bucket.window ?? ""];
@@ -218,6 +252,22 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
         checkedAt,
         reason: "unsupported",
         message: UPDATE_MESSAGE,
+      });
+    }
+    if (/verify your account/i.test(stderr.text)) {
+      const verificationUrl = extractVerificationUrl(stderr.text);
+      return makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "probeFailed",
+        message: VERIFY_ACCOUNT_MESSAGE,
+        ...(verificationUrl ? { action: { label: "Verify account", url: verificationUrl } } : {}),
+      });
+    }
+    if (/eligibility check failed|account is not eligible/i.test(stderr.text)) {
+      return makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "probeFailed",
+        message: INELIGIBLE_MESSAGE,
       });
     }
     return yield* Effect.logWarning("Antigravity usage read failed.", {

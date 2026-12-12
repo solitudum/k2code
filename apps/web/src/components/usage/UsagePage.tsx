@@ -381,10 +381,6 @@ export function UsagePage() {
     shownWindow.sinceTime === undefined || shownWindow.untilTime === undefined
       ? []
       : enumerateHourStarts(shownWindow.sinceTime, shownWindow.untilTime);
-  const agyTokens = merged.providers.find(
-    (provider) => provider.provider === "antigravity",
-  )?.totalTokens;
-  const showAntigravity = !hiddenProviders.has("antigravity") && agyTokens !== undefined;
   const showChatGptSharing =
     !hiddenProviders.has("codex") &&
     [...presentationsWithProviders].some(
@@ -564,31 +560,11 @@ export function UsagePage() {
                     : gt`Select an environment to see usage.`}
               </p>
             ) : showingLimits ? (
-              <div className="flex flex-col gap-8">
-                <UsageLimitsSection
-                  selectedEnvironmentIds={selectedEnvironmentIds}
-                  hiddenProviders={hiddenProviders}
-                  now={limitsNow}
-                />
-                {showAntigravity ? (
-                  <section className="flex flex-col items-start gap-2">
-                    <h2 className="flex items-center gap-2 text-sm font-medium">
-                      <ProviderMark provider="antigravity" className="size-4" />
-                      Antigravity
-                    </h2>
-                    {canReadDiagnostics && agyTokens !== undefined ? (
-                      <p className="text-sm tabular-nums">
-                        {gt`${{ tokens: formatTokens(agyTokens) }} tokens · ${{ period: windowLabel }}`}
-                      </p>
-                    ) : null}
-                    {canReadDiagnostics ? (
-                      <Button size="xs" variant="outline" onClick={() => selectMetric("tokens")}>
-                        {gt`View token history`}
-                      </Button>
-                    ) : null}
-                  </section>
-                ) : null}
-              </div>
+              <UsageLimitsSection
+                selectedEnvironmentIds={selectedEnvironmentIds}
+                hiddenProviders={hiddenProviders}
+                now={limitsNow}
+              />
             ) : shown === null ? (
               <UsageSkeleton />
             ) : !canReadDiagnostics ? (

@@ -63,6 +63,12 @@ export const ServerProviderUsageLimits = Schema.Struct({
     Schema.Struct({
       reason: Schema.Literals(["unsupported", "probeFailed"]),
       message: Schema.optional(TrimmedNonEmptyString),
+      action: Schema.optional(
+        Schema.Struct({
+          label: TrimmedNonEmptyString,
+          url: TrimmedNonEmptyString,
+        }),
+      ),
     }),
   ),
 });

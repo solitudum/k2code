@@ -183,6 +183,12 @@ function AccountLimits(props: {
           <WindowRow key={window.id} window={window} color={color} now={now} />
         ))
       )}
+      {account.limits.unavailable?.action ? (
+        <OpenLink
+          url={account.limits.unavailable.action.url}
+          label={account.limits.unavailable.action.label}
+        />
+      ) : null}
       {account.limits.externalUsage ? (
         <OpenLink url={account.limits.externalUsage.url} label={m(msg("Manage usage"))} />
       ) : null}

@@ -38,6 +38,10 @@ export function makeUnavailableUsageLimits(input: {
   readonly checkedAt: string;
   readonly reason: "unsupported" | "probeFailed";
   readonly message?: string;
+  readonly action?: {
+    readonly label: string;
+    readonly url: string;
+  };
 }): ServerProviderUsageLimits {
   return {
     checkedAt: input.checkedAt,
@@ -45,6 +49,7 @@ export function makeUnavailableUsageLimits(input: {
     unavailable: {
       reason: input.reason,
       ...(input.message ? { message: input.message } : {}),
+      ...(input.action ? { action: input.action } : {}),
     },
   };
 }
@@ -117,7 +122,12 @@ export function resolveUsageLimitsAfterProbe(input: {
   readonly probed: ServerProviderUsageLimits | undefined;
 }): ServerProviderUsageLimits | undefined {
   const { published, probed } = input;
-  if (probed?.unavailable?.reason === "probeFailed" && published && !published.unavailable) {
+  if (
+    probed?.unavailable?.reason === "probeFailed" &&
+    !probed.unavailable.action &&
+    published &&
+    !published.unavailable
+  ) {
     return published;
   }
   if (

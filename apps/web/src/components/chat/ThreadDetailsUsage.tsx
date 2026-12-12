@@ -27,6 +27,7 @@ import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/contex
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
+import { ensureLocalApi } from "../../localApi";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
@@ -118,6 +119,34 @@ function InstanceRows({
   const m = useMessages();
   const notice = limitsNotice(limits, m);
   if (notice) {
+    const action = limits.unavailable?.action;
+    if (action) {
+      return (
+        <div className="col-span-3 grid h-6 grid-cols-subgrid items-center px-2.5">
+          <span className="text-muted-foreground">
+            {gt({ context: "usage limits row label" })`Limits`}
+          </span>
+          <span className="col-span-2 text-end">
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="micro"
+                    variant="outline"
+                    onClick={() => void ensureLocalApi().shell.openExternal(action.url)}
+                  />
+                }
+              >
+                {action.label}
+              </TooltipTrigger>
+              <TooltipPopup side="left" sideOffset={16}>
+                <span className="text-foreground">{notice}</span>
+              </TooltipPopup>
+            </Tooltip>
+          </span>
+        </div>
+      );
+    }
     return (
       <UsageRow
         label={gt({ context: "usage limits row label" })`Limits`}

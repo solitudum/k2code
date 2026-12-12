@@ -506,15 +506,19 @@ export function UsageLimitsSection(props: {
           <Icon name="exclamationmark.triangle" size={16} color={theme.warningForeground} />
           <View layout={{ flex: 1, gap: 2 }}>
             {notices.map((notice) => (
-              <Text
-                key={notice}
-                fontSize={14}
-                fontWeight="medium"
-                color={theme.warningForeground}
-                numberOfLines={0}
-              >
-                {notice}
-              </Text>
+              <View key={notice.text} layout={{ gap: 6 }}>
+                <Text
+                  fontSize={14}
+                  fontWeight="medium"
+                  color={theme.warningForeground}
+                  numberOfLines={0}
+                >
+                  {notice.text}
+                </Text>
+                {notice.action ? (
+                  <OpenLink url={notice.action.url} label={notice.action.label} />
+                ) : null}
+              </View>
             ))}
             {failedLabels.length > 0 ? (
               <Text

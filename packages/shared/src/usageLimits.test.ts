@@ -16,6 +16,7 @@ import {
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
+  displayLimitWindows,
   elapsedShare,
   exhaustedUsageWindow,
   paceOf,
@@ -24,7 +25,7 @@ import {
   resolveNewThreadModelSelection,
   unshownFailedHubAccounts,
 } from "./usageLimits.ts";
-import { pickerQuotaDetails, pickerQuotaFamilies } from "./usageLimitsCopy.ts";
+import { collectLimitNotices, pickerQuotaDetails, pickerQuotaFamilies } from "./usageLimitsCopy.ts";
 
 const now = Date.parse("2026-09-03T12:00:00.000Z");
 
@@ -1045,6 +1046,51 @@ describe("pooled account columns", () => {
       `${firstId}-weekly`,
       `${secondId}-5h`,
       `${secondId}-weekly`,
+    ]);
+    if (!unnamed && pool) {
+      expect(displayLimitWindows(pool).map((row) => row.id)).toEqual([
+        "gemini-5h",
+        "gemini-weekly",
+      ]);
+    }
+  });
+
+  it("carries unavailable actions on collected limit notices", () => {
+    const action = {
+      label: "Verify account",
+      url: "https://accounts.google.com/v3/signin/continue?plt=abc",
+    };
+    const input = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Laptop" } },
+          serverConfig: {
+            providers: [
+              provider({
+                driver: ProviderDriverKind.make("antigravity"),
+                instanceId: ProviderInstanceId.make("antigravity_2"),
+                displayName: "Kim Chaewon",
+                usageLimits: {
+                  checkedAt: "2026-09-03T11:00:00.000Z",
+                  windows: [],
+                  unavailable: {
+                    reason: "probeFailed",
+                    message: "Verify your Google account to see Antigravity limits, then refresh.",
+                    action,
+                  },
+                },
+              }),
+            ],
+          },
+        },
+      ],
+    ]);
+    expect(collectLimitNotices(input)).toEqual([
+      {
+        text: "Kim Chaewon: Verify your Google account to see Antigravity limits, then refresh.",
+        action,
+      },
     ]);
   });
 });

@@ -147,6 +147,7 @@ function UsageLimitsBannerBody({
             (account.instanceId ? { instanceId: account.instanceId } : undefined);
           const notice = limitsNotice(account.limits, messages);
           const externalUsage = account.limits.externalUsage;
+          const unavailableAction = account.limits.unavailable?.action;
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">
               {report.accounts.length > 1 ? (
@@ -165,6 +166,16 @@ function UsageLimitsBannerBody({
                   now={now}
                 />
               )}
+              {unavailableAction ? (
+                <Button
+                  size="sm"
+                  variant="link"
+                  className="self-start"
+                  onClick={() => void ensureLocalApi().shell.openExternal(unavailableAction.url)}
+                >
+                  {unavailableAction.label}
+                </Button>
+              ) : null}
               {externalUsage ? (
                 <Button
                   size="sm"

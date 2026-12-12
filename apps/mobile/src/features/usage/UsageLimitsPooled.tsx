@@ -1,5 +1,4 @@
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
-import { formatTokens } from "@t3tools/shared/usageFormat";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@t3tools/contracts";
@@ -495,14 +494,8 @@ export function UsageLimitsSection({
   now,
   failedLabels,
   selectedEnvironmentIds,
-  historyTokens,
-  historyPeriod,
-  onOpenTokenHistory,
   wide = false,
 }: {
-  readonly historyTokens: number | undefined;
-  readonly historyPeriod: string;
-  readonly onOpenTokenHistory: (() => void) | undefined;
   readonly now: number;
   readonly failedLabels: readonly string[];
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
@@ -519,7 +512,6 @@ export function UsageLimitsSection({
       : new Map([...presentations].filter(([id]) => selectedEnvironmentIds.has(id)));
   const pools = collectLimitPools(collectLimitAccounts(selected), now);
   const quotaSources = collectHttpQuotaSources(selected);
-  const showAntigravity = historyTokens !== undefined;
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
   const externalLinks = collectExternalUsageLinks(selected, m);
@@ -600,28 +592,6 @@ export function UsageLimitsSection({
           </Fragment>
         );
       })}
-      {showAntigravity ? (
-        <View className="gap-2 rounded-[24px] bg-grouped-card p-4">
-          <View className="flex-row items-center gap-2">
-            <ProviderIcon provider="antigravity" size={18} />
-            <Text className="text-base font-t3-medium text-foreground">Antigravity</Text>
-          </View>
-          {onOpenTokenHistory && historyTokens !== undefined ? (
-            <Text className="text-sm text-foreground">
-              {gt`${{ tokens: formatTokens(historyTokens) }} tokens · ${{ period: historyPeriod }}`}
-            </Text>
-          ) : null}
-          {onOpenTokenHistory ? (
-            <Pressable
-              accessibilityRole="button"
-              className="min-h-11 justify-center"
-              onPress={onOpenTokenHistory}
-            >
-              <Text className="text-sm font-t3-medium text-primary">{gt`View token history`}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ) : null}
       {externalLinks.map((link) => (
         <View
           key={`${link.driver}:${link.url}`}
@@ -656,11 +626,27 @@ export function UsageLimitsSection({
             tintColorClassName="accent-warning-foreground"
           />
           <View className="min-w-0 flex-1 gap-0.5">
-            {notices.map((notice) => (
-              <Text key={notice} className="text-sm font-t3-medium text-warning-foreground">
-                {notice}
-              </Text>
-            ))}
+            {notices.map((notice) => {
+              const action = notice.action;
+              return (
+                <View key={notice.text} className="gap-1">
+                  <Text className="text-sm font-t3-medium text-warning-foreground">
+                    {notice.text}
+                  </Text>
+                  {action ? (
+                    <Pressable
+                      accessibilityRole="link"
+                      className="min-h-11 justify-center self-start"
+                      onPress={() => void tryOpenExternalUrl(action.url)}
+                    >
+                      <Text className="text-sm font-t3-medium text-warning-foreground underline">
+                        {action.label}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              );
+            })}
             {failedLabels.length > 0 ? (
               <Text className="text-sm font-t3-medium text-warning-foreground">
                 <T>

@@ -121,13 +121,6 @@ describe("Antigravity usage limits", () => {
             resetsAt: "2026-12-08T06:54:52.000Z",
             windowDurationMins: 10080,
           },
-          {
-            id: "3p-5h",
-            kind: "session",
-            label: "Claude and GPT models · 5-hour",
-            usedPercent: 0,
-            windowDurationMins: 300,
-          },
         ]);
       }).pipe(Effect.scoped),
     );
@@ -144,7 +137,7 @@ describe("Antigravity usage limits", () => {
         const isolated = yield* probeWith({ script, signedIn: false });
 
         expect(keyring.unavailable).toBeUndefined();
-        expect(keyring.windows).toHaveLength(3);
+        expect(keyring.windows).toHaveLength(2);
         expect(isolated.unavailable).toMatchObject({
           reason: "unsupported",
           message: expect.stringContaining("Sign in"),
@@ -152,7 +145,7 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("groups Gemini 5-hour and weekly ahead of Claude and GPT windows", () =>
+    it.effect("orders Gemini 5-hour ahead of weekly and omits Claude and GPT windows", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
         const payload = {
@@ -191,8 +184,6 @@ describe("Antigravity usage limits", () => {
         expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
           ["gemini-5h", "Gemini Models · 5-hour"],
           ["gemini-weekly", "Gemini Models · Weekly"],
-          ["3p-5h", "Claude and GPT models · 5-hour"],
-          ["3p-weekly", "Claude and GPT models · Weekly"],
         ]);
       }).pipe(Effect.scoped),
     );
@@ -216,6 +207,48 @@ describe("Antigravity usage limits", () => {
         expected: { reason: "unsupported", message: expect.stringContaining("Sign in") },
       },
       {
+        name: "an account requiring Google verification",
+        script: [
+          "cat >&2 <<'EOF'",
+          "Error: Eligibility check failed: Your current account is not eligible for Antigravity. Verify your account to continue.",
+          "",
+          "Please verify your account in your browser to continue:",
+          "https://accounts.google.com/v3/signin/continue?plt=abc&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini",
+          "EOF",
+          "exit 1",
+        ].join("\n"),
+        expected: {
+          reason: "probeFailed",
+          message: expect.stringContaining("Verify your Google account"),
+          action: {
+            label: "Verify account",
+            url: "https://accounts.google.com/v3/signin/continue?plt=abc&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini",
+          },
+        },
+      },
+      {
+        name: "an account verification notice with a non-Google URL",
+        script: [
+          "echo 'Error: Verify your account at https://evil.example.com/phish' >&2",
+          "exit 1",
+        ].join("\n"),
+        expected: {
+          reason: "probeFailed",
+          message: expect.stringContaining("Verify your Google account"),
+        },
+        expectNoAction: true,
+      },
+      {
+        name: "an ineligible account without verification",
+        script:
+          "echo 'Error: Eligibility check failed: Your current account is not eligible for Antigravity.' >&2; exit 1",
+        expected: {
+          reason: "probeFailed",
+          message: expect.stringContaining("not eligible"),
+        },
+        expectNoAction: true,
+      },
+      {
         name: "a failed read",
         script: "echo 'Error: network unreachable' >&2; exit 1",
         expected: { reason: "probeFailed" },
@@ -225,12 +258,13 @@ describe("Antigravity usage limits", () => {
         script: `echo '{"status":"SUCCESS","command":{"name":"usage","data":{}}}'`,
         expected: { reason: "probeFailed" },
       },
-    ])("reports $name as unavailable", ({ script, version, expected }) =>
+    ])("reports $name as unavailable", ({ script, version, expected, expectNoAction }) =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
         const limits = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
         expect(limits.windows).toEqual([]);
         expect(limits.unavailable).toMatchObject(expected);
+        if (expectNoAction) expect(limits.unavailable?.action).toBeUndefined();
       }).pipe(Effect.scoped),
     );
   });
