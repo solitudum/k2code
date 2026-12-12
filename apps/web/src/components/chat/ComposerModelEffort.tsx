@@ -183,7 +183,7 @@ export function describeComposerEffort(
 const LEVELS =
   "order-last flex w-full flex-wrap gap-1 rounded-xl border border-border/60 bg-background/30 p-1";
 const LEVEL =
-  "flex min-h-12 min-w-0 flex-1 basis-18 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-xs font-medium text-muted-foreground outline-none enabled:hover:bg-foreground/[0.06] enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-checked:bg-picker-accent/20 aria-checked:font-semibold aria-checked:text-picker-accent aria-checked:ring-1 aria-checked:ring-inset aria-checked:ring-picker-accent/40 aria-checked:enabled:hover:bg-picker-accent/25 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-13";
+  "flex min-h-12 min-w-0 flex-1 basis-18 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-xs font-medium text-muted-foreground outline-none enabled:hover:bg-foreground/[0.06] enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-checked:bg-picker-accent/20 aria-checked:font-semibold aria-checked:text-picker-accent aria-checked:ring-1 aria-checked:ring-inset aria-checked:ring-picker-accent/40 aria-checked:enabled:hover:bg-picker-accent/25 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-10 sm:gap-0.5 sm:py-0.5";
 
 function EffortChoice(props: {
   label: string;
@@ -570,7 +570,7 @@ function NoEffortRow() {
 export function ComposerEffortColumn(props: { traits: TraitsSelectionInput | null }) {
   return (
     <div
-      className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 pt-2 pb-3 sm:px-5 sm:pb-4"
+      className="flex flex-wrap items-center gap-x-2 gap-y-2 px-3 pt-2 pb-3 sm:gap-y-1 sm:px-4 sm:pt-1 sm:pb-2"
       onKeyDownCapture={moveBetweenRows}
     >
       {props.traits ? <EffortLevels traits={props.traits} /> : <NoEffortRow />}
@@ -758,7 +758,7 @@ export function ComposerPickerFooter(props: {
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   return (
-    <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-t border-border/70 bg-background/15 px-3 py-2 sm:px-5">
+    <div className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-t border-border/70 bg-background/15 px-3 py-2 sm:min-h-11 sm:px-4 sm:py-1">
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
       <PermissionsMenu

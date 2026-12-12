@@ -19,7 +19,7 @@ function ModelPickerQuotaMeters({
   const m = useMessages();
   return (
     <span
-      className={cn("grid gap-x-8 gap-y-2", quotas.length === 1 ? "grid-cols-1" : "grid-cols-2")}
+      className={cn("grid gap-x-6 gap-y-2", quotas.length === 1 ? "grid-cols-1" : "grid-cols-2")}
     >
       {quotas.map(({ window, label, remaining }) => {
         const exhausted = remaining === 0;
@@ -29,7 +29,7 @@ function ModelPickerQuotaMeters({
         return (
           <span
             key={window.id}
-            className="relative flex min-w-0 flex-col gap-1 last:odd:col-span-full @min-[36rem]:flex-row @min-[36rem]:items-center @min-[36rem]:gap-2 even:before:absolute even:before:-start-4 even:before:h-5 even:before:border-s even:before:border-border"
+            className="relative flex min-w-0 flex-col gap-1 last:odd:col-span-full @min-[36rem]:flex-row @min-[36rem]:items-center @min-[36rem]:gap-2 even:before:absolute even:before:-start-3 even:before:h-5 even:before:border-s even:before:border-border"
           >
             <span className="flex items-center justify-between gap-2 text-xs font-medium leading-tight">
               <span className="max-w-full truncate text-muted-foreground">
@@ -90,16 +90,23 @@ export function ModelPickerAccountUsage({
       aria-label={m(msg("Usage limits"))}
       className={cn(
         "@container max-h-27 shrink-0 overflow-y-auto overscroll-contain",
-        "grid min-h-13 content-center-safe border-t border-border/70 bg-background/15 px-4 py-3 sm:px-5",
+        "grid min-h-10 content-center-safe border-t border-border/70 bg-background/15 px-4 py-1.5",
         families && "max-h-36",
       )}
     >
       <div className="sr-only">{account}</div>
       {families ? (
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1 @min-[36rem]:gap-2">
           {families.map(({ family, quotas: familyQuotas }) => (
-            <div key={family} role="group" aria-label={family}>
-              <div className="mb-0.5 truncate text-2xs font-medium leading-tight">{family}</div>
+            <div
+              key={family}
+              role="group"
+              aria-label={family}
+              className="@min-[36rem]:grid @min-[36rem]:grid-cols-[3.5rem_minmax(0,1fr)] @min-[36rem]:items-center @min-[36rem]:gap-2"
+            >
+              <div className="mb-0.5 wrap-anywhere text-2xs font-medium leading-tight @min-[36rem]:mb-0">
+                {family}
+              </div>
               <ModelPickerQuotaMeters quotas={familyQuotas} now={now} />
             </div>
           ))}
