@@ -25214,5 +25214,8 @@
   ],
   "5f35021e1c9329ed": "Co powinno się tu zmienić?",
   "8952c7b5414527c2": "Dodaj do wiadomości",
-  "47bca3b6bfacba11": "Pokaż płótno projektowe"
+  "47bca3b6bfacba11": "Pokaż płótno projektowe",
+  "1a192ffbee754f6a": "Używaj kredytów API",
+  "7d2cc40ed5086825": "Uruchamia sesje jako użycie Agent SDK, które pokrywa miesięczny kredyt API planu Claude. Zaloguj się przez Anthropic Console albo ustaw klucz API z organizacji powiązanej z planem.",
+  "2c8644f4ac330bd1": "claude max plan api kredyt środki promocyjne rozliczenia console agent sdk"
 }

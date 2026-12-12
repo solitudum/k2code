@@ -23269,5 +23269,8 @@
   ],
   "5f35021e1c9329ed": "What should change here?",
   "8952c7b5414527c2": "Add to message",
-  "47bca3b6bfacba11": "Show design canvas"
+  "47bca3b6bfacba11": "Show design canvas",
+  "1a192ffbee754f6a": "Use API credits",
+  "7d2cc40ed5086825": "Run sessions as Agent SDK usage, which a Claude plan's monthly API credit covers. Sign in with Anthropic Console, or set an API key from the organization the plan is linked to.",
+  "2c8644f4ac330bd1": "claude max plan api credit promotional billing console agent sdk"
 }

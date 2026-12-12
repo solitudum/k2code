@@ -21987,5 +21987,8 @@
   "b50cfe4f0d58c55d": ["“", ["title"], "”及其中的文字修改将会丢失。如有需要，代理可以重新绘制。"],
   "5f35021e1c9329ed": "这里应该改成什么？",
   "8952c7b5414527c2": "添加到消息",
-  "47bca3b6bfacba11": "显示设计画布"
+  "47bca3b6bfacba11": "显示设计画布",
+  "1a192ffbee754f6a": "使用 API 额度",
+  "7d2cc40ed5086825": "将会话作为 Agent SDK 用量运行，Claude 套餐每月的 API 额度可支付这部分用量。请使用 Anthropic Console 登录，或设置该套餐所关联组织的 API 密钥。",
+  "2c8644f4ac330bd1": "claude max 套餐 api 额度 促销 计费 console agent sdk"
 }
