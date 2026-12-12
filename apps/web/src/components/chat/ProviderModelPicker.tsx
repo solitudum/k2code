@@ -114,7 +114,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   triggerAriaLabel?: string;
   onOpenChange?: (open: boolean) => void;
   onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
-  /** Shows a + under the provider rail; the picker closes before this runs. */
+  /** The picker closes before opening provider setup. */
   onAddProvider?: () => void;
   getModelDisabledReason?: (instanceId: ProviderInstanceId, model: string) => string | null;
   onInstanceModelChange: (instanceId: ProviderInstanceId, model: string) => void;
@@ -125,7 +125,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
   /** Composer shortcuts this trigger answers besides the picker's own. */
   triggerShortcuts?: string;
   /**
-   * Docks an effort column beside the list and a footer under both. The popup then stays open
+   * Docks effort controls and a footer below the list. The popup then stays open
    * until Escape or an outside press, and picking a model moves focus to its levels.
    */
   effortColumn?: ReactNode;
@@ -231,7 +231,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
       setIsMenuOpen(false);
       return;
     }
-    // The column renders the new model's levels on commit.
+    // The new model's levels render on commit.
     window.requestAnimationFrame(() => focusEffort("levels"));
   };
 
@@ -290,7 +290,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
     shortcutLabel,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   const triggerText = props.triggerLabel ?? multipleLabel ?? triggerTitle;
   const triggerTextProps = {
@@ -488,29 +488,26 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           ? { side: "top" as const, collisionAvoidance: { side: "shift", align: "shift" } as const }
           : {})}
         className="before:hidden"
+        variant={docked ? "picker" : "default"}
         padding="none"
         touchBackdrop
       >
         {props.effortColumn ? (
           <DockedPickerContext value={{ modelLabel: triggerTitle }}>
-            <div className="flex max-h-(--available-height) w-[min(39rem,var(--available-width))] flex-col max-sm:w-[min(27rem,var(--available-width))]">
-              {/* One fixed height, so a model with more options never resizes the popup. Short
-                  windows shrink it and keep the footer. */}
-              <div className="flex h-96 min-h-0 max-sm:flex-col">
-                {picker}
-                <div
-                  data-model-picker-effort
-                  className="flex min-h-0 w-48 flex-col border-l border-border/70 bg-muted/40 max-sm:w-full max-sm:flex-1 max-sm:border-t max-sm:border-l-0 sm:shrink-0"
-                  onKeyDown={(event) => {
-                    if (event.key !== "ArrowLeft" || event.altKey || event.ctrlKey || event.metaKey)
-                      return;
-                    event.preventDefault();
-                    event.stopPropagation();
-                    searchInputRef.current?.focus();
-                  }}
-                >
-                  {props.effortColumn}
-                </div>
+            <div className="flex h-[36rem] max-h-[calc(var(--available-height)-2px)] w-[44.25rem] max-w-[calc(var(--available-width)-2px)] flex-col overflow-y-auto overscroll-contain bg-picker-surface max-sm:h-[42rem]">
+              {picker}
+              <div
+                data-model-picker-effort
+                className="flex max-h-[38%] shrink-0 flex-col overflow-y-auto overscroll-contain border-t border-border/70 bg-muted/30"
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowLeft" || event.altKey || event.ctrlKey || event.metaKey)
+                    return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  searchInputRef.current?.focus();
+                }}
+              >
+                {props.effortColumn}
               </div>
               {props.footer}
             </div>
