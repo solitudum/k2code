@@ -14,7 +14,6 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export const ModelListRow = memo(function ModelListRow(props: {
   index: number;
-  docked: boolean;
   mixedProviders: boolean;
   slug: string;
   name: string;
@@ -44,14 +43,13 @@ export const ModelListRow = memo(function ModelListRow(props: {
     subProvider: props.subProvider,
   };
   const name = getDisplayModelName(model);
-  const showProvider = !props.docked || props.mixedProviders;
 
   const row = (
     <ComboboxItem
       hideIndicator
       selectedFill={false}
-      variant={props.docked ? "choice" : "default"}
-      title={props.docked && props.slug !== name ? props.slug : undefined}
+      variant="choice"
+      title={props.slug !== name ? props.slug : undefined}
       index={props.index}
       value={modelPickerModelKey(props.instanceId, props.slug)}
       disabled={Boolean(props.disabledReason)}
@@ -61,18 +59,16 @@ export const ModelListRow = memo(function ModelListRow(props: {
           "data-disabled:pointer-events-auto data-disabled:cursor-not-allowed",
       )}
     >
-      {props.docked && (
-        <span
-          aria-hidden
-          className={cn(
-            "me-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
-            props.isSelected && "bg-picker-accent",
-          )}
-        >
-          {props.isSelected && <CheckIcon className="size-3 text-background" strokeWidth={3} />}
-        </span>
-      )}
-      {showProvider && (
+      <span
+        aria-hidden
+        className={cn(
+          "me-0.5 flex size-4 shrink-0 items-center justify-center rounded-full",
+          props.isSelected && "bg-picker-accent",
+        )}
+      >
+        {props.isSelected && <CheckIcon className="size-3 text-background" strokeWidth={3} />}
+      </span>
+      {props.mixedProviders && (
         <ProviderInstanceIcon
           driverKind={props.driverKind}
           displayName={props.providerDisplayName}
@@ -91,31 +87,19 @@ export const ModelListRow = memo(function ModelListRow(props: {
           <div
             className={cn(
               "truncate text-sm font-medium leading-tight",
-              props.docked && props.isSelected && "font-semibold",
+              props.isSelected && "font-semibold",
             )}
           >
             {name}
           </div>
-          {props.docked && props.mixedProviders ? (
+          {props.mixedProviders ? (
             <div className="truncate text-2xs text-muted-foreground">
               {props.providerDisplayName}
-            </div>
-          ) : !props.docked && (props.showInstanceBadge || props.slug !== props.name) ? (
-            <div className="truncate text-2xs text-muted-foreground">
-              {[
-                props.showInstanceBadge && props.providerDisplayName,
-                props.slug !== props.name && props.slug,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
             </div>
           ) : (
             <span className="sr-only">{props.providerDisplayName}</span>
           )}
         </div>
-        {!props.docked && props.isSelected ? (
-          <CheckIcon className="size-3.5 shrink-0" aria-hidden="true" />
-        ) : null}
         {props.subProvider ? (
           <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
             {props.subProvider}
@@ -154,9 +138,9 @@ export const ModelListRow = memo(function ModelListRow(props: {
             >
               <StarIcon
                 className={cn(
-                  props.docked ? "size-4" : "size-3.5 sm:size-3",
+                  "size-4",
                   props.isFavorite && "fill-current text-warning",
-                  (!props.docked || !props.isSelected) &&
+                  !props.isSelected &&
                     (!props.isFavorite || props.favoriteStarOnHover) &&
                     "opacity-0 group-hover:opacity-100 group-data-highlighted:opacity-100 in-focus-visible:opacity-100 pointer-coarse:opacity-100",
                 )}

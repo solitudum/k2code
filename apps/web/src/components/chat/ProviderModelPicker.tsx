@@ -339,16 +339,12 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           : (props.getModelDisabledReason?.(instanceId, model) ?? null)
       }
       onInstanceModelChange={handleInstanceModelChange}
-      {...(docked
-        ? {
-            docked,
-            onFocusEffort: () => void focusEffort("any"),
-            // Inside the fixed height, so switching to or from a ChatGPT plan never resizes it.
-            ...(props.selectedModels === undefined
-              ? { listFooter: <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} /> }
-              : {}),
-          }
-        : {})}
+      {...(docked ? { onFocusEffort: () => void focusEffort("any") } : {})}
+      listFooter={
+        props.selectedModels === undefined ? (
+          <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />
+        ) : null
+      }
     />
   );
 
@@ -488,7 +484,7 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
           ? { side: "top" as const, collisionAvoidance: { side: "shift", align: "shift" } as const }
           : {})}
         className="before:hidden"
-        variant={docked ? "picker" : "default"}
+        variant="picker"
         padding="none"
         touchBackdrop
       >
@@ -513,11 +509,15 @@ export const ProviderModelPicker = memo(function ProviderModelPicker(props: {
             </div>
           </DockedPickerContext>
         ) : (
-          picker
+          <div
+            className={cn(
+              "flex h-[25rem] max-h-[calc(var(--available-height)-2px)] max-w-[calc(var(--available-width)-2px)] flex-col bg-picker-surface max-sm:h-[29rem]",
+              props.instanceEntries.length > 1 ? "w-[39rem]" : "w-[27rem]",
+            )}
+          >
+            {picker}
+          </div>
         )}
-        {props.selectedModels === undefined && !docked ? (
-          <ChatGptSharingControl provider={activeEntry?.snapshot ?? null} />
-        ) : null}
       </PopoverPopup>
     </Popover>
   );

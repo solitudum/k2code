@@ -12,7 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
-import { PlusIcon, UsersIcon, XIcon } from "lucide-react";
+import { GaugeIcon, PlusIcon, UsersIcon, XIcon, ZapIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useEnvironmentSettings } from "~/hooks/useSettings";
@@ -41,7 +41,10 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
 import { ComposerControl, ComposerControlIcon, type ComposerControlSize } from "./ComposerControl";
-import { CrossReviewerPicker, crossReviewerLabel } from "./CrossReviewReviewer";
+import { CrossReviewerPicker, reviewerTraits } from "./CrossReviewReviewer";
+import { PickerProviderName } from "./ModelPickerSidebar";
+import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
+import { SETTINGS_PICKER_TRIGGER_CLASSNAME } from "../settings/settingsLayout";
 
 const NO_TEAM: ThreadTeam = [];
 
@@ -185,7 +188,34 @@ function ThreadTeamDialog({
   const [members, setMembers] = useState<ThreadTeam>(team);
   const [saving, setSaving] = useState(false);
   const ready = instanceEntries.filter(isProviderInstancePickerReady);
-  const leadName = crossReviewerLabel(providers, lead, m);
+  const leadTraits = reviewerTraits(providers, lead, m);
+  const entryFor = (selection: ModelSelection) =>
+    instanceEntries.find((item) => item.instanceId === selection.instanceId);
+  const identity = (selection: ModelSelection) => {
+    const entry = entryFor(selection);
+    return (
+      <div className="flex min-w-0 max-w-full items-center gap-2 font-medium">
+        {entry ? (
+          <>
+            <ProviderInstanceIcon
+              driverKind={entry.driverKind}
+              displayName={entry.displayName}
+              acpRegistryAgentId={entry.acpRegistryAgentId}
+              acpRegistryIconUrl={entry.acpRegistryIconUrl}
+              iconClassName="size-5"
+              className="size-5 shrink-0"
+            />
+            <PickerProviderName entry={entry} />
+          </>
+        ) : (
+          <span className="truncate text-sm">{selection.instanceId}</span>
+        )}
+      </div>
+    );
+  };
+  const modelName = (selection: ModelSelection) =>
+    entryFor(selection)?.models.find((model) => model.slug === selection.model)?.name ??
+    selection.model;
 
   const taken = (selection: ModelSelection, except?: number) =>
     members.some(
@@ -205,7 +235,7 @@ function ThreadTeamDialog({
     }
     return null;
   };
-  const canAdd = members.length < THREAD_TEAM_MAX_MEMBERS && nextMember() !== null;
+  const candidate = members.length < THREAD_TEAM_MAX_MEMBERS ? nextMember() : null;
   const changed = JSON.stringify(members) !== JSON.stringify(team);
 
   const save = () => {
@@ -222,40 +252,87 @@ function ThreadTeamDialog({
 
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
-      <DialogPopup className="max-w-lg">
+      <DialogPopup className="max-w-[42rem]">
         <DialogHeader>
-          <DialogTitle>{gt`Team`}</DialogTitle>
+          <DialogTitle>
+            <span className="flex items-center gap-2.5">
+              <UsersIcon className="size-5" aria-hidden />
+              {gt`Team`}
+            </span>
+          </DialogTitle>
           <DialogDescription>
-            {gt`${{ lead: leadName }} leads this thread. It splits your request into tasks, hands them to the members, and reviews what they send back before it answers you.`}
+            {gt`The lead assigns tasks and reviews the team’s work.`}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
-          <div className="space-y-4">
-            <section className="space-y-1">
+          <div className="space-y-5">
+            <section className="space-y-2">
               <h3 className="font-medium text-sm">
                 {gt({ context: "noun: the agent that leads a team" })`Lead`}
               </h3>
-              <p className="truncate text-sm">{leadName}</p>
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-picker-accent/20 bg-picker-accent/6 px-3.5 py-3">
+                {identity(lead)}
+                <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <span className="truncate font-medium">{modelName(lead)}</span>
+                  {leadTraits?.effort && (
+                    <span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+                      <GaugeIcon className="size-3.5" />
+                      {leadTraits.effort}
+                    </span>
+                  )}
+                  {leadTraits?.speedLabel && (
+                    <span className="flex items-center gap-1 text-muted-foreground text-xs">
+                      <ZapIcon className="size-3.5" />
+                      {leadTraits.speedLabel}
+                    </span>
+                  )}
+                </div>
+              </div>
               <p className="text-muted-foreground text-xs">
                 <T>Change the lead with the composer's model picker.</T>
               </p>
             </section>
             <section className="space-y-2">
-              <h3 className="font-medium text-sm">{gt`Members`}</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="flex items-center gap-2 font-medium text-sm">
+                  {gt`Members`}
+                  <span className="text-muted-foreground text-xs tabular-nums">
+                    {members.length}/{THREAD_TEAM_MAX_MEMBERS}
+                  </span>
+                </h3>
+                {candidate && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={saving}
+                    onClick={() => setMembers([...members, candidate])}
+                  >
+                    <PlusIcon />
+                    <T>Add member</T>
+                  </Button>
+                )}
+              </div>
               {members.length === 0 ? (
-                <p className="text-muted-foreground text-sm">
+                <p className="rounded-xl border border-dashed p-4 text-center text-muted-foreground text-sm">
                   {ready.length === 0
                     ? gt`No provider is ready. Turn one on in Settings.`
                     : gt`Add the models the lead can hand work to. Each can run on its own account and effort.`}
                 </p>
               ) : (
-                <ul className="space-y-1.5">
+                <ul className="divide-y divide-border/70 rounded-xl border">
                   {members.map((member, index) => (
                     <li
                       key={`${member.instanceId}:${member.model}`}
-                      className="flex items-center justify-between gap-1.5"
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-2 py-3 ps-3.5 pe-2 sm:grid-cols-[minmax(11rem,1fr)_minmax(0,auto)_auto]"
                     >
+                      {identity(member)}
                       <CrossReviewerPicker
+                        className="max-sm:col-span-2 sm:max-w-[26rem] sm:justify-end"
+                        triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME + " max-w-full"}
+                        modelLabel={modelName(member)}
+                        getModelDisabledReason={(instanceId, model) =>
+                          taken({ instanceId, model }, index) ? gt`Already on this team` : null
+                        }
                         environmentId={environmentId}
                         selection={member}
                         instanceEntries={ready}
@@ -268,9 +345,14 @@ function ThreadTeamDialog({
                         }}
                       />
                       <Button
-                        size="icon-xs"
+                        className="max-sm:col-start-2 max-sm:row-start-1"
+                        size="icon-sm"
                         variant="ghost"
-                        aria-label={gt`Remove member`}
+                        aria-label={[
+                          gt`Remove member`,
+                          entryFor(member)?.displayName ?? member.instanceId,
+                          modelName(member),
+                        ].join(" ")}
                         disabled={saving}
                         onClick={() => setMembers(members.filter((_, at) => at !== index))}
                       >
@@ -280,28 +362,14 @@ function ThreadTeamDialog({
                   ))}
                 </ul>
               )}
-              {canAdd ? (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={saving}
-                  onClick={() => {
-                    const next = nextMember();
-                    if (next !== null) setMembers([...members, next]);
-                  }}
-                >
-                  <PlusIcon />
-                  <T>Add member</T>
-                </Button>
-              ) : null}
             </section>
           </div>
         </DialogPanel>
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={saving} onClick={onClose}>
             <T>Cancel</T>
           </Button>
-          <Button disabled={saving} onClick={save}>
+          <Button disabled={saving || !changed} onClick={save}>
             {saving ? <Spinner /> : null}
             <T>Save</T>
           </Button>

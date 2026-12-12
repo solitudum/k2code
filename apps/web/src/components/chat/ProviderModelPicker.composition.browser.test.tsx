@@ -44,6 +44,7 @@ function Picker({ keybindings = [] }: { keybindings?: ResolvedKeybindingsConfig 
             [
               instanceId,
               [
+                { slug: "legacy", name: "Legacy model", isLegacy: true },
                 { slug: "original", name: "Original model" },
                 { slug: "target", name: "Target model" },
               ],
@@ -56,6 +57,17 @@ function Picker({ keybindings = [] }: { keybindings?: ResolvedKeybindingsConfig 
     </>
   );
 }
+
+it("keeps Enter on the saved model when earlier legacy rows are collapsed", async () => {
+  await using screen = await render(<Picker />);
+  await page.getByRole("button", { name: "Choose model" }).click();
+  await expect.element(page.getByRole("option", { name: /Original model/ })).toBeVisible();
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByPlaceholder("Search models...")).not.toBeInTheDocument();
+  await expect
+    .element(screen.getByRole("status", { name: "Selected model" }))
+    .toHaveTextContent("original");
+});
 
 it("keeps composition keys out of model selection and dismissal", async () => {
   await using screen = await render(<Picker />);
@@ -138,17 +150,21 @@ it("shows each Codex account's own quota before choosing a model", async () => {
   );
   await screen.getByRole("button", { name: "Choose account" }).click();
   const firstAccount = page.getByRole("button", {
-    name: "Account 0 · 5h: 79% left · Weekly: 16% left",
+    name: "Account 0, 5h: 79% left, Weekly: 16% left",
   });
-  await expect.element(firstAccount.getByText("5h", { exact: true })).toBeVisible();
-  await expect.element(firstAccount.getByText("Weekly", { exact: true })).toBeVisible();
-  await expect.element(firstAccount.getByText("79%", { exact: true })).toBeVisible();
+  await expect.element(firstAccount).toHaveAttribute("aria-pressed", "true");
   const usage = page.getByRole("group", { name: "Usage limits" });
   await expect.element(usage.getByText("Account 0", { exact: true })).toBeVisible();
+  await expect.element(usage.getByText("16% left", { exact: true })).toBeVisible();
   await expect.element(usage.getByText("79% left", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Account 1 · 5h: 0% left · Weekly: 16% left" }).click();
+  await page.getByRole("button", { name: "Account 1, 5h: 0% left, Weekly: 16% left" }).click();
   await expect.element(usage.getByText("Account 1", { exact: true })).toBeVisible();
   await expect.element(usage.getByText("0% left", { exact: true })).toBeVisible();
-  await expect.element(page.getByRole("option", { name: /Shared model/ })).toBeVisible();
+  const favorites = page.getByRole("button", { name: "Favorites", exact: true });
+  await favorites.click();
+  await favorites.click();
+  await expect.element(usage.getByText("Account 1", { exact: true })).toBeVisible();
   expect(onChange).not.toHaveBeenCalled();
+  await page.getByRole("option", { name: /Shared model/ }).click();
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(entries[1]!.instanceId, "shared");
 });

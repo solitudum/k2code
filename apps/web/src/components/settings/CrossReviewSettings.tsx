@@ -20,6 +20,7 @@ import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { CrossReviewerPicker, withCrossReviewer } from "../chat/CrossReviewReviewer";
+import { PickerProviderName } from "../chat/ModelPickerSidebar";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { ScopedSwitch } from "./ScopedSwitch";
@@ -132,10 +133,6 @@ function CrossReviewChoicesSection({
     null,
     choices.reviewers,
   );
-  const sameKind = (instanceId: string) => {
-    const driver = providers.find((provider) => provider.instanceId === instanceId)?.driver;
-    return instanceEntries.filter((entry) => entry.driverKind === driver);
-  };
   const roundsLabel = (rounds: CrossReviewMaxRounds) =>
     rounds === "untilClean"
       ? audit
@@ -191,29 +188,36 @@ function CrossReviewChoicesSection({
           </p>
         ) : (
           <ul className="mt-2 divide-y divide-border/60 pb-1">
-            {reviewers.map((reviewer) => (
-              <li
-                key={reviewer.instanceId}
-                className="flex min-h-11 flex-col items-start gap-1.5 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4"
-              >
-                <span className="min-w-0 truncate text-foreground/80 text-sm">
-                  {instanceEntries.find((entry) => entry.instanceId === reviewer.instanceId)
-                    ?.displayName ?? reviewer.instanceId}
-                </span>
-                <CrossReviewerPicker
-                  environmentId={environmentId}
-                  selection={reviewer}
-                  instanceEntries={sameKind(reviewer.instanceId)}
-                  providers={providers}
-                  settings={allSettings}
-                  className="sm:ms-auto sm:justify-end"
-                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  onChange={(next) =>
-                    update({ reviewers: withCrossReviewer(choices.reviewers, providers, next) })
-                  }
-                />
-              </li>
-            ))}
+            {reviewers.map((reviewer) => {
+              const entry = instanceEntries.find(
+                (candidate) => candidate.instanceId === reviewer.instanceId,
+              );
+              if (!entry) return null;
+              return (
+                <li
+                  key={entry.driverKind}
+                  className="flex min-h-11 flex-col items-start gap-1.5 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4"
+                >
+                  <span className="flex min-w-0 max-w-full items-center gap-2 text-foreground/80">
+                    <PickerProviderName entry={entry} />
+                  </span>
+                  <CrossReviewerPicker
+                    environmentId={environmentId}
+                    selection={reviewer}
+                    instanceEntries={instanceEntries.filter(
+                      (candidate) => candidate.driverKind === entry.driverKind,
+                    )}
+                    providers={providers}
+                    settings={allSettings}
+                    className="min-w-0 max-w-full sm:ms-auto sm:justify-end"
+                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    onChange={(next) =>
+                      update({ reviewers: withCrossReviewer(choices.reviewers, providers, next) })
+                    }
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
       </SettingsRow>
