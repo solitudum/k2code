@@ -109,7 +109,23 @@ function ComboboxInput({
   );
 }
 
-function ComboboxSearchInput(props: React.ComponentProps<typeof ComboboxInput>) {
+function ComboboxSearchInput({
+  variant = "default",
+  ...props
+}: React.ComponentProps<typeof ComboboxInput> & { variant?: "default" | "toolbar" }) {
+  if (variant === "toolbar") {
+    return (
+      <label className="flex min-w-0 flex-1 cursor-text items-center gap-2.5">
+        <SearchIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+        <ComboboxInput
+          {...props}
+          className="flex w-full [&_input]:h-9 [&_input]:px-0 [&_input]:text-base [&_input]:caret-ring [&_input]:placeholder:text-muted-foreground sm:[&_input]:text-[0.9375rem]"
+          showTrigger={false}
+          unstyled
+        />
+      </label>
+    );
+  }
   return (
     <label className="block min-w-0 shrink-0 cursor-text px-3 pt-2.5">
       <div className="relative -translate-y-px border-b border-border/70 pb-1.5 transition-colors focus-within:border-ring">
@@ -196,17 +212,21 @@ function ComboboxItem({
   children,
   hideIndicator: _hideIndicator = false,
   selectedFill = true,
+  variant = "default",
   ...props
 }: ComboboxPrimitive.Item.Props & {
   hideIndicator?: boolean;
   /** Off for rows that mark selection themselves, so a fill only means hover or highlight. */
   selectedFill?: boolean;
+  variant?: "default" | "choice";
 }) {
   return (
     <ComboboxPrimitive.Item
       className={cn(
         "flex min-h-8 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-pointer items-center rounded-sm px-2 py-1 text-base outline-none not-data-disabled:hover:bg-foreground/[0.09] data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-selected:text-foreground data-highlighted:bg-foreground/[0.09] data-highlighted:text-accent-foreground [&[data-highlighted][data-selected]]:bg-foreground/[0.09] [&[data-highlighted][data-selected]]:text-accent-foreground data-disabled:opacity-64 sm:min-h-7 sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         selectedFill && "data-selected:bg-foreground/[0.06]",
+        variant === "choice" &&
+          "min-h-10 rounded-lg px-2.5 py-1 text-sm sm:min-h-9.25 data-selected:bg-picker-accent/15 data-selected:ring-1 data-selected:ring-picker-accent/30 data-selected:ring-inset [&[data-highlighted][data-selected]]:bg-picker-accent/20",
         className,
       )}
       data-slot="combobox-item"
