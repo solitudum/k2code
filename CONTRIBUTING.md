@@ -88,8 +88,8 @@ docs. Cleanup, refactors, and a second fix go in their own PRs.
 
 Say how you found the bug (or what your feature changes), how you checked it, and what you saw. "Tests pass" is not evidence.
 
-UI changes need before and after screenshots. Add a short video when the change is about motion or
-timing. Upload them to the PR. Do not commit them.
+Do not attach screenshots or videos to PR descriptions unless explicitly requested. Never commit
+PR-only assets.
 
 <a id="models"></a>
 
