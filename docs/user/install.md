@@ -16,9 +16,10 @@ Select a WSL distro in **Settings → Sharing & access** to run agents and proje
 
 ## Mobile app
 
-Build the K2 mobile client from this checkout or use the compatible upstream T3 Code app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code) (QR codes are also in **Settings → About → Mobile app**). The mobile app connects to a server on another machine via [remote access](./remote-access.md).
+The mobile app connects to a K2 Code server on another machine via [remote access](./remote-access.md).
 
-- Store builds work with both Stable and Nightly servers. Optional Android beta APKs are under [Android beta releases](https://github.com/pingdotgg/t3code/releases?q=android-beta-).
+- **iPhone:** install K2 Code through its TestFlight invite link. New builds arrive through TestFlight.
+- **Android:** download the `.apk` from the newest [K2 Code Mobile release](https://github.com/solitudum/k2code/releases?q=mobile-v) and open it, allowing installs from your browser when asked. Install a newer APK over it to update.
 - If the mobile app crashes on launch, open **Settings → Diagnostics** on the next launch to copy recent startup crash reports.
 
 ## Providers
