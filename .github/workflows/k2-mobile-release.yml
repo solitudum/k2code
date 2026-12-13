@@ -1,0 +1,314 @@
+name: K2 Mobile Release
+
+# Uploads the iOS app to TestFlight and publishes a signed Android APK as a GitHub release. Runs only when dispatched.
+# iOS signs automatically through the App Store Connect key in APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER
+# plus the variable APPLE_TEAM_ID. Cloud-managed distribution signing needs an Admin key. Android signs with K2_ANDROID_KEYSTORE (base64 PKCS12,
+# alias k2code) and K2_ANDROID_KEYSTORE_PASSWORD. A dry run builds both without uploading or publishing anything.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "App version, for example 2.6.0. Empty uses the default in apps/mobile/app.config.ts."
+        required: false
+        type: string
+      platform:
+        description: "Platforms to build"
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - ios
+          - android
+      dry_run:
+        description: "Build only, upload and publish nothing"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: k2-mobile-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  APP_VARIANT: production
+  EXPO_NO_GIT_STATUS: "1"
+  NODE_OPTIONS: --max-old-space-size=8192
+
+jobs:
+  prepare:
+    name: Prepare
+    if: github.ref == 'refs/heads/main' || inputs.dry_run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      build_number: ${{ steps.version.outputs.build_number }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: apps/mobile/app.config.ts
+          sparse-checkout-cone-mode: false
+
+      - id: version
+        name: Resolve version
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version="${REQUESTED#v}"
+          if [[ -z "$version" ]]; then
+            version="$(sed -nE 's/.*T3CODE_MOBILE_VERSION \?\? "([^"]+)".*/\1/p' apps/mobile/app.config.ts)"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version must look like 2.6.0, got '$version'."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "build_number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "K2 Code Mobile $version (${{ github.run_number }}) from $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+  ios:
+    name: iOS
+    needs: [prepare]
+    if: inputs.platform != 'android'
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      T3CODE_MOBILE_VERSION: ${{ needs.prepare.outputs.version }}
+      T3CODE_MOBILE_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Require signing configuration
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          missing=()
+          for name in APPLE_API_KEY APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_TEAM_ID; do
+            [[ -n "${!name}" ]] || missing+=("$name")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing iOS signing configuration: ${missing[*]}"
+            exit 1
+          fi
+
+      # GitHub's macOS images lag Xcode releases; the app also builds with Xcode 26.3.
+      - name: Select newest Xcode
+        run: |
+          xcode="$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$xcode/Contents/Developer"
+          xcodebuild -version
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Resolve T3 Connect public config
+        run: |
+          for name in CLERK_PUBLISHABLE_KEY CLERK_JWT_TEMPLATE CLERK_CLI_OAUTH_CLIENT_ID RELAY_URL; do
+            echo "T3CODE_$name=$(sed -n "s|^T3CODE_$name=||p" .env.example)" >> "$GITHUB_ENV"
+          done
+
+      - name: Generate native project
+        working-directory: apps/mobile
+        run: |
+          command -v pod || sudo gem install cocoapods --no-document
+          npx expo prebuild --clean --platform ios
+
+      - name: Write App Store Connect key
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+        run: |
+          key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+          printf '%s' "$APPLE_API_KEY" > "$key_path"
+          echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      # Automatic signing creates or reuses cloud-managed certificates and profiles through the key; nothing is kept here.
+      - name: Archive
+        working-directory: apps/mobile/ios
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          xcodebuild archive \
+            -workspace K2Code.xcworkspace \
+            -scheme K2Code \
+            -configuration Release \
+            -destination generic/platform=iOS \
+            -archivePath "$RUNNER_TEMP/K2Code.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APPLE_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            > "$RUNNER_TEMP/archive.log" 2>&1 || {
+              grep -E ': error:|error:' "$RUNNER_TEMP/archive.log" | head -50
+              tail -100 "$RUNNER_TEMP/archive.log"
+              exit 1
+            }
+
+      - name: ${{ inputs.dry_run && 'Export' || 'Upload to TestFlight' }}
+        env:
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          DESTINATION: ${{ inputs.dry_run && 'export' || 'upload' }}
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>$DESTINATION</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/K2Code.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$APPLE_API_KEY_ID" \
+            -authenticationKeyIssuerID "$APPLE_API_ISSUER"
+          echo "iOS ${T3CODE_MOBILE_VERSION} (${T3CODE_MOBILE_BUILD_NUMBER}): $DESTINATION done." >> "$GITHUB_STEP_SUMMARY"
+
+  android:
+    name: Android
+    needs: [prepare]
+    if: inputs.platform != 'ios'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      T3CODE_MOBILE_VERSION: ${{ needs.prepare.outputs.version }}
+      T3CODE_MOBILE_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+      ORG_GRADLE_PROJECT_reactNativeArchitectures: arm64-v8a,armeabi-v7a
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+
+      - name: Require signing configuration
+        if: ${{ !inputs.dry_run }}
+        env:
+          K2_ANDROID_KEYSTORE: ${{ secrets.K2_ANDROID_KEYSTORE }}
+          K2_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.K2_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [[ -z "$K2_ANDROID_KEYSTORE" || -z "$K2_ANDROID_KEYSTORE_PASSWORD" ]]; then
+            echo "::error::Missing K2_ANDROID_KEYSTORE or K2_ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          fi
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup dependencies
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          install-args: --filter=@t3tools/mobile... --filter=@t3tools/scripts...
+
+      - name: Resolve T3 Connect public config
+        run: |
+          for name in CLERK_PUBLISHABLE_KEY CLERK_JWT_TEMPLATE CLERK_CLI_OAUTH_CLIENT_ID RELAY_URL; do
+            echo "T3CODE_$name=$(sed -n "s|^T3CODE_$name=||p" .env.example)" >> "$GITHUB_ENV"
+          done
+
+      - name: Generate native project
+        working-directory: apps/mobile
+        run: npx expo prebuild --clean --platform android
+
+      - name: Build APK
+        working-directory: apps/mobile/android
+        # One retry: plugin downloads from the Gradle portal fail intermittently on hosted runners.
+        run: |
+          build() { ./gradlew :app:assembleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease --no-daemon; }
+          build || build
+
+      # Gradle signs release builds with the debug key; apksigner replaces it so installs can update in place.
+      - name: Sign APK
+        env:
+          K2_ANDROID_KEYSTORE: ${{ secrets.K2_ANDROID_KEYSTORE }}
+          K2_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.K2_ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          apk="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          out="$RUNNER_TEMP/apk/K2-Code-${T3CODE_MOBILE_VERSION}-${T3CODE_MOBILE_BUILD_NUMBER}.apk"
+          mkdir -p "$(dirname "$out")"
+          if [[ -z "$K2_ANDROID_KEYSTORE" ]]; then
+            echo "Dry run without a keystore: keeping the debug signature."
+            cp "$apk" "$out"
+            exit 0
+          fi
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          printf '%s' "$K2_ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/k2.keystore"
+          "$tools/apksigner" sign \
+            --ks "$RUNNER_TEMP/k2.keystore" \
+            --ks-pass env:K2_ANDROID_KEYSTORE_PASSWORD \
+            --ks-key-alias k2code \
+            --out "$out" "$apk"
+          "$tools/apksigner" verify --print-certs "$out" | head -3
+          rm -f "$RUNNER_TEMP/k2.keystore"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-apk
+          path: ${{ runner.temp }}/apk/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  # Not marked latest: desktop updaters and k2-release.yml read the latest release.
+  release:
+    name: Publish Android release
+    needs: [prepare, android]
+    if: ${{ !inputs.dry_run && inputs.platform != 'ios' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.prepare.outputs.version }}
+      BUILD: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-apk
+          path: apk
+
+      - name: Publish release
+        run: |
+          gh release create "mobile-v$VERSION-$BUILD" apk/*.apk \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "K2 Code Mobile $VERSION ($BUILD)" \
+            --notes "Android: install the APK below. Updates install over the previous APK. iPhone builds go to TestFlight."
