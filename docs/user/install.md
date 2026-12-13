@@ -4,7 +4,9 @@ K2 Code runs coding agents on your computer (or server) and lets you control the
 
 ## Desktop
 
-Build K2 Code from this checkout. On Apple Silicon, run `vp i` followed by `vp run dist:desktop:artifact --platform mac --target dir --arch arm64`. Copy K2 Code.app from the release directory into Applications.
+Download the installer for your platform from the [latest release](https://github.com/solitudum/k2code/releases/latest): the `.dmg` for Apple Silicon Macs or the `.exe` for Windows x64. Installed apps update themselves. The Windows installer is unsigned, so SmartScreen warns on first launch; choose **More info → Run anyway**.
+
+To build from this checkout instead, run `vp i` followed by `vp run dist:desktop:artifact --platform mac --target dir --arch arm64` and copy K2 Code.app from the release directory into Applications.
 
 The desktop app uses `~/.k2` by default. To use its bundled command, open **Settings → About → k2 command** and select **Install**. Run `k2 app ../my-project` to open a project.
 
