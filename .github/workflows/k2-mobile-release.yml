@@ -135,6 +135,7 @@ jobs:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
         run: |
+          umask 077
           key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
           printf '%s' "$APPLE_API_KEY" > "$key_path"
           echo "ASC_KEY_PATH=$key_path" >> "$GITHUB_ENV"
@@ -192,6 +193,10 @@ jobs:
             -authenticationKeyIssuerID "$APPLE_API_ISSUER"
           echo "iOS ${T3CODE_MOBILE_VERSION} (${T3CODE_MOBILE_BUILD_NUMBER}): $DESTINATION done." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Remove App Store Connect key
+        if: always() && env.ASC_KEY_PATH != ''
+        run: rm -f "$ASC_KEY_PATH"
+
   android:
     name: Android
     needs: [prepare]
@@ -212,7 +217,6 @@ jobs:
           sparse-checkout-cone-mode: false
 
       - name: Require signing configuration
-        if: ${{ !inputs.dry_run }}
         env:
           K2_ANDROID_KEYSTORE: ${{ secrets.K2_ANDROID_KEYSTORE }}
           K2_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.K2_ANDROID_KEYSTORE_PASSWORD }}
@@ -260,22 +264,19 @@ jobs:
           apk="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
           out="$RUNNER_TEMP/apk/K2-Code-${T3CODE_MOBILE_VERSION}-${T3CODE_MOBILE_BUILD_NUMBER}.apk"
           mkdir -p "$(dirname "$out")"
-          if [[ -z "$K2_ANDROID_KEYSTORE" ]]; then
-            echo "Dry run without a keystore: keeping the debug signature."
-            cp "$apk" "$out"
-            exit 0
-          fi
           tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/k2.keystore"' EXIT
           printf '%s' "$K2_ANDROID_KEYSTORE" | base64 -d > "$RUNNER_TEMP/k2.keystore"
           "$tools/apksigner" sign \
             --ks "$RUNNER_TEMP/k2.keystore" \
             --ks-pass env:K2_ANDROID_KEYSTORE_PASSWORD \
             --ks-key-alias k2code \
             --out "$out" "$apk"
-          "$tools/apksigner" verify --print-certs "$out" | head -3
-          rm -f "$RUNNER_TEMP/k2.keystore"
+          "$tools/apksigner" verify --print-certs "$out"
 
       - name: Upload APK
+        if: ${{ !inputs.dry_run }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-apk
