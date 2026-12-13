@@ -1,14 +1,17 @@
-import {
-  CrossReviewError,
-  CrossReviewLoop,
-  type CrossReviewLoopId,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { CrossReviewError, CrossReviewLoop, CrossReviewLoopId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+
+export const reviewerThreadId = (loopId: string, index: number) =>
+  ThreadId.make(`crossreview:${loopId}:reviewer:${index}`);
+
+export function reviewerRef(threadId: ThreadId) {
+  const match = /^crossreview:(.+):reviewer:(\d+)$/.exec(threadId);
+  return match && { loopId: CrossReviewLoopId.make(match[1]!), index: Number(match[2]) };
+}
 
 const LoopJson = Schema.fromJsonString(CrossReviewLoop);
 const encodeLoop = Schema.encodeEffect(LoopJson);

@@ -30,7 +30,7 @@ import {
   isCrossReviewProviderReady,
   isListedThreadLineage,
   type ServerProvider,
-  ThreadId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
@@ -116,8 +116,6 @@ const problemOf = (cause: Cause.Cause<unknown>) => {
       : String(error);
 };
 
-const reviewerThreadId = (loopId: string, index: number) =>
-  ThreadId.make(`crossreview:${loopId}:reviewer:${index}`);
 const reviewMessageId = (loopId: string, round: number, index: number, correction?: number) =>
   MessageId.make(
     `crossreview:${loopId}:round:${round}:reviewer:${index}${correction === undefined ? "" : `:fix:${correction + 1}`}`,
@@ -228,7 +226,7 @@ const make = Effect.gen(function* () {
   const store = yield* CrossReviewStore.CrossReviewStore;
   const threads = yield* ThreadManagement.ThreadManagementService;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
-  const chooseLead = yield* LeadHandoff.make;
+  const chooseLead = yield* LeadHandoff.make(threads.getThreadShell);
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const setupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const providers = yield* ProviderRegistry.ProviderRegistry;
@@ -411,6 +409,7 @@ const make = Effect.gen(function* () {
         Stream.filter(
           ({ event }) =>
             event.type === "run.created" ||
+            (event.type === "run.updated" && event.payload.status !== "queued") ||
             event.type === "thread.deleted" ||
             event.type === "thread.archived" ||
             event.type === "thread.settled",
@@ -711,7 +710,7 @@ const make = Effect.gen(function* () {
   }) {
     const { loop, round, index, implementer, scope } = input;
     const review = round.reviews[index]!;
-    const threadId = reviewerThreadId(loop.id, index);
+    const threadId = CrossReviewStore.reviewerThreadId(loop.id, index);
     const messageId = reviewMessageId(loop.id, round.number, index);
     const folder = reviewFolder(loop);
     const firstPrompt =

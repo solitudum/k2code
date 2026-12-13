@@ -114,6 +114,7 @@ import * as UsageLimitReport from "./usageLimitReport.ts";
 import * as LeadHandoff from "./leadHandoff.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
+import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
 import { recordThreadOpen } from "@t3tools/shared/paletteSearch";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
@@ -1839,7 +1840,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
-  const chooseLead = yield* LeadHandoff.make;
+  const chooseLead = yield* LeadHandoff.make(projectionStore.getThreadShell);
+  // Sibling reviewers must see each other's committed selection before choosing a replacement.
+  const reviewerLocks = yield* KeyedLock.make<string>();
+  const withReviewerLock = <A, E, R>(id: ThreadId, effect: Effect.Effect<A, E, R>) => {
+    const reviewer = CrossReviewStore.reviewerRef(id);
+    return reviewer ? reviewerLocks.withLock(reviewer.loopId, effect) : effect;
+  };
   const memberReports = yield* UsageLimitReport.make;
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const providerSessions = yield* ProviderSessionManagerV2;
@@ -2816,6 +2823,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...storedQueuedRun,
         modelSelection,
         providerInstanceId: modelSelection.instanceId,
+        ...(promotion &&
+        projection.thread.team?.some((member) => modelSelectionsEqual(member, promotion))
+          ? { promotedTeamMember: true as const }
+          : {}),
       };
       // A limited provider would fail and consume every waiting message.
       if (
@@ -3983,7 +3994,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     for (const threadId of threadIds) {
       const resumedThread = yield* Effect.gen(function* () {
         if (!(yield* projectionStore.canStartQueuedRun(threadId))) return false;
-        yield* threadDispatch.withLock(threadId, startNextQueuedRun(threadId));
+        yield* threadDispatch.withLock(
+          threadId,
+          withReviewerLock(threadId, startNextQueuedRun(threadId)),
+        );
         return true;
       }).pipe(
         Effect.catch((cause) =>
@@ -8395,7 +8409,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: schemaProblem,
       });
     }
-    const output = outputSchema === undefined ? {} : { outputSchema };
+    const promotedTeamMember =
+      (promotion !== undefined ||
+        (command.creationSource === "server" &&
+          command.createdBy === "system" &&
+          ((command.manualContinuationOfRunId !== undefined &&
+            command.messageId === `lead-handoff:${command.manualContinuationOfRunId}`) ||
+            LeadHandoff.isReviewApply(command.messageId)) &&
+          !modelSelectionsEqual(modelSelection, projection.thread.modelSelection))) &&
+      projection.thread.team?.some((member) => modelSelectionsEqual(member, modelSelection));
+    const runDetails = {
+      ...(outputSchema === undefined ? {} : { outputSchema }),
+      ...(promotedTeamMember ? { promotedTeamMember: true as const } : {}),
+    };
     if (
       (freshContext || command.outputSchema !== undefined) &&
       (dispatchMode.type === "steer_active" || dispatchMode.type === "restart_active")
@@ -9008,7 +9034,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...(freshContext ? { freshContext: true } : {}),
-        ...output,
+        ...runDetails,
       };
       const attempt: OrchestrationV2RunAttempt = {
         id: attemptId,
@@ -9439,7 +9465,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
         ...wakeWorkStartedAt(projection, command),
         ...(freshContext ? { freshContext: true } : {}),
-        ...output,
+        ...runDetails,
       };
       const attempt: OrchestrationV2RunAttempt = {
         id: attemptId,
@@ -10292,7 +10318,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
       ...wakeWorkStartedAt(projection, command),
-      ...output,
+      ...runDetails,
     };
     const attempt: OrchestrationV2RunAttempt = {
       id: attemptId,
@@ -18530,7 +18556,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
     const dispatch = threadDispatch.withLock(
       commandThreadId(command),
-      dispatchWithReceiptEffect(command),
+      withReviewerLock(commandThreadId(command), dispatchWithReceiptEffect(command)),
     );
     if (command.type === "thread.create" && command.importedNativeThread !== undefined) {
       // Separate app thread locks cannot serialize the check and write of a shared provider ID.
@@ -18874,10 +18900,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     const { runs } = yield* projectionStore.getThreadRecords(threadId, ["runs"]);
                     if (latestStartedRun(runs)?.id !== run.id) return;
                   }
-                  yield* startNextQueuedRun(threadId, {
-                    endedRunId: run.id,
-                    ...(run.status === "failed" ? { failedRunId: run.id } : {}),
-                  });
+                  yield* withReviewerLock(
+                    threadId,
+                    startNextQueuedRun(threadId, {
+                      endedRunId: run.id,
+                      ...(run.status === "failed" ? { failedRunId: run.id } : {}),
+                    }),
+                  );
                 }),
               ),
             ),
@@ -19362,7 +19391,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     dispatch: dispatchWithReceipt,
     handoffLimitedLead: Effect.fn("OrchestratorV2.handoffLimitedLead")(function (run, reviewers) {
       return (run.output === undefined ? memberReports.report(run, true) : Effect.void).pipe(
-        Effect.andThen(threadDispatch.withLock(run.threadId, handoffLimitedLead(run, reviewers))),
+        Effect.andThen(
+          threadDispatch.withLock(
+            run.threadId,
+            withReviewerLock(run.threadId, handoffLimitedLead(run, reviewers)),
+          ),
+        ),
       );
     }),
     autoArmLimitRecovery: Effect.fn("OrchestratorV2.autoArmLimitRecovery")(function (input) {
@@ -19615,6 +19649,7 @@ export const layer: Layer.Layer<
   OrchestratorV2,
   never,
   | CheckpointServiceV2
+  | CrossReviewStore.CrossReviewStore
   | ServerConfig
   | FileSystem.FileSystem
   | Path.Path

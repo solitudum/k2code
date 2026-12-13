@@ -67,6 +67,7 @@ import * as ThreadForkService from "./ThreadForkService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as CrossReviewService from "../crossReview/CrossReviewService.ts";
+import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import * as DesignService from "../design/DesignService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as FeedbackStore from "../feedback/FeedbackStore.ts";
@@ -250,6 +251,7 @@ const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
 const layerOrchestratorProvided = Orchestrator.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
+      CrossReviewStore.layer,
       layerCheckpointServiceProvided,
       CommandPolicy.layer,
       layerStores,

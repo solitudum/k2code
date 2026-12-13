@@ -5,6 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import { vi } from "vite-plus/test";
 import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudget";
+import { subagentResultForRun } from "@t3tools/provider-core/server/subagentProjection";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
@@ -5387,6 +5388,7 @@ describe("orchestration v2 provider switching", () => {
               ],
               usageLimits: {
                 checkedAt,
+                zeroSpendCap: !codex,
                 windows:
                   usedPercent === null
                     ? []
@@ -5402,8 +5404,11 @@ describe("orchestration v2 provider switching", () => {
     "chat",
     "schedule",
     "startup",
+    "startup-disabled",
     "reserve",
     "reviewer",
+    "implementer",
+    "peer",
     "reset",
     "disabled",
   ] as const)("continues a non-team job at a usage limit (%s)", (mode) =>
@@ -5411,15 +5416,20 @@ describe("orchestration v2 provider switching", () => {
       const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const held = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
-      const reviewer = mode === "reviewer";
+      const reviewer = mode === "reviewer" || mode === "implementer" || mode === "peer";
+      const blocked = mode === "reset" || mode === "implementer" || mode === "peer";
+      const note =
+        "Checked routing.\n" +
+        "Reviewed the request paths. ".repeat(24) +
+        "\nStorage tests remain.";
       const progressRequest = yield* Deferred.make<string>();
       const refuseStarts = yield* Ref.make(1);
       const registry = leadRegistry(
         turns,
-        mode === "reserve" ? 95 : 40,
+        mode === "reserve" || mode === "peer" ? 95 : 40,
         mode === "reset" ? 99 : 20,
         mode !== "reserve",
-        mode === "startup"
+        mode === "startup" || mode === "startup-disabled"
           ? { refuseStarts, refusalCause: Object.assign(new Error("Quota"), { status: 429 }) }
           : reviewer
             ? {
@@ -5430,11 +5440,14 @@ describe("orchestration v2 provider switching", () => {
               }
             : {},
       );
-      const settings = { autoHandoffLimitedLeads: mode !== "disabled" };
+      const settings = {
+        autoHandoffLimitedLeads: mode !== "disabled" && mode !== "startup-disabled",
+      };
       const layer = ThreadManagement.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
             ProviderReplayHarness.layerWithRegistry({ name: "quota-recovery" }, registry, settings),
+            CrossReviewStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
             ServerSettings.layerTest(settings),
             Receipt.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
           ),
@@ -5457,9 +5470,34 @@ describe("orchestration v2 provider switching", () => {
           branch: null,
           worktreePath: null,
         } as const;
-        yield* orchestrator.dispatch(create);
+        const implementer = mode === "implementer" ? CLAUDE_MODEL_SELECTION : GROK_MODEL_SELECTION;
+        yield* orchestrator.dispatch(
+          reviewer ? { ...create, modelSelection: implementer } : create,
+        );
         const id = reviewer ? ThreadId.make("crossreview:job:reviewer:0") : threadId;
-        if (reviewer)
+        if (reviewer) {
+          const at = "2026-04-10T00:00:00.000Z";
+          yield* (yield* CrossReviewStore.CrossReviewStore).put({
+            id: CrossReviewLoopId.make("job"),
+            projectId,
+            threadId,
+            createdAt: at,
+            updatedAt: at,
+            phase: "reviewing",
+            implementer: { modelSelection: implementer, label: "Lead" },
+            config: {
+              reviewers:
+                mode === "peer"
+                  ? [CODEX_MODEL_SELECTION, CLAUDE_MODEL_SELECTION]
+                  : [CODEX_MODEL_SELECTION],
+              maxRounds: 1,
+              askEachStep: false,
+              files: "off",
+              folder: "reviews",
+              scope: "changes",
+            },
+            rounds: [],
+          });
           yield* orchestrator.dispatch({
             ...create,
             threadId: id,
@@ -5468,6 +5506,7 @@ describe("orchestration v2 provider switching", () => {
             createdBy: "system",
             creationSource: "server",
           });
+        }
         yield* orchestrator.dispatch({
           type: "message.dispatch",
           commandId: CommandId.make("job"),
@@ -5511,7 +5550,7 @@ describe("orchestration v2 provider switching", () => {
                   role: "assistant",
                   createdBy: "agent",
                   creationSource: "provider",
-                  text: "Checked routing. Storage tests remain.",
+                  text: note,
                   streaming: false,
                   attachments: [],
                   createdAt: at,
@@ -5526,10 +5565,10 @@ describe("orchestration v2 provider switching", () => {
           yield* Deferred.succeed(release, undefined);
         }
         const wait = { projectId, threadId: id, runId: first.id, timeoutMs: 3000 };
-        if (mode === "reset") {
+        if (blocked) {
           yield* orchestrator
             .streamStoredEventsFrom({
-              threadId,
+              threadId: id,
               afterSequence: 0,
               eventType: "thread.metadata-updated",
             })
@@ -5544,7 +5583,7 @@ describe("orchestration v2 provider switching", () => {
           assert.isTrue((yield* threads.waitForThread({ ...wait, timeoutMs: 1 })).timedOut);
           yield* orchestrator.dispatch({
             type: "thread.metadata.update",
-            threadId,
+            threadId: id,
             commandId: CommandId.make("cancel"),
             limitRecovery: {
               runId: first.id,
@@ -5555,7 +5594,13 @@ describe("orchestration v2 provider switching", () => {
         }
         const answer = yield* threads.waitForThread(wait);
         assert.isFalse(answer.timedOut);
-        if (mode === "disabled" || mode === "reset") {
+        if (mode === "startup-disabled") {
+          const { turnItems } = yield* orchestrator.getThreadProjection(id);
+          const error = turnItems.find((item) => item.type === "error");
+          assert.equal(error?.failure.class, "provider_error");
+          return;
+        }
+        if (mode === "disabled" || blocked) {
           assert.equal(answer.run?.status, "failed");
           assert.equal((yield* Ref.get(turns)).length, 1);
           return;
@@ -5578,7 +5623,7 @@ describe("orchestration v2 provider switching", () => {
             assert.equal(attachment.mimeType, "text/markdown");
             const path = resolveAttachmentPathById({ attachmentsDir, attachmentId: attachment.id });
             const contents = yield* fs.readFileString(path!);
-            assert.include(contents, "Checked routing. Storage tests remain.");
+            assert.include(contents, note);
             assert.include(contents, "Remaining or unchecked");
             assert.notInclude(contents, "tool-running");
           }
@@ -5649,6 +5694,15 @@ describe("orchestration v2 provider switching", () => {
             Stream.runHead,
           );
         const actual = yield* orchestrator.getThreadProjection(threadId);
+        const report = actual.turnItems.find(
+          (item) => item.id.startsWith("limit-report:") && item.id.endsWith(":limit"),
+        );
+        assert.equal(report?.runId, parent.id);
+        assert.isNull(subagentResultForRun(actual, parent).turnItemId);
+        assert.isAbove(
+          report!.ordinal,
+          actual.turnItems.find((item) => item.type === "user_message")!.ordinal,
+        );
         assert.equal(actual.subagents.length, 1);
         assert.equal(actual.subagents[0]!.status, "completed");
         const child = yield* orchestrator.getThreadProjection(actual.subagents[0]!.childThreadId!);
@@ -5674,7 +5728,7 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  it.live.each(["advance", "failed", "manual", "stop"] as const)(
+  it.live.each(["advance", "failed", "manual", "stop", "queued"] as const)(
     "recovers a saved audit at the usage limit (%s)",
     (mode) =>
       Effect.gen(function* () {
@@ -5682,12 +5736,12 @@ describe("orchestration v2 provider switching", () => {
         const holding = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const used = mode === "advance" ? 95 : 80;
-        const enabled = mode !== "manual" && mode !== "stop";
+        const enabled = mode === "advance" || mode === "failed";
         const cwd = yield* checkpointWorkspace("audit-switch");
         const registry = leadRegistry(capturedTurns, used, 12, mode !== "advance", {
           holdFirstTurn: holding,
           releaseFirstTurn: release,
-          holdRunOrdinal: mode === "advance" ? 1 : 2,
+          holdRunOrdinal: mode === "advance" || mode === "queued" ? 1 : 2,
         });
         const layer = Layer.mergeAll(
           ProviderReplayHarness.layerWithRegistry({ name: "audit-switch" }, registry, {
@@ -5817,6 +5871,36 @@ describe("orchestration v2 provider switching", () => {
                 Stream.runHead,
                 Effect.flatMap(Effect.fromOption),
               );
+            if (mode === "queued") {
+              yield* Deferred.await(holding);
+              // The limited provider holds the queue until the user starts the other model.
+              for (const modelSelection of [CODEX_MODEL_SELECTION, CLAUDE_MODEL_SELECTION]) {
+                yield* orchestrator.dispatch({
+                  type: "message.dispatch",
+                  commandId: CommandId.make(modelSelection.instanceId),
+                  messageId: MessageId.make(modelSelection.instanceId),
+                  threadId,
+                  modelSelection,
+                  text: "Start a different task",
+                  attachments: [],
+                  dispatchMode: { type: "queue_after_active" },
+                  createdBy: "user",
+                  creationSource: "web",
+                });
+              }
+              yield* Deferred.succeed(release, undefined);
+              assert.equal((yield* until("waiting")).phase, "applying");
+              const next = (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!;
+              assert.equal(next.status, "queued");
+              yield* orchestrator.dispatch({
+                type: "queued-run.start",
+                commandId: CommandId.make("start-other"),
+                threadId,
+                runId: next.id,
+              });
+              assert.equal((yield* until("finished")).endReason, "failed");
+              return;
+            }
             if (!enabled) {
               const waiting = yield* until("waiting");
               assert.equal(waiting.phase, "applying", waiting.endDetail);
@@ -5880,21 +5964,23 @@ describe("orchestration v2 provider switching", () => {
   it.live.each([
     ["at five percent", true, 95, 12, false, ["claudeAgent"]],
     ["above five percent", true, 94, 12, false, ["codex"]],
+    ["with a same-model teammate", true, 30, 12, false, ["codex"], CODEX_MODEL_SELECTION],
     ["when disabled", false, 99, 12, false, ["codex"]],
     ["when the member is low", true, 95, 95, false, ["codex"]],
     ["when the member has no readings", true, 95, null, false, ["codex"]],
     ["when the reading is stale", true, 95, "stale", false, ["codex"]],
     ["before draining the queue", true, "queued", 12, false, ["codex", "claudeAgent"]],
     ["after a hard limit", true, 80, 12, true, ["codex", "claudeAgent"]],
-  ] as const)("selects the team lead %s", ([, enabled, used, otherUsed, fail, expected]) =>
+  ] as const)("selects the team lead %s", ([, enabled, used, other, fail, expected, peer]) =>
     Effect.gen(function* () {
+      const team = [peer ?? CLAUDE_MODEL_SELECTION];
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const started = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
       const registry = leadRegistry(
         capturedTurns,
         used,
-        otherUsed,
+        other,
         fail,
         fail || used === "queued" ? { holdFirstTurn: started, releaseFirstTurn: release } : {},
       );
@@ -5910,7 +5996,7 @@ describe("orchestration v2 provider switching", () => {
           creationSource: "web",
           title: "Team",
           modelSelection: CODEX_MODEL_SELECTION,
-          team: [CLAUDE_MODEL_SELECTION],
+          team,
           runtimeMode: "full-access",
           interactionMode: "default",
           branch: null,
@@ -6008,7 +6094,8 @@ describe("orchestration v2 provider switching", () => {
         if (last.driver === CLAUDE_DRIVER) assert.notInclude(last.text, "<k2_team>");
         const projection = yield* orchestrator.getThreadProjection(threadId);
         assert.deepEqual(projection.thread.modelSelection, last.modelSelection);
-        assert.deepEqual(projection.thread.team, [CLAUDE_MODEL_SELECTION]);
+        assert.deepEqual(projection.thread.team, team);
+        if (peer) assert.include(last.text, "<k2_team>");
         assert.deepEqual(projection.runs.at(-1)?.outputSchema, outputSchema);
         if (fail) {
           assert.include(last.text, "Continue where you left off.");

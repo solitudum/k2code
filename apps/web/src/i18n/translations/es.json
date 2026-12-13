@@ -23602,7 +23602,7 @@
   "11f824c4a7f16864": "Imagen del elemento copiada",
   "c90abb38d41430c7": "El elemento seleccionado no tiene ningún área visible en el tablero.",
   "4543cc0fdd741548": "Cambiar de modelo al alcanzar el límite de uso",
-  "9580256d494676f7": "Cuando quede un 5 % o un límite interrumpa el trabajo, se cambiará a otro modelo habilitado. Recibirá parte de la conversación y usará su propia cuota. Si no hay ninguno disponible, el trabajo se reanudará en el próximo restablecimiento conocido.",
+  "83f83b87507a17b6": "Cuando quede un 5 % o un límite interrumpa el trabajo, se cambiará a otro modelo habilitado. Recibirá parte de la conversación y usará su propia cuota. Si no hay ninguno disponible, el trabajo se reanudará en el próximo restablecimiento conocido. Los miembros del equipo y los revisores también publican informes de progreso al alcanzar estos límites.",
   "0b64f8043f1a8451": "Se alcanzó el límite de uso. Reanuda el hilo para continuar con los hallazgos guardados.",
   "7b4e7c0d099e4bee": "equipo auditoría revisión cruzada cuota traspaso automático"
 }

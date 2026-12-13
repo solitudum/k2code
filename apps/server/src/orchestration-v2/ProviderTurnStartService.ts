@@ -940,7 +940,7 @@ export const layer: Layer.Layer<
             item: {
               type: "error",
               title: failed.title,
-              failure: startFailure({
+              failure: yield* startFailure(serverSettings, {
                 cause: failed.error,
                 message: failed.message ?? startFailureMessage(failed.error),
                 class: "provider_error",
@@ -1524,7 +1524,7 @@ export const layer: Layer.Layer<
         const settings = yield* serverSettings.getSettings.pipe(
           Effect.orElseSucceed(() => undefined),
         );
-        const team = settings?.autoHandoffLimitedLeads
+        const team = run.promotedTeamMember
           ? projection.thread.team.filter(
               (member) => !modelSelectionsEqual(member, run.modelSelection),
             )

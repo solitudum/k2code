@@ -722,7 +722,7 @@ export function ServerSettingsScreen() {
                   m(msg("Switch models at usage limits")),
                   m(
                     msg(
-                      "At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset.",
+                      "At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset. Team members and reviewers also post progress reports at these limits.",
                     ),
                   ),
                 )}

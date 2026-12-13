@@ -23444,7 +23444,7 @@
   "11f824c4a7f16864": "Kopierade elementets bild",
   "c90abb38d41430c7": "Det valda elementet har inget synligt område på tavlan.",
   "4543cc0fdd741548": "Byt modell vid användningsgränser",
-  "9580256d494676f7": "När 5 % återstår eller en gräns stoppar arbetet får en annan aktiverad modell en del av samtalet och använder sin egen kvot. Om ingen är tillgänglig återupptas arbetet vid nästa kända återställning.",
+  "83f83b87507a17b6": "När 5 % återstår eller en gräns stoppar arbetet får en annan aktiverad modell en del av samtalet och använder sin egen kvot. Om ingen är tillgänglig återupptas arbetet vid nästa kända återställning. Vid dessa gränser publicerar även teammedlemmar och granskare lägesrapporter.",
   "0b64f8043f1a8451": "Användningsgränsen har nåtts. Återuppta tråden för att fortsätta med de sparade resultaten.",
   "7b4e7c0d099e4bee": "team granskning korsgranskning kvot automatisk överlämning"
 }

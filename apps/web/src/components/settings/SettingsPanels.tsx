@@ -2090,7 +2090,7 @@ export function ThreadsSettingsPanel() {
         <SettingsRow
           serverScoped
           {...setting("auto-handoff-limited-leads")}
-          description={gt`At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset.`}
+          description={gt`At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset. Team members and reviewers also post progress reports at these limits.`}
           settingKeys={["autoHandoffLimitedLeads"]}
           control={
             <ScopedSwitch

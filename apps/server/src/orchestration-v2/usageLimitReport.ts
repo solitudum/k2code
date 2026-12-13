@@ -81,7 +81,14 @@ export const progress = Effect.fn("UsageLimitReport.progress")(function* (
       "No completed steps were recorded.",
     ),
     ...(files.length ? ["## Files changed", list(files, "")] : []),
-    ...(updates.length ? ["## Latest updates from the member", list(updates, "")] : []),
+    ...(updates.length
+      ? [
+          "## Latest updates from the member",
+          ...updates.map((update) =>
+            update.length > 4_000 ? `${update.slice(0, 4_000)}…` : update,
+          ),
+        ]
+      : []),
     "## Remaining or unchecked",
     list(
       pending.map((step) => step.text),
@@ -146,8 +153,10 @@ export const make = Effect.gen(function* () {
       return yield* commands.withLock(
         parent,
         Effect.gen(function* () {
-          const existing = yield* store.getThreadRecords(parent, ["messages"], {
+          const existing = yield* store.getThreadRecords(parent, ["messages", "runs"], {
             messageIds: [messageId],
+            runStatuses: [],
+            includeLatestExecutedRun: true,
           });
           const previous = existing.messages[0];
           if (
@@ -193,6 +202,8 @@ export const make = Effect.gen(function* () {
                 type: "turn-item.updated",
                 payload: {
                   ...common,
+                  // Place the file beside the latest turn without making it the lead's reply.
+                  runId: old?.runId ?? existing.runs[0]?.id ?? null,
                   id: itemId,
                   type: "assistant_message",
                   phase: "commentary",
@@ -285,7 +296,6 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           if (Option.isNone(low) || !(yield* report(run, false))) return;
           if (
-            low.value.usageLimits?.zeroSpendCap ||
             usageWindowAtThreshold(
               low.value,
               yield* Clock.currentTimeMillis,

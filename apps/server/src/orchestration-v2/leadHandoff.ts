@@ -11,6 +11,7 @@ import {
   type OrchestrationV2Run,
   type OrchestrationV2ContextHandoff,
   type ServerProvider,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
@@ -19,6 +20,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import { delegatedCompletionWakeDetail } from "./threadTeam.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -48,7 +50,6 @@ export function quota(provider: ServerProvider | undefined, model: string, now: 
   const limits = provider?.usageLimits;
   if (!provider || !limits || limits.unavailable || limits.needsUsageAccess) return "unknown";
   if (now - Date.parse(limits.checkedAt) > MAX_QUOTA_AGE_MS) return "unknown";
-  if (limits.zeroSpendCap) return "low";
   const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
   if (usageWindowAtThreshold(provider, now, slug, 100 - RESERVE_PERCENT)) return "low";
   return usageWindowAtThreshold(provider, now, slug, 0) ? "available" : "unknown";
@@ -56,7 +57,7 @@ export function quota(provider: ServerProvider | undefined, model: string, now: 
 
 type LeadThread = Pick<
   OrchestrationV2AppThread,
-  "projectId" | "lineage" | "creationSource" | "team" | "modelSelection" | "runtimeMode"
+  "id" | "projectId" | "lineage" | "creationSource" | "team" | "modelSelection" | "runtimeMode"
 >;
 
 export const isReviewApply = (id: OrchestrationV2Run["userMessageId"]) =>
@@ -64,7 +65,10 @@ export const isReviewApply = (id: OrchestrationV2Run["userMessageId"]) =>
 
 // Some adapters reject startup before they can emit a classified terminal event.
 // Only structured errors can trigger a switch, never free text in a prompt or tool failure.
-export function startFailure(input: Parameters<typeof makeProviderFailure>[0]) {
+export const startFailure = Effect.fn("LeadHandoff.startFailure")(function* (
+  settings: ServerSettings.ServerSettingsService["Service"],
+  input: Parameters<typeof makeProviderFailure>[0],
+) {
   let error = input.cause;
   for (let depth = 0; depth < 6 && typeof error === "object" && error !== null; depth++) {
     const code = "code" in error ? error.code : undefined;
@@ -77,6 +81,8 @@ export function startFailure(input: Parameters<typeof makeProviderFailure>[0]) {
           code,
         ))
     ) {
+      const preferences = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
+      if (!preferences?.autoHandoffLimitedLeads) break;
       return makeProviderFailure({
         ...input,
         class: "usage_limit",
@@ -87,7 +93,7 @@ export function startFailure(input: Parameters<typeof makeProviderFailure>[0]) {
     error = "cause" in error ? error.cause : null;
   }
   return makeProviderFailure(input);
-}
+});
 
 // Commit the recovery with the failure. Otherwise a waiter can settle its job
 // before the replacement starts. Apply rounds own their own recovery.
@@ -131,9 +137,14 @@ export const awaitsLimitReset = (
   thread.deletedAt == null &&
   thread.settledOverride !== "settled";
 
-export const make = Effect.gen(function* () {
+export const make = Effect.fn("LeadHandoff.make")(function* <E>(
+  getThreadShell: (
+    id: ThreadId,
+  ) => Effect.Effect<{ readonly modelSelection: ModelSelection } | null, E>,
+) {
   const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
   const settings = yield* ServerSettings.ServerSettingsService;
+  const reviews = yield* CrossReviewStore.CrossReviewStore;
 
   return Effect.fn("LeadHandoff.choose")(function* (
     thread: LeadThread,
@@ -177,11 +188,43 @@ export const make = Effect.gen(function* () {
       thread.lineage.workflowStep;
     for (const entry of failed) yield* read(entry.instanceId);
     const limitedAccounts = [...providers.values()];
+    const reviewer = thread.lineage.sideChat && CrossReviewStore.reviewerRef(thread.id);
+    const excludedDrivers = new Set<ServerProvider["driver"]>();
+    if (reviewer) {
+      const loop = yield* reviews.get(reviewer.loopId).pipe(Effect.orElseSucceed(() => null));
+      if (
+        !loop ||
+        loop.threadId !== thread.lineage.parentThreadId ||
+        !loop.config.reviewers[reviewer.index]
+      )
+        return;
+      // A peer may have switched since the round started, or may not have launched yet.
+      const peers = new Set([loop.implementer.modelSelection.instanceId]);
+      const ids = [loop.threadId];
+      for (const [index, selection] of loop.config.reviewers.entries()) {
+        if (index === reviewer.index) continue;
+        peers.add(selection.instanceId);
+        const actual = loop.rounds.at(-1)?.reviews[index];
+        if (actual) peers.add(actual.modelSelection.instanceId);
+        ids.push(CrossReviewStore.reviewerThreadId(loop.id, index));
+      }
+      for (const id of ids) {
+        const shell = yield* getThreadShell(id).pipe(Effect.orElseSucceed(() => undefined));
+        if (shell === undefined) return;
+        if (shell) peers.add(shell.modelSelection.instanceId);
+      }
+      for (const id of peers) {
+        const peer = yield* read(id);
+        if (!peer) return;
+        excludedDrivers.add(peer.driver);
+      }
+    }
     for (const { id, selection } of candidates) {
       if (!resolveProjectProviderInstanceEnabled(preferences, thread.projectId, id)) continue;
       const provider = yield* read(id);
       if (
         !provider ||
+        excludedDrivers.has(provider.driver) ||
         !isCrossReviewProviderReady(provider) ||
         !isProviderAvailable(provider) ||
         (provider.supportedRuntimeModes &&
