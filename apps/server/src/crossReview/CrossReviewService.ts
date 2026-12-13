@@ -9,9 +9,7 @@ import {
   type CrossReviewChoices,
   type CrossReviewLoop,
   CrossReviewLoopId,
-  CrossReviewReport,
   type CrossReviewRespondInput,
-  CrossReviewResponse,
   type CrossReviewReview,
   type CrossReviewRound,
   type CrossReviewStartInput,
@@ -65,8 +63,13 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { jsonSchemaOf } from "../workflows/workflow.ts";
 import * as CrossReviewStore from "./CrossReviewStore.ts";
+import {
+  applyOutput,
+  type CrossReviewOutput,
+  failedSubmission,
+  reviewOutput,
+} from "./crossReviewOutput.ts";
 import {
   afterApply,
   afterReviews,
@@ -83,8 +86,7 @@ import {
   firstAuditPrompt,
   firstReviewPrompt,
   followUpReviewPrompt,
-  missingReportPrompt,
-  missingResponsePrompt,
+  recoverOutputPrompt,
   reviewFileMarkdown,
   type ReviewScope,
   taskContextOf,
@@ -95,13 +97,15 @@ import * as CrossReviewWorkspace from "./crossReviewWorkspace.ts";
 const WAIT_SLICE_MS = Duration.toMillis(Duration.minutes(10));
 // Times a turn that ended without its result as data is asked for it again.
 const CORRECTIONS = 2;
+const INCOMPLETE_RESULT =
+  "The submitted result was incomplete or did not match the requested format.";
 // Clients get a thread's newest loops; older ones stay stored but are not sent.
 const LOOPS_SENT_PER_THREAD = 10;
 
-const REPORT_SCHEMA = jsonSchemaOf(CrossReviewReport, true);
-const RESPONSE_SCHEMA = jsonSchemaOf(CrossReviewResponse, true);
-const decodeReport = Schema.decodeUnknownEffect(CrossReviewReport);
-const decodeResponse = Schema.decodeUnknownEffect(CrossReviewResponse);
+interface ExpectedResult<A> {
+  readonly output: CrossReviewOutput<A>;
+  readonly complete: (value: A) => boolean;
+}
 
 const failed = (problem: string) => (cause: unknown) =>
   new CrossReviewError({
@@ -433,12 +437,14 @@ const make = Effect.gen(function* () {
     readonly applyLoopId?: CrossReviewLoopId | undefined;
   }) {
     let runId = input.runId;
+    let waitForTeam = false;
     while (true) {
       const waited = yield* threads
         .waitForThread({
           projectId: input.projectId,
           threadId: input.threadId,
           runId,
+          untilDelegatedWorkSettled: waitForTeam,
           timeoutMs: WAIT_SLICE_MS,
         })
         .pipe(Effect.mapError(failed("Could not wait for the turn")));
@@ -446,17 +452,24 @@ const make = Effect.gen(function* () {
       if (waited.run === null) {
         return yield* new CrossReviewError({ problem: "The turn could not be found." });
       }
+      // A lead can end its turn to wait for members. Its wake submits against the original run.
+      if (!waitForTeam && waited.run.status === "completed" && waited.run.output === undefined) {
+        waitForTeam = true;
+        continue;
+      }
+      const run = waited.run.output === undefined ? (waited.resultRun ?? waited.run) : waited.run;
       if (
         input.applyLoopId === undefined ||
-        waited.run.status !== "failed" ||
-        waited.run.output !== undefined ||
-        !(yield* usageLimit(waited.run))
+        run.status !== "failed" ||
+        run.output !== undefined ||
+        !(yield* usageLimit(run))
       )
-        return waited.run;
-      const resumed = yield* resumeApply(input.applyLoopId, waited.run);
-      if (!resumed) return waited.run;
+        return run;
+      const resumed = yield* resumeApply(input.applyLoopId, run);
+      if (!resumed) return run;
       yield* trackApply(input.applyLoopId, resumed);
       runId = resumed.id;
+      waitForTeam = false;
     }
   });
 
@@ -489,7 +502,7 @@ const make = Effect.gen(function* () {
     readonly messageId: MessageId;
     readonly text: string;
     readonly applyLoopId?: CrossReviewLoopId | undefined;
-    readonly outputSchema: Readonly<Record<string, Schema.Json>>;
+    readonly outputSchema?: Readonly<Record<string, Schema.Json>>;
   }) {
     const existing = yield* existingRun(input.threadId, input.messageId);
     if (existing !== null) return existing;
@@ -510,7 +523,7 @@ const make = Effect.gen(function* () {
         attachments: [],
         mode: "queue",
         ...(promotion === undefined ? {} : { modelSelection: promotion }),
-        outputSchema: input.outputSchema,
+        ...(input.outputSchema === undefined ? {} : { outputSchema: input.outputSchema }),
         createdBy: "system",
         creationSource: "server",
       })
@@ -544,53 +557,114 @@ const make = Effect.gen(function* () {
     return shell?.lastError ?? `Its turn ended as ${run.status}.`;
   });
 
-  /** Asks a turn that ended without its result for it again, a bounded number of times. */
-  const resultOf = Effect.fn("CrossReviewService.resultOf")(function* <A>(input: {
-    readonly projectId: ProjectId;
-    readonly threadId: ThreadId;
-    readonly runId: RunId;
-    readonly applyLoopId?: CrossReviewLoopId;
-    readonly decode: (value: unknown) => Effect.Effect<A, Schema.SchemaError>;
-    readonly correctionId: (correction: number) => MessageId;
-    readonly correctionText: string;
-    readonly outputSchema: Readonly<Record<string, Schema.Json>>;
-  }) {
+  const recoverOutput = Effect.fn("CrossReviewService.recoverOutput")(function* <A>(
+    run: OrchestrationV2Run,
+    originalId: RunId,
+    { output, complete }: ExpectedResult<A>,
+  ) {
+    // If the agent uses the tool during a correction, the server stores it on the original turn.
+    const { turnItems, runs } = yield* threads
+      .getThreadRecords(run.threadId, ["turnItems", "runs"], {
+        runIds: [originalId],
+        turnItemRunId: run.id,
+        turnItemTypes: ["assistant_message"],
+      })
+      .pipe(Effect.mapError(failed("Could not read the turn's reply")));
+    const submitted = runs[0]?.status === "completed" ? runs[0].output : undefined;
+    const late = submitted === undefined ? null : output.decode(submitted.value);
+    if (late !== null && complete(late)) return { value: late };
+    const reply = turnItems.findLast(
+      (item) =>
+        item.type === "assistant_message" &&
+        item.parentItemId === null &&
+        item.providerThreadId === run.providerThreadId &&
+        item.delivery !== "async" &&
+        !item.id.startsWith("limit-report:"),
+    );
+    const text =
+      reply?.type === "assistant_message" &&
+      reply.status === "completed" &&
+      !reply.streaming &&
+      (reply.phase === undefined || reply.phase === "final_answer")
+        ? reply.text
+        : "";
+    const value = text ? output.fromText(text) : null;
+    if (value !== null && complete(value)) return { value };
+    // An accepted submission supersedes earlier timed-out attempts, even if it was incomplete.
+    if (run.output !== undefined) return { value: null, failure: INCOMPLETE_RESULT };
+    const failedTools = yield* threads
+      .getThreadRecords(run.threadId, ["turnItems"], {
+        turnItemRunId: run.id,
+        turnItemTypes: ["dynamic_tool"],
+        turnItemStatuses: ["failed", "cancelled", "interrupted"],
+      })
+      .pipe(Effect.mapError(failed("Could not read the submission")));
+    const submission = failedSubmission(
+      failedTools.turnItems.filter((item) => item.providerThreadId === run.providerThreadId),
+    );
+    const attempted = submission?.json === undefined ? null : output.fromText(submission.json);
+    if (attempted !== null && complete(attempted)) return { value: attempted };
+    if (attempted !== null || value !== null || late !== null)
+      return { value: null, failure: INCOMPLETE_RESULT };
+    return {
+      value: null,
+      failure:
+        submission?.failure ??
+        (/^\s*(?:\{|```)/.test(text)
+          ? "The final reply contained incomplete or invalid JSON for this task."
+          : undefined),
+    };
+  });
+
+  const resultOf = Effect.fn("CrossReviewService.resultOf")(function* <A>(
+    input: ExpectedResult<A> & {
+      readonly projectId: ProjectId;
+      readonly threadId: ThreadId;
+      readonly runId: RunId;
+      readonly applyLoopId?: CrossReviewLoopId;
+      readonly correctionId: (correction?: number) => MessageId;
+      readonly trackCorrection?: (runId: RunId) => Effect.Effect<unknown, CrossReviewError>;
+    },
+  ) {
     let run = yield* waitForRun(input);
-    const first = run;
-    for (let correction = 0; ; correction += 1) {
-      const decoded =
-        run.output === undefined
-          ? null
-          : yield* input.decode(run.output.value).pipe(Effect.orElseSucceed(() => null));
+    let failure =
+      "The agent finished without submitting a result or including the requested JSON in its final reply.";
+    let correction = 0;
+    for (let i = 0; i < CORRECTIONS; i++) {
+      if (run.userMessageId === input.correctionId(i)) correction = i + 1;
+    }
+    const originalId =
+      correction > 0
+        ? ((yield* existingRun(input.threadId, input.correctionId())) ?? input.runId)
+        : input.runId;
+    for (; ; correction += 1) {
+      const decoded = run.output === undefined ? null : input.output.decode(run.output.value);
       if (
         decoded !== null &&
+        input.complete(decoded) &&
         (run.status === "completed" || (run.status === "failed" && (yield* usageLimit(run))))
       )
-        return { first, run, value: decoded, failure: null } as const;
+        return { run, value: decoded, failure: null, recovered: false } as const;
       if (run.status !== "completed") {
         return {
-          first,
           run,
           value: null,
           failure: yield* turnFailure(input.threadId, run),
         } as const;
       }
-      if (correction >= CORRECTIONS) {
-        return {
-          first,
-          run,
-          value: null,
-          failure: "It did not return its result as data.",
-        } as const;
-      }
+      const recovered = yield* recoverOutput(run, originalId, input);
+      if (recovered.value !== null)
+        return { run, value: recovered.value, failure: null, recovered: true } as const;
+      failure = recovered.failure ?? failure;
+      if (correction >= CORRECTIONS) return { run, value: null, failure } as const;
       const runId = yield* send({
         projectId: input.projectId,
         threadId: input.threadId,
         messageId: input.correctionId(correction),
-        text: input.correctionText,
+        text: recoverOutputPrompt(input.applyLoopId !== undefined, input.output.schema),
         applyLoopId: input.applyLoopId,
-        outputSchema: input.outputSchema,
       });
+      if (input.trackCorrection) yield* input.trackCorrection(runId);
       run = yield* waitForRun({ ...input, runId });
     }
   });
@@ -764,7 +838,7 @@ const make = Effect.gen(function* () {
             messageId,
             text: yield* firstPrompt,
             attachments: [],
-            outputSchema: REPORT_SCHEMA,
+            outputSchema: reviewOutput.schema,
           },
           createdBy: "system",
           creationSource: "server",
@@ -818,7 +892,7 @@ const make = Effect.gen(function* () {
       threadId,
       messageId,
       text,
-      outputSchema: REPORT_SCHEMA,
+      outputSchema: reviewOutput.schema,
     });
     return { threadId, runId };
   });
@@ -851,10 +925,11 @@ const make = Effect.gen(function* () {
       projectId: loop.projectId,
       threadId: started.threadId,
       runId: started.runId,
-      decode: decodeReport,
+      output: reviewOutput,
+      complete: (report) => report.verdict === "approve" || report.findings.length > 0,
       correctionId: (correction) => reviewMessageId(loop.id, round.number, index, correction),
-      correctionText: missingReportPrompt,
-      outputSchema: REPORT_SCHEMA,
+      trackCorrection: (runId) =>
+        update(loop.id, (current) => withReview(current, index, (entry) => ({ ...entry, runId }))),
     });
     if (!sameCrossReviewer(review.modelSelection, result.run.modelSelection)) {
       review = {
@@ -896,8 +971,8 @@ const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => false),
       );
     const reply =
-      result.first.status === "completed"
-        ? yield* replyOf(started.threadId, result.first).pipe(Effect.orElseSucceed(() => ""))
+      folder !== null && result.run.status === "completed" && !result.recovered
+        ? yield* replyOf(started.threadId, result.run).pipe(Effect.orElseSucceed(() => ""))
         : "";
     yield* mutate(loop.id, (current) =>
       Effect.gen(function* () {
@@ -1056,7 +1131,7 @@ const make = Effect.gen(function* () {
             findings: sent,
             note: apply.note,
           }),
-          outputSchema: RESPONSE_SCHEMA,
+          outputSchema: applyOutput.schema,
         });
       } else {
         const { runs } = yield* threads
@@ -1065,15 +1140,15 @@ const make = Effect.gen(function* () {
         if (runs[0]) yield* trackApply(loop.id, runs[0]);
       }
     }
+    const findings = sent.map((entry) => entry.finding);
     const result = yield* resultOf({
       projectId: loop.projectId,
       threadId: loop.threadId,
       runId,
-      decode: decodeResponse,
+      output: applyOutput,
+      complete: (response) => normalizeDecisions(findings, response).length === findings.length,
       applyLoopId: loop.id,
       correctionId: (correction) => crossReviewApplyMessageId(loop.id, round.number, correction),
-      correctionText: missingResponsePrompt,
-      outputSchema: RESPONSE_SCHEMA,
     });
     if (result.value === null) {
       const stopped = result.run.status === "interrupted" || result.run.status === "cancelled";
@@ -1103,10 +1178,7 @@ const make = Effect.gen(function* () {
       runId: result.run.id,
       waitingForLimit: undefined,
       status: "completed" as const,
-      decisions: normalizeDecisions(
-        sent.map((entry) => entry.finding),
-        response,
-      ),
+      decisions: normalizeDecisions(findings, response),
       summary: clip(response.summary, 2_000),
       ...(changed ? {} : { unchanged: true }),
     };

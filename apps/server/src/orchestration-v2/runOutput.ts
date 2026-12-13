@@ -8,6 +8,8 @@ import * as SchemaRepresentation from "effect/SchemaRepresentation";
 
 type OutputSchema = Readonly<Record<string, Schema.Json>>;
 
+export const MAX_RUN_OUTPUT_CHARS = 200_000;
+
 // A schema built from JSON Schema needs no services, which its `Schema.Top` type cannot say.
 const compile = (schema: OutputSchema) =>
   Result.try(
