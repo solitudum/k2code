@@ -23446,5 +23446,11 @@
   "4543cc0fdd741548": "Byt modell vid användningsgränser",
   "83f83b87507a17b6": "När 5 % återstår eller en gräns stoppar arbetet får en annan aktiverad modell en del av samtalet och använder sin egen kvot. Om ingen är tillgänglig återupptas arbetet vid nästa kända återställning. Vid dessa gränser publicerar även teammedlemmar och granskare lägesrapporter.",
   "0b64f8043f1a8451": "Användningsgränsen har nåtts. Återuppta tråden för att fortsätta med de sparade resultaten.",
-  "7b4e7c0d099e4bee": "team granskning korsgranskning kvot automatisk överlämning"
+  "7b4e7c0d099e4bee": "team granskning korsgranskning kvot automatisk överlämning",
+  "c0b2ea899fb32d11": "En modell per övrig leverantör. Lägg till eller ta bort granskare för att spara en egen lista.",
+  "8dea330240dc53ec": "Använd sparad lista",
+  "6a8c1f49d00c8fb6": "Lägg till granskare",
+  "70a42a3f65b6941b": "Välj modeller från valfria konton. Trådens egen modell deltar bara om den är aktiverad nedan och det finns plats.",
+  "dee460b3f9cef9b9": "Välj en granskare eller ta med trådens modell nedan.",
+  "d0c983c7b74ecb0f": "Egen lista"
 }

@@ -57,6 +57,20 @@ describe("crossReviewersFor", () => {
     const codexThread = { instanceId: providers[1]!.instanceId, model: "codex-default" };
     expect(crossReviewersFor(providers, codexThread, [workLow, claude])).toEqual([claude]);
   });
+
+  it("keeps an explicit list across accounts and models without adding other providers", () => {
+    const thread = { instanceId: providers[1]!.instanceId, model: "codex-default" };
+    const sibling = { ...thread, model: "codex-small" };
+    const otherAccount = { ...workLow, model: thread.model };
+    const list = [otherAccount, sibling, workLow, thread, { ...workLow, options: [] }];
+    expect(crossReviewersFor(providers, thread, [claude], list)).toEqual([
+      otherAccount,
+      sibling,
+      workLow,
+    ]);
+    expect(crossReviewersFor(providers, thread, [claude], [])).toEqual([]);
+    expect(crossReviewersFor(providers, thread, [claude], null)).toEqual([claude]);
+  });
 });
 
 describe("CrossReviewLoopConfig", () => {

@@ -18,6 +18,7 @@ import {
   crossReviewersFor,
   isCrossReviewLoopActive,
   isCrossReviewProviderReady,
+  sameCrossReviewer,
   type CrossReviewDecisionKind,
   type CrossReviewFinding,
   type CrossReviewLoop,
@@ -174,7 +175,7 @@ function CrossReviewStartDialog({
   const sharedChoices = audit && !hasAuditChoices;
   const saved = crossReviewChoices(settings.crossReview, sharedChoices ? "changes" : scope);
   const implementer = shell?.modelSelection ?? null;
-  // Null: the server picks one model from each other provider that can hand back a review.
+  // Null leaves selection to the server, including the saved list.
   const [picked, setPicked] = useState<ReadonlyArray<ModelSelection> | null>(null);
   const [includeImplementer, setIncludeImplementer] = useState(
     sharedChoices || saved.includeImplementer,
@@ -184,7 +185,10 @@ function CrossReviewStartDialog({
   const [maxRounds, setMaxRounds] = useState<CrossReviewMaxRounds>(saved.maxRounds);
   const [askEachStep, setAskEachStep] = useState(saved.askEachStep);
   const [starting, setStarting] = useState(false);
-  const canSaveDefaults = useEnvironmentScope(threadRef.environmentId, AuthSettingsWriteScope);
+  const canSaveDefaults =
+    useEnvironmentScope(threadRef.environmentId, AuthSettingsWriteScope) &&
+    !sharedChoices &&
+    (saved.reviewerList === null || picked === null);
   const updateSettings = useUpdateEnvironmentSettings(threadRef.environmentId);
   const reviewers = picked ?? [];
   const instanceEntries = providerInstanceEntriesFor(
@@ -193,15 +197,10 @@ function CrossReviewStartDialog({
     shell?.projectId ?? null,
   ).filter((entry) => {
     const provider = providers.find((candidate) => candidate.instanceId === entry.instanceId);
-    return provider !== undefined && isCrossReviewProviderReady(provider);
+    return entry.enabled && provider !== undefined && isCrossReviewProviderReady(provider);
   });
   const taken = (selection: ModelSelection, except?: number) =>
-    reviewers.some(
-      (reviewer, at) =>
-        at !== except &&
-        reviewer.instanceId === selection.instanceId &&
-        reviewer.model === selection.model,
-    );
+    reviewers.some((reviewer, at) => at !== except && sameCrossReviewer(reviewer, selection));
   const nextReviewer = (): ModelSelection | null => {
     const unused = instanceEntries.filter(
       (entry) => !reviewers.some((reviewer) => reviewer.instanceId === entry.instanceId),
@@ -216,16 +215,21 @@ function CrossReviewStartDialog({
   };
   const addable =
     picked !== null && reviewers.length < CROSS_REVIEW_MAX_REVIEWERS && nextReviewer() !== null;
-  const canStart =
-    shell !== null && (picked === null || reviewers.length > 0 || includeImplementer) && !starting;
-  const automatic = crossReviewersFor(
+  const defaults = crossReviewersFor(
     providers.filter((provider) =>
       instanceEntries.some((entry) => entry.instanceId === provider.instanceId),
     ),
     implementer,
     saved.reviewers,
+    saved.reviewerList,
   );
-  const ownReviewer = ownPicked ?? implementer;
+  const hasRoom = (picked ?? defaults).length < CROSS_REVIEW_MAX_REVIEWERS;
+  const canStart =
+    shell !== null && (includeImplementer || (picked ?? defaults).length > 0) && !starting;
+  const ownReviewer =
+    ownPicked ??
+    (implementer && saved.reviewerList?.find((entry) => sameCrossReviewer(entry, implementer))) ??
+    implementer;
   // The thread's own review stays on its provider; only the model and effort change.
   const ownEntries = instanceEntries.filter(
     (entry) => entry.instanceId === implementer?.instanceId,
@@ -238,13 +242,12 @@ function CrossReviewStartDialog({
     : implementerName === null
       ? gt`Also review with this thread's model`
       : gt`Also review with ${{ model: implementerName }}`;
-  const rememberedReviewers = (picked ?? []).reduce(
-    (all, reviewer) => withCrossReviewer(all, providers, reviewer),
-    saved.reviewers,
-  );
-
   const rememberChoices = () => {
-    if (!canSaveDefaults || sharedChoices) return;
+    if (!canSaveDefaults) return;
+    const rememberedReviewers = (picked ?? []).reduce(
+      (all, reviewer) => withCrossReviewer(all, providers, reviewer),
+      saved.reviewers,
+    );
     const patch = crossReviewChoicesPatch(scope, {
       ...(JSON.stringify(rememberedReviewers) === JSON.stringify(saved.reviewers)
         ? {}
@@ -330,14 +333,21 @@ function CrossReviewStartDialog({
               </h3>
               {picked === null ? (
                 <div className="flex items-start justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
-                  {automatic.length === 0 ? (
+                  {defaults.length === 0 ? (
                     <span className="min-w-0 text-muted-foreground">
-                      <T>No other provider is ready to review.</T>
+                      {saved.reviewerList !== null ? (
+                        gt`Choose a reviewer or include the thread's model below.`
+                      ) : (
+                        <T>No other provider is ready to review.</T>
+                      )}
                     </span>
                   ) : (
                     <ul className="min-w-0 space-y-1">
-                      {automatic.map((reviewer) => (
-                        <li key={reviewer.instanceId} className="truncate">
+                      {defaults.map((reviewer) => (
+                        <li
+                          key={JSON.stringify([reviewer.instanceId, reviewer.model])}
+                          className="truncate"
+                        >
                           {crossReviewerLabel(providers, reviewer, m)}
                         </li>
                       ))}
@@ -347,7 +357,7 @@ function CrossReviewStartDialog({
                     size="xs"
                     variant="ghost"
                     disabled={starting}
-                    onClick={() => setPicked(automatic)}
+                    onClick={() => setPicked(defaults)}
                   >
                     <T>Choose</T>
                   </Button>
@@ -372,6 +382,9 @@ function CrossReviewStartDialog({
                         providers={providers}
                         settings={settings}
                         disabled={starting}
+                        getModelDisabledReason={(instanceId, model) =>
+                          taken({ instanceId, model }, index) ? gt`Already on this team` : null
+                        }
                         onChange={(next) => {
                           if (taken(next, index)) return;
                           setPicked(
@@ -414,7 +427,7 @@ function CrossReviewStartDialog({
                     disabled={starting}
                     onClick={() => setPicked(null)}
                   >
-                    <T>Pick automatically</T>
+                    {saved.reviewerList !== null ? gt`Use saved list` : <T>Pick automatically</T>}
                   </Button>
                 ) : null}
               </div>
@@ -432,12 +445,12 @@ function CrossReviewStartDialog({
                 </span>
                 <Switch
                   aria-label={includeImplementerLabel}
-                  checked={includeImplementer}
-                  disabled={starting}
+                  checked={includeImplementer && hasRoom}
+                  disabled={starting || !hasRoom}
                   onCheckedChange={setIncludeImplementer}
                 />
               </label>
-              {includeImplementer && ownReviewer !== null && ownEntries.length > 0 ? (
+              {includeImplementer && hasRoom && ownReviewer !== null && ownEntries.length > 0 ? (
                 <CrossReviewerPicker
                   environmentId={threadRef.environmentId}
                   selection={ownReviewer}

@@ -25246,5 +25246,11 @@
   "4543cc0fdd741548": "Zmieniaj model przy limicie użycia",
   "83f83b87507a17b6": "Gdy pozostanie 5% limitu lub praca zatrzyma się z powodu jego wyczerpania, inny włączony model otrzyma część rozmowy i użyje własnego limitu. Jeśli żaden nie będzie dostępny, praca zostanie wznowiona w najbliższym znanym terminie odnowienia limitu. Po osiągnięciu tych progów członkowie zespołu i recenzenci publikują też raporty z postępów.",
   "0b64f8043f1a8451": "Osiągnięto limit użycia. Wznów wątek, aby kontynuować pracę z zapisanymi wynikami.",
-  "7b4e7c0d099e4bee": "zespół audyt recenzja krzyżowa limit automatyczne przekazanie"
+  "7b4e7c0d099e4bee": "zespół audyt recenzja krzyżowa limit automatyczne przekazanie",
+  "c0b2ea899fb32d11": "Po jednym modelu od każdego z pozostałych dostawców. Dodaj lub usuń recenzenta, aby zapisać własną listę.",
+  "8dea330240dc53ec": "Użyj zapisanej listy",
+  "6a8c1f49d00c8fb6": "Dodaj recenzenta",
+  "70a42a3f65b6941b": "Wybierz modele z dowolnych kont. Model wątku dołączy tylko wtedy, gdy włączysz go poniżej i będzie wolne miejsce.",
+  "dee460b3f9cef9b9": "Wybierz recenzenta lub dodaj poniżej model wątku.",
+  "d0c983c7b74ecb0f": "Własna lista"
 }

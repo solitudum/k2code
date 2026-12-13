@@ -23301,5 +23301,11 @@
   "4543cc0fdd741548": "Switch models at usage limits",
   "83f83b87507a17b6": "At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset. Team members and reviewers also post progress reports at these limits.",
   "0b64f8043f1a8451": "Usage limit reached. Resume the thread to continue with the saved findings.",
-  "7b4e7c0d099e4bee": "team audit cross-review quota automatic handoff"
+  "7b4e7c0d099e4bee": "team audit cross-review quota automatic handoff",
+  "c0b2ea899fb32d11": "One model per other provider. Add or remove a reviewer to save a custom list.",
+  "8dea330240dc53ec": "Use saved list",
+  "6a8c1f49d00c8fb6": "Add reviewer",
+  "70a42a3f65b6941b": "Choose models from any account. The thread's own model joins only if enabled below and there's room.",
+  "dee460b3f9cef9b9": "Choose a reviewer or include the thread's model below.",
+  "d0c983c7b74ecb0f": "Custom list"
 }

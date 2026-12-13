@@ -62,13 +62,18 @@ const ReviewFolder = TrimmedNonEmptyString.check(
 );
 
 const DEFAULT_CROSS_REVIEW_FOLDER = "docs/reviews";
+const ReviewerList = Schema.NullOr(
+  Schema.Array(ModelSelection).check(Schema.isMaxLength(CROSS_REVIEW_MAX_REVIEWERS)),
+);
 
 const DEFAULT_CROSS_REVIEW_SETTINGS = {
   reviewers: [],
+  reviewerList: null,
   includeImplementer: false,
   maxRounds: 3,
   askEachStep: false,
   auditReviewers: [],
+  auditReviewerList: null,
   auditIncludeImplementer: true,
   auditMaxRounds: 3,
   auditAskEachStep: false,
@@ -79,6 +84,8 @@ const DEFAULT_CROSS_REVIEW_SETTINGS = {
 export const CrossReviewSettings = Schema.Struct({
   /** The model and options each kind of provider reviews with; kinds left out use their default. */
   reviewers: Schema.Array(ModelSelection).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  /** Null picks automatically. An explicit list keeps separate models and accounts of the same kind. */
+  reviewerList: ReviewerList.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** Also review with the model the thread runs on, in a thread of its own. */
   includeImplementer: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   maxRounds: CrossReviewMaxRounds.pipe(
@@ -89,6 +96,7 @@ export const CrossReviewSettings = Schema.Struct({
   auditReviewers: Schema.Array(ModelSelection).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed([])),
   ),
+  auditReviewerList: ReviewerList.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   auditIncludeImplementer: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   auditMaxRounds: CrossReviewMaxRounds.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed<CrossReviewMaxRounds>(3)),
@@ -105,10 +113,12 @@ export type CrossReviewSettings = typeof CrossReviewSettings.Type;
 
 export const CrossReviewSettingsPatch = Schema.Struct({
   reviewers: Schema.optionalKey(Schema.Array(ModelSelection).check(Schema.isMaxLength(32))),
+  reviewerList: Schema.optionalKey(ReviewerList),
   includeImplementer: Schema.optionalKey(Schema.Boolean),
   maxRounds: Schema.optionalKey(CrossReviewMaxRounds),
   askEachStep: Schema.optionalKey(Schema.Boolean),
   auditReviewers: Schema.optionalKey(Schema.Array(ModelSelection).check(Schema.isMaxLength(32))),
+  auditReviewerList: Schema.optionalKey(ReviewerList),
   auditIncludeImplementer: Schema.optionalKey(Schema.Boolean),
   auditMaxRounds: Schema.optionalKey(CrossReviewMaxRounds),
   auditAskEachStep: Schema.optionalKey(Schema.Boolean),
@@ -120,6 +130,7 @@ export type CrossReviewSettingsPatch = typeof CrossReviewSettingsPatch.Type;
 /** The saved choices a cross-review or a full audit starts with. */
 export interface CrossReviewChoices {
   readonly reviewers: ReadonlyArray<ModelSelection>;
+  readonly reviewerList: ReadonlyArray<ModelSelection> | null;
   readonly includeImplementer: boolean;
   readonly maxRounds: CrossReviewMaxRounds;
   readonly askEachStep: boolean;
@@ -132,6 +143,7 @@ export const crossReviewChoices = (
   scope === "project"
     ? {
         reviewers: settings.auditReviewers,
+        reviewerList: settings.auditReviewerList,
         includeImplementer: settings.auditIncludeImplementer,
         maxRounds: settings.auditMaxRounds,
         askEachStep: settings.auditAskEachStep,
@@ -145,6 +157,7 @@ export const crossReviewChoicesPatch = (
   scope === "project"
     ? {
         ...(choices.reviewers === undefined ? {} : { auditReviewers: choices.reviewers }),
+        ...(choices.reviewerList === undefined ? {} : { auditReviewerList: choices.reviewerList }),
         ...(choices.includeImplementer === undefined
           ? {}
           : { auditIncludeImplementer: choices.includeImplementer }),
@@ -169,15 +182,23 @@ export const isCrossReviewProviderReady = (provider: ServerProvider): boolean =>
   provider.auth.status !== "unauthenticated" &&
   provider.unavailableReason === undefined;
 
-/**
- * One ready model per other kind of provider, so a review is a second opinion, not an echo. A kind
- * reviews with the model and options saved for it, else with its default model.
- */
+export const sameCrossReviewer = (a: ModelSelection, b: ModelSelection) =>
+  a.instanceId === b.instanceId && a.model === b.model;
+
+/** Automatic picks use one model per other provider kind. Explicit picks are validated at launch. */
 export const crossReviewersFor = (
   providers: ReadonlyArray<ServerProvider>,
   implementer: ModelSelection | null,
   saved: ReadonlyArray<ModelSelection>,
+  list: ReadonlyArray<ModelSelection> | null = null,
 ): ReadonlyArray<ModelSelection> => {
+  if (list !== null) {
+    return list.filter(
+      (entry, index) =>
+        (implementer === null || !sameCrossReviewer(entry, implementer)) &&
+        list.findIndex((other) => sameCrossReviewer(entry, other)) === index,
+    );
+  }
   const ready = providers.filter(isCrossReviewProviderReady);
   const driverOf = (selection: ModelSelection) =>
     ready.find((provider) => provider.instanceId === selection.instanceId)?.driver;

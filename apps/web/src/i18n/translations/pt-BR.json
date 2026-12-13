@@ -23613,5 +23613,11 @@
   "4543cc0fdd741548": "Trocar de modelo ao atingir limites de uso",
   "83f83b87507a17b6": "Quando restarem 5% da cota ou um limite interromper o trabalho, outro modelo ativado receberá parte da conversa e usará a própria cota. Se nenhum estiver disponível, o trabalho será retomado na próxima renovação conhecida. Ao atingir esses limites, os membros da equipe e os revisores também publicam relatórios de progresso.",
   "0b64f8043f1a8451": "Limite de uso atingido. Retome a conversa para continuar com os resultados salvos.",
-  "7b4e7c0d099e4bee": "equipe auditoria revisão cruzada cota transferência automática"
+  "7b4e7c0d099e4bee": "equipe auditoria revisão cruzada cota transferência automática",
+  "c0b2ea899fb32d11": "Um modelo de cada um dos outros provedores. Adicione ou remova revisores para salvar uma lista personalizada.",
+  "8dea330240dc53ec": "Usar lista salva",
+  "6a8c1f49d00c8fb6": "Adicionar revisor",
+  "70a42a3f65b6941b": "Escolha modelos de qualquer conta. O modelo da conversa só participa se estiver ativado abaixo e houver espaço.",
+  "dee460b3f9cef9b9": "Escolha um revisor ou inclua o modelo da conversa abaixo.",
+  "d0c983c7b74ecb0f": "Lista personalizada"
 }

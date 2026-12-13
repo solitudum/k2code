@@ -47,12 +47,16 @@ const slug = (value: string) =>
     .slice(0, 48) || "review";
 
 export const reviewFileName = (input: {
-  readonly loop: Pick<CrossReviewLoop, "createdAt" | "id">;
+  readonly loop: Pick<CrossReviewLoop, "createdAt" | "id" | "config">;
   readonly threadTitle: string;
   readonly round: number;
-  readonly review: Pick<CrossReviewReview, "label">;
-}) =>
-  `${input.loop.createdAt.slice(0, 10)}-${slug(input.threadTitle)}-${input.loop.id.slice(0, 6)}/round-${input.round}-${slug(input.review.label)}.md`;
+  readonly review: Pick<CrossReviewReview, "label" | "findingPrefix">;
+}) => {
+  // Different accounts and model names can produce the same filename after normalization.
+  const suffix =
+    input.loop.config.reviewers.length > 1 ? `-${slug(input.review.findingPrefix)}` : "";
+  return `${input.loop.createdAt.slice(0, 10)}-${slug(input.threadTitle)}-${input.loop.id.slice(0, 6)}/round-${input.round}-${slug(input.review.label)}${suffix}.md`;
+};
 
 export const make = Effect.gen(function* () {
   const threads = yield* ThreadManagement.ThreadManagementService;

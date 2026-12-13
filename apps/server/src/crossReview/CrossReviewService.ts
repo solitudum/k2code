@@ -6,6 +6,7 @@ import {
   crossReviewApplyMessageId,
   CrossReviewError,
   type CrossReviewEndReason,
+  type CrossReviewChoices,
   type CrossReviewLoop,
   CrossReviewLoopId,
   CrossReviewReport,
@@ -29,6 +30,8 @@ import {
   crossReviewersFor,
   isCrossReviewProviderReady,
   isListedThreadLineage,
+  resolveProjectProviderInstanceEnabled,
+  sameCrossReviewer,
   type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -191,15 +194,17 @@ const reviewerLabels = (
   selections: ReadonlyArray<ModelSelection>,
 ) => {
   const bases = selections.map((selection) => providerLabel(providers, selection));
-  return selections.map((selection, index) =>
+  const labels = selections.map((selection, index) =>
     bases.filter((base) => base === bases[index]).length > 1
       ? `${bases[index]} (${modelLabel(providers, selection)})`
       : bases[index]!,
   );
+  return labels.map((label, index) =>
+    labels.some((other, at) => at !== index && other === label)
+      ? `${label} · ${selections[index]!.instanceId}`
+      : label,
+  );
 };
-
-const sameSelection = (left: ModelSelection, right: ModelSelection) =>
-  left.instanceId === right.instanceId && left.model === right.model;
 
 export interface CrossReviewServiceShape {
   readonly start: (
@@ -332,7 +337,7 @@ const make = Effect.gen(function* () {
         (apply.runId === run.id &&
           apply.status === "running" &&
           !!apply.waitingForLimit === waitingForLimit &&
-          sameSelection(current.implementer.modelSelection, run.modelSelection))
+          sameCrossReviewer(current.implementer.modelSelection, run.modelSelection))
       )
         return current;
       return withRound(
@@ -603,10 +608,11 @@ const make = Effect.gen(function* () {
   const defaultReviewers = Effect.fn("CrossReviewService.defaultReviewers")(function* (
     available: ReadonlyArray<ServerProvider>,
     implementer: ModelSelection,
-    saved: ReadonlyArray<ModelSelection>,
+    saved: CrossReviewChoices,
   ) {
-    const reviewable = yield* Effect.filter(available, canSubmitOutput);
-    return crossReviewersFor(reviewable, implementer, saved);
+    const reviewable =
+      saved.reviewerList === null ? yield* Effect.filter(available, canSubmitOutput) : available;
+    return crossReviewersFor(reviewable, implementer, saved.reviewers, saved.reviewerList);
   });
 
   const taskContext = Effect.fn("CrossReviewService.taskContext")(function* (threadId: ThreadId) {
@@ -850,7 +856,7 @@ const make = Effect.gen(function* () {
       correctionText: missingReportPrompt,
       outputSchema: REPORT_SCHEMA,
     });
-    if (!sameSelection(review.modelSelection, result.run.modelSelection)) {
+    if (!sameCrossReviewer(review.modelSelection, result.run.modelSelection)) {
       review = {
         ...review,
         modelSelection: result.run.modelSelection,
@@ -1194,17 +1200,22 @@ const make = Effect.gen(function* () {
             "Cross-review runs in a main thread, not in a side chat, subagent or workflow step.",
         });
       }
-      const current = (yield* settings.getSettings.pipe(
+      const preferences = yield* settings.getSettings.pipe(
         Effect.mapError(failed("Could not read settings")),
-      )).crossReview;
+      );
+      const current = preferences.crossReview;
       const scope = input.scope ?? "changes";
       const saved = crossReviewChoices(current, scope);
-      const available = yield* providers.getProviders;
+      const available = (yield* providers.getProviders).filter((provider) =>
+        resolveProjectProviderInstanceEnabled(preferences, shell.projectId, provider.instanceId),
+      );
       const implementer = shell.modelSelection;
-      const chosen =
-        input.reviewers ?? (yield* defaultReviewers(available, implementer, saved.reviewers));
+      const chosen = input.reviewers ?? (yield* defaultReviewers(available, implementer, saved));
       const includeImplementer = input.includeImplementer ?? saved.includeImplementer;
-      const own = input.implementerSelection ?? implementer;
+      const own =
+        input.implementerSelection ??
+        saved.reviewerList?.find((entry) => sameCrossReviewer(entry, implementer)) ??
+        implementer;
       if (own.instanceId !== implementer.instanceId) {
         return yield* new CrossReviewError({
           problem: "The thread's own review runs on the thread's provider.",
@@ -1213,13 +1224,15 @@ const make = Effect.gen(function* () {
       const reviewers = [...chosen, ...(includeImplementer ? [own] : [])]
         .filter(
           (selection, index, all) =>
-            all.findIndex((other) => sameSelection(other, selection)) === index,
+            all.findIndex((other) => sameCrossReviewer(other, selection)) === index,
         )
         .slice(0, CROSS_REVIEW_MAX_REVIEWERS);
       if (reviewers.length === 0) {
         return yield* new CrossReviewError({
           problem:
-            "No other provider is ready to review. Turn one on in Settings, or let this thread's model review too.",
+            saved.reviewerList !== null && input.reviewers === undefined
+              ? "No other model is on the saved list. Add a reviewer in Settings or include the thread's model."
+              : "No other provider is ready to review. Turn one on in Settings, or let this thread's model review too.",
         });
       }
       for (const selection of reviewers) {
