@@ -258,11 +258,14 @@ export const applyPrompt = (input: {
     "When you are done, give a decision for every finding.",
   ].join("\n");
 
-export const missingReportPrompt =
-  "Your review is not finished until you submit it as data. Submit your findings now, as the instructions above describe, or an empty list if you found nothing that should change.";
-
-export const missingResponsePrompt =
-  "Give your decision on every finding from this cross-review round now, as the instructions above describe.";
+export const recoverOutputPrompt = (applying: boolean, schema: object) =>
+  [
+    applying
+      ? "Return your existing decisions for every finding in this round. Do not repeat any edits."
+      : "Return the complete review you already made, including every finding. Only return an empty list if you completed the review and found nothing to change.",
+    "The previous result could not be read. For this recovery turn, use no tools and do not repeat the work. Reply directly with one JSON object matching this schema. Omit any surrounding text.",
+    JSON.stringify(schema),
+  ].join("\n");
 
 /** The review file: the reviewer's own write-up, or its findings when it wrote none. */
 export const reviewFileMarkdown = (input: {

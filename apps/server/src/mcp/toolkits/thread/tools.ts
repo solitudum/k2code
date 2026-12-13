@@ -26,6 +26,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
+import { MAX_RUN_OUTPUT_CHARS } from "../../../orchestration-v2/runOutput.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
@@ -266,7 +267,9 @@ const SubmitOutputTool = Tool.make("t3_submit_output", {
   description:
     "Return this turn's result as data, when the message asked for one. `json`: JSON text matching the schema it gave. A rejection says what did not fit; fix it and call again.",
   // Stored on the run, which every client of the thread holds.
-  parameters: Schema.Struct({ json: Schema.String.check(Schema.isMaxLength(200000)) }),
+  parameters: Schema.Struct({
+    json: Schema.String.check(Schema.isMaxLength(MAX_RUN_OUTPUT_CHARS)),
+  }),
   success: Schema.Struct({ runId: RunId }),
 })
   // It writes only the caller's own run, so a read-only or plan-mode agent can still answer.

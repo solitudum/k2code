@@ -1,6 +1,8 @@
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
+  crossReviewApplyMessageId,
+  CrossReviewLoopId,
   MessageId,
   ProjectId,
   ProviderInstanceId,
@@ -74,7 +76,7 @@ const idle = (orchestrator: Orchestrator.OrchestratorV2["Service"], threadId: Th
     Effect.flatMap(Effect.fromOption),
   );
 
-it.effect("sends the brief with a turn of a thread that has a team", () =>
+it.effect("briefs the team lead for work but not when recovering a cross-review result", () =>
   Effect.gen(function* () {
     const captured = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
     const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" };
@@ -109,6 +111,19 @@ it.effect("sends the brief with a turn of a thread that has a team", () =>
         creationSource: "web",
       });
       yield* idle(orchestrator, threadId);
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("recover-decisions"),
+        threadId,
+        messageId: crossReviewApplyMessageId(CrossReviewLoopId.make("audit"), 1, 0),
+        text: "Return your decisions.",
+        attachments: [],
+        modelSelection,
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "system",
+        creationSource: "server",
+      });
+      yield* idle(orchestrator, threadId);
     }).pipe(
       Effect.provide(
         ProviderReplayHarness.layerWithRegistry(
@@ -121,7 +136,8 @@ it.effect("sends the brief with a turn of a thread that has a team", () =>
       ),
     );
 
-    const [turn] = yield* Ref.get(captured);
+    const [turn, correction] = yield* Ref.get(captured);
+    assert.equal(correction?.text, "Return your decisions.");
     assert.match(turn?.text ?? "", /^Build the login page\.\n\n<k2_team>\n/);
     assert.include(
       turn?.text,

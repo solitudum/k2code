@@ -20,6 +20,7 @@ import {
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
   isDeliveredProviderTurn,
+  parseCrossReviewMessageId,
   parseGoalCommand,
   RunId,
   RunAttemptId,
@@ -1519,6 +1520,7 @@ export const layer: Layer.Layer<
       if (
         !slashCommand &&
         projection.thread.team?.length &&
+        !parseCrossReviewMessageId(run.userMessageId)?.correction &&
         session.providerSession.capabilities.tools.supportsMcpTools
       ) {
         const settings = yield* serverSettings.getSettings.pipe(

@@ -6,12 +6,20 @@ import {
   type CrossReviewMaxRounds,
   type CrossReviewReport,
   type CrossReviewReview,
+  OrchestrationV2TurnItem,
   ProviderInstanceId,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 
+import { checkOutput } from "../orchestration-v2/runOutput.ts";
 import { afterApply, afterReviews, assignFindingIds } from "./crossReviewLogic.ts";
+import { applyOutput, failedSubmission, reviewOutput } from "./crossReviewOutput.ts";
 
 const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6-luna" };
+const decodeTurnItem = Schema.decodeSync(OrchestrationV2TurnItem);
 
 const finding = (id: string): CrossReviewFinding => ({
   id,
@@ -35,6 +43,75 @@ const decision = (verdict: CrossReviewDecision["decision"]): CrossReviewDecision
   findingId: "C1",
   decision: verdict,
   reason: "",
+});
+
+describe("cross-review results", () => {
+  const json = JSON.stringify({
+    verdict: "changes_requested",
+    summary: "One problem",
+    findings: [
+      {
+        severity: "major",
+        title: "Bug",
+        detail: "Evidence",
+        file: null,
+        line: null,
+        suggestion: null,
+      },
+    ],
+  });
+
+  it.effect(
+    "keeps a report the submission tool accepted with nullable locations and suggestions",
+    () =>
+      Effect.gen(function* () {
+        const accepted = Result.getOrThrow(yield* checkOutput(reviewOutput.schema, json));
+        const report = reviewOutput.decode(accepted);
+        expect(report).not.toBeNull();
+        expect(assignFindingIds({ rounds: [] }, review("running", 0), report!)).toEqual([
+          { id: "C1", severity: "major", title: "Bug", detail: "Evidence" },
+        ]);
+      }),
+  );
+
+  it("recovers only the last timed-out submission, never a rejected tool call", () => {
+    const call = (error: string) =>
+      decodeTurnItem({
+        type: "dynamic_tool",
+        toolName: "t3-code.t3_submit_output",
+        input: { json },
+        output: { error },
+        id: "submission",
+        threadId: "review",
+        runId: "round",
+        nodeId: null,
+        providerThreadId: null,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 1,
+        status: "failed",
+        title: null,
+        startedAt: null,
+        completedAt: null,
+        updatedAt: DateTime.makeUnsafe(0),
+      });
+    const timeout = call("HTTP status client error (408 Request Timeout)");
+    expect(failedSubmission([timeout])?.json).toBe(json);
+    expect(failedSubmission([timeout, call("Permission denied")])?.json).toBeUndefined();
+    expect(
+      failedSubmission([{ ...timeout, toolNonExecutionKind: "denied" }])?.json,
+    ).toBeUndefined();
+  });
+
+  it("takes a complete JSON reply without interpreting examples or partial results as a review", () => {
+    expect(reviewOutput.fromText("```json\n" + json + "\n```")?.findings).toHaveLength(1);
+    expect(reviewOutput.fromText(`Example: ${json}`)).toBeNull();
+    expect(reviewOutput.fromText(json.slice(0, -1))).toBeNull();
+    expect(reviewOutput.fromText(json.replace('"line":null', '"line":"unknown"'))).toBeNull();
+    expect(reviewOutput.fromText(json.replace('"line"', '"unexpected"'))).toBeNull();
+    expect(applyOutput.fromText(json)).toBeNull();
+  });
 });
 
 describe("afterReviews", () => {
