@@ -140,12 +140,13 @@ const makeAdapter = (
 const makeLayer = (
   adapter: ProviderAdapter.ProviderAdapterV2["Service"],
   sweeps: Map<string, Effect.Effect<void>>,
+  handoff = false,
 ) => {
   const layerAdapters = ProviderAdapterRegistry.layerSingle(adapter);
   const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
     { name: "task-cancel-usage-limit" },
     layerAdapters,
-    { runEffectWorker: false },
+    { runEffectWorker: false, autoHandoffLimitedLeads: handoff },
   );
   const layerOrchestration = Layer.merge(
     layerOrchestrator,
@@ -166,7 +167,10 @@ const makeLayer = (
             }),
         }),
         ProjectionStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
-        ServerSettings.layerTest({ autoResumeLimitedThreads: true }),
+        ServerSettings.layerTest({
+          autoResumeLimitedThreads: !handoff,
+          autoHandoffLimitedLeads: handoff,
+        }),
       ),
     ),
   );
@@ -198,12 +202,19 @@ const makeLayer = (
 // A delegated child that fails on a usage limit is armed to continue at the reset.
 // Once its parent cancels the task, nothing is waiting for that continuation.
 it.effect.each([
-  { cancel: "after its limit", cancelStatus: "failed", resumed: false },
-  { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false },
-  { cancel: "never", cancelStatus: null, resumed: true },
+  { cancel: "after its limit", cancelStatus: "failed", resumed: false, handoff: false },
+  {
+    cancel: "as its limit lands",
+    cancelStatus: "cancel_requested",
+    resumed: false,
+    handoff: false,
+  },
+  { cancel: "never", cancelStatus: null, resumed: true, handoff: false },
+  { cancel: "after its limit", cancelStatus: "failed", resumed: false, handoff: true },
+  { cancel: "never", cancelStatus: null, resumed: true, handoff: true },
 ] as const)(
-  "a delegated child whose task is cancelled $cancel resumes at the reset: $resumed",
-  ({ cancel, cancelStatus, resumed }) =>
+  "a delegated child whose task is cancelled $cancel resumes at the reset: $resumed (handoff $handoff)",
+  ({ cancel, cancelStatus, resumed, handoff }) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("task-cancel-usage-limit");
       // Set while the provider's usage-limit result is already on its way.
@@ -211,7 +222,7 @@ it.effect.each([
       const turns: Array<StartedTurn> = [];
       const adapter = makeAdapter(cwd, turns, () => limitInFlight);
       const sweeps = new Map<string, Effect.Effect<void>>();
-      const layerTest = makeLayer(adapter, sweeps);
+      const layerTest = makeLayer(adapter, sweeps, handoff);
 
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -352,6 +363,15 @@ it.effect.each([
         yield* Fiber.join(childFailed);
         yield* worker.drain();
 
+        if (handoff) {
+          assert.isTrue(
+            (yield* orchestrator.getThreadProjection(childThreadId)).thread.limitRecovery
+              ?.autoResume,
+          );
+          assert.isNull(
+            (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]?.result,
+          );
+        }
         // The sweep runs every few seconds, so it arms the child before a parent reacts.
         yield* sweep;
         if (cancel === "after its limit") cancelled = yield* cancelTask;
@@ -360,6 +380,11 @@ it.effect.each([
         yield* TestClock.adjust("1 minute");
         yield* sweep;
         const childAfter = yield* orchestrator.getThreadProjection(childThreadId);
+        if (handoff && resumed) {
+          const tasks = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents;
+          assert.equal(tasks.length, 1);
+          assert.isNull(tasks[0]!.result);
+        }
         assert.deepEqual(
           childAfter.messages.flatMap((message) => (message.role === "user" ? [message.text] : [])),
           resumed ? ["Review the change", "Continue where you left off."] : ["Review the change"],

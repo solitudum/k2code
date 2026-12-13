@@ -469,13 +469,23 @@ export function continuationStartRetryDelayMs(
   return CONTINUATION_START_RETRY_DELAYS_MS[failedStarts - 1];
 }
 
-export function latestRestartContinuation(
+export const automaticSource = (run: OrchestrationV2Run | undefined) =>
+  run === undefined
+    ? undefined
+    : (run.restartContinuationOfRunId ??
+      run.usageLimitContinuationOfRunId ??
+      (run.userMessageId === `lead-handoff:${run.manualContinuationOfRunId}` ||
+      run.userMessageId === `crossreview:lead-handoff:${run.manualContinuationOfRunId}`
+        ? run.manualContinuationOfRunId
+        : undefined));
+
+export function latestAutomaticContinuation(
   runs: ReadonlyArray<OrchestrationV2Run>,
   run: OrchestrationV2Run,
 ): OrchestrationV2Run {
   let current = run;
   for (let hops = 0; hops < runs.length; hops++) {
-    const next = runs.find((candidate) => candidate.restartContinuationOfRunId === current.id);
+    const next = runs.find((candidate) => automaticSource(candidate) === current.id);
     if (next === undefined) break;
     current = next;
   }

@@ -43,6 +43,12 @@ K2 Code remembers a full audit's choices apart from a cross-review's, for the ne
 
 A full audit needs no changes to start: any thread that has sent its first message can run one, and its agent makes the fixes there. Each auditor reports at most 40 findings, the most severe first, so a focus helps in a large project. Reading a whole project takes longer and uses more of each provider's usage than a cross-review.
 
+## When the lead runs low on quota
+
+[Switch models at usage limits](thread-sidebar.md#usage-limits-subagents-and-thread-details) covers the lead and each reviewer. If a reviewer's quota drops to 5% or less during a turn, K2 Code posts a Markdown progress report in the main thread. If the reviewer hits a limit, the report shows where work stopped. A partial review never counts as a clean verdict.
+
+When the lead runs low, K2 Code first looks for a team member or a reviewer who finished the round. A replacement can continue the same round with your saved findings, selections and note. If no model takes over, you can choose **Resume** on the thread. **Stop** ends the review.
+
 ## Review files
 
 **Settings → Chat → Review files → Save reviews** saves each cross-review and full audit as Markdown in the project, in **Review folder** (`docs/reviews` by default):

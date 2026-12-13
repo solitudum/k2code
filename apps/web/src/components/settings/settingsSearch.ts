@@ -539,6 +539,14 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset wake recover continue")],
   },
   {
+    id: "auto-handoff-limited-leads",
+    title: msg("Switch models at usage limits"),
+    to: "/settings/threads",
+    searchTerms: [msg("team audit cross-review quota automatic handoff")],
+    environmentOnly: true,
+    scope: "environment-defaults",
+  },
+  {
     id: "auto-resume-limited-threads",
     title: msg("Resume after usage limits"),
     to: "/settings/threads",

@@ -23297,5 +23297,9 @@
   "f7bf990538a710b3": "Open canvas",
   "da2c47db1e4dca11": "Open canvas",
   "11f824c4a7f16864": "Copied element image",
-  "c90abb38d41430c7": "The selected element has no visible area on the board."
+  "c90abb38d41430c7": "The selected element has no visible area on the board.",
+  "4543cc0fdd741548": "Switch models at usage limits",
+  "9580256d494676f7": "At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset.",
+  "0b64f8043f1a8451": "Usage limit reached. Resume the thread to continue with the saved findings.",
+  "7b4e7c0d099e4bee": "team audit cross-review quota automatic handoff"
 }

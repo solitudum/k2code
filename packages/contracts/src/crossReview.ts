@@ -311,6 +311,7 @@ export const CrossReviewApply = Schema.Struct({
   messageId: MessageId,
   runId: Schema.NullOr(RunId),
   status: CrossReviewStepStatus,
+  waitingForLimit: Schema.optional(Schema.Boolean),
   /** Findings the user held back from the implementer at the approval step. */
   excludedFindingIds: Schema.Array(TrimmedNonEmptyString),
   note: Schema.optional(Schema.String),

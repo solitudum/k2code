@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 
 import * as ModelManifest from "../provider/ModelManifest.ts";
 import { brokenRuntimeError } from "../provider/providerCompatibility.ts";
@@ -49,6 +50,10 @@ export interface ProviderAdapterRegistryV2Shape {
     instanceId: ProviderInstanceId,
   ) => Effect.Effect<ProviderAdapter.ProviderAdapterV2["Service"], ProviderAdapterRegistryV2Error>;
   readonly list: () => Effect.Effect<ReadonlyArray<ProviderInstanceId>>;
+  readonly getSnapshot?: (
+    instanceId: ProviderInstanceId,
+  ) => Effect.Effect<ServerProvider | undefined>;
+  readonly snapshots?: (instanceId: ProviderInstanceId) => Stream.Stream<ServerProvider>;
   readonly getMetadata?: (instanceId: ProviderInstanceId) => Effect.Effect<
     {
       readonly driver: ProviderAdapter.ProviderAdapterV2["Service"]["driver"];
@@ -158,6 +163,26 @@ export const layerFromProviderInstanceRegistry: Layer.Layer<
           Effect.map((available) => available.map((instance) => instance.instanceId)),
         );
       }),
+      getSnapshot: Effect.fn("ProviderAdapterRegistryV2.getSnapshot")(function (instanceId) {
+        return instances
+          .getInstance(instanceId)
+          .pipe(Effect.flatMap((instance) => instance?.snapshot.getSnapshot ?? Effect.undefined));
+      }),
+      snapshots: (instanceId) =>
+        Stream.unwrap(
+          instances
+            .getInstance(instanceId)
+            .pipe(
+              Effect.map((instance) =>
+                instance === undefined
+                  ? Stream.empty
+                  : Stream.merge(
+                      Stream.fromEffect(instance.snapshot.getSnapshot),
+                      instance.snapshot.streamChanges,
+                    ),
+              ),
+            ),
+        ),
       getMetadata: Effect.fn("ProviderAdapterRegistry.getMetadata")(function* (instanceId) {
         const instance = yield* instances.getInstance(instanceId);
         if (instance === undefined) {

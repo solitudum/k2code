@@ -569,6 +569,9 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sidebarAutoSettleOnMerge !== DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge
       ? [gt`Auto-settle merged threads`]
       : []),
+    ...(settings.autoHandoffLimitedLeads !== DEFAULT_UNIFIED_SETTINGS.autoHandoffLimitedLeads
+      ? [gt`Switch models at usage limits`]
+      : []),
     ...(settings.autoResumeLimitedThreads !== DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads
       ? [gt`Resume after usage limits`]
       : []),
@@ -760,6 +763,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
+      autoHandoffLimitedLeads: DEFAULT_UNIFIED_SETTINGS.autoHandoffLimitedLeads,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
@@ -2083,6 +2087,22 @@ export function ThreadsSettingsPanel() {
       ) : null}
 
       <SettingsSection id="usage-limits" title={gt`Usage limits`}>
+        <SettingsRow
+          serverScoped
+          {...setting("auto-handoff-limited-leads")}
+          description={gt`At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset.`}
+          settingKeys={["autoHandoffLimitedLeads"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["autoHandoffLimitedLeads"]}
+              checked={settings.autoHandoffLimitedLeads}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoHandoffLimitedLeads: Boolean(checked) })
+              }
+              aria-label={gt`Switch models at usage limits`}
+            />
+          }
+        />
         <SettingsRow
           serverScoped
           {...setting("auto-resume-limited-threads")}

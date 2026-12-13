@@ -248,6 +248,15 @@ export function crossReviewStatus(
       };
     }
     case "applying":
+      if (round?.apply?.waitingForLimit) {
+        return {
+          tone: "attention",
+          title: roundTitle(loop, round.number, resolve),
+          detail: resolve(
+            msg("Usage limit reached. Resume the thread to continue with the saved findings."),
+          ),
+        };
+      }
       return {
         tone: "working",
         title: roundTitle(loop, round?.number ?? 1, resolve),

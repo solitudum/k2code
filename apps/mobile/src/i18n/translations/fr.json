@@ -14286,5 +14286,8 @@
   "4db74c50f48aa67f": "Conçois ceci sur le canevas de design : ",
   "47bca3b6bfacba11": "Afficher le canevas de design",
   "34162805805d30c8": "Demander à l’agent de dessiner sur le canevas de design",
-  "cf9a7c662d8d7a9e": "Demandez à l’agent de concevoir quelque chose ou commencez un message par /design. Ses planches apparaissent ici."
+  "cf9a7c662d8d7a9e": "Demandez à l’agent de concevoir quelque chose ou commencez un message par /design. Ses planches apparaissent ici.",
+  "4543cc0fdd741548": "Changer de modèle à l’approche des limites",
+  "9580256d494676f7": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, un autre modèle activé reçoit une partie de la conversation et utilise son propre quota. Si aucun n’est disponible, le travail reprend à la prochaine réinitialisation connue.",
+  "0b64f8043f1a8451": "Limite d’utilisation atteinte. Reprenez le fil pour continuer avec les résultats enregistrés."
 }

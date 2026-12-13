@@ -23609,5 +23609,9 @@
   "f7bf990538a710b3": "Abrir tela de design",
   "da2c47db1e4dca11": "Abrir tela de design",
   "11f824c4a7f16864": "Imagem do elemento copiada",
-  "c90abb38d41430c7": "O elemento selecionado não tem área visível no quadro."
+  "c90abb38d41430c7": "O elemento selecionado não tem área visível no quadro.",
+  "4543cc0fdd741548": "Trocar de modelo ao atingir limites de uso",
+  "9580256d494676f7": "Quando restarem 5% da cota ou um limite interromper o trabalho, outro modelo ativado receberá parte da conversa e usará a própria cota. Se nenhum estiver disponível, o trabalho será retomado na próxima renovação conhecida.",
+  "0b64f8043f1a8451": "Limite de uso atingido. Retome a conversa para continuar com os resultados salvos.",
+  "7b4e7c0d099e4bee": "equipe auditoria revisão cruzada cota transferência automática"
 }

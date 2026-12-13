@@ -718,6 +718,15 @@ export function ServerSettingsScreen() {
             {!projectSelected && autoSettleRef !== null ? (
               <GroupedSection title={m(msg("Usage limits"))}>
                 {toggle(
+                  "autoHandoffLimitedLeads",
+                  m(msg("Switch models at usage limits")),
+                  m(
+                    msg(
+                      "At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset.",
+                    ),
+                  ),
+                )}
+                {toggle(
                   "autoResumeLimitedThreads",
                   m(msg("Resume after usage limits")),
                   m(

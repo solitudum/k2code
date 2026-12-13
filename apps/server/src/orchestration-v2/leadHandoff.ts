@@ -1,0 +1,297 @@
+import {
+  CommandId,
+  crossReviewApplyMessageId,
+  isCrossReviewProviderReady,
+  parseCrossReviewMessageId,
+  isProviderNativeSubagentThread,
+  isProviderAvailable,
+  resolveProjectProviderInstanceEnabled,
+  type ModelSelection,
+  type OrchestrationV2AppThread,
+  type OrchestrationV2Run,
+  type OrchestrationV2ContextHandoff,
+  type ServerProvider,
+} from "@t3tools/contracts";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
+import { usageWindowAtThreshold } from "@t3tools/shared/usageLimits";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import type { ProjectionStoreV2Shape } from "./ProjectionStore.ts";
+import { delegatedCompletionWakeDetail } from "./threadTeam.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
+
+const RESERVE_PERCENT = 5;
+const MAX_QUOTA_AGE_MS = 15 * 60_000;
+
+export function failedLeadTurns(run: OrchestrationV2Run, runs: ReadonlyArray<OrchestrationV2Run>) {
+  const chain: OrchestrationV2Run[] = [];
+  const byId = new Map(runs.map((entry) => [entry.id, entry]));
+  let source: OrchestrationV2Run | undefined = run;
+  while (source?.status === "failed") {
+    chain.push(source);
+    const parentId = source.manualContinuationOfRunId ?? source.usageLimitContinuationOfRunId;
+    if (!parentId) break;
+    const parent = byId.get(parentId);
+    if (!parent || parent.ordinal >= source.ordinal) break;
+    source = parent;
+  }
+  return chain;
+}
+
+const sameModel = (a: ModelSelection, b: ModelSelection) =>
+  a.instanceId === b.instanceId && a.model === b.model;
+
+export function quota(provider: ServerProvider | undefined, model: string, now: number) {
+  const limits = provider?.usageLimits;
+  if (!provider || !limits || limits.unavailable || limits.needsUsageAccess) return "unknown";
+  if (now - Date.parse(limits.checkedAt) > MAX_QUOTA_AGE_MS) return "unknown";
+  if (limits.zeroSpendCap) return "low";
+  const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
+  if (usageWindowAtThreshold(provider, now, slug, 100 - RESERVE_PERCENT)) return "low";
+  return usageWindowAtThreshold(provider, now, slug, 0) ? "available" : "unknown";
+}
+
+type LeadThread = Pick<
+  OrchestrationV2AppThread,
+  "projectId" | "lineage" | "creationSource" | "team" | "modelSelection" | "runtimeMode"
+>;
+
+export const isReviewApply = (id: OrchestrationV2Run["userMessageId"]) =>
+  parseCrossReviewMessageId(id) !== null || id.startsWith("crossreview:lead-handoff:");
+
+// Some adapters reject startup before they can emit a classified terminal event.
+// Only structured errors can trigger a switch, never free text in a prompt or tool failure.
+export function startFailure(input: Parameters<typeof makeProviderFailure>[0]) {
+  let error = input.cause;
+  for (let depth = 0; depth < 6 && typeof error === "object" && error !== null; depth++) {
+    const code = "code" in error ? error.code : undefined;
+    if (
+      ("class" in error && error.class === "usage_limit") ||
+      ("status" in error && error.status === 429) ||
+      ("statusCode" in error && error.statusCode === 429) ||
+      (typeof code === "string" &&
+        /^(usage_limit(_exceeded)?|rate_limit(_exceeded)?|insufficient_quota|usageLimitExceeded|rateLimitExceeded)$/.test(
+          code,
+        ))
+    ) {
+      return makeProviderFailure({
+        ...input,
+        class: "usage_limit",
+        code: typeof code === "string" ? code : "usage_limit",
+        resetAt: "resetAt" in error && typeof error.resetAt === "string" ? error.resetAt : null,
+      });
+    }
+    error = "cause" in error ? error.cause : null;
+  }
+  return makeProviderFailure(input);
+}
+
+// Commit the recovery with the failure. Otherwise a waiter can settle its job
+// before the replacement starts. Apply rounds own their own recovery.
+export const recoveryEffects = Effect.fn("LeadHandoff.recoveryEffects")(function* (
+  settings: ServerSettings.ServerSettingsService["Service"],
+  run: OrchestrationV2Run,
+) {
+  if (
+    isReviewApply(run.userMessageId) ||
+    !(yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined)))
+      ?.autoHandoffLimitedLeads
+  )
+    return [];
+  return [
+    {
+      id: `effect:restart-continuation:${run.id}`,
+      commandId: CommandId.make(`command:effect:limit-handoff:${run.id}`),
+      threadId: run.threadId,
+      request: {
+        type: "provider-runtime.continue" as const,
+        sourceRunId: run.id,
+        cause: "usage_limit" as const,
+      },
+    },
+  ];
+});
+
+export const awaitsLimitReset = (
+  thread: Pick<
+    OrchestrationV2AppThread,
+    "limitRecovery" | "archivedAt" | "deletedAt" | "settledOverride"
+  >,
+  run: OrchestrationV2Run,
+) =>
+  run.status === "failed" &&
+  !isReviewApply(run.userMessageId) &&
+  thread.limitRecovery?.runId === run.id &&
+  thread.limitRecovery.autoResume &&
+  thread.limitRecovery.requestId?.startsWith("limit-arm:handoff:") === true &&
+  thread.archivedAt == null &&
+  thread.deletedAt == null &&
+  thread.settledOverride !== "settled";
+
+export const make = Effect.gen(function* () {
+  const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
+  const settings = yield* ServerSettings.ServerSettingsService;
+
+  return Effect.fn("LeadHandoff.choose")(function* (
+    thread: LeadThread,
+    options?: {
+      readonly reviewers?: ReadonlyArray<ModelSelection> | undefined;
+      readonly limited?: ReadonlyArray<ModelSelection>;
+      readonly needsTools?: boolean;
+    },
+  ) {
+    const snapshot = adapters.getSnapshot;
+    if (!snapshot || isProviderNativeSubagentThread(thread)) return;
+    const preferences = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
+    if (!preferences?.autoHandoffLimitedLeads) return;
+
+    const now = yield* Clock.currentTimeMillis;
+    const lead = thread.modelSelection;
+    const source = yield* snapshot(lead.instanceId);
+    const low = quota(source, lead.model, now) === "low";
+    if (!options?.limited && !low) return;
+    const preferred = [
+      ...(thread.team ?? []),
+      ...(options?.reviewers ?? []),
+      preferences.fallbackModelSelection,
+      resolveProjectSettings(preferences, thread.projectId).settings.defaultModelSelection,
+    ].filter((candidate) => candidate != null);
+    const candidates = [
+      ...preferred.map((selection) => ({ id: selection.instanceId, selection })),
+      ...(yield* adapters.list()).map((id) => ({ id, selection: undefined })),
+    ];
+    const providers = new Map([[lead.instanceId, source]]);
+    const read = Effect.fnUntraced(function* (id: ModelSelection["instanceId"]) {
+      if (!providers.has(id)) providers.set(id, yield* snapshot(id));
+      return providers.get(id);
+    });
+    const failed = options?.limited ?? [];
+    const needsTools =
+      options?.needsTools ||
+      options?.reviewers !== undefined ||
+      !!thread.team?.length ||
+      thread.lineage.relationshipToParent === "subagent" ||
+      thread.lineage.workflowStep;
+    for (const entry of failed) yield* read(entry.instanceId);
+    const limitedAccounts = [...providers.values()];
+    for (const { id, selection } of candidates) {
+      if (!resolveProjectProviderInstanceEnabled(preferences, thread.projectId, id)) continue;
+      const provider = yield* read(id);
+      if (
+        !provider ||
+        !isCrossReviewProviderReady(provider) ||
+        !isProviderAvailable(provider) ||
+        (provider.supportedRuntimeModes &&
+          !provider.supportedRuntimeModes.includes(thread.runtimeMode))
+      )
+        continue;
+      // A hard limit overrides stale positive readings for every model on the same account.
+      if (
+        (id === lead.instanceId && !low) ||
+        (id !== lead.instanceId && failed.some((entry) => entry.instanceId === id))
+      )
+        continue;
+      if (
+        limitedAccounts.some(
+          (account) =>
+            account?.driver === provider.driver &&
+            account.instanceId !== id &&
+            ((account.auth.email && account.auth.email === provider.auth.email) ||
+              (account.usageLimits?.credentialFingerprint &&
+                account.usageLimits.credentialFingerprint ===
+                  provider.usageLimits?.credentialFingerprint)),
+        )
+      )
+        continue;
+      const eligible = (choice: ModelSelection) =>
+        !sameModel(lead, choice) &&
+        !failed.some((entry) => sameModel(entry, choice)) &&
+        quota(provider, choice.model, now) === "available";
+      let member = selection;
+      if (selection) {
+        if (
+          !provider.models.some(
+            (model) => model.slug === selection.model || model.aliases?.includes(selection.model),
+          ) ||
+          !eligible(selection)
+        )
+          continue;
+      } else {
+        const models = provider.models.filter((model) => !model.isLegacy);
+        const defaultModel = models.find((model) => model.isDefault);
+        const ordered = defaultModel
+          ? [defaultModel, ...models.filter((model) => model !== defaultModel)]
+          : models;
+        member = ordered.map((model) => ({ instanceId: id, model: model.slug })).find(eligible);
+      }
+      if (!member) continue;
+      const capabilities = yield* adapters.get(member.instanceId).pipe(
+        Effect.flatMap((adapter) => adapter.getCapabilities()),
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (!capabilities || (needsTools && !capabilities.tools.supportsMcpTools)) continue;
+      if (
+        member.instanceId !== lead.instanceId &&
+        (!capabilities.context.canConsumeHandoffSummaries ||
+          !capabilities.context.acceptsSyntheticUserContext ||
+          !capabilities.context.supportsFullThreadHandoff)
+      )
+        continue;
+      return member;
+    }
+  });
+});
+
+export const leadContinuationDetails = Effect.fn("LeadHandoff.continuationDetails")(function* (
+  store: ProjectionStoreV2Shape,
+  failed: OrchestrationV2Run,
+  target: OrchestrationV2Run,
+  runs: ReadonlyArray<OrchestrationV2Run>,
+  handoffs: ReadonlyArray<OrchestrationV2ContextHandoff>,
+) {
+  const sources = failedLeadTurns(failed, runs);
+  const review = sources
+    .map((entry) => parseCrossReviewMessageId(entry.userMessageId))
+    .find((ref) => ref !== null);
+  const applyId = review && crossReviewApplyMessageId(review.loopId, review.round);
+  // A round's findings can exceed the history budget. Restore the exact approved prompt
+  // only if it would otherwise be missing, including when resuming a correction.
+  const apply = applyId && runs.find((entry) => entry.userMessageId === applyId);
+  const missingApply =
+    apply &&
+    apply.providerInstanceId !== target.providerInstanceId &&
+    !handoffs.some((handoff) =>
+      handoff.history?.messages.some(
+        (entry) => entry.kind === "user_message" && entry.runId === apply.id,
+      ),
+    );
+  // Completion notices and task results are not part of portable conversation history.
+  const ids = new Set(sources.map((entry) => entry.userMessageId));
+  if (missingApply) ids.add(apply.userMessageId);
+  const { messages, subagents } = yield* store.getThreadRecords(
+    target.threadId,
+    ["messages", "subagents"],
+    {
+      messageIds: [...ids],
+      subagentRunIds: sources.map((entry) => entry.id),
+    },
+  );
+  const tasks = subagents.filter((task) => task.origin === "app_owned");
+  return [
+    ...messages
+      .filter(
+        (entry) =>
+          entry.delegatedCompletion !== undefined || (missingApply && entry.id === applyId),
+      )
+      .map((entry) => entry.text),
+    delegatedCompletionWakeDetail(
+      tasks.map((task) => task.id),
+      tasks,
+    ),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+});

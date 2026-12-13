@@ -14083,5 +14083,8 @@
   "4db74c50f48aa67f": "Designa det här på designduken: ",
   "47bca3b6bfacba11": "Visa designduken",
   "34162805805d30c8": "Be agenten rita på designduken",
-  "cf9a7c662d8d7a9e": "Be agenten designa något, eller börja ett meddelande med /design. Dess tavlor visas här."
+  "cf9a7c662d8d7a9e": "Be agenten designa något, eller börja ett meddelande med /design. Dess tavlor visas här.",
+  "4543cc0fdd741548": "Byt modell vid användningsgränser",
+  "9580256d494676f7": "När 5 % återstår eller en gräns stoppar arbetet får en annan aktiverad modell en del av samtalet och använder sin egen kvot. Om ingen är tillgänglig återupptas arbetet vid nästa kända återställning.",
+  "0b64f8043f1a8451": "Användningsgränsen har nåtts. Återuppta tråden för att fortsätta med de sparade resultaten."
 }

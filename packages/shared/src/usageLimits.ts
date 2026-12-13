@@ -42,10 +42,21 @@ export function exhaustedUsageWindow(
   now: number,
   model?: string,
 ) {
+  return usageWindowAtThreshold(provider, now, model, 100);
+}
+
+/** Uses the same model-specific pools for advance warnings and hard limits. */
+export function usageWindowAtThreshold(
+  provider: ServerProvider | undefined,
+  now: number,
+  model: string | undefined,
+  usedPercent: number,
+) {
   const windows = provider?.usageLimits?.windows ?? [];
-  const exhausted = windows.filter(
+  const matching = windows.filter(
     (window) =>
-      (window.usedPercent ?? 0) >= 100 &&
+      window.usedPercent != null &&
+      window.usedPercent >= usedPercent &&
       (model === undefined || window.modelIds === undefined || window.modelIds.includes(model)) &&
       (model === undefined ||
         window.providerIds === undefined ||
@@ -54,28 +65,28 @@ export function exhaustedUsageWindow(
         !Number.isFinite(Date.parse(window.resetsAt)) ||
         Date.parse(window.resetsAt) > now),
   );
-  if (model === undefined) return exhausted[0];
+  if (model === undefined) return matching[0];
   switch (provider?.driver) {
     case "cursor": {
-      const api = exhausted.find((window) => window.id === "apiPercentUsed");
-      const auto = exhausted.find((window) => window.id === "autoPercentUsed");
+      const api = matching.find((window) => window.id === "apiPercentUsed");
+      const auto = matching.find((window) => window.id === "autoPercentUsed");
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
     case "antigravity":
-      return exhausted.find(antigravityWindowMeters(provider, model));
+      return matching.find(antigravityWindowMeters(provider, model));
     case "codex": {
       // Seat-based plans spend credits only past their plan windows, so the credit cap blocks only plans without them.
       const hasPlanWindows = windows.some(
         (window) => window.id === "primary" || window.id === "secondary",
       );
-      return exhausted.find((window) => window.id !== "individual" || !hasPlanWindows);
+      return matching.find((window) => window.id !== "individual" || !hasPlanWindows);
     }
     case "opencode":
-      return exhausted.find(
+      return matching.find(
         (window) => !window.id.startsWith("go_") || model.startsWith("opencode-go/"),
       );
     default:
-      return exhausted[0];
+      return matching[0];
   }
 }
 

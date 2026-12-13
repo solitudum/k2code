@@ -1,3 +1,5 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { ChildProcessSpawner } from "effect/process";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -6,6 +8,8 @@ import { historyResponseItems } from "@t3tools/provider-core/server/handoffBudge
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
+  CrossReviewLoopId,
+  crossReviewApplyMessageId,
   type ChatAttachment,
   EventId,
   MessageId,
@@ -24,6 +28,7 @@ import {
   ProviderTurnId,
   RunId,
   ScheduledTaskId,
+  ServerProvider,
   ThreadId,
   TurnItemId,
   ProviderDriverKind,
@@ -39,6 +44,20 @@ import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
 
+import * as CrossReview from "../../crossReview/CrossReviewService.ts";
+import * as CrossReviewStore from "../../crossReview/CrossReviewStore.ts";
+import * as Receipt from "../CommandReceiptStore.ts";
+import * as ServerSettings from "../../serverSettings.ts";
+import { ServerConfig } from "../../config.ts";
+import { resolveAttachmentPathById } from "../../attachmentStore.ts";
+import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
+import * as WorkspaceFileSystem from "../../workspace/WorkspaceFileSystem.ts";
+import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import * as ProviderRegistry from "../../provider/ProviderRegistry.ts";
+import * as ProjectService from "../../project/ProjectService.ts";
+import * as ThreadLaunch from "../ThreadLaunchService.ts";
+import * as ThreadManagement from "../ThreadManagementService.ts";
+import * as WorktreeSetupTracker from "../../project/WorktreeSetupTracker.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import {
   ClaudeAgentSdkQueryRunnerError,
@@ -70,6 +89,7 @@ import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as EffectAcpErrors from "effect-acp/errors";
 
+const decodeProvider = Schema.decodeEffect(ServerProvider);
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 const threadId = ThreadId.make("thread:provider-switch");
@@ -133,6 +153,8 @@ function makeTestAdapter(input: {
   readonly pendingBackgroundWork?: Ref.Ref<boolean>;
   readonly subagentOnlyBackgroundWork?: boolean;
   readonly holdFirstTurn?: Deferred.Deferred<void>;
+  readonly holdThread?: ThreadId;
+  readonly progressRequest?: Deferred.Deferred<string>;
   readonly releaseFirstTurn?: Deferred.Deferred<void>;
   readonly failOpenSession?: boolean;
   readonly holdOpenSession?: Deferred.Deferred<void>;
@@ -369,6 +391,7 @@ function makeTestAdapter(input: {
                 `provider-turn:${input.driver}:${turnInput.threadId}:${turnInput.runOrdinal}`,
               );
               if (
+                (input.holdThread === undefined || input.holdThread === turnInput.threadId) &&
                 turnInput.runOrdinal === (input.holdRunOrdinal ?? 1) &&
                 input.holdFirstTurn !== undefined
               ) {
@@ -549,7 +572,10 @@ function makeTestAdapter(input: {
                 yield* PubSub.publish(events, event);
               }
             }),
-          steerTurn: () => Effect.void,
+          steerTurn: ({ message }) =>
+            input.progressRequest === undefined
+              ? Effect.void
+              : Deferred.succeed(input.progressRequest, message.text).pipe(Effect.asVoid),
           interruptTurn: () => Effect.void,
           respondToRuntimeRequest: () => Effect.void,
           readThreadSnapshot: () =>
@@ -5264,6 +5290,736 @@ describe("orchestration v2 provider switching", () => {
             },
             layerRegistry,
           ),
+        ),
+      );
+    }),
+  );
+
+  const leadRegistry = (
+    capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>,
+    used: number | "queued",
+    otherUsed: number | "stale" | null,
+    fail: boolean,
+    hold: Pick<
+      Parameters<typeof makeTestAdapter>[0],
+      | "holdFirstTurn"
+      | "releaseFirstTurn"
+      | "holdRunOrdinal"
+      | "heldRunningToolCall"
+      | "progressRequest"
+      | "holdThread"
+      | "refuseStarts"
+      | "refusalCause"
+    > = {},
+  ) => {
+    const adapters = [CODEX_MODEL_SELECTION, CLAUDE_MODEL_SELECTION].map((selection) =>
+      makeTestAdapter({
+        ...hold,
+        instanceId: selection.instanceId,
+        driver: selection === CODEX_MODEL_SELECTION ? CODEX_DRIVER : CLAUDE_DRIVER,
+        capabilities:
+          selection === CODEX_MODEL_SELECTION
+            ? CodexProviderCapabilitiesV2
+            : ClaudeProviderCapabilitiesV2,
+        modelSelection: selection,
+        responseByRunOrdinal: {},
+        capturedTurns,
+        failedRunOrdinals: new Set(fail ? [1] : []),
+        failure: makeProviderFailure({
+          message: "Usage limit reached",
+          resetAt: "2099-01-01T00:00:00.000Z",
+          class: "usage_limit",
+          code: "usage_limit",
+        }),
+      }),
+    );
+    const registry = Layer.effect(
+      ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+      Effect.map(ProviderAdapterRegistry.ProviderAdapterRegistryV2, (original) => ({
+        ...original,
+        snapshots: (instanceId: ProviderInstanceId) =>
+          Stream.fromEffect(
+            Effect.gen(function* () {
+              const now = DateTime.formatIso(yield* DateTime.now);
+              return yield* decodeProvider({
+                instanceId,
+                driver: instanceId,
+                enabled: true,
+                installed: true,
+                version: null,
+                status: "ready",
+                auth: { status: "authenticated" },
+                checkedAt: now,
+                models: [],
+                usageLimits: {
+                  checkedAt: now,
+                  windows: [{ id: "primary", kind: "session", label: "Session", usedPercent: 95 }],
+                },
+              }).pipe(Effect.orDie);
+            }),
+          ),
+        getSnapshot: (instanceId: ProviderInstanceId) =>
+          Effect.gen(function* () {
+            const codex = instanceId === CODEX_MODEL_SELECTION.instanceId;
+            const leadUsage =
+              used === "queued" ? ((yield* Ref.get(capturedTurns)).length ? 95 : 90) : used;
+            const usedPercent = codex ? leadUsage : otherUsed === "stale" ? 12 : otherUsed;
+            const now = yield* DateTime.now;
+            const checkedAt = DateTime.formatIso(
+              !codex && otherUsed === "stale" ? DateTime.subtract(now, { minutes: 30 }) : now,
+            );
+            return yield* decodeProvider({
+              instanceId,
+              driver: instanceId,
+              enabled: true,
+              installed: true,
+              version: null,
+              status: "ready",
+              auth: { status: "authenticated" },
+              checkedAt,
+              models: [
+                {
+                  slug: (codex ? CODEX_MODEL_SELECTION : CLAUDE_MODEL_SELECTION).model,
+                  name: "Model",
+                  isCustom: false,
+                  capabilities: null,
+                },
+              ],
+              usageLimits: {
+                checkedAt,
+                windows:
+                  usedPercent === null
+                    ? []
+                    : [{ id: "primary", kind: "session", label: "Session", usedPercent }],
+              },
+            }).pipe(Effect.orDie);
+          }),
+      })),
+    ).pipe(Layer.provide(ProviderAdapterRegistry.layerFromAdapters(adapters)));
+    return registry;
+  };
+  it.live.each([
+    "chat",
+    "schedule",
+    "startup",
+    "reserve",
+    "reviewer",
+    "reset",
+    "disabled",
+  ] as const)("continues a non-team job at a usage limit (%s)", (mode) =>
+    Effect.gen(function* () {
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const held = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const reviewer = mode === "reviewer";
+      const progressRequest = yield* Deferred.make<string>();
+      const refuseStarts = yield* Ref.make(1);
+      const registry = leadRegistry(
+        turns,
+        mode === "reserve" ? 95 : 40,
+        mode === "reset" ? 99 : 20,
+        mode !== "reserve",
+        mode === "startup"
+          ? { refuseStarts, refusalCause: Object.assign(new Error("Quota"), { status: 429 }) }
+          : reviewer
+            ? {
+                holdFirstTurn: held,
+                releaseFirstTurn: release,
+                progressRequest,
+                heldRunningToolCall: { id: TurnItemId.make("tool-running"), toolName: "review" },
+              }
+            : {},
+      );
+      const settings = { autoHandoffLimitedLeads: mode !== "disabled" };
+      const layer = ThreadManagement.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            ProviderReplayHarness.layerWithRegistry({ name: "quota-recovery" }, registry, settings),
+            ServerSettings.layerTest(settings),
+            Receipt.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+          ),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const threads = yield* ThreadManagement.ThreadManagementService;
+        const create = {
+          type: "thread.create",
+          commandId: CommandId.make("create"),
+          threadId,
+          projectId,
+          title: "Check the changes",
+          createdBy: "user",
+          creationSource: "web",
+          modelSelection: CODEX_MODEL_SELECTION,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        } as const;
+        yield* orchestrator.dispatch(create);
+        const id = reviewer ? ThreadId.make("crossreview:job:reviewer:0") : threadId;
+        if (reviewer)
+          yield* orchestrator.dispatch({
+            ...create,
+            threadId: id,
+            sideChatOf: threadId,
+            commandId: CommandId.make("reviewer"),
+            createdBy: "system",
+            creationSource: "server",
+          });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("job"),
+          threadId: id,
+          messageId: MessageId.make(reviewer ? "crossreview:job:round:1:reviewer:0" : "job"),
+          text: "Check the changes",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: mode === "chat" ? "user" : "system",
+          creationSource: mode === "chat" ? "web" : "server",
+          ...(mode === "schedule" ? { scheduledTaskId: ScheduledTaskId.make("schedule") } : {}),
+        });
+        const first = (yield* orchestrator.getThreadProjection(id)).runs[0]!;
+        if (reviewer) {
+          yield* Deferred.await(held);
+          yield* orchestrator
+            .streamStoredEventsFrom({ threadId, afterSequence: 0, eventType: "message.updated" })
+            .pipe(
+              Stream.filter(
+                ({ event }) =>
+                  event.type === "message.updated" && event.payload.id.startsWith("limit-report:"),
+              ),
+              Stream.runHead,
+            );
+          assert.include(yield* Deferred.await(progressRequest), "what you could not check");
+          const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
+          const at = yield* DateTime.now;
+          yield* (yield* EventSink.EventSinkV2).write({
+            events: [
+              {
+                id: EventId.make("member-note"),
+                type: "message.updated",
+                threadId: id,
+                runId: first.id,
+                occurredAt: at,
+                payload: {
+                  id: MessageId.make("note"),
+                  threadId: id,
+                  runId: first.id,
+                  nodeId: first.rootNodeId,
+                  role: "assistant",
+                  createdBy: "agent",
+                  creationSource: "provider",
+                  text: "Checked routing. Storage tests remain.",
+                  streaming: false,
+                  attachments: [],
+                  createdAt: at,
+                  updatedAt: at,
+                },
+              },
+            ],
+          });
+          yield* orchestrator
+            .streamStoredEventsFrom({ threadId, afterSequence, eventType: "message.updated" })
+            .pipe(Stream.runHead);
+          yield* Deferred.succeed(release, undefined);
+        }
+        const wait = { projectId, threadId: id, runId: first.id, timeoutMs: 3000 };
+        if (mode === "reset") {
+          yield* orchestrator
+            .streamStoredEventsFrom({
+              threadId,
+              afterSequence: 0,
+              eventType: "thread.metadata-updated",
+            })
+            .pipe(
+              Stream.filter(
+                ({ event }) =>
+                  event.type === "thread.metadata-updated" &&
+                  !!event.payload.limitRecovery?.autoResume,
+              ),
+              Stream.runHead,
+            );
+          assert.isTrue((yield* threads.waitForThread({ ...wait, timeoutMs: 1 })).timedOut);
+          yield* orchestrator.dispatch({
+            type: "thread.metadata.update",
+            threadId,
+            commandId: CommandId.make("cancel"),
+            limitRecovery: {
+              runId: first.id,
+              resetAt: "2099-01-01T00:00:00.000Z",
+              autoResume: false,
+            },
+          });
+        }
+        const answer = yield* threads.waitForThread(wait);
+        assert.isFalse(answer.timedOut);
+        if (mode === "disabled" || mode === "reset") {
+          assert.equal(answer.run?.status, "failed");
+          assert.equal((yield* Ref.get(turns)).length, 1);
+          return;
+        }
+        assert.equal(answer.run?.status, "completed");
+        assert.equal(answer.run?.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
+        assert.equal((yield* threads.waitForThread(wait)).run?.id, answer.run?.id);
+        const captured = yield* Ref.get(turns);
+        assert.equal(captured.length, mode === "reserve" || mode === "startup" ? 1 : 2);
+        assert.include(captured.at(-1)!.text, "Check the changes");
+        if (reviewer) {
+          const reports = (yield* orchestrator.getThreadProjection(threadId)).messages;
+          assert.equal(reports.length, 2);
+          assert.include(reports[0]!.text, "5%");
+          assert.include(reports[1]!.text, "Usage limit reached");
+          const { attachmentsDir } = yield* ServerConfig;
+          const fs = yield* FileSystem.FileSystem;
+          for (const report of reports) {
+            const attachment = report.attachments[0]!;
+            assert.equal(attachment.mimeType, "text/markdown");
+            const path = resolveAttachmentPathById({ attachmentsDir, attachmentId: attachment.id });
+            const contents = yield* fs.readFileString(path!);
+            assert.include(contents, "Checked routing. Storage tests remain.");
+            assert.include(contents, "Remaining or unchecked");
+            assert.notInclude(contents, "tool-running");
+          }
+          assert.include(captured.at(-1)!.text, "Remaining or unchecked");
+        }
+      }).pipe(Effect.provide(Layer.merge(layer, NodeServices.layer)));
+    }),
+  );
+
+  it.live("keeps the same delegated task open through a member usage limit", () =>
+    Effect.gen(function* () {
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const held = yield* Deferred.make<void>();
+      const registry = leadRegistry(turns, 42, 12, true, {
+        holdThread: threadId,
+        holdFirstTurn: held,
+        heldRunningToolCall: { id: TurnItemId.make("parent-tool"), toolName: "check" },
+      });
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("create"),
+          threadId,
+          projectId,
+          title: "Check",
+          createdBy: "user",
+          creationSource: "web",
+          modelSelection: CODEX_MODEL_SELECTION,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("parent"),
+          threadId,
+          messageId: MessageId.make("parent"),
+          text: "Delegate a check",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* Deferred.await(held);
+        const parent = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+        yield* orchestrator.dispatch({
+          type: "delegated_task.request",
+          commandId: CommandId.make("child"),
+          parentThreadId: threadId,
+          parentRunId: parent.id,
+          parentNodeId: parent.rootNodeId!,
+          task: "Check the changes",
+          modelSelection: CODEX_MODEL_SELECTION,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          completionWake: "settled_only",
+          createdBy: "agent",
+          creationSource: "mcp",
+        });
+        yield* orchestrator
+          .streamStoredEventsFrom({ threadId, afterSequence: 0, eventType: "subagent.updated" })
+          .pipe(
+            Stream.filter(
+              ({ event }) => event.type === "subagent.updated" && event.payload.result !== null,
+            ),
+            Stream.runHead,
+          );
+        const actual = yield* orchestrator.getThreadProjection(threadId);
+        assert.equal(actual.subagents.length, 1);
+        assert.equal(actual.subagents[0]!.status, "completed");
+        const child = yield* orchestrator.getThreadProjection(actual.subagents[0]!.childThreadId!);
+        assert.deepEqual(
+          child.runs.map((run) => run.status),
+          ["failed", "completed"],
+        );
+        assert.equal(child.runs[1]!.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
+        assert.isTrue(
+          actual.messages.some(
+            (message) =>
+              message.id.startsWith("limit-report:") &&
+              message.text.includes("Usage limit reached"),
+          ),
+        );
+      }).pipe(
+        Effect.provide(
+          ProviderReplayHarness.layerWithRegistry({ name: "member-limit" }, registry, {
+            autoHandoffLimitedLeads: true,
+          }),
+        ),
+      );
+    }),
+  );
+
+  it.live.each(["advance", "failed", "manual", "stop"] as const)(
+    "recovers a saved audit at the usage limit (%s)",
+    (mode) =>
+      Effect.gen(function* () {
+        const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const holding = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const used = mode === "advance" ? 95 : 80;
+        const enabled = mode !== "manual" && mode !== "stop";
+        const cwd = yield* checkpointWorkspace("audit-switch");
+        const registry = leadRegistry(capturedTurns, used, 12, mode !== "advance", {
+          holdFirstTurn: holding,
+          releaseFirstTurn: release,
+          holdRunOrdinal: mode === "advance" ? 1 : 2,
+        });
+        const layer = Layer.mergeAll(
+          ProviderReplayHarness.layerWithRegistry({ name: "audit-switch" }, registry, {
+            autoHandoffLimitedLeads: enabled,
+          }),
+          registry,
+          ServerSettings.layerTest({ autoHandoffLimitedLeads: enabled }),
+          Receipt.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
+          SqlitePersistence.layerMemory,
+          NodeCrypto.layer,
+          NodeServices.layer,
+          Layer.mock(CheckpointStore.CheckpointStore)({
+            isGitRepository: () => Effect.succeed(true),
+            hasCheckpointRef: () => Effect.succeed(false),
+            captureCheckpoint: () => Effect.succeed(null),
+            diffCheckpoints: () => Effect.succeed(""),
+          }),
+          Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
+          Layer.mock(GitVcsDriver.GitVcsDriver)({
+            execute: () =>
+              Effect.succeed({
+                stdout: "",
+                stderr: "",
+                exitCode: ChildProcessSpawner.ExitCode(0),
+                stdoutTruncated: false,
+                stderrTruncated: false,
+              }),
+          }),
+          Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
+          Layer.mock(ProjectService.ProjectService)({}),
+          Layer.mock(ThreadLaunch.ThreadLaunchService)({}),
+          Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),
+        );
+        const services = Layer.mergeAll(ThreadManagement.layer, CrossReviewStore.layer).pipe(
+          Layer.provideMerge(layer),
+        );
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const store = yield* CrossReviewStore.CrossReviewStore;
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            commandId: CommandId.make("create"),
+            threadId,
+            projectId,
+            createdBy: "user",
+            creationSource: "web",
+            title: "Audit",
+            modelSelection: CODEX_MODEL_SELECTION,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+          });
+          const id = CrossReviewLoopId.make("audit");
+          const createdAt = "2026-04-10T00:00:00.000Z";
+          const messageId = crossReviewApplyMessageId(id, 1);
+          yield* store.put({
+            id,
+            projectId,
+            threadId,
+            createdAt,
+            updatedAt: createdAt,
+            phase: "applying",
+            implementer: { modelSelection: CODEX_MODEL_SELECTION, label: "Codex" },
+            config: {
+              reviewers: [CLAUDE_MODEL_SELECTION],
+              maxRounds: 1,
+              askEachStep: false,
+              files: "off",
+              folder: "reviews",
+              scope: "project",
+            },
+            rounds: [
+              {
+                number: 1,
+                startedAt: createdAt,
+                reviews: [
+                  {
+                    reviewerKey: "claude",
+                    label: "Claude",
+                    findingPrefix: "C",
+                    modelSelection: CLAUDE_MODEL_SELECTION,
+                    threadId: null,
+                    runId: null,
+                    status: "completed",
+                    findings: [
+                      {
+                        id: "C1",
+                        severity: "major",
+                        title: "Saved finding",
+                        // Larger than the portable history budget.
+                        detail: mode === "failed" ? "audit ".repeat(9_800) : "Test this",
+                        suggestion: mode === "failed" ? "solution ".repeat(1_000) : "",
+                      },
+                      {
+                        id: "C2",
+                        severity: "minor",
+                        title: "Excluded finding",
+                        detail: "Do not send",
+                      },
+                    ],
+                  },
+                ],
+                apply: {
+                  status: "starting",
+                  runId: null,
+                  messageId,
+                  excludedFindingIds: ["C2"],
+                  note: "Keep this note",
+                  decisions: [],
+                },
+              },
+            ],
+          });
+          yield* Effect.gen(function* () {
+            const service = yield* CrossReview.CrossReviewService;
+            const until = (phase: "waiting" | "finished") =>
+              service.subscribeThread({ threadId }).pipe(
+                Stream.flatMap((event) =>
+                  Stream.fromIterable(event.type === "snapshot" ? event.loops : [event.loop]),
+                ),
+                Stream.filter(
+                  (loop) =>
+                    loop.phase === "finished" ||
+                    (phase === "waiting" && !!loop.rounds[0]?.apply?.waitingForLimit),
+                ),
+                Stream.runHead,
+                Effect.flatMap(Effect.fromOption),
+              );
+            if (!enabled) {
+              const waiting = yield* until("waiting");
+              assert.equal(waiting.phase, "applying", waiting.endDetail);
+              const runId = waiting.rounds[0]!.apply!.runId!;
+              if (mode === "stop") {
+                const stopped = yield* service.stop({ loopId: id });
+                assert.equal(stopped.endReason, "stopped");
+                assert.isFalse(
+                  (yield* orchestrator.getThreadProjection(threadId)).thread.limitRecovery
+                    ?.autoResume,
+                );
+                return;
+              }
+              yield* orchestrator.dispatch({
+                type: "message.dispatch",
+                commandId: CommandId.make("resume"),
+                messageId: MessageId.make("resume"),
+                threadId,
+                manualContinuationOfRunId: runId,
+                text: "",
+                attachments: [],
+                modelSelection: CLAUDE_MODEL_SELECTION,
+                dispatchMode: { type: "start_immediately" },
+                createdBy: "user",
+                creationSource: "web",
+              });
+            }
+            yield* Deferred.await(holding);
+            const resumed = (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!;
+            yield* orchestrator.dispatch({
+              type: "run.output.submit",
+              threadId,
+              commandId: CommandId.make("output"),
+              runId: resumed.id,
+              value: {
+                summary: "Done",
+                decisions: [{ findingId: "C1", decision: "rejected", reason: "It is covered." }],
+              },
+            });
+            yield* Deferred.succeed(release, undefined);
+            const loop = yield* until("finished");
+            assert.equal(loop.endReason, "nothing_accepted", loop.endDetail);
+            assert.equal(
+              loop.implementer.modelSelection.instanceId,
+              CLAUDE_MODEL_SELECTION.instanceId,
+            );
+            assert.equal(loop.rounds.length, 1);
+            assert.equal(loop.rounds[0]?.apply?.decisions.length, 1);
+            assert.equal(loop.rounds[0]?.apply?.runId, resumed.id);
+            const turns = yield* Ref.get(capturedTurns);
+            assert.lengthOf(turns, mode === "advance" ? 1 : 2);
+            const text = turns.at(-1)!.text;
+            assert.include(text, "Saved finding");
+            assert.include(text, "Keep this note");
+            assert.notInclude(text, "Excluded finding");
+          }).pipe(Effect.provide(CrossReview.layer));
+        }).pipe(Effect.provide(services));
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.each([
+    ["at five percent", true, 95, 12, false, ["claudeAgent"]],
+    ["above five percent", true, 94, 12, false, ["codex"]],
+    ["when disabled", false, 99, 12, false, ["codex"]],
+    ["when the member is low", true, 95, 95, false, ["codex"]],
+    ["when the member has no readings", true, 95, null, false, ["codex"]],
+    ["when the reading is stale", true, 95, "stale", false, ["codex"]],
+    ["before draining the queue", true, "queued", 12, false, ["codex", "claudeAgent"]],
+    ["after a hard limit", true, 80, 12, true, ["codex", "claudeAgent"]],
+  ] as const)("selects the team lead %s", ([, enabled, used, otherUsed, fail, expected]) =>
+    Effect.gen(function* () {
+      const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const started = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const registry = leadRegistry(
+        capturedTurns,
+        used,
+        otherUsed,
+        fail,
+        fail || used === "queued" ? { holdFirstTurn: started, releaseFirstTurn: release } : {},
+      );
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          commandId: CommandId.make("create"),
+          threadId,
+          projectId,
+          createdBy: "user",
+          creationSource: "web",
+          title: "Team",
+          modelSelection: CODEX_MODEL_SELECTION,
+          team: [CLAUDE_MODEL_SELECTION],
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+        });
+        if (used === "queued") {
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("first"),
+            messageId: MessageId.make("first"),
+            threadId,
+            text: "First job",
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+            dispatchMode: { type: "start_immediately" },
+          });
+          yield* Deferred.await(started);
+        }
+        const outputSchema = { type: "object", properties: { ok: { type: "boolean" } } };
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("work"),
+          messageId: MessageId.make("work"),
+          threadId,
+          text: "Review the pending changes",
+          attachments: [],
+          outputSchema,
+          createdBy: "user",
+          creationSource: "web",
+          dispatchMode: { type: used === "queued" ? "queue_after_active" : "start_immediately" },
+        });
+        if (fail) {
+          yield* Deferred.await(started);
+          const sink = yield* EventSink.EventSinkV2;
+          const parentRun = (yield* orchestrator.getThreadProjection(threadId)).runs[0]!;
+          const now = yield* DateTime.now;
+          const taskId = NodeId.make("complete");
+          yield* sink.write({
+            events: [
+              {
+                id: EventId.make("completed-task"),
+                type: "subagent.updated",
+                threadId,
+                runId: parentRun.id,
+                nodeId: taskId,
+                occurredAt: now,
+                payload: {
+                  id: taskId,
+                  threadId,
+                  runId: parentRun.id,
+                  parentNodeId: parentRun.rootNodeId!,
+                  origin: "app_owned",
+                  createdBy: "agent",
+                  driver: CLAUDE_DRIVER,
+                  providerInstanceId: CLAUDE_MODEL_SELECTION.instanceId,
+                  providerThreadId: null,
+                  childThreadId: null,
+                  nativeTaskRef: null,
+                  prompt: "Check changes",
+                  title: null,
+                  model: null,
+                  completionWake: "settled_only",
+                  completionDelivery: { state: "acknowledged", observedByRunId: parentRun.id },
+                  status: "completed",
+                  result: "Inspected the changes",
+                  startedAt: now,
+                  completedAt: now,
+                  updatedAt: now,
+                },
+              },
+            ],
+          });
+        }
+        yield* Deferred.succeed(release, undefined);
+        yield* orchestrator
+          .streamStoredEventsFrom({ threadId, afterSequence: 0, eventType: "run.updated" })
+          .pipe(
+            Stream.filter(
+              ({ event }) =>
+                event.type === "run.updated" &&
+                event.payload.status === "completed" &&
+                event.payload.ordinal === expected.length,
+            ),
+            Stream.runHead,
+          );
+        yield* worker.drain();
+        const turns = yield* Ref.get(capturedTurns);
+        assert.deepEqual(
+          turns.map((turn) => String(turn.driver)),
+          [...expected],
+        );
+        const last = turns.at(-1)!;
+        assert.include(last.text, "Review the pending changes");
+        if (last.driver === CLAUDE_DRIVER) assert.notInclude(last.text, "<k2_team>");
+        const projection = yield* orchestrator.getThreadProjection(threadId);
+        assert.deepEqual(projection.thread.modelSelection, last.modelSelection);
+        assert.deepEqual(projection.thread.team, [CLAUDE_MODEL_SELECTION]);
+        assert.deepEqual(projection.runs.at(-1)?.outputSchema, outputSchema);
+        if (fail) {
+          assert.include(last.text, "Continue where you left off.");
+          assert.include(last.text, "Inspected the changes");
+          assert.equal(projection.runs[1]?.manualContinuationOfRunId, projection.runs[0]?.id);
+        }
+      }).pipe(
+        Effect.provide(
+          ProviderReplayHarness.layerWithRegistry({ name: "lead-handoff" }, registry, {
+            autoHandoffLimitedLeads: enabled,
+          }),
         ),
       );
     }),

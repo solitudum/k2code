@@ -14240,5 +14240,8 @@
   "4db74c50f48aa67f": "Diseña esto en el lienzo de diseño: ",
   "47bca3b6bfacba11": "Mostrar lienzo de diseño",
   "34162805805d30c8": "Pide al agente que dibuje en el lienzo de diseño",
-  "cf9a7c662d8d7a9e": "Pide al agente que diseñe algo o empieza un mensaje con /design. Sus tableros aparecen aquí."
+  "cf9a7c662d8d7a9e": "Pide al agente que diseñe algo o empieza un mensaje con /design. Sus tableros aparecen aquí.",
+  "4543cc0fdd741548": "Cambiar de modelo al alcanzar el límite de uso",
+  "9580256d494676f7": "Cuando quede un 5 % o un límite interrumpa el trabajo, se cambiará a otro modelo habilitado. Recibirá parte de la conversación y usará su propia cuota. Si no hay ninguno disponible, el trabajo se reanudará en el próximo restablecimiento conocido.",
+  "0b64f8043f1a8451": "Se alcanzó el límite de uso. Reanuda el hilo para continuar con los hallazgos guardados."
 }
