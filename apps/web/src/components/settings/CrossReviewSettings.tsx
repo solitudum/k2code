@@ -1,10 +1,13 @@
 import {
+  CROSS_REVIEW_MAX_REVIEWERS,
   CrossReviewFilesMode,
   CrossReviewSettingsPatch,
   crossReviewChoices,
   crossReviewChoicesPatch,
   crossReviewersFor,
   isCrossReviewProviderReady,
+  sameCrossReviewer,
+  type ModelSelection,
   type CrossReviewChoices,
   type CrossReviewMaxRounds,
   type CrossReviewScope,
@@ -12,15 +15,20 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+import { createModelSelection } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
+import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { CrossReviewerPicker, withCrossReviewer } from "../chat/CrossReviewReviewer";
 import { PickerProviderName } from "../chat/ModelPickerSidebar";
+import { ProviderModelPicker } from "../chat/ProviderModelPicker";
+import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { ScopedSwitch } from "./ScopedSwitch";
@@ -60,12 +68,14 @@ const CHOICE_FIELDS: Record<
 > = {
   changes: {
     reviewers: "reviewers",
+    reviewerList: "reviewerList",
     includeImplementer: "includeImplementer",
     maxRounds: "maxRounds",
     askEachStep: "askEachStep",
   },
   project: {
     reviewers: "auditReviewers",
+    reviewerList: "auditReviewerList",
     includeImplementer: "auditIncludeImplementer",
     maxRounds: "auditMaxRounds",
     askEachStep: "auditAskEachStep",
@@ -120,11 +130,12 @@ function CrossReviewChoicesSection({
   const update = (patch: Partial<CrossReviewChoices>) =>
     updateSettings({ crossReview: crossReviewChoicesPatch(scope, patch) });
   const field = (name: keyof CrossReviewChoices) => CHOICE_FIELDS[scope][name];
-  const instanceEntries = providerInstanceEntriesFor(providers, allSettings, null).filter((entry) =>
-    providers.some(
-      (provider) =>
-        provider.instanceId === entry.instanceId && isCrossReviewProviderReady(provider),
-    ),
+  const { environment } = useSettingsScope();
+  const supportsLists =
+    environment?.serverConfig?.environment.capabilities.crossReviewLists === true;
+  const custom = supportsLists && choices.reviewerList !== null;
+  const instanceEntries = providerInstanceEntriesFor(providers, allSettings, null).filter(
+    (entry) => entry.enabled && isCrossReviewProviderReady(entry.snapshot),
   );
   const reviewers = crossReviewersFor(
     providers.filter((provider) =>
@@ -132,7 +143,15 @@ function CrossReviewChoicesSection({
     ),
     null,
     choices.reviewers,
+    supportsLists ? choices.reviewerList : null,
   );
+  const taken = (selection: ModelSelection, except?: number) =>
+    reviewers.some((reviewer, index) => index !== except && sameCrossReviewer(reviewer, selection));
+  const saveList = (list: ReadonlyArray<ModelSelection>) =>
+    update({ reviewerList: list.slice(0, CROSS_REVIEW_MAX_REVIEWERS) });
+  const first = instanceEntries[0];
+  const automaticLabel = gt`Automatic`;
+  const customLabel = gt`Custom list`;
   const roundsLabel = (rounds: CrossReviewMaxRounds) =>
     rounds === "untilClean"
       ? audit
@@ -156,11 +175,37 @@ function CrossReviewChoicesSection({
       <SettingsRow
         serverScoped
         settingKeys={["crossReview"]}
-        settingField={field("reviewers")}
+        settingField={[field("reviewers"), field("reviewerList")]}
         mixed={mixed}
         {...setting(audit ? "full-audit-reviewers" : "cross-review-reviewers")}
+        control={
+          supportsLists && !mixed && environmentId !== null ? (
+            <Select
+              value={custom ? "custom" : "auto"}
+              onValueChange={(value) => {
+                if (value === "custom") saveList(reviewers);
+                if (value === "auto") update({ reviewerList: null });
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={audit ? gt`Full audit reviewers` : gt`Cross-review reviewers`}
+              >
+                <SelectValue>{custom ? customLabel : automaticLabel}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem value="auto">{automaticLabel}</SelectItem>
+                <SelectItem value="custom">{customLabel}</SelectItem>
+              </SelectPopup>
+            </Select>
+          ) : null
+        }
         description={
-          audit ? (
+          custom ? (
+            gt`Choose models from any account. The thread's own model joins only if enabled below and there's room.`
+          ) : supportsLists ? (
+            gt`One model per other provider. Add or remove a reviewer to save a custom list.`
+          ) : audit ? (
             <T>
               The model and effort each provider audits with. A thread's own provider sits out
               unless the next setting is on.
@@ -173,52 +218,128 @@ function CrossReviewChoicesSection({
           )
         }
         resetAction={
-          choices.reviewers.length > 0 ? (
+          choices.reviewers.length > 0 || custom ? (
             <SettingResetButton
               ariaLabel={defaultModelsLabel}
               tooltip={defaultModelsLabel}
-              onClick={() => update({ reviewers: [] })}
+              onClick={() =>
+                update({ reviewers: [], ...(supportsLists ? { reviewerList: null } : {}) })
+              }
             />
           ) : null
         }
       >
-        {environmentId === null || mixed ? null : reviewers.length === 0 ? (
-          <p className="pb-2 text-muted-foreground text-xs">
-            <T>No provider is ready to review. Turn one on in Providers.</T>
-          </p>
-        ) : (
-          <ul className="mt-2 divide-y divide-border/60 pb-1">
-            {reviewers.map((reviewer) => {
-              const entry = instanceEntries.find(
-                (candidate) => candidate.instanceId === reviewer.instanceId,
-              );
-              if (!entry) return null;
-              return (
-                <li
-                  key={entry.driverKind}
-                  className="flex min-h-11 flex-col items-start gap-1.5 py-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4"
-                >
-                  <span className="flex min-w-0 max-w-full items-center gap-2 text-foreground/80">
-                    <PickerProviderName entry={entry} />
-                  </span>
-                  <CrossReviewerPicker
+        {environmentId !== null && !mixed && (
+          <>
+            {reviewers.length === 0 ? (
+              <p className="pt-2 text-muted-foreground text-xs">
+                {first ? (
+                  gt`Add a reviewer, or let this thread's model review its own work below.`
+                ) : (
+                  <T>No provider is ready to review. Turn one on in Providers.</T>
+                )}
+              </p>
+            ) : (
+              <ul className="mt-2 divide-y divide-border/60">
+                {reviewers.map((reviewer, index) => {
+                  const entry = instanceEntries.find(
+                    (candidate) => candidate.instanceId === reviewer.instanceId,
+                  );
+                  const name = entry?.displayName ?? reviewer.instanceId;
+                  const modelName =
+                    entry?.models.find((model) => model.slug === reviewer.model)?.name ??
+                    reviewer.model;
+                  return (
+                    <li
+                      key={JSON.stringify([reviewer.instanceId, reviewer.model])}
+                      className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 py-1.5 @min-[32rem]/settings-row:grid-cols-[minmax(7rem,1fr)_minmax(0,auto)_auto]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2 text-foreground/80">
+                        {entry ? (
+                          <PickerProviderName entry={entry} />
+                        ) : (
+                          <span className="truncate">{name}</span>
+                        )}
+                      </span>
+                      <CrossReviewerPicker
+                        environmentId={environmentId}
+                        selection={reviewer}
+                        instanceEntries={
+                          custom
+                            ? instanceEntries
+                            : instanceEntries.filter(
+                                (candidate) => candidate.driverKind === entry?.driverKind,
+                              )
+                        }
+                        providers={providers}
+                        settings={allSettings}
+                        className="col-span-2 @min-[32rem]/settings-row:col-span-1 @min-[32rem]/settings-row:justify-end"
+                        triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                        {...(!entry
+                          ? { modelLabel: gt`${{ model: modelName }} (Unavailable)` }
+                          : {})}
+                        getModelDisabledReason={(instanceId, model) =>
+                          taken({ instanceId, model }, index) ? gt`Already on this team` : null
+                        }
+                        onChange={(next) => {
+                          if (taken(next, index)) return;
+                          if (custom)
+                            saveList(
+                              reviewers.map((current, at) => (at === index ? next : current)),
+                            );
+                          else
+                            update({
+                              reviewers: withCrossReviewer(choices.reviewers, providers, next),
+                            });
+                        }}
+                      />
+                      {supportsLists && (
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          className="col-start-2 row-start-1 @min-[32rem]/settings-row:col-start-3"
+                          aria-label={[gt`Remove reviewer`, name, modelName].join(", ")}
+                          onClick={() => saveList(reviewers.filter((_, at) => at !== index))}
+                        >
+                          <XIcon />
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {supportsLists && (
+              <div className="flex items-center gap-2 py-2">
+                {first && (
+                  <ProviderModelPicker
                     environmentId={environmentId}
-                    selection={reviewer}
-                    instanceEntries={instanceEntries.filter(
-                      (candidate) => candidate.driverKind === entry.driverKind,
-                    )}
-                    providers={providers}
-                    settings={allSettings}
-                    className="min-w-0 max-w-full sm:ms-auto sm:justify-end"
+                    activeInstanceId={first.instanceId}
+                    instanceEntries={instanceEntries}
+                    model=""
+                    lockedProvider={null}
+                    modelOptionsByInstance={getCustomModelOptionsByInstance(allSettings, providers)}
+                    isComposerOwned={false}
+                    triggerLabel={gt`Add reviewer`}
+                    triggerSuffix={<PlusIcon className="size-3.5" />}
                     triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                    onChange={(next) =>
-                      update({ reviewers: withCrossReviewer(choices.reviewers, providers, next) })
+                    disabled={reviewers.length >= CROSS_REVIEW_MAX_REVIEWERS}
+                    getModelDisabledReason={(instanceId, model) =>
+                      taken({ instanceId, model }) ? gt`Already on this team` : null
                     }
+                    onInstanceModelChange={(instanceId, model) => {
+                      const next = createModelSelection(instanceId, model);
+                      if (!taken(next)) saveList([...reviewers, next]);
+                    }}
                   />
-                </li>
-              );
-            })}
-          </ul>
+                )}
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {Math.min(reviewers.length, CROSS_REVIEW_MAX_REVIEWERS)}/
+                  {CROSS_REVIEW_MAX_REVIEWERS}
+                </span>
+              </div>
+            )}
+          </>
         )}
       </SettingsRow>
       <SettingsRow

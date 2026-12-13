@@ -9,14 +9,22 @@ Have other agents review what a thread changed. Each reviewer reads the change a
 
 The start dialog sets up one cross-review:
 
-- **Reviewers**: Each other provider that is signed in and can return a review joins, with the model, effort, and speed set for it in **Settings → Chat → Cross-review**, or its default model. Choose **Choose** to change who reviews this time, or a reviewer's model, effort, or speed (**Fast**, where the model has it).
+- **Reviewers**: Select **Choose** to change the reviewers, models, effort or speed for this run. **Use saved list** restores your custom defaults.
 - **Also review with the thread's model**: The thread's own model reviews too, in a thread of its own, so it reads the change without its earlier reasoning. Below it, pick another model, effort, or speed from the same provider for this review. Turn this on with no other reviewers for a self-review.
 - **Rounds**: 1 to 5, or **Until reviewers find nothing new** (at most 10 rounds).
 - **Ask before each step**: Pause when reviews come in and after each round.
 
-K2 Code remembers these choices for the next cross-review and for `/cross-review`. Change them any time in **Settings → Chat → Cross-review**.
-
 A cross-review starts when the agent finishes its current turn. Reviewers run in side chats; **Open review thread** in the details shows what a reviewer did.
+
+## Save your default reviewers
+
+On web or desktop, open **Settings → Chat** and find **Cross-review** or **Full audit**. Each has its own list. **Automatic** picks one model from each other ready provider. Choose **Custom list** to keep specific reviewers. Adding or removing a reviewer also switches to a custom list.
+
+Use **Add reviewer** to choose a model and account. You can combine models from one provider or use the same model on different accounts. Set each reviewer's effort and speed where available. Use **×** to remove a reviewer. Switch back to **Automatic** to clear the custom list.
+
+Each run can have up to six reviewers. The thread's exact model and account join only when you enable the option below the list and there is room. If a saved account is unavailable, choose a replacement when starting the review. One-time changes leave your saved list intact.
+
+The same defaults apply to `/cross-review`, `/audit` and reviews started from mobile on that server.
 
 ## Follow and answer it
 
@@ -42,6 +50,12 @@ A full audit reads the whole project from scratch instead of what a thread chang
 K2 Code remembers a full audit's choices apart from a cross-review's, for the next full audit and for `/audit`. Change them any time in **Settings → Chat → Full audit**.
 
 A full audit needs no changes to start: any thread that has sent its first message can run one, and its agent makes the fixes there. Each auditor reports at most 40 findings, the most severe first, so a focus helps in a large project. Reading a whole project takes longer and uses more of each provider's usage than a cross-review.
+
+## When the lead runs low on quota
+
+[Switch models at usage limits](thread-sidebar.md#usage-limits-subagents-and-thread-details) covers the lead and each reviewer. If a reviewer's quota drops to 5% or less during a turn, K2 Code posts a Markdown progress report in the main thread. If the reviewer hits a limit, the report shows where work stopped. A partial review never counts as a clean verdict.
+
+When replacing a reviewer, K2 Code skips the providers used by the implementer and the other reviewers. When the lead runs low, K2 Code first looks for a team member or a reviewer who finished the round. A replacement can continue the same round with your saved findings, selections and note. If no model takes over, you can choose **Resume** on the thread. **Stop** ends the review.
 
 ## Review files
 

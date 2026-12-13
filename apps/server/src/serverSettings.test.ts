@@ -2,6 +2,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   DEFAULT_SERVER_SETTINGS,
+  crossReviewChoices,
+  crossReviewChoicesPatch,
   type ManagedPolicyDocument,
   ModelSelection,
   ProjectId,
@@ -265,6 +267,37 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       assert.equal(persisted.crossReview.maxRounds, 4);
       assert.equal(persisted.crossReview.auditMaxRounds, 3);
       assert.deepEqual(persisted.crossReview.auditReviewers, seeded.reviewers);
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+
+  it.effect("persists separate reviewer lists and resets either to automatic selection", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      const review = ["first", "second"].map((model) =>
+        createModelSelection(ProviderInstanceId.make("codex"), model),
+      );
+      const audit = [createModelSelection(ProviderInstanceId.make("claudeAgent"), "third")];
+      const read = Effect.gen(function* () {
+        return (yield* decodeServerSettingsJson(yield* fs.readFileString(config.settingsPath)))
+          .crossReview;
+      });
+      yield* service.updateSettings({
+        crossReview: crossReviewChoicesPatch("changes", { reviewerList: review }),
+      });
+      yield* service.updateSettings({
+        crossReview: crossReviewChoicesPatch("project", { reviewerList: audit }),
+      });
+      const stored = yield* read;
+      assert.deepEqual(crossReviewChoices(stored, "changes").reviewerList, review);
+      assert.deepEqual(crossReviewChoices(stored, "project").reviewerList, audit);
+      yield* service.updateSettings({
+        crossReview: crossReviewChoicesPatch("changes", { reviewerList: null }),
+      });
+      const reset = yield* read;
+      assert.isNull(reset.reviewerList);
+      assert.deepEqual(reset.auditReviewerList, audit);
     }).pipe(Effect.provide(layerServerSettings())),
   );
 

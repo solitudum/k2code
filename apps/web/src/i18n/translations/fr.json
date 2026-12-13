@@ -23708,5 +23708,15 @@
   "f7bf990538a710b3": "Ouvrir le canevas",
   "da2c47db1e4dca11": "Ouvrir le canevas",
   "11f824c4a7f16864": "Image de l’élément copiée",
-  "c90abb38d41430c7": "L’élément sélectionné n’a aucune zone visible sur la planche."
+  "c90abb38d41430c7": "L’élément sélectionné n’a aucune zone visible sur la planche.",
+  "4543cc0fdd741548": "Changer de modèle à l’approche des limites",
+  "83f83b87507a17b6": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, un autre modèle activé reçoit une partie de la conversation et utilise son propre quota. Si aucun n’est disponible, le travail reprend à la prochaine réinitialisation connue. Les membres de l’équipe et les réviseurs publient aussi un rapport d’avancement à ces seuils.",
+  "0b64f8043f1a8451": "Limite d’utilisation atteinte. Reprenez le fil pour continuer avec les résultats enregistrés.",
+  "7b4e7c0d099e4bee": "équipe audit revue croisée quota transfert automatique",
+  "c0b2ea899fb32d11": "Un modèle par autre fournisseur. Ajoutez ou retirez un réviseur pour enregistrer une liste personnalisée.",
+  "8dea330240dc53ec": "Utiliser la liste enregistrée",
+  "6a8c1f49d00c8fb6": "Ajouter un réviseur",
+  "70a42a3f65b6941b": "Choisissez les modèles de vos différents comptes. Le modèle du fil participe si vous l’activez ci-dessous et qu’il reste une place.",
+  "dee460b3f9cef9b9": "Choisissez un réviseur ou incluez le modèle du fil ci-dessous.",
+  "d0c983c7b74ecb0f": "Liste personnalisée"
 }

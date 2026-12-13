@@ -338,6 +338,8 @@ function resultOfRun(
         ): candidate is Extract<OrchestrationV2TurnItem, { readonly type: "assistant_message" }> =>
           candidate.runId === run.id &&
           candidate.type === "assistant_message" &&
+          // Member progress files appear on this turn but do not answer its task.
+          !candidate.id.startsWith("limit-report:") &&
           candidate.text.trim().length > 0,
       )
       .toSorted((left, right) => right.ordinal - left.ordinal)[0] ?? null;

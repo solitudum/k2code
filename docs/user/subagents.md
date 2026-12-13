@@ -27,5 +27,6 @@ Give a thread a team of models, and its agent leads them: it splits your request
 - **Set it up**: Choose the team button next to the model picker in the composer (web and desktop). Add members with any provider, account, model, effort, and speed (**Fast**, where the model has it). The thread's own model leads; change the lead with the model picker.
 - **Before or after the first message**: A new thread starts with the team you set. Change or clear an existing thread's team at any time; the next turn uses it.
 - **Each task starts fresh**: A member sees only the task it is given, not your conversation or its own earlier tasks. The lead writes each task to stand alone.
+- **Low quota** — [Switch models at usage limits](thread-sidebar.md#usage-limits-subagents-and-thread-details) covers the lead and individual tasks. When a member reaches 5% remaining or hits a limit during a task, look in the parent thread for a Markdown report of completed steps, recent updates, and work still unchecked.
 - **Same checkout**: Members work in the thread's checkout unless the lead gives them their own worktree.
 - **Leads need K2 Code's tools**: A lead whose provider can't call K2 Code's tools, such as an ACP agent without MCP support, works on its own.

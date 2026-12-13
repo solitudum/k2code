@@ -6,6 +6,7 @@ import {
   crossReviewApplyMessageId,
   CrossReviewError,
   type CrossReviewEndReason,
+  type CrossReviewChoices,
   type CrossReviewLoop,
   CrossReviewLoopId,
   CrossReviewReport,
@@ -29,13 +30,19 @@ import {
   crossReviewersFor,
   isCrossReviewProviderReady,
   isListedThreadLineage,
+  resolveProjectProviderInstanceEnabled,
+  sameCrossReviewer,
   type ServerProvider,
-  ThreadId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,
 } from "@t3tools/provider-core/server/subagentProjection";
+import {
+  latestExecutedRun,
+  latestRootProviderFailure,
+} from "@t3tools/shared/orchestrationV2ThreadError";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -44,11 +51,14 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
+import * as LeadHandoff from "../orchestration-v2/leadHandoff.ts";
+import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
@@ -109,14 +119,20 @@ const problemOf = (cause: Cause.Cause<unknown>) => {
       : String(error);
 };
 
-const reviewerThreadId = (loopId: string, index: number) =>
-  ThreadId.make(`crossreview:${loopId}:reviewer:${index}`);
 const reviewMessageId = (loopId: string, round: number, index: number, correction?: number) =>
   MessageId.make(
     `crossreview:${loopId}:round:${round}:reviewer:${index}${correction === undefined ? "" : `:fix:${correction + 1}`}`,
   );
 
 const currentRound = (loop: CrossReviewLoop): CrossReviewRound | undefined => loop.rounds.at(-1);
+const completedReviewers = (loop: CrossReviewLoop) =>
+  currentRound(loop)?.reviews.flatMap((review) =>
+    review.status === "completed" ? [review.modelSelection] : [],
+  ) ?? [];
+const continuationOf = (runs: ReadonlyArray<OrchestrationV2Run>, runId: RunId) =>
+  runs.find(
+    (run) => run.manualContinuationOfRunId === runId || run.usageLimitContinuationOfRunId === runId,
+  );
 
 const withRound = (
   loop: CrossReviewLoop,
@@ -150,7 +166,9 @@ const settleSteps = (loop: CrossReviewLoop, status: "stopped" | "failed") =>
     ...(round.apply === undefined
       ? {}
       : {
-          apply: isRunning(round.apply.status) ? { ...round.apply, status } : round.apply,
+          apply: isRunning(round.apply.status)
+            ? { ...round.apply, status, waitingForLimit: undefined }
+            : round.apply,
         }),
   }));
 
@@ -176,15 +194,17 @@ const reviewerLabels = (
   selections: ReadonlyArray<ModelSelection>,
 ) => {
   const bases = selections.map((selection) => providerLabel(providers, selection));
-  return selections.map((selection, index) =>
+  const labels = selections.map((selection, index) =>
     bases.filter((base) => base === bases[index]).length > 1
       ? `${bases[index]} (${modelLabel(providers, selection)})`
       : bases[index]!,
   );
+  return labels.map((label, index) =>
+    labels.some((other, at) => at !== index && other === label)
+      ? `${label} · ${selections[index]!.instanceId}`
+      : label,
+  );
 };
-
-const sameSelection = (left: ModelSelection, right: ModelSelection) =>
-  left.instanceId === right.instanceId && left.model === right.model;
 
 export interface CrossReviewServiceShape {
   readonly start: (
@@ -210,6 +230,8 @@ export class CrossReviewService extends Context.Service<
 const make = Effect.gen(function* () {
   const store = yield* CrossReviewStore.CrossReviewStore;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const chooseLead = yield* LeadHandoff.make(threads.getThreadShell);
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const setupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
   const providers = yield* ProviderRegistry.ProviderRegistry;
@@ -302,20 +324,139 @@ const make = Effect.gen(function* () {
     return loop;
   });
 
+  const trackApply = Effect.fn("CrossReviewService.trackApply")(function* (
+    loopId: CrossReviewLoopId,
+    run: OrchestrationV2Run,
+    waitingForLimit = false,
+  ) {
+    const available = yield* providers.getProviders;
+    yield* update(loopId, (current) => {
+      const apply = currentRound(current)?.apply;
+      if (
+        apply === undefined ||
+        (apply.runId === run.id &&
+          apply.status === "running" &&
+          !!apply.waitingForLimit === waitingForLimit &&
+          sameCrossReviewer(current.implementer.modelSelection, run.modelSelection))
+      )
+        return current;
+      return withRound(
+        {
+          ...current,
+          implementer: {
+            modelSelection: run.modelSelection,
+            label: providerLabel(available, run.modelSelection),
+          },
+        },
+        (entry) => ({
+          ...entry,
+          apply: {
+            ...apply,
+            runId: run.id,
+            status: "running",
+            waitingForLimit: waitingForLimit || undefined,
+          },
+        }),
+      );
+    });
+  });
+
+  const usageLimit = Effect.fn("CrossReviewService.usageLimit")(function* (
+    run: OrchestrationV2Run,
+  ) {
+    const { turnItems } = yield* threads
+      .getThreadRecords(run.threadId, ["turnItems"], {
+        turnItemTypes: ["error"],
+        turnItemRunIds: [run.id],
+      })
+      .pipe(Effect.mapError(failed("Could not read the turn failure")));
+    const failure = latestRootProviderFailure(run, turnItems);
+    return failure?.class === "usage_limit" ? failure : undefined;
+  });
+
+  // Keep the round and its checkout snapshots until this exact turn resumes or the loop stops.
+  const resumeApply = Effect.fn("CrossReviewService.resumeApply")(function* (
+    loopId: CrossReviewLoopId,
+    run: OrchestrationV2Run,
+  ) {
+    const { threadId } = run;
+    const loop = yield* load(loopId);
+    let attemptHandoff = !currentRound(loop)?.apply?.waitingForLimit;
+    while (true) {
+      const afterSequence = yield* threads
+        .getThreadEventSequence(threadId)
+        .pipe(Effect.mapError(failed("Could not watch the thread")));
+      const { runs, thread } = yield* threads
+        .getThreadRecords(threadId, ["runs"])
+        .pipe(Effect.mapError(failed("Could not read the resumed turn")));
+      const next = continuationOf(runs, run.id);
+      if (next) return next;
+      if (
+        latestExecutedRun(runs)?.id !== run.id ||
+        thread.archivedAt !== null ||
+        thread.deletedAt !== null ||
+        thread.settledOverride === "settled"
+      )
+        return;
+      if (attemptHandoff) {
+        attemptHandoff = false;
+        yield* orchestrator
+          .handoffLimitedLead(run, completedReviewers(loop))
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not hand off a cross-review", { loopId, cause }),
+            ),
+          );
+        continue;
+      }
+      yield* trackApply(loopId, run, true);
+      const change = yield* threads.streamStoredEventsFrom({ threadId, afterSequence }).pipe(
+        Stream.filter(
+          ({ event }) =>
+            event.type === "run.created" ||
+            (event.type === "run.updated" && event.payload.status !== "queued") ||
+            event.type === "thread.deleted" ||
+            event.type === "thread.archived" ||
+            event.type === "thread.settled",
+        ),
+        Stream.runHead,
+        Effect.mapError(failed("Could not watch the thread")),
+      );
+      if (Option.isNone(change)) return;
+    }
+  });
+
   const waitForRun = Effect.fn("CrossReviewService.waitForRun")(function* (input: {
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
     readonly runId: RunId;
+    readonly applyLoopId?: CrossReviewLoopId | undefined;
   }) {
+    let runId = input.runId;
     while (true) {
       const waited = yield* threads
-        .waitForThread({ ...input, timeoutMs: WAIT_SLICE_MS })
+        .waitForThread({
+          projectId: input.projectId,
+          threadId: input.threadId,
+          runId,
+          timeoutMs: WAIT_SLICE_MS,
+        })
         .pipe(Effect.mapError(failed("Could not wait for the turn")));
       if (waited.timedOut) continue;
       if (waited.run === null) {
         return yield* new CrossReviewError({ problem: "The turn could not be found." });
       }
-      return waited.run;
+      if (
+        input.applyLoopId === undefined ||
+        waited.run.status !== "failed" ||
+        waited.run.output !== undefined ||
+        !(yield* usageLimit(waited.run))
+      )
+        return waited.run;
+      const resumed = yield* resumeApply(input.applyLoopId, waited.run);
+      if (!resumed) return waited.run;
+      yield* trackApply(input.applyLoopId, resumed);
+      runId = resumed.id;
     }
   });
 
@@ -347,10 +488,18 @@ const make = Effect.gen(function* () {
     readonly threadId: ThreadId;
     readonly messageId: MessageId;
     readonly text: string;
+    readonly applyLoopId?: CrossReviewLoopId | undefined;
     readonly outputSchema: Readonly<Record<string, Schema.Json>>;
   }) {
     const existing = yield* existingRun(input.threadId, input.messageId);
     if (existing !== null) return existing;
+    const loop = input.applyLoopId === undefined ? undefined : yield* load(input.applyLoopId);
+    const promotion =
+      loop === undefined
+        ? undefined
+        : yield* chooseLead(yield* liveShell(input.threadId), {
+            reviewers: completedReviewers(loop),
+          });
     const sent = yield* threads
       .sendToThread({
         projectId: input.projectId,
@@ -360,11 +509,13 @@ const make = Effect.gen(function* () {
         text: input.text,
         attachments: [],
         mode: "queue",
+        ...(promotion === undefined ? {} : { modelSelection: promotion }),
         outputSchema: input.outputSchema,
         createdBy: "system",
         creationSource: "server",
       })
       .pipe(Effect.mapError(failed("Could not send to the thread")));
+    if (input.applyLoopId !== undefined) yield* trackApply(input.applyLoopId, sent.run);
     return sent.run.id;
   });
 
@@ -398,6 +549,7 @@ const make = Effect.gen(function* () {
     readonly projectId: ProjectId;
     readonly threadId: ThreadId;
     readonly runId: RunId;
+    readonly applyLoopId?: CrossReviewLoopId;
     readonly decode: (value: unknown) => Effect.Effect<A, Schema.SchemaError>;
     readonly correctionId: (correction: number) => MessageId;
     readonly correctionText: string;
@@ -406,22 +558,37 @@ const make = Effect.gen(function* () {
     let run = yield* waitForRun(input);
     const first = run;
     for (let correction = 0; ; correction += 1) {
-      if (run.status !== "completed") {
-        return { first, value: null, failure: yield* turnFailure(input.threadId, run) } as const;
-      }
       const decoded =
         run.output === undefined
           ? null
           : yield* input.decode(run.output.value).pipe(Effect.orElseSucceed(() => null));
-      if (decoded !== null) return { first, value: decoded, failure: null } as const;
+      if (
+        decoded !== null &&
+        (run.status === "completed" || (run.status === "failed" && (yield* usageLimit(run))))
+      )
+        return { first, run, value: decoded, failure: null } as const;
+      if (run.status !== "completed") {
+        return {
+          first,
+          run,
+          value: null,
+          failure: yield* turnFailure(input.threadId, run),
+        } as const;
+      }
       if (correction >= CORRECTIONS) {
-        return { first, value: null, failure: "It did not return its result as data." } as const;
+        return {
+          first,
+          run,
+          value: null,
+          failure: "It did not return its result as data.",
+        } as const;
       }
       const runId = yield* send({
         projectId: input.projectId,
         threadId: input.threadId,
         messageId: input.correctionId(correction),
         text: input.correctionText,
+        applyLoopId: input.applyLoopId,
         outputSchema: input.outputSchema,
       });
       run = yield* waitForRun({ ...input, runId });
@@ -441,10 +608,11 @@ const make = Effect.gen(function* () {
   const defaultReviewers = Effect.fn("CrossReviewService.defaultReviewers")(function* (
     available: ReadonlyArray<ServerProvider>,
     implementer: ModelSelection,
-    saved: ReadonlyArray<ModelSelection>,
+    saved: CrossReviewChoices,
   ) {
-    const reviewable = yield* Effect.filter(available, canSubmitOutput);
-    return crossReviewersFor(reviewable, implementer, saved);
+    const reviewable =
+      saved.reviewerList === null ? yield* Effect.filter(available, canSubmitOutput) : available;
+    return crossReviewersFor(reviewable, implementer, saved.reviewers, saved.reviewerList);
   });
 
   const taskContext = Effect.fn("CrossReviewService.taskContext")(function* (threadId: ThreadId) {
@@ -548,7 +716,7 @@ const make = Effect.gen(function* () {
   }) {
     const { loop, round, index, implementer, scope } = input;
     const review = round.reviews[index]!;
-    const threadId = reviewerThreadId(loop.id, index);
+    const threadId = CrossReviewStore.reviewerThreadId(loop.id, index);
     const messageId = reviewMessageId(loop.id, round.number, index);
     const folder = reviewFolder(loop);
     const firstPrompt =
@@ -665,7 +833,7 @@ const make = Effect.gen(function* () {
     readonly taskContext: Effect.Effect<string, CrossReviewError>;
   }) {
     const { loop, round, index } = input;
-    const review = round.reviews[index]!;
+    let review = round.reviews[index]!;
     if (!isRunning(review.status)) return;
     const started =
       review.runId !== null && review.threadId !== null
@@ -688,10 +856,23 @@ const make = Effect.gen(function* () {
       correctionText: missingReportPrompt,
       outputSchema: REPORT_SCHEMA,
     });
+    if (!sameCrossReviewer(review.modelSelection, result.run.modelSelection)) {
+      review = {
+        ...review,
+        modelSelection: result.run.modelSelection,
+        label: providerLabel(yield* providers.getProviders, result.run.modelSelection),
+      };
+    }
+    const actual = {
+      modelSelection: review.modelSelection,
+      label: review.label,
+      runId: result.run.id,
+    };
     if (result.value === null) {
       yield* update(loop.id, (current) =>
         withReview(current, index, (entry) => ({
           ...entry,
+          ...actual,
           status: "failed",
           failure: result.failure,
         })),
@@ -752,6 +933,7 @@ const make = Effect.gen(function* () {
                 );
         return withReview(current, index, (entry) => ({
           ...entry,
+          ...actual,
           status: "completed",
           verdict: report.verdict,
           summary: clip(report.summary, 2_000),
@@ -864,6 +1046,7 @@ const make = Effect.gen(function* () {
           projectId: loop.projectId,
           threadId: loop.threadId,
           messageId: apply.messageId,
+          applyLoopId: loop.id,
           text: applyPrompt({
             round: round.number,
             audit: loop.config.scope === "project",
@@ -875,31 +1058,29 @@ const make = Effect.gen(function* () {
           }),
           outputSchema: RESPONSE_SCHEMA,
         });
+      } else {
+        const { runs } = yield* threads
+          .getThreadRecords(loop.threadId, ["runs"], { runIds: [runId] })
+          .pipe(Effect.mapError(failed("Could not read the turn")));
+        if (runs[0]) yield* trackApply(loop.id, runs[0]);
       }
-      const started = runId;
-      yield* update(loop.id, (current) =>
-        withRound(current, (entry) =>
-          entry.apply === undefined
-            ? entry
-            : { ...entry, apply: { ...entry.apply, runId: started, status: "running" } },
-        ),
-      );
     }
     const result = yield* resultOf({
       projectId: loop.projectId,
       threadId: loop.threadId,
       runId,
       decode: decodeResponse,
+      applyLoopId: loop.id,
       correctionId: (correction) => crossReviewApplyMessageId(loop.id, round.number, correction),
       correctionText: missingResponsePrompt,
       outputSchema: RESPONSE_SCHEMA,
     });
     if (result.value === null) {
-      const stopped = result.first.status === "interrupted" || result.first.status === "cancelled";
+      const stopped = result.run.status === "interrupted" || result.run.status === "cancelled";
       return yield* finish(
         loop.id,
         stopped ? "stopped" : "failed",
-        `${loop.implementer.label} did not answer the findings. ${result.failure}`,
+        `${(yield* load(loop.id)).implementer.label} did not answer the findings. ${result.failure}`,
       );
     }
     const response = result.value;
@@ -919,7 +1100,8 @@ const make = Effect.gen(function* () {
       );
     const answered = {
       ...apply,
-      runId,
+      runId: result.run.id,
+      waitingForLimit: undefined,
       status: "completed" as const,
       decisions: normalizeDecisions(
         sent.map((entry) => entry.finding),
@@ -1018,17 +1200,22 @@ const make = Effect.gen(function* () {
             "Cross-review runs in a main thread, not in a side chat, subagent or workflow step.",
         });
       }
-      const current = (yield* settings.getSettings.pipe(
+      const preferences = yield* settings.getSettings.pipe(
         Effect.mapError(failed("Could not read settings")),
-      )).crossReview;
+      );
+      const current = preferences.crossReview;
       const scope = input.scope ?? "changes";
       const saved = crossReviewChoices(current, scope);
-      const available = yield* providers.getProviders;
+      const available = (yield* providers.getProviders).filter((provider) =>
+        resolveProjectProviderInstanceEnabled(preferences, shell.projectId, provider.instanceId),
+      );
       const implementer = shell.modelSelection;
-      const chosen =
-        input.reviewers ?? (yield* defaultReviewers(available, implementer, saved.reviewers));
+      const chosen = input.reviewers ?? (yield* defaultReviewers(available, implementer, saved));
       const includeImplementer = input.includeImplementer ?? saved.includeImplementer;
-      const own = input.implementerSelection ?? implementer;
+      const own =
+        input.implementerSelection ??
+        saved.reviewerList?.find((entry) => sameCrossReviewer(entry, implementer)) ??
+        implementer;
       if (own.instanceId !== implementer.instanceId) {
         return yield* new CrossReviewError({
           problem: "The thread's own review runs on the thread's provider.",
@@ -1037,13 +1224,15 @@ const make = Effect.gen(function* () {
       const reviewers = [...chosen, ...(includeImplementer ? [own] : [])]
         .filter(
           (selection, index, all) =>
-            all.findIndex((other) => sameSelection(other, selection)) === index,
+            all.findIndex((other) => sameCrossReviewer(other, selection)) === index,
         )
         .slice(0, CROSS_REVIEW_MAX_REVIEWERS);
       if (reviewers.length === 0) {
         return yield* new CrossReviewError({
           problem:
-            "No other provider is ready to review. Turn one on in Settings, or let this thread's model review too.",
+            saved.reviewerList !== null && input.reviewers === undefined
+              ? "No other model is on the saved list. Add a reviewer in Settings or include the thread's model."
+              : "No other provider is ready to review. Turn one on in Settings, or let this thread's model review too.",
         });
       }
       for (const selection of reviewers) {
@@ -1110,6 +1299,42 @@ const make = Effect.gen(function* () {
       yield* FiberMap.remove(runners, input.loopId);
       const latest = yield* load(input.loopId);
       const stopped = yield* finish(input.loopId, "stopped");
+      const apply = currentRound(latest)?.apply;
+      if (latest.phase === "applying" && apply?.runId) {
+        // A limit can schedule recovery even while the provider has no turn to interrupt.
+        const { runs } = yield* threads
+          .getThreadRecords(latest.threadId, ["runs"])
+          .pipe(Effect.mapError(failed("Could not read the turn")));
+        let run = runs.find((entry) => entry.id === apply.runId);
+        while (run?.status === "failed") {
+          const next = continuationOf(runs, run.id);
+          if (!next) break;
+          run = next;
+        }
+        if (run?.status === "failed") {
+          const limit = yield* usageLimit(run);
+          if (limit?.resetAt)
+            yield* orchestrator
+              .dispatch({
+                type: "thread.metadata.update",
+                threadId: latest.threadId,
+                commandId: CommandId.make(`crossreview:${latest.id}:cancel-recovery:${run.id}`),
+                limitRecovery: {
+                  runId: run.id,
+                  resetAt: limit.resetAt,
+                  autoResume: false,
+                  snooze: false,
+                },
+              })
+              .pipe(Effect.ignore);
+        }
+        if (run && run.id !== apply.runId) {
+          yield* interruptTurns(
+            withRound(latest, (entry) => ({ ...entry, apply: { ...apply, runId: run.id } })),
+          );
+          return stopped;
+        }
+      }
       yield* interruptTurns(latest);
       return stopped;
     },

@@ -74,9 +74,11 @@ import { DispatchModeLimit, exceededDispatchModeLimit } from "./DispatchModeLimi
 import { projectTurnItemForDetail } from "./WireProjection.ts";
 import {
   cancelledBeforeStart,
-  latestRestartContinuation,
+  automaticSource,
+  latestAutomaticContinuation,
   neverStarted,
 } from "./RestartBackgroundNote.ts";
+import { awaitsLimitReset } from "./leadHandoff.ts";
 import { contextBoundaryOrdinal } from "./contextBoundary.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -219,7 +221,7 @@ export interface ThreadManagementInterruptInput {
   readonly commandId: CommandId;
   readonly threadId: ThreadId;
   readonly runId?: RunId;
-  /** Target the current restart continuation of the named run. */
+  /** Target the current automatic continuation of the named run. */
   readonly followRestart?: boolean;
   readonly reason?: string;
 }
@@ -580,6 +582,7 @@ export interface ThreadManagementServiceShape {
     Orchestrator.OrchestratorV2Error | ThreadManagementProviderInstanceDisabledError
   >;
   readonly getThreadEventSequence: Orchestrator.OrchestratorV2["Service"]["getThreadEventSequence"];
+  readonly handoffLimitedLead: Orchestrator.OrchestratorV2["Service"]["handoffLimitedLead"];
   readonly recoverDelegatedTask: Orchestrator.OrchestratorV2["Service"]["recoverDelegatedTask"];
   readonly cancelDelegatedTask: Orchestrator.OrchestratorV2["Service"]["cancelDelegatedTask"];
   readonly delegatedTaskResultPending: Orchestrator.OrchestratorV2["Service"]["delegatedTaskResultPending"];
@@ -1143,7 +1146,9 @@ const make = Effect.gen(function* () {
     // Send now cancels a queued run and moves its message into the running turn, which then
     // answers for it.
     let steeredIntoRunId: RunId | undefined;
+    let continuedRunId: RunId | undefined;
     const readRuns = Effect.gen(function* () {
+      if (continuedRunId !== undefined) return yield* readRunsWith([continuedRunId]);
       if (steeredIntoRunId !== undefined && input.runId !== undefined) {
         return yield* readRunsWith([input.runId, steeredIntoRunId]);
       }
@@ -1172,8 +1177,7 @@ const make = Effect.gen(function* () {
     if (selectedRun === undefined) {
       return { threadId: input.threadId, run: null, timedOut: false };
     }
-    // A restart cuts a run and continues it as a new run. Follow that chain,
-    // so a cut run is not the answer while its continuation is pending.
+    // A restart or a usage limit can split one job across multiple runs.
     // Runs per matching event and is already covered by the waitForThread span.
     let targetRunId = selectedRun.id;
     // Work counts from the run that answers, so sends queued after it are left out.
@@ -1195,15 +1199,41 @@ const make = Effect.gen(function* () {
             : found;
       if (current.id === steeredIntoRunId) anchorRun = current;
       targetRunId = current.id;
-      const run = latestRestartContinuation(runs, current);
-      const pending =
+      let run = latestAutomaticContinuation(runs, current);
+      let pending =
         isTerminalRunStatus(run.status) && (yield* orchestrator.restartContinuationPending(run));
+      let awaitingReset = false;
+      // The indexed restart chain excludes model switches and reset retries. Only
+      // a failed turn can have one. Re-read after its recovery effect has settled.
+      while (run.status === "failed" && !pending) {
+        const all = yield* getProjectThreadRecords(input, ["runs"]);
+        const next = latestAutomaticContinuation(all.runs, run);
+        if (next.ordinal <= run.ordinal) {
+          awaitingReset =
+            awaitsLimitReset(all.thread, run) &&
+            !all.runs.some(
+              (entry) =>
+                entry.ordinal > run.ordinal &&
+                entry.status !== "queued" &&
+                entry.startedAt !== null,
+            );
+          break;
+        }
+        continuedRunId = targetRunId = next.id;
+        run = next;
+        pending =
+          isTerminalRunStatus(run.status) && (yield* orchestrator.restartContinuationPending(run));
+      }
       const owesOutput =
         input.untilOutput === true &&
         run.status === "completed" &&
         run.outputSchema !== undefined &&
         run.output === undefined;
-      return { run, pending, settled: isTerminalRunStatus(run.status) && !pending && !owesOutput };
+      return {
+        run,
+        pending,
+        settled: isTerminalRunStatus(run.status) && !pending && !awaitingReset && !owesOutput,
+      };
     });
     const untilDelegatedWorkSettled = input.untilDelegatedWorkSettled === true;
     const delegatedWorkResult = Effect.gen(function* () {
@@ -1233,9 +1263,9 @@ const make = Effect.gen(function* () {
         const runsById = new Map(all.runs.map((run) => [run.id, run]));
         const continued = new Set<RunId>();
         for (
-          let ancestor = anchorRun.restartContinuationOfRunId;
+          let ancestor = automaticSource(anchorRun);
           ancestor !== undefined && !continued.has(ancestor);
-          ancestor = runsById.get(ancestor)?.restartContinuationOfRunId
+          ancestor = automaticSource(runsById.get(ancestor))
         ) {
           continued.add(ancestor);
         }
@@ -1244,8 +1274,9 @@ const make = Effect.gen(function* () {
         }
       }
       for (const run of laterRuns) {
-        if (run.restartContinuationOfRunId !== undefined) {
-          if (dropped.has(run.restartContinuationOfRunId)) dropped.add(run.id);
+        const source = automaticSource(run);
+        if (source !== undefined) {
+          if (dropped.has(source)) dropped.add(run.id);
           continue;
         }
         const own = messagesByRun.get(run.id) ?? [];
@@ -1325,6 +1356,9 @@ const make = Effect.gen(function* () {
         (
           [
             "run.updated",
+            "thread.metadata-updated",
+            "thread.archived",
+            "thread.settled",
             "thread.deleted",
             ...(input.untilOutput === true ? (["run.output-submitted"] as const) : []),
             // What delegated work reads besides runs: tasks and their
@@ -1349,14 +1383,23 @@ const make = Effect.gen(function* () {
             stored.event.type !== "run.updated" ||
             stored.event.payload.id === targetRunId ||
             (input.runId === undefined && stored.event.payload.ordinal < selectedRun.ordinal) ||
-            stored.event.payload.restartContinuationOfRunId !== undefined,
+            automaticSource(stored.event.payload) !== undefined,
         ),
       ),
       initial.pending
         ? Stream.fromEffect(orchestrator.awaitRestartContinuation(initial.run))
         : Stream.empty,
     ).pipe(
-      Stream.mapEffect(() => readRuns.pipe(Effect.flatMap(evaluate))),
+      Stream.mapEffect(() =>
+        Effect.gen(function* () {
+          let current = yield* readRuns.pipe(Effect.flatMap(evaluate));
+          while (current.pending && current.run.status === "failed") {
+            yield* orchestrator.awaitRestartContinuation(current.run);
+            current = yield* readRuns.pipe(Effect.flatMap(evaluate));
+          }
+          return current;
+        }),
+      ),
       Stream.filter((current) => current.settled),
       Stream.runHead,
       Effect.timeoutOption(Duration.millis(Math.max(1, input.timeoutMs))),
@@ -2217,6 +2260,7 @@ const make = Effect.gen(function* () {
     forceStopThread,
     awaitBackgroundTasks,
     getThreadEventSequence: orchestrator.getThreadEventSequence,
+    handoffLimitedLead: orchestrator.handoffLimitedLead,
     recoverDelegatedTask: orchestrator.recoverDelegatedTask,
     cancelDelegatedTask: orchestrator.cancelDelegatedTask,
     delegatedTaskResultPending: orchestrator.delegatedTaskResultPending,

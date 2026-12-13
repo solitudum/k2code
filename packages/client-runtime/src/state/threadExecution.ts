@@ -458,8 +458,9 @@ export function deriveResumableRunId(
       runtime?.lastErrorClass === "usage_limit" &&
       latestRootProviderFailure(run, projection.turnItems)?.class === "usage_limit");
   if (!resumable) return null;
-  // Without native resume the server can only resend a message the provider never received.
+  // A limited structured turn can continue with a prompt carrying its original output schema.
   if (
+    !(run.status === "failed" && run.outputSchema !== undefined) &&
     runProviderSession(projection, run)?.capabilities.turns.supportsNativeResume === false &&
     unsentManualContinuationSource({ manualContinuationOfRunId: run.id }, projection) === undefined
   ) {

@@ -1,3 +1,5 @@
+import { isFileAttachment } from "../../types";
+import { UserFileCard } from "./TimelineUserMessageRow";
 import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
 import {
   clearReadAloudHover,
@@ -91,6 +93,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             />
           </AssistantCitationSource>
         </div>
+        {row.message.attachments?.filter(isFileAttachment).map((file) => (
+          <UserFileCard key={file.id} file={file} copyMarkdown={undefined} />
+        ))}
         {!row.showAssistantMeta && row.projectedItem?.item.status === "interrupted" ? (
           <div className="mt-1.5 flex">
             <AssistantStatusBadge status="interrupted" />

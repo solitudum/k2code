@@ -14277,5 +14277,8 @@
   "4db74c50f48aa67f": "Entwirf das auf der Design-Leinwand: ",
   "47bca3b6bfacba11": "Design-Leinwand anzeigen",
   "34162805805d30c8": "Den Agenten auf der Design-Leinwand zeichnen lassen",
-  "cf9a7c662d8d7a9e": "Bitte den Agenten, etwas zu entwerfen, oder beginne eine Nachricht mit /design. Seine Boards erscheinen hier."
+  "cf9a7c662d8d7a9e": "Bitte den Agenten, etwas zu entwerfen, oder beginne eine Nachricht mit /design. Seine Boards erscheinen hier.",
+  "4543cc0fdd741548": "Modell bei Nutzungslimits wechseln",
+  "83f83b87507a17b6": "Bei 5 % Restkontingent oder wenn ein Limit die Arbeit stoppt, zu einem anderen aktivierten Modell wechseln. Es erhält einen Teil des Gesprächs und nutzt sein eigenes Kontingent. Ist keines verfügbar, geht es beim nächsten bekannten Zurücksetzen weiter. Teammitglieder und Prüfer veröffentlichen bei diesen Grenzwerten auch Fortschrittsberichte.",
+  "0b64f8043f1a8451": "Nutzungslimit erreicht. Setze den Thread fort, um mit den gespeicherten Ergebnissen weiterzuarbeiten."
 }

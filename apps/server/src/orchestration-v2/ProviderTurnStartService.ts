@@ -19,7 +19,6 @@ import {
   type OrchestrationV2RunAttempt,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-  type ProviderInstanceId,
   isDeliveredProviderTurn,
   parseGoalCommand,
   RunId,
@@ -77,6 +76,8 @@ import {
   withInlineContext,
 } from "./ContextHandoffDelivery.ts";
 import { isProviderCommand, outputInstructions } from "./runOutput.ts";
+import * as UsageLimitReport from "./usageLimitReport.ts";
+import { leadContinuationDetails, recoveryEffects, startFailure } from "./leadHandoff.ts";
 import { threadTeamBrief } from "./threadTeam.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -435,13 +436,6 @@ export const layer: Layer.Layer<
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const serverSettings = yield* ServerSettings.ServerSettingsService;
-    const providerDisplayNames = serverSettings.getSettings.pipe(
-      Effect.map(
-        (settings) => (instanceId: ProviderInstanceId) =>
-          settings.providerInstances[instanceId]?.displayName,
-      ),
-      Effect.orElseSucceed(() => () => undefined),
-    );
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
@@ -690,6 +684,12 @@ export const layer: Layer.Layer<
           activeAttemptId: attempt.id,
           expectedStatus: "starting",
           events,
+          effects:
+            status === "failed" &&
+            input.item.type === "error" &&
+            input.item.failure.class === "usage_limit"
+              ? yield* recoveryEffects(serverSettings, run)
+              : [],
         });
         // A steering restart that cannot start still ends a run whose earlier turns counted.
         if (written.committed) {
@@ -940,7 +940,7 @@ export const layer: Layer.Layer<
             item: {
               type: "error",
               title: failed.title,
-              failure: makeProviderFailure({
+              failure: yield* startFailure(serverSettings, {
                 cause: failed.error,
                 message: failed.message ?? startFailureMessage(failed.error),
                 class: "provider_error",
@@ -1472,13 +1472,42 @@ export const layer: Layer.Layer<
       });
       let effectiveHandoffs = handoffs;
       let resumeFellBack = false;
-      const messageText = withMessageSenderNote(
-        providerMessage,
-        projectComposerContextForProvider({
-          text: providerMessage.text,
-          records: providerMessage.context?.records ?? [],
-        }),
-      );
+      const failed =
+        manualResume && unsentResumeMessage === undefined
+          ? projection.runs.find(
+              (entry) => entry.id === run.manualContinuationOfRunId && entry.status === "failed",
+            )
+          : undefined;
+      const leadHandoff =
+        failed !== undefined &&
+        ((message.createdBy === "system" && message.creationSource === "server") ||
+          (run.outputSchema !== undefined && failed.providerInstanceId !== run.providerInstanceId));
+      const promptedResume =
+        leadHandoff ||
+        (failed !== undefined &&
+          run.outputSchema !== undefined &&
+          (session.resumeTurn === undefined ||
+            !session.providerSession.capabilities.turns.supportsNativeResume));
+      const continuation = leadHandoff
+        ? yield* leadContinuationDetails(projectionStore, failed, run, projection.runs, handoffs)
+        : "";
+      const progress =
+        leadHandoff &&
+        (projection.thread.lineage.relationshipToParent === "subagent" ||
+          projection.thread.id.startsWith("crossreview:"))
+          ? yield* UsageLimitReport.progress(projectionStore, failed).pipe(
+              Effect.orElseSucceed(() => ""),
+            )
+          : "";
+      const messageText = promptedResume
+        ? [continuation, progress, RESUME_PROMPT].filter(Boolean).join("\n\n")
+        : withMessageSenderNote(
+            providerMessage,
+            projectComposerContextForProvider({
+              text: providerMessage.text,
+              records: providerMessage.context?.records ?? [],
+            }),
+          );
       const slashCommand = isSlashCommandMessage(providerMessage);
       const goalDriver =
         session.driver === "codex" ||
@@ -1486,12 +1515,25 @@ export const layer: Layer.Layer<
         session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
       // A lead without MCP tools has no delegate_task to hand work over with.
-      const teamBrief =
-        slashCommand ||
-        (projection.thread.team?.length ?? 0) === 0 ||
-        !session.providerSession.capabilities.tools.supportsMcpTools
-          ? undefined
-          : threadTeamBrief(projection.thread, yield* providerDisplayNames);
+      let teamBrief: string | undefined;
+      if (
+        !slashCommand &&
+        projection.thread.team?.length &&
+        session.providerSession.capabilities.tools.supportsMcpTools
+      ) {
+        const settings = yield* serverSettings.getSettings.pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+        const team = run.promotedTeamMember
+          ? projection.thread.team.filter(
+              (member) => !modelSelectionsEqual(member, run.modelSelection),
+            )
+          : projection.thread.team;
+        teamBrief = threadTeamBrief(
+          { team, lineage: projection.thread.lineage },
+          (id) => settings?.providerInstances[id]?.displayName,
+        );
+      }
       const requestedText =
         teamBrief === undefined ? messageText : `${messageText}\n\n${teamBrief}`;
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
@@ -2455,6 +2497,7 @@ export const layer: Layer.Layer<
       // Pending context turns the resume into a prompted turn, which needs no native resume.
       if (
         manualResume &&
+        !promptedResume &&
         unsentResumeMessage === undefined &&
         session.resumeTurn === undefined &&
         !carriesPendingContext
@@ -2985,7 +3028,7 @@ export const layer: Layer.Layer<
               .filter((turn) => turn.providerThreadId === providerThread.id)
               .map((turn) => turn.ordinal),
           ) + 1,
-        resume: manualResume && unsentResumeMessage === undefined,
+        resume: manualResume && !promptedResume && unsentResumeMessage === undefined,
         nativeThreadHasTurns:
           nativeInputRunIds.size > 0 ||
           (legacyInputRunIds.size > 0 &&
