@@ -49,7 +49,6 @@ import * as CrossReview from "../../crossReview/CrossReviewService.ts";
 import * as CrossReviewStore from "../../crossReview/CrossReviewStore.ts";
 import * as Receipt from "../CommandReceiptStore.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { ServerConfig } from "../../config.ts";
 import { resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
 import * as WorkspaceFileSystem from "../../workspace/WorkspaceFileSystem.ts";
@@ -5443,10 +5442,17 @@ describe("orchestration v2 provider switching", () => {
       const settings = {
         autoHandoffLimitedLeads: mode !== "disabled" && mode !== "startup-disabled",
       };
+      const name = "quota-recovery";
+      const serverConfig = yield* ProviderReplayHarness.makeReplayServerConfig(name).pipe(
+        Effect.provide(NodeServices.layer),
+      );
       const layer = ThreadManagement.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
-            ProviderReplayHarness.layerWithRegistry({ name: "quota-recovery" }, registry, settings),
+            ProviderReplayHarness.layerWithRegistry({ name }, registry, {
+              ...settings,
+              serverConfig,
+            }),
             CrossReviewStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
             ServerSettings.layerTest(settings),
             Receipt.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
@@ -5616,7 +5622,7 @@ describe("orchestration v2 provider switching", () => {
           assert.equal(reports.length, 2);
           assert.include(reports[0]!.text, "5%");
           assert.include(reports[1]!.text, "Usage limit reached");
-          const { attachmentsDir } = yield* ServerConfig;
+          const { attachmentsDir } = serverConfig;
           const fs = yield* FileSystem.FileSystem;
           for (const report of reports) {
             const attachment = report.attachments[0]!;
