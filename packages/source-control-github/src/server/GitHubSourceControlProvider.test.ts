@@ -293,7 +293,7 @@ describe("GitHubSourceControlProvider repository resolution", () => {
       }),
   );
 
-  it.effect("reads the repository gh would pick from the remotes", () => {
+  it.effect("prefers origin over upstream when no gh-resolved mark is set", () => {
     const paths: string[] = [];
     const { layer } = harness({
       remotes: remotesOutput(
@@ -305,9 +305,9 @@ describe("GitHubSourceControlProvider repository resolution", () => {
           Effect.sync(() => {
             paths.push(`${input.host} ${input.path}`);
             return restResponse({
-              full_name: "acme/web",
-              html_url: "https://github.com/acme/web",
-              ssh_url: "git@github.com:acme/web.git",
+              full_name: "me/web",
+              html_url: "https://github.com/me/web",
+              ssh_url: "git@github.com:me/web.git",
               default_branch: "trunk\u00a0",
             });
           }),
@@ -316,7 +316,7 @@ describe("GitHubSourceControlProvider repository resolution", () => {
     return Effect.gen(function* () {
       const gh = yield* GitHubSourceControlProvider.make;
       assert.strictEqual(yield* gh.getDefaultBranch({ cwd: "/repo" }), "trunk\u00a0");
-      assert.deepStrictEqual(paths, ["github.com repos/acme/web"]);
+      assert.deepStrictEqual(paths, ["github.com repos/me/web"]);
     }).pipe(Effect.provide(layer));
   });
 
@@ -554,54 +554,58 @@ describe("GitHubSourceControlProvider.getChangeRequest", () => {
 });
 
 describe("GitHubSourceControlProvider writes", () => {
-  it.effect("creates a cross-repository pull request with an owner:branch head", () => {
-    const requests: Array<GitHubRest.GitHubRestInput> = [];
-    const { layer } = harness({
-      remotes: remotesOutput(
-        ["origin", "git@github.com:me/web.git"],
-        ["upstream", "git@github.com:acme/web.git"],
-      ),
-      api: {
-        rest: (input) =>
-          Effect.sync(() => {
-            requests.push(input);
-            return restResponse({ number: 1 }, 201);
-          }),
-      },
-    });
-    return Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const bodyFile = yield* fs.makeTempFileScoped({ suffix: ".md" });
-      yield* fs.writeFileString(bodyFile, "Body");
-      const gh = yield* GitHubSourceControlProvider.make;
-      yield* gh.createChangeRequest({
-        cwd: "/repo",
-        baseRefName: "main",
-        headSelector: "me:feature",
-        title: "Title",
-        bodyFile,
+  it.effect(
+    "creates a cross-repository pull request with an owner:branch head when upstream is marked default",
+    () => {
+      const requests: Array<GitHubRest.GitHubRestInput> = [];
+      const { layer } = harness({
+        remotes: remotesOutput(
+          ["origin", "git@github.com:me/web.git"],
+          ["upstream", "git@github.com:acme/web.git"],
+        ),
+        resolved: "remote.upstream.gh-resolved base",
+        api: {
+          rest: (input) =>
+            Effect.sync(() => {
+              requests.push(input);
+              return restResponse({ number: 1 }, 201);
+            }),
+        },
       });
-      assert.strictEqual(requests[0]!.method, "POST");
-      assert.strictEqual(requests[0]!.path, "repos/acme/web/pulls");
-      assert.strictEqual(requests[0]!.allowReserve, true);
-      assert.deepStrictEqual(requests[0]!.body, {
-        base: "main",
-        head: "me:feature",
-        title: "Title",
-        body: "Body",
-        maintainer_can_modify: true,
-      });
-      yield* gh.createChangeRequest({
-        cwd: "/repo",
-        baseRefName: "main",
-        headSelector: "me:feature",
-        title: "Title",
-        bodyFile,
-        draft: true,
-      });
-      assert.strictEqual((requests[1]!.body as { draft?: unknown }).draft, true);
-    }).pipe(Effect.provide(Layer.merge(layer, NodeServices.layer)));
-  });
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const bodyFile = yield* fs.makeTempFileScoped({ suffix: ".md" });
+        yield* fs.writeFileString(bodyFile, "Body");
+        const gh = yield* GitHubSourceControlProvider.make;
+        yield* gh.createChangeRequest({
+          cwd: "/repo",
+          baseRefName: "main",
+          headSelector: "me:feature",
+          title: "Title",
+          bodyFile,
+        });
+        assert.strictEqual(requests[0]!.method, "POST");
+        assert.strictEqual(requests[0]!.path, "repos/acme/web/pulls");
+        assert.strictEqual(requests[0]!.allowReserve, true);
+        assert.deepStrictEqual(requests[0]!.body, {
+          base: "main",
+          head: "me:feature",
+          title: "Title",
+          body: "Body",
+          maintainer_can_modify: true,
+        });
+        yield* gh.createChangeRequest({
+          cwd: "/repo",
+          baseRefName: "main",
+          headSelector: "me:feature",
+          title: "Title",
+          bodyFile,
+          draft: true,
+        });
+        assert.strictEqual((requests[1]!.body as { draft?: unknown }).draft, true);
+      }).pipe(Effect.provide(Layer.merge(layer, NodeServices.layer)));
+    },
+  );
 
   it.effect("creates a repository under an organization the viewer is not", () => {
     const requests: Array<string> = [];
@@ -1013,7 +1017,16 @@ it.live.each(["git@code.example.test:team/project.git"])(
   },
 );
 
-it.effect.each([{ host: "github.com", resolved: "", envRepository: "", expected: "acme/web" }])(
+it.effect.each([
+  { host: "github.com", resolved: "", envRepository: "", expected: "me/web" },
+  {
+    host: "github.com",
+    resolved: "remote.upstream.gh-resolved base",
+    envRepository: "",
+    expected: "acme/web",
+  },
+  { host: "github.com", resolved: "", envRepository: "acme/web", expected: "acme/web" },
+])(
   "preserves repository precedence on $host: $resolved $envRepository",
   ({ host, resolved, envRepository, expected }) => {
     const targets: string[] = [];
