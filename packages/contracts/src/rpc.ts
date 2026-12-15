@@ -505,6 +505,7 @@ import {
 } from "./crossReview.ts";
 import {
   DesignBoard,
+  DesignEditStyleInput,
   DesignEditTextInput,
   DesignError,
   DesignMoveBoardInput,
@@ -726,6 +727,7 @@ export const WS_METHODS = {
 
   designSubscribeThread: "design.subscribeThread",
   designEditText: "design.editText",
+  designEditStyle: "design.editStyle",
   designMoveBoard: "design.moveBoard",
   designRemoveBoard: "design.removeBoard",
 
@@ -2683,6 +2685,12 @@ const WsDesignEditTextRpc = Rpc.make(WS_METHODS.designEditText, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignEditStyleRpc = Rpc.make(WS_METHODS.designEditStyle, {
+  payload: DesignEditStyleInput,
+  success: DesignBoard,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsDesignMoveBoardRpc = Rpc.make(WS_METHODS.designMoveBoard, {
   payload: DesignMoveBoardInput,
   success: DesignBoard,
@@ -2894,6 +2902,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewRespondRpc,
   WsDesignSubscribeThreadRpc,
   WsDesignEditTextRpc,
+  WsDesignEditStyleRpc,
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
   WsScheduledTasksSubscribeRpc,

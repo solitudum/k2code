@@ -134,6 +134,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.crossReviewRespond]: "crossReview",
   [WS_METHODS.designSubscribeThread]: "design",
   [WS_METHODS.designEditText]: "design",
+  [WS_METHODS.designEditStyle]: "design",
   [WS_METHODS.designMoveBoard]: "design",
   [WS_METHODS.designRemoveBoard]: "design",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",

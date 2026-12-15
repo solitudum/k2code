@@ -14017,5 +14017,20 @@
   "cf9a7c662d8d7a9e": "Ask the agent to design something, or start a message with /design. Its boards appear here.",
   "4543cc0fdd741548": "Switch models at usage limits",
   "83f83b87507a17b6": "At 5% left or when a limit stops work, switch to another enabled model. It receives part of the conversation and uses its own quota. If none is available, resume at the next known reset. Team members and reviewers also post progress reports at these limits.",
-  "0b64f8043f1a8451": "Usage limit reached. Resume the thread to continue with the saved findings."
+  "0b64f8043f1a8451": "Usage limit reached. Resume the thread to continue with the saved findings.",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Updated shared styles and icons",
+        "declined": "Declined to update shared styles and icons",
+        "failed": "Failed to update shared styles and icons",
+        "inProgress": "Updating shared styles and icons",
+        "other": "Updating shared styles and icons",
+        "stopped": "Stopped updating shared styles and icons"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Update shared styles and icons"
 }

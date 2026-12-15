@@ -6,6 +6,7 @@ import {
   type DesignBoard,
   type DesignBoardId,
   type DesignSelectedElement,
+  type DesignStyleChange,
   type EnvironmentId,
   type PreviewAnnotationPayload,
   type ScopedThreadRef,
@@ -24,6 +25,7 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
 import { useDesignBoards } from "~/state/design";
@@ -46,8 +48,10 @@ import { toastManager } from "../ui/toast";
 import { DesignBoardHoverActions } from "./DesignBoardActions";
 import { DesignBoardFullscreen } from "./DesignBoardFullscreen";
 import { DesignElementActions } from "./DesignElementActions";
+import { DesignFormatBar } from "./DesignFormatBar";
 import {
   applyWheel,
+  boardLabel,
   boardPointInView,
   type CanvasSize,
   type CanvasView,
@@ -67,9 +71,6 @@ import {
 } from "./designExport.logic";
 import { DesignSnapGuides } from "./DesignSnapGuides";
 import { useDesignBoardLayout } from "./useDesignBoardLayout";
-
-const LABEL_HEIGHT = 30;
-const MIN_LABEL_WIDTH = 128;
 
 const ownRevisionKey = (surface: DesignSurface, boardId: DesignBoardId) => `${surface}:${boardId}`;
 
@@ -128,6 +129,7 @@ function DesignCanvas(props: {
   const fullscreenFocusRef = useRef<(() => void) | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const editText = useAtomCommand(serverEnvironment.editDesignText, { reportFailure: false });
+  const editStyle = useAtomCommand(serverEnvironment.editDesignStyle, { reportFailure: false });
   const removeBoard = useAtomCommand(serverEnvironment.removeDesignBoard, { reportFailure: false });
   const canWrite = useAtomValue(
     serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId),
@@ -170,30 +172,40 @@ function DesignCanvas(props: {
   const reportFailure = (title: string, description: string) =>
     toastManager.add({ type: "error", title, description });
 
-  const saveText = async (
+  // A board's edits save one at a time, each on the revision the previous one produced, so quick
+  // successive changes don't refuse one another as stale.
+  const saving = useRef(new Map<string, Promise<void>>());
+  const savedRevisions = useRef(new Map<string, number>());
+  const lastEdited = useRef<{ surface: DesignSurface; boardId: DesignBoardId } | null>(null);
+
+  const saveEdit = (
     surface: DesignSurface,
     boardId: DesignBoardId,
-    revision: number,
-    elementId: string,
-    text: string,
+    frameRevision: number,
+    failureTitle: string,
+    send: (revision: number) => ReturnType<typeof editText> | ReturnType<typeof editStyle>,
   ) => {
-    markOwn(surface, boardId, revision + 1, true);
-    const result = await editText({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, boardId, revision, elementId, text },
-    });
-    if (result._tag === "Success") {
-      postToDesignFrame(frameOf(boardId, surface), {
-        type: "revision",
-        revision: result.value.revision,
-      });
-      return;
-    }
-    markOwn(surface, boardId, revision + 1, false);
-    setReloads((current) => new Map(current).set(boardId, (current.get(boardId) ?? 0) + 1));
-    if (isAtomCommandInterrupted(result)) return;
-    const error = squashAtomCommandFailure(result);
-    reportFailure(gt`Text not saved`, error instanceof Error ? error.message : String(error));
+    const key = ownRevisionKey(surface, boardId);
+    lastEdited.current = { surface, boardId };
+    const run = async () => {
+      const revision = Math.max(frameRevision, savedRevisions.current.get(key) ?? 0);
+      markOwn(surface, boardId, revision + 1, true);
+      const result = await send(revision);
+      if (result._tag === "Success") {
+        savedRevisions.current.set(key, result.value.revision);
+        postToDesignFrame(frameOf(boardId, surface), {
+          type: "revision",
+          revision: result.value.revision,
+        });
+        return;
+      }
+      markOwn(surface, boardId, revision + 1, false);
+      setReloads((current) => new Map(current).set(boardId, (current.get(boardId) ?? 0) + 1));
+      if (isAtomCommandInterrupted(result)) return;
+      const error = squashAtomCommandFailure(result);
+      reportFailure(failureTitle, error instanceof Error ? error.message : String(error));
+    };
+    saving.current.set(key, (saving.current.get(key) ?? Promise.resolve()).then(run));
   };
 
   const onBridgeMessage = useEffectEvent((event: MessageEvent) => {
@@ -251,7 +263,34 @@ function DesignCanvas(props: {
         return;
       case "edit":
         if (canWrite) {
-          void saveText(entry.surface, board.id, message.revision, message.elementId, message.text);
+          saveEdit(entry.surface, board.id, message.revision, gt`Text not saved`, (revision) =>
+            editText({
+              environmentId: threadRef.environmentId,
+              input: {
+                threadId: threadRef.threadId,
+                boardId: board.id,
+                revision,
+                elementId: message.elementId,
+                text: message.text,
+              },
+            }),
+          );
+        }
+        return;
+      case "style":
+        if (canWrite) {
+          saveEdit(entry.surface, board.id, message.revision, gt`Style not saved`, (revision) =>
+            editStyle({
+              environmentId: threadRef.environmentId,
+              input: {
+                threadId: threadRef.threadId,
+                boardId: board.id,
+                revision,
+                elementId: message.elementId,
+                changes: message.changes,
+              },
+            }),
+          );
         }
         return;
     }
@@ -419,6 +458,30 @@ function DesignCanvas(props: {
     }
   };
 
+  const postToSelection = (surface: DesignSurface, message: Record<string, unknown>) => {
+    const active = surface === "fullscreen" ? fullscreenSelection : selection;
+    if (active === null) return;
+    postToDesignFrame(frameOf(active.boardId, surface), {
+      ...message,
+      elementId: active.element.id,
+    });
+  };
+
+  const applyStyle = (surface: DesignSurface, changes: ReadonlyArray<DesignStyleChange>) =>
+    postToSelection(surface, { type: "style", changes });
+
+  // Undo and redo reach the board last edited; inside a board's frame its own bridge handles them.
+  const forwardHistoryKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const key = event.key.toLowerCase();
+    if (!(event.metaKey || event.ctrlKey) || (key !== "z" && key !== "y")) return;
+    if (!canWrite || lastEdited.current === null || isEditableFocused(event.target)) return;
+    event.preventDefault();
+    const { surface, boardId } = lastEdited.current;
+    postToDesignFrame(frameOf(boardId, surface), {
+      type: key === "y" || event.shiftKey ? "redo" : "undo",
+    });
+  };
+
   const activeSelection =
     selection !== null &&
     !selection.editing &&
@@ -467,6 +530,7 @@ function DesignCanvas(props: {
         backgroundPosition: `${shown.x}px ${shown.y}px`,
       }}
       onPointerDown={startPan}
+      onKeyDown={forwardHistoryKey}
     >
       <div
         className={cn(
@@ -497,11 +561,13 @@ function DesignCanvas(props: {
       <DesignSnapGuides guides={guides} view={shown} />
       {placed.map((board) => {
         const corner = boardPointInView(shown, board, { x: 0, y: 0 });
+        const label = boardLabel(board, placed, shown.zoom);
         return (
           <div
             key={board.id}
             className={cn(
-              "group absolute flex touch-none items-center gap-1 px-0.5 pb-0.5 text-muted-foreground text-xs",
+              "group absolute flex touch-none items-center gap-1 px-0.5 text-muted-foreground text-xs",
+              label.showTitle && "pb-0.5",
               canWrite &&
                 (draggingBoardId === board.id
                   ? "cursor-grabbing text-foreground"
@@ -510,13 +576,13 @@ function DesignCanvas(props: {
             )}
             style={{
               left: corner.x,
-              top: corner.y - LABEL_HEIGHT,
-              height: LABEL_HEIGHT,
-              width: Math.max(board.width * shown.zoom, MIN_LABEL_WIDTH),
+              top: corner.y - label.height,
+              height: label.height,
+              width: label.width,
             }}
             onPointerDown={(event) => startMove(board, event, shown)}
           >
-            {canWrite ? (
+            {canWrite && label.showGrip ? (
               <GripVerticalIcon
                 className={cn(
                   "size-3 shrink-0 transition-opacity",
@@ -527,11 +593,22 @@ function DesignCanvas(props: {
                 aria-hidden="true"
               />
             ) : null}
-            <SharedTooltipTrigger render={<span className="truncate" />} label={board.title}>
-              {board.title}
+            {/* Too small for its title, the strip still names its board on hover. */}
+            <SharedTooltipTrigger
+              render={
+                <span
+                  className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
+                />
+              }
+              label={board.title}
+            >
+              {label.showTitle ? board.title : null}
             </SharedTooltipTrigger>
             <span
-              className="absolute end-0 bottom-0.5 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:opacity-100 has-focus-visible:opacity-100 has-data-popup-open:opacity-100"
+              className={cn(
+                "pointer-events-none absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100",
+                label.actionsInside ? "bottom-0.5" : "bottom-full",
+              )}
               onPointerDown={(event) => event.stopPropagation()}
             >
               <DesignBoardHoverActions
@@ -555,6 +632,7 @@ function DesignCanvas(props: {
           element={activeSelection.element}
           left={selectionLayout.actions.left}
           top={selectionLayout.actions.top}
+          onSelectParent={() => postToSelection("canvas", { type: "parent" })}
         />
       ) : null}
       {activeSelection !== null && selectionLayout !== null && selectionLayout.comment !== null ? (
@@ -564,6 +642,7 @@ function DesignCanvas(props: {
           left={selectionLayout.comment.left}
           top={selectionLayout.comment.top}
           onSubmit={addComment}
+          onStyle={(changes) => applyStyle("canvas", changes)}
           onCancel={() => {
             postToDesignFrame(frameOf(activeSelection.board.id, "canvas"), {
               type: "select",
@@ -660,6 +739,7 @@ function DesignCanvas(props: {
                   addComment(comment, "fullscreen");
                   fullscreenFocusRef.current?.();
                 }}
+                onStyle={(changes) => applyStyle("fullscreen", changes)}
                 onCancel={() => {
                   cancelFullscreenSelection();
                   fullscreenFocusRef.current?.();
@@ -672,6 +752,7 @@ function DesignCanvas(props: {
             setFullscreenBoardId(nextBoardId);
           }}
           onCancelSelection={cancelFullscreenSelection}
+          onSelectParent={() => postToSelection("fullscreen", { type: "parent" })}
           onClose={() => {
             setFullscreenSelection(null);
             setFullscreenBoardId(null);
@@ -838,6 +919,7 @@ function DesignCommentBox(props: {
   readonly left: number;
   readonly top: number;
   readonly onSubmit: (comment: string) => void;
+  readonly onStyle: (changes: ReadonlyArray<DesignStyleChange>) => void;
   readonly onCancel: () => void;
 }) {
   const gt = useGT();
@@ -855,6 +937,10 @@ function DesignCommentBox(props: {
         <span className="font-mono">{props.element.tagName}</span>
         {props.element.text === "" ? null : ` · ${props.element.text}`}
       </div>
+      {/* An older server's boards don't report styles, and can't save them either. */}
+      {props.element.style === undefined ? null : (
+        <DesignFormatBar style={props.element.style} onChange={props.onStyle} />
+      )}
       <Textarea
         size="sm"
         value={comment}
