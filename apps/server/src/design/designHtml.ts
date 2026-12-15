@@ -1,4 +1,10 @@
-import { DESIGN_BRIDGE_TAG } from "@t3tools/contracts";
+import {
+  DESIGN_BRIDGE_TAG,
+  DESIGN_STYLE_PROPERTIES,
+  DesignEditStyleInput,
+  type DesignStyleChange,
+} from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import {
   type DefaultTreeAdapterTypes,
   defaultTreeAdapter,
@@ -84,6 +90,77 @@ export const replaceElementText = (
   };
 };
 
+const isStyleChanges = Schema.is(DesignEditStyleInput.fields.changes);
+
+function* styleDeclarations(style: string) {
+  let start = 0;
+  let depth = 0;
+  let quote = "";
+  for (let i = 0; i < style.length; i++) {
+    const char = style[i];
+    if (char === "\\") {
+      i++;
+    } else if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === "(") {
+      depth++;
+    } else if (char === ")" && depth > 0) {
+      depth--;
+    } else if (char === ";" && depth === 0) {
+      yield style.slice(start, i);
+      start = i + 1;
+    }
+  }
+  yield style.slice(start);
+}
+
+export const replaceElementStyle = (
+  source: string,
+  elementId: string,
+  changes: ReadonlyArray<DesignStyleChange>,
+): TextEditResult => {
+  const element = sourceElements(parseSource(source))[Number(elementId)];
+  if (element === undefined) return { ok: false, problem: "That element is no longer there." };
+  const location = element.sourceCodeLocation;
+  if (
+    !location?.startTag ||
+    element.tagName === "html" ||
+    element.tagName === "head" ||
+    NOT_TEXT_TAGS.has(element.tagName) ||
+    insideHead(element)
+  ) {
+    return { ok: false, problem: "This element cannot be styled in place." };
+  }
+  if (!isStyleChanges(changes)) {
+    return { ok: false, problem: "The requested style changes are invalid." };
+  }
+
+  const style = element.attrs.find((attr) => attr.name === "style")?.value ?? "";
+  const replaced = new Set<string>(changes.map((change) => change.property));
+  const declarations: string[] = [];
+  for (const declaration of styleDeclarations(style)) {
+    const colon = declaration.indexOf(":");
+    if (colon === -1) continue;
+    const property = declaration.slice(0, colon).trim();
+    if (!replaced.has(property.toLowerCase())) {
+      declarations.push(`${property}: ${declaration.slice(colon + 1).trim()}`);
+    }
+  }
+  for (const { property, value } of changes) {
+    if (value !== null) declarations.push(`${property}: ${value}`);
+  }
+
+  const styleLocation = location.attrs?.style;
+  const start =
+    styleLocation?.startOffset ?? location.startTag.startOffset + 1 + element.tagName.length;
+  const end = styleLocation?.endOffset ?? start;
+  const escaped = declarations.join("; ").replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  const attribute = escaped ? `${styleLocation ? "" : " "}style="${escaped}"` : "";
+  return { ok: true, source: source.slice(0, start) + attribute + source.slice(end) };
+};
+
 const findChild = (node: ParentNode, tagName: string) =>
   node.childNodes.find((child): child is Element => isElement(child) && child.tagName === tagName);
 
@@ -147,27 +224,40 @@ export const boardContentSecurityPolicy = (nonce: string | null) =>
 
 const bridgeScript = (revision: number) => `(() => {
   const TAG = ${JSON.stringify(DESIGN_BRIDGE_TAG)};
+  const PROPERTIES = ${JSON.stringify(DESIGN_STYLE_PROPERTIES)};
+  const SAFE_VALUE = /^[\\w\\s#(),.%+-]{1,64}$/;
+  const STYLE_KEYS = ["fontWeight", "fontStyle", "textDecorationLine", "textAlign", "fontSize", "color", "backgroundColor"];
   let revision = ${revision};
   const locked = new URLSearchParams(location.search).has("ro");
   let hovered = null, selected = null, editing = null, original = "";
+  const undos = [], redos = [];
   const post = (message) => parent.postMessage({ [TAG]: 1, revision, ...message }, "*");
   const style = document.createElement("style");
   style.textContent = "[data-k2-hover],[data-k2-selected],[data-k2-editing]{--k2-px:calc(1px / var(--k2-zoom, 1));outline-offset:var(--k2-px)}[data-k2-hover]{outline:var(--k2-px) solid #3b82f6!important}[data-k2-selected]{outline:calc(2 * var(--k2-px)) solid #3b82f6!important}[data-k2-editing]{outline:calc(2 * var(--k2-px)) solid #f59e0b!important;cursor:text}html{overflow:hidden!important}";
   (document.head || document.documentElement).appendChild(style);
   const mark = (element, name, on) => { if (element) on ? element.setAttribute(name, "") : element.removeAttribute(name); };
-  const target = (node) => node instanceof Element ? node.closest("[data-k2-id]") : null;
+  const target = (node) => {
+    const element = node instanceof Element ? node.closest("[data-k2-id]") : null;
+    return element === document.documentElement ? null : element;
+  };
+  const byId = (id) => document.querySelector('[data-k2-id="' + CSS.escape(id) + '"]');
+  const idOf = (element) => element.getAttribute("data-k2-id");
   const describe = (element) => {
     const clone = element.cloneNode(true);
     for (const node of [clone, ...clone.querySelectorAll("*")]) {
       for (const name of node.getAttributeNames()) if (name.startsWith("data-k2-")) node.removeAttribute(name);
     }
     const box = element.getBoundingClientRect();
+    const computed = getComputedStyle(element);
+    const style = {};
+    for (const key of STYLE_KEYS) style[key] = String(computed[key] || "").slice(0, 64);
     return {
-      id: element.getAttribute("data-k2-id"),
+      id: idOf(element),
       tagName: element.tagName.toLowerCase(),
       text: (element.textContent || "").replace(/\\s+/g, " ").trim().slice(0, 500),
       html: clone.outerHTML.slice(0, 4000),
       editable: element.hasAttribute("data-k2-text"),
+      style,
       rect: { x: box.left, y: box.top, width: box.width, height: box.height },
     };
   };
@@ -176,6 +266,65 @@ const bridgeScript = (revision: number) => `(() => {
     selected = element;
     mark(selected, "data-k2-selected", true);
     if (notify) post({ type: "select", element: element ? describe(element) : null, editing: element !== null && element === editing });
+  };
+  // Each element under the pointer once, topmost first, so a repeated Alt-click walks down the stack.
+  const beneath = (x, y) => {
+    const stack = [];
+    for (const node of document.elementsFromPoint(x, y)) {
+      const element = target(node);
+      if (element && !stack.includes(element)) stack.push(element);
+    }
+    return stack.length === 0 ? null : stack[(stack.indexOf(selected) + 1) % stack.length];
+  };
+  const parentOf = (element) => target(element.parentElement);
+  const remember = (entry) => {
+    undos.push(entry);
+    if (undos.length > 100) undos.shift();
+    redos.length = 0;
+  };
+  const validChanges = (changes) => Array.isArray(changes) && changes.length > 0 && changes.every((change) =>
+    change && PROPERTIES.includes(change.property) && (change.value === null || (typeof change.value === "string" && SAFE_VALUE.test(change.value) && change.value.trim() !== "")));
+  const inlineStyle = (element, changes) => changes.map(({ property }) => {
+    const value = element.style.getPropertyValue(property).trim();
+    return { property, value: value === "" ? null : value };
+  });
+  const applyStyle = (element, changes) => {
+    for (const { property, value } of changes) {
+      if (value === null) element.style.removeProperty(property);
+      else element.style.setProperty(property, value);
+    }
+    if (element.getAttribute("style") === "") element.removeAttribute("style");
+  };
+  const restyle = (element, changes) => {
+    const before = inlineStyle(element, changes);
+    applyStyle(element, changes);
+    // A value written in a form the server refuses can't be restored, so older steps can't be either.
+    if (validChanges(before)) remember({ kind: "style", id: idOf(element), before, after: changes });
+    else { undos.length = 0; redos.length = 0; }
+    post({ type: "style", elementId: idOf(element), changes });
+    if (element === selected) select(element, true);
+  };
+  const retext = (element, text) => {
+    element.textContent = text;
+    post({ type: "edit", elementId: idOf(element), text });
+  };
+  const replay = (entry, undo) => {
+    const element = byId(entry.id);
+    if (!element) return false;
+    if (entry.kind === "text") {
+      if (!element.hasAttribute("data-k2-text")) return false;
+      retext(element, undo ? entry.before : entry.after);
+    } else {
+      const changes = undo ? entry.before : entry.after;
+      applyStyle(element, changes);
+      post({ type: "style", elementId: entry.id, changes });
+    }
+    select(element, true);
+    return true;
+  };
+  const step = (from, to, undo) => {
+    const entry = from.pop();
+    if (entry && replay(entry, undo)) to.push(entry);
   };
   const finish = () => {
     const element = editing;
@@ -189,8 +338,8 @@ const bridgeScript = (revision: number) => `(() => {
     const element = finish();
     const text = (element.textContent || "").replace(/[\\r\\n]+/g, " ");
     if (text !== original) {
-      element.textContent = text;
-      post({ type: "edit", elementId: element.getAttribute("data-k2-id"), text });
+      remember({ kind: "text", id: idOf(element), before: original.replace(/[\\r\\n]+/g, " "), after: text });
+      retext(element, text);
     }
     select(element, true);
   };
@@ -225,12 +374,13 @@ const bridgeScript = (revision: number) => `(() => {
     mark(hovered, "data-k2-hover", false);
     hovered = null;
   });
-  document.addEventListener("click", (event) => {
-    event.preventDefault();
-    if (editing && editing.contains(event.target)) return;
+  // Selects on pointerdown: a disabled control never receives a click.
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || (editing && editing.contains(event.target))) return;
     commit();
-    select(target(event.target), true);
+    select(event.altKey ? beneath(event.clientX, event.clientY) : target(event.target), true);
   }, true);
+  document.addEventListener("click", (event) => event.preventDefault(), true);
   document.addEventListener("dblclick", (event) => {
     const element = target(event.target);
     if (locked || !element || !element.hasAttribute("data-k2-text")) return;
@@ -245,7 +395,20 @@ const bridgeScript = (revision: number) => `(() => {
       else if (event.key === "Escape") { event.preventDefault(); cancel(); }
       return;
     }
+    const command = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    if (command && !locked && (key === "z" || key === "y")) {
+      event.preventDefault();
+      if (key === "y" || event.shiftKey) step(redos, undos, false);
+      else step(undos, redos, true);
+      return;
+    }
     if (event.key === "Escape") select(null, true);
+    if (event.key !== "Enter" || command || !selected) return;
+    event.preventDefault();
+    if (event.shiftKey) select(parentOf(selected) || selected, true);
+    else if (!locked && selected.hasAttribute("data-k2-text")) edit(selected);
+    else select(selected.querySelector("[data-k2-id]") || selected, true);
   }, true);
   addEventListener("wheel", (event) => {
     event.preventDefault();
@@ -257,9 +420,18 @@ const bridgeScript = (revision: number) => `(() => {
     if (data.type === "revision" && Number.isInteger(data.revision)) revision = data.revision;
     if (data.type === "zoom" && data.zoom > 0) document.documentElement.style.setProperty("--k2-zoom", String(data.zoom));
     if (data.type === "select") {
-      const element = typeof data.elementId === "string" ? document.querySelector('[data-k2-id="' + CSS.escape(data.elementId) + '"]') : null;
+      const element = typeof data.elementId === "string" ? byId(data.elementId) : null;
       if (!editing) select(element, false);
     }
+    if (editing) return;
+    if (data.type === "parent" && selected) select(parentOf(selected) || selected, true);
+    if (locked) return;
+    if (data.type === "style" && typeof data.elementId === "string" && validChanges(data.changes)) {
+      const element = byId(data.elementId);
+      if (element) restyle(element, data.changes);
+    }
+    if (data.type === "undo") step(undos, redos, true);
+    if (data.type === "redo") step(redos, undos, false);
   });
   post({ type: "ready" });
 })();`;

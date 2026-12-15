@@ -5,11 +5,11 @@ import {
   type DesignSelectedElement,
 } from "@t3tools/contracts";
 
-export const DESIGN_COMMENT_BOX_WIDTH = 280;
-const DESIGN_COMMENT_BOX_HEIGHT = 160;
+export const DESIGN_COMMENT_BOX_WIDTH = 300;
+const DESIGN_COMMENT_BOX_HEIGHT = 200;
 const DESIGN_COMMENT_BOX_GAP = 8;
 const DESIGN_OVERLAY_MARGIN = 8;
-export const DESIGN_ELEMENT_ACTIONS_WIDTH = 56;
+export const DESIGN_ELEMENT_ACTIONS_WIDTH = 82;
 export const DESIGN_ELEMENT_ACTIONS_HEIGHT = 30;
 const DESIGN_ELEMENT_ACTIONS_GAP = 6;
 
