@@ -1,7 +1,7 @@
 import type { RunId, ScopedThreadRef, ThreadLinkedPullRequest } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useEffect, useRef } from "react";
-import { useDiffPanelStore } from "../diffPanelStore";
+import { useDiffPanelSessionStore, useDiffPanelStore } from "../diffPanelStore";
 import {
   selectActiveRightPanelSurface,
   pullRequestSurface,
@@ -230,6 +230,10 @@ export function useProactivePanels(input: {
           : activeRunningTurnId,
     };
     if (diffAction !== "open" || newlyCompletedTurnId === null) return;
+    // Opening the branch diff would close time travel while the user is reading an earlier turn.
+    if (useDiffPanelSessionStore.getState().timeTravelThreadKey === scopedThreadKey(threadRef)) {
+      return;
+    }
     if (
       !panels.openProactive(
         threadRef,
