@@ -691,11 +691,13 @@ function CrossReviewDetailsDialog({
           <div className="space-y-6">
             {loop !== null && rulings.enabled ? (
               <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <ProjectFalseAlarms
-                    environmentId={threadRef.environmentId}
-                    projectId={loop.projectId}
-                  />
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <ProjectFalseAlarms
+                      environmentId={threadRef.environmentId}
+                      projectId={loop.projectId}
+                    />
+                  </div>
                   {rulings.disagreements.size > 0 ? (
                     <Button
                       size="xs"
@@ -710,12 +712,16 @@ function CrossReviewDetailsDialog({
                   ) : null}
                 </div>
                 {hasRulings ? (
-                  <p className="text-xs text-muted-foreground">
-                    {loop.phase === "finished"
-                      ? gt`Send rulings to start one follow-up turn without another review.`
-                      : gt`The agent must fix these findings on its next pass.`}{" "}
-                    <span className="font-mono">{[...rulings.pending.keys()].join(", ")}</span>
-                  </p>
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-medium">
+                      {gt`Pending rulings · ${{ findings: [...rulings.pending.keys()].join(", ") }}`}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {loop.phase === "finished"
+                        ? gt`Send rulings to start one follow-up turn without another review.`
+                        : gt`The agent must fix these findings on its next pass.`}
+                    </p>
+                  </div>
                 ) : null}
               </div>
             ) : null}
