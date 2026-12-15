@@ -12,6 +12,7 @@ const refused = (error: DesignError) =>
 const summary = (board: DesignBoard) => ({
   boardId: board.id,
   title: board.title,
+  styleSet: board.styleSet,
   revision: board.revision,
   x: board.x,
   y: board.y,
@@ -43,13 +44,28 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
       return { board: summary(board) };
     }),
   ),
+  design_shared: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const threadId = yield* callerThread("design_shared");
+      const design = yield* DesignService.DesignService;
+      const { set, boards } = yield* design
+        .saveStyleSet({ ...input, threadId, svg: input.svg ?? "" })
+        .pipe(Effect.mapError(refused));
+      return { set: DesignService.styleSetSummary(set), boards: boards.map(summary) };
+    }),
+  ),
   design_read: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const threadId = yield* callerThread("design_read");
       const design = yield* DesignService.DesignService;
+      if (input.styleSet !== undefined) {
+        return yield* design.readStyleSet(threadId, input.styleSet).pipe(Effect.mapError(refused));
+      }
       if (input.boardId === undefined) {
-        const boards = yield* design.listThread(threadId).pipe(Effect.mapError(refused));
-        return { boards: boards.map(summary) };
+        const { boards, sets, comments } = yield* design
+          .describeCanvas(threadId)
+          .pipe(Effect.mapError(refused));
+        return { boards: boards.map(summary), sets, comments };
       }
       const stored = yield* design.read(threadId, input.boardId).pipe(Effect.mapError(refused));
       return { board: summary(stored.board), html: stored.html };

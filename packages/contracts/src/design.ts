@@ -1,12 +1,20 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  isNonBlank,
+  IsoDateTime,
+  NonNegativeInt,
+  PositiveInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 export const DESIGN_BOARD_HTML_MAX_CHARS = 262_144;
 const DESIGN_BOARD_MAX_SIZE = 8_000;
 const DESIGN_BOARD_TITLE_MAX_CHARS = 120;
 export const DESIGN_BOARDS_PER_THREAD = 40;
 const DESIGN_TEXT_MAX_CHARS = 10_000;
+export const DESIGN_COMMENT_TEXT_MAX_CHARS = 2_000;
 const DESIGN_CANVAS_EXTENT = 1_000_000;
 
 export const DesignBoardId = TrimmedNonEmptyString.check(
@@ -14,6 +22,11 @@ export const DesignBoardId = TrimmedNonEmptyString.check(
   Schema.isPattern(/^[a-z0-9-]+$/),
 ).pipe(Schema.brand("DesignBoardId"));
 export type DesignBoardId = typeof DesignBoardId.Type;
+
+export const DesignStyleSetName = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,39}$/),
+);
+export type DesignStyleSetName = typeof DesignStyleSetName.Type;
 
 /** An element's position among the elements written in a board's source, in document order. */
 export const DesignElementId = Schema.String.check(Schema.isPattern(/^\d{1,6}$/));
@@ -32,6 +45,7 @@ export const DesignBoard = Schema.Struct({
   id: DesignBoardId,
   threadId: ThreadId,
   title: DesignBoardTitle,
+  styleSet: Schema.optional(DesignStyleSetName),
   x: DesignCanvasCoordinate,
   y: DesignCanvasCoordinate,
   width: DesignBoardSize,
@@ -42,6 +56,36 @@ export const DesignBoard = Schema.Struct({
   updatedAt: IsoDateTime,
 });
 export type DesignBoard = typeof DesignBoard.Type;
+
+const styleSetContent = {
+  name: DesignStyleSetName,
+  css: Schema.String.check(Schema.isMaxLength(DESIGN_BOARD_HTML_MAX_CHARS)),
+  svg: Schema.String.check(Schema.isMaxLength(DESIGN_BOARD_HTML_MAX_CHARS)),
+};
+
+export const DesignStyleSet = Schema.Struct({
+  ...styleSetContent,
+  revision: PositiveInt,
+  updatedAt: IsoDateTime,
+  boardIds: Schema.Array(DesignBoardId),
+});
+export type DesignStyleSet = typeof DesignStyleSet.Type;
+
+export const DesignSaveStyleSetInput = Schema.Struct({
+  threadId: ThreadId,
+  ...styleSetContent,
+  baseRevision: Schema.optional(PositiveInt),
+});
+export type DesignSaveStyleSetInput = typeof DesignSaveStyleSetInput.Type;
+
+export const DesignListStyleSetsResult = Schema.Struct({ sets: Schema.Array(DesignStyleSet) });
+export type DesignListStyleSetsResult = typeof DesignListStyleSetsResult.Type;
+
+export const DesignSaveStyleSetResult = Schema.Struct({
+  set: DesignStyleSet,
+  boards: Schema.Array(DesignBoard),
+});
+export type DesignSaveStyleSetResult = typeof DesignSaveStyleSetResult.Type;
 
 export const DesignThreadInput = Schema.Struct({ threadId: ThreadId });
 export type DesignThreadInput = typeof DesignThreadInput.Type;
@@ -67,6 +111,45 @@ export const applyDesignThreadEvent = (
 
 const boardTarget = { threadId: ThreadId, boardId: DesignBoardId } as const;
 
+export const DesignCommentId = Schema.String.check(Schema.isUUID());
+export type DesignCommentId = typeof DesignCommentId.Type;
+
+const DesignCommentStatus = Schema.Literals(["open", "resolved"]);
+export const DesignAddCommentInput = Schema.Struct({
+  ...boardTarget,
+  elementId: Schema.NullOr(DesignElementId),
+  /** Position on the board in CSS pixels. */
+  anchor: Schema.Struct({ x: NonNegativeInt, y: NonNegativeInt }),
+  elementTag: Schema.NullOr(Schema.String.check(Schema.isLowercased(), Schema.isMaxLength(32))),
+  elementText: Schema.String.check(Schema.isMaxLength(200)),
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(DESIGN_COMMENT_TEXT_MAX_CHARS)),
+});
+export type DesignAddCommentInput = typeof DesignAddCommentInput.Type;
+
+export const DesignComment = Schema.Struct({
+  id: DesignCommentId,
+  ...DesignAddCommentInput.fields,
+  status: DesignCommentStatus,
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+  resolvedAt: Schema.NullOr(IsoDateTime),
+  resolvedBy: Schema.NullOr(Schema.Literals(["user", "agent"])),
+});
+export type DesignComment = typeof DesignComment.Type;
+
+export const DesignListCommentsResult = Schema.Struct({ comments: Schema.Array(DesignComment) });
+export type DesignListCommentsResult = typeof DesignListCommentsResult.Type;
+
+const commentTarget = { threadId: ThreadId, commentId: DesignCommentId };
+export const DesignSetCommentStatusInput = Schema.Struct({
+  ...commentTarget,
+  status: DesignCommentStatus,
+});
+export type DesignSetCommentStatusInput = typeof DesignSetCommentStatusInput.Type;
+
+export const DesignRemoveCommentInput = Schema.Struct(commentTarget);
+export type DesignRemoveCommentInput = typeof DesignRemoveCommentInput.Type;
+
 export const DesignEditTextInput = Schema.Struct({
   ...boardTarget,
   /** The revision the user edited; a board changed since then refuses the edit. */
@@ -75,6 +158,44 @@ export const DesignEditTextInput = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(DESIGN_TEXT_MAX_CHARS)),
 });
 export type DesignEditTextInput = typeof DesignEditTextInput.Type;
+
+export const DESIGN_STYLE_PROPERTIES = [
+  "font-weight",
+  "font-style",
+  "text-decoration-line",
+  "text-align",
+  "font-size",
+  "color",
+  "background-color",
+] as const;
+export const DesignStyleProperty = Schema.Literals(DESIGN_STYLE_PROPERTIES);
+export type DesignStyleProperty = typeof DesignStyleProperty.Type;
+
+export const DesignStyleValue = Schema.String.check(
+  Schema.isMaxLength(64),
+  Schema.isPattern(/^[\w\s#(),.%+-]*$/),
+  isNonBlank,
+);
+export type DesignStyleValue = typeof DesignStyleValue.Type;
+
+export const DesignStyleChange = Schema.Struct({
+  property: DesignStyleProperty,
+  value: Schema.NullOr(DesignStyleValue),
+});
+export type DesignStyleChange = typeof DesignStyleChange.Type;
+
+const DesignStyleChanges = Schema.Array(DesignStyleChange).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(DESIGN_STYLE_PROPERTIES.length),
+);
+
+export const DesignEditStyleInput = Schema.Struct({
+  ...boardTarget,
+  revision: PositiveInt,
+  elementId: DesignElementId,
+  changes: DesignStyleChanges,
+});
+export type DesignEditStyleInput = typeof DesignEditStyleInput.Type;
 
 export const DesignMoveBoardInput = Schema.Struct({
   ...boardTarget,
@@ -103,6 +224,18 @@ export const DESIGN_BRIDGE_TAG = "k2-design";
 const FiniteNumber = Schema.Number.check(Schema.isFinite());
 const bridgeBase = { [DESIGN_BRIDGE_TAG]: Schema.Literal(1), revision: PositiveInt } as const;
 
+const ComputedStyleValue = Schema.String.check(Schema.isMaxLength(64));
+export const DesignElementStyle = Schema.Struct({
+  fontWeight: ComputedStyleValue,
+  fontStyle: ComputedStyleValue,
+  textDecorationLine: ComputedStyleValue,
+  textAlign: ComputedStyleValue,
+  fontSize: ComputedStyleValue,
+  color: ComputedStyleValue,
+  backgroundColor: ComputedStyleValue,
+});
+export type DesignElementStyle = typeof DesignElementStyle.Type;
+
 export const DesignSelectedElement = Schema.Struct({
   id: DesignElementId,
   tagName: Schema.String.check(Schema.isMaxLength(64)),
@@ -110,6 +243,7 @@ export const DesignSelectedElement = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(500)),
   html: Schema.String.check(Schema.isMaxLength(4_000)),
   editable: Schema.Boolean,
+  style: Schema.optional(DesignElementStyle),
   rect: Schema.Struct({
     x: FiniteNumber,
     y: FiniteNumber,
@@ -124,6 +258,13 @@ export const DesignBridgeMessage = Schema.Union([
   Schema.Struct({ ...bridgeBase, type: Schema.Literal("ready") }),
   Schema.Struct({
     ...bridgeBase,
+    type: Schema.Literal("size"),
+    width: NonNegativeInt,
+    height: NonNegativeInt,
+    viewportWidth: NonNegativeInt,
+  }),
+  Schema.Struct({
+    ...bridgeBase,
     type: Schema.Literal("select"),
     element: Schema.NullOr(DesignSelectedElement),
     editing: Schema.Boolean,
@@ -133,6 +274,12 @@ export const DesignBridgeMessage = Schema.Union([
     type: Schema.Literal("edit"),
     elementId: DesignElementId,
     text: Schema.String.check(Schema.isMaxLength(DESIGN_TEXT_MAX_CHARS)),
+  }),
+  Schema.Struct({
+    ...bridgeBase,
+    type: Schema.Literal("style"),
+    elementId: DesignElementId,
+    changes: DesignStyleChanges,
   }),
   Schema.Struct({
     ...bridgeBase,

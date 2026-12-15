@@ -14280,5 +14280,33 @@
   "cf9a7c662d8d7a9e": "Bitte den Agenten, etwas zu entwerfen, oder beginne eine Nachricht mit /design. Seine Boards erscheinen hier.",
   "4543cc0fdd741548": "Modell bei Nutzungslimits wechseln",
   "83f83b87507a17b6": "Bei 5 % Restkontingent oder wenn ein Limit die Arbeit stoppt, zu einem anderen aktivierten Modell wechseln. Es erhält einen Teil des Gesprächs und nutzt sein eigenes Kontingent. Ist keines verfügbar, geht es beim nächsten bekannten Zurücksetzen weiter. Teammitglieder und Prüfer veröffentlichen bei diesen Grenzwerten auch Fortschrittsberichte.",
-  "0b64f8043f1a8451": "Nutzungslimit erreicht. Setze den Thread fort, um mit den gespeicherten Ergebnissen weiterzuarbeiten."
+  "0b64f8043f1a8451": "Nutzungslimit erreicht. Setze den Thread fort, um mit den gespeicherten Ergebnissen weiterzuarbeiten.",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Gemeinsame Stile und Symbole aktualisiert",
+        "declined": "Aktualisieren der gemeinsamen Stile und Symbole abgelehnt",
+        "failed": "Gemeinsame Stile und Symbole konnten nicht aktualisiert werden",
+        "inProgress": "Gemeinsame Stile und Symbole werden aktualisiert",
+        "other": "Gemeinsame Stile und Symbole werden aktualisiert",
+        "stopped": "Aktualisieren der gemeinsamen Stile und Symbole abgebrochen"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Gemeinsame Stile und Symbole aktualisieren",
+  "3c0982f23d6585d5": "Board-Kommentare",
+  "2c6bce5e4a091a34": "Kommentar konnte nicht angeheftet werden",
+  "6996c4c957cc62ee": "Kommentar anheften",
+  "94f0b3680b688ecb": "Das Board hat sich geändert. Wähle das Element erneut aus.",
+  "06d3c607fe18e22b": "Kommentar konnte nicht aktualisiert werden",
+  "5f034790bab300d7": "Kommentar löschen?",
+  "cbf01bc3e2204614": "Kommentar konnte nicht gelöscht werden",
+  "e0f7d911da6fbef5": "Angehefteter Kommentar",
+  "66fb68c4ac3ddcdd": "Vom Agenten erledigt",
+  "2263d9174fc07d1d": "Erledigt",
+  "fa70d2a49fb3a393": "Erledigen",
+  "9f25feb90583ab95": "Wieder öffnen",
+  "4c349e084a563c19": "Hier gibt es noch keine Kommentare."
 }

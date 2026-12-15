@@ -1975,6 +1975,23 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Update\nUpdating\nUpdated\nshared styles and icons",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Updating shared styles and icons",
+            completed: "Updated shared styles and icons",
+            failed: "Failed to update shared styles and icons",
+            declined: "Declined to update shared styles and icons",
+            stopped: "Stopped updating shared styles and icons",
+            other: "Updating shared styles and icons",
+          },
+        )}`,
+    },
+  ],
+  [
     "Send\nSending\nSent\na message",
     {
       detail: ({ status }: { status: string }) =>

@@ -17,6 +17,14 @@ const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
 const FIT_PADDING = 56;
 const LINE_HEIGHT_PX = 16;
+const LABEL_MAX_HEIGHT = 30;
+const LABEL_MIN_HEIGHT = 6;
+const LABEL_CLEARANCE = 2;
+const TITLE_MIN_HEIGHT = 16;
+const TITLE_MIN_WIDTH = 40;
+const GRIP_MIN_HEIGHT = 12;
+// The hover actions are 140px wide; narrower strips float them above so the strip stays draggable.
+const ACTIONS_INSIDE_MIN_WIDTH = 156;
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 
@@ -83,6 +91,45 @@ export function boardPointInView(
   return {
     x: view.x + (board.x + point.x) * view.zoom,
     y: view.y + (board.y + point.y) * view.zoom,
+  };
+}
+
+type BoardBox = Pick<DesignBoard, "id" | "x" | "y" | "width" | "height">;
+
+export interface BoardLabel {
+  readonly width: number;
+  readonly height: number;
+  readonly showTitle: boolean;
+  readonly showGrip: boolean;
+  readonly actionsInside: boolean;
+}
+
+/**
+ * A board's title strip in view pixels: as wide as the board and no taller than the gap to the
+ * board above it, so zoomed-out labels never cover their neighbours.
+ */
+export function boardLabel(
+  board: BoardBox,
+  boards: ReadonlyArray<BoardBox>,
+  zoom: number,
+): BoardLabel {
+  let gap = Number.POSITIVE_INFINITY;
+  for (const other of boards) {
+    if (other.id === board.id || other.y >= board.y) continue;
+    if (other.x >= board.x + board.width || other.x + other.width <= board.x) continue;
+    gap = Math.min(gap, Math.max(0, board.y - (other.y + other.height)));
+  }
+  const width = board.width * zoom;
+  const height = Math.min(
+    LABEL_MAX_HEIGHT,
+    Math.max(LABEL_MIN_HEIGHT, gap * zoom - LABEL_CLEARANCE),
+  );
+  return {
+    width,
+    height,
+    showTitle: height >= TITLE_MIN_HEIGHT && width >= TITLE_MIN_WIDTH,
+    showGrip: height >= GRIP_MIN_HEIGHT,
+    actionsInside: width >= ACTIONS_INSIDE_MIN_WIDTH,
   };
 }
 

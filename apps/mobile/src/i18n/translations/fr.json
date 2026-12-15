@@ -14289,5 +14289,33 @@
   "cf9a7c662d8d7a9e": "Demandez à l’agent de concevoir quelque chose ou commencez un message par /design. Ses planches apparaissent ici.",
   "4543cc0fdd741548": "Changer de modèle à l’approche des limites",
   "83f83b87507a17b6": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, un autre modèle activé reçoit une partie de la conversation et utilise son propre quota. Si aucun n’est disponible, le travail reprend à la prochaine réinitialisation connue. Les membres de l’équipe et les réviseurs publient aussi un rapport d’avancement à ces seuils.",
-  "0b64f8043f1a8451": "Limite d’utilisation atteinte. Reprenez le fil pour continuer avec les résultats enregistrés."
+  "0b64f8043f1a8451": "Limite d’utilisation atteinte. Reprenez le fil pour continuer avec les résultats enregistrés.",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Styles et icônes partagés mis à jour",
+        "declined": "Refus de mettre à jour les styles et icônes partagés",
+        "failed": "Impossible de mettre à jour les styles et icônes partagés",
+        "inProgress": "Mise à jour des styles et icônes partagés",
+        "other": "Mise à jour des styles et icônes partagés",
+        "stopped": "Arrêt de la mise à jour des styles et icônes partagés"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Mettre à jour les styles et icônes partagés",
+  "3c0982f23d6585d5": "Commentaires de la planche",
+  "2c6bce5e4a091a34": "Impossible d’épingler le commentaire",
+  "6996c4c957cc62ee": "Épingler le commentaire",
+  "94f0b3680b688ecb": "La planche a changé. Sélectionnez à nouveau l’élément.",
+  "06d3c607fe18e22b": "Impossible de mettre à jour le commentaire",
+  "5f034790bab300d7": "Supprimer le commentaire ?",
+  "cbf01bc3e2204614": "Impossible de supprimer le commentaire",
+  "e0f7d911da6fbef5": "Commentaire épinglé",
+  "66fb68c4ac3ddcdd": "Résolu par l’agent",
+  "2263d9174fc07d1d": "Résolu",
+  "fa70d2a49fb3a393": "Résoudre",
+  "9f25feb90583ab95": "Rouvrir",
+  "4c349e084a563c19": "Pas encore de commentaires ici."
 }

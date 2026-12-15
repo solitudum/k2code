@@ -4,7 +4,10 @@ import { MIN_BOARD_GAP, rectsCollide } from "@t3tools/shared/designLayout";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -28,7 +31,357 @@ const makeTestLayer = () => {
   return Layer.merge(storeLayer, serviceLayer);
 };
 
-describe("DesignService layout enforcement", () => {
+describe("DesignService edits", () => {
+  it.effect(
+    "refuses a stale style edit after the text changes and accepts it at the new revision",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const board = yield* design.write({
+          threadId,
+          title: "Heading",
+          html: "<h1>Old</h1>",
+          width: 400,
+          height: 300,
+        });
+        const target = { threadId, boardId: board.id, revision: board.revision, elementId: "0" };
+        const updated = yield* design.editText({ ...target, text: "New" });
+        const changes = [{ property: "font-style", value: "italic" }] as const;
+
+        const stale = yield* Effect.flip(design.editStyle({ ...target, changes }));
+        expect(stale.problem).toBe("The board changed before your edit was saved.");
+
+        const styled = yield* design.editStyle({ ...target, revision: updated.revision, changes });
+        expect(styled.revision).toBe(updated.revision + 1);
+        expect((yield* design.read(threadId, board.id)).html).toBe(
+          '<h1 style="font-style: italic">New</h1>',
+        );
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+});
+
+describe("DesignService comments", () => {
+  const input = { threadId, title: "Inbox", html: "<p>New</p>", width: 390, height: 844 };
+  const pin = {
+    threadId,
+    anchor: { x: 20, y: 10 },
+    elementId: "0",
+    elementTag: "p",
+    elementText: "New",
+    text: "  Show unread messages  ",
+  };
+
+  it.effect(
+    "resolves only the edited board's pins in the same transaction as a successful edit",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const a = yield* design.write(input);
+        const b = yield* design.write({ threadId, title: "Sent", copyOf: a.id });
+        const events = yield* design
+          .subscribeThread({ threadId })
+          .pipe(Stream.toQueue({ capacity: "unbounded" }));
+        expect((yield* Queue.take(events)).type).toBe("snapshot");
+        const first = yield* design.addComment({ ...pin, boardId: a.id });
+        const second = yield* design.addComment({ ...pin, boardId: b.id });
+        expect(first.text).toBe("Show unread messages");
+        const edit = {
+          threadId,
+          boardId: a.id,
+          baseRevision: a.revision,
+          edits: [{ oldText: "New", newText: "Unread" }],
+          resolveComments: [first.id],
+        };
+        const refused = yield* Effect.flip(
+          design.edit({ ...edit, resolveComments: [first.id, second.id] }),
+        );
+        expect(refused.problem).toContain("must belong to this board");
+        expect(yield* design.read(threadId, a.id)).toEqual({ board: a, html: input.html });
+        expect((yield* design.listComments({ threadId })).comments).toEqual([first, second]);
+
+        yield* TestClock.adjust("1 second");
+        const edited = yield* design.edit(edit);
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: edited });
+        expect((yield* design.describeCanvas(threadId)).comments).toEqual([
+          {
+            id: second.id,
+            boardId: b.id,
+            elementId: "0",
+            elementTag: "p",
+            elementText: pin.elementText,
+            text: second.text,
+          },
+        ]);
+        const [resolved] = (yield* design.listComments({ threadId })).comments;
+        expect(resolved).toEqual({
+          ...first,
+          status: "resolved",
+          resolvedBy: "agent",
+          resolvedAt: edited.updatedAt,
+          updatedAt: edited.updatedAt,
+        });
+        const target = { threadId, commentId: first.id };
+        const reopened = yield* design.setCommentStatus({ ...target, status: "open" });
+        expect(reopened).toMatchObject({ status: "open", resolvedAt: null, resolvedBy: null });
+        yield* Effect.flip(design.edit(edit));
+        expect((yield* design.listComments({ threadId })).comments[0]).toEqual(reopened);
+        const replaced = yield* design.write({
+          ...input,
+          boardId: a.id,
+          baseRevision: edited.revision,
+          resolveComments: [first.id],
+        });
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: replaced });
+        expect((yield* design.listComments({ threadId })).comments[0]?.resolvedBy).toBe("agent");
+        const userResolved = yield* design.setCommentStatus({
+          threadId,
+          commentId: second.id,
+          status: "resolved",
+        });
+        expect(userResolved).toMatchObject({
+          status: "resolved",
+          resolvedBy: "user",
+          resolvedAt: userResolved.updatedAt,
+        });
+        expect((yield* design.describeCanvas(threadId)).comments).toEqual([]);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("limits pins per board and deletes them with their board or thread", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const store = yield* DesignStore.DesignStore;
+      const board = yield* design.write(input);
+      const other = yield* design.write({ ...input, threadId: ThreadId.make("other") });
+      const target = {
+        ...pin,
+        boardId: board.id,
+        elementId: null,
+        elementTag: null,
+        elementText: "",
+      };
+      const comment = yield* design.addComment({ ...target, threadId: other.threadId });
+      yield* Effect.flip(
+        design.setCommentStatus({ threadId, commentId: comment.id, status: "resolved" }),
+      );
+      yield* design.removeComment({ threadId, commentId: comment.id });
+      const first = yield* design.addComment(target);
+      for (let i = 1; i < 200; i++) yield* design.addComment(target);
+      expect((yield* Effect.flip(design.addComment(target))).problem).toContain("200 comments");
+      yield* design.removeComment({ threadId, commentId: first.id });
+      yield* design.addComment(target);
+      yield* design.removeBoard({ threadId, boardId: board.id });
+      expect((yield* design.listComments({ threadId })).comments).toEqual([]);
+      yield* Effect.flip(design.addComment(target));
+      expect((yield* design.listComments({ threadId: other.threadId })).comments).toEqual([
+        comment,
+      ]);
+      yield* store.removeThread(other.threadId);
+      expect((yield* design.listComments({ threadId: other.threadId })).comments).toEqual([]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+});
+
+describe("DesignService", () => {
+  it.effect("copies the latest board with ordered edits and leaves the original untouched", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const html = '<main data-theme="light"><p>Draft</p></main>';
+      const original = yield* design.write({
+        threadId,
+        title: "Inbox",
+        html,
+        width: 390,
+        height: 844,
+      });
+      yield* design.editText({
+        threadId,
+        boardId: original.id,
+        revision: 1,
+        elementId: "1",
+        text: "Inbox",
+      });
+      const copy = yield* design.write({
+        threadId,
+        title: "Inbox",
+        copyOf: original.id,
+        edits: [
+          { oldText: "light", newText: "dark" },
+          { oldText: 'data-theme="dark"', newText: 'data-theme="dark" lang="en"' },
+        ],
+      });
+      expect(copy.id).not.toBe(original.id);
+      expect(copy).toMatchObject({
+        width: 390,
+        height: 844,
+        x: 390 + MIN_BOARD_GAP,
+        y: 0,
+        revision: 1,
+      });
+      expect((yield* design.read(threadId, copy.id)).html).toBe(
+        '<main data-theme="dark" lang="en"><p>Inbox</p></main>',
+      );
+      expect((yield* design.read(threadId, original.id)).html).toBe(html.replace("Draft", "Inbox"));
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("refuses ambiguous writes and failed copy edits without changing the canvas", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const input = { threadId, title: "Inbox", width: 390, height: 844 };
+      const html = "<p>New</p><p>New</p>";
+      const board = yield* design.write({ ...input, html });
+      const copyOf = board.id;
+      for (const invalid of [
+        input,
+        { threadId, title: "Missing size", html },
+        { ...input, html, styleSet: "missing" },
+        { ...input, copyOf, html },
+        { ...input, copyOf, boardId: board.id, baseRevision: board.revision },
+        { ...input, copyOf, edits: [{ oldText: "New", newText: "Read" }] },
+        { ...input, copyOf: DesignBoardId.make("missing") },
+      ]) {
+        expect((yield* Effect.flip(design.write(invalid)))._tag).toBe("DesignError");
+      }
+      expect(yield* design.listThread(threadId)).toEqual([board]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("adds nullable style sets to existing boards without rewriting their content", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`CREATE TABLE k2_design_boards (
+        thread_id TEXT, board_id TEXT, title TEXT, x INTEGER, y INTEGER, width INTEGER,
+        height INTEGER, revision INTEGER, html TEXT, created_at TEXT, updated_at TEXT,
+        PRIMARY KEY (thread_id, board_id)
+      )`;
+      const now = "2026-01-01T00:00:00.000Z";
+      yield* sql`INSERT INTO k2_design_boards VALUES
+        (${threadId}, 'old', 'Old', 0, 0, 400, 300, 3, '<p>Old</p>', ${now}, ${now})`;
+      const boardId = DesignBoardId.make("old");
+      const stored = yield* DesignStore.DesignStore.use((store) =>
+        store.getForServe(threadId, boardId),
+      ).pipe(Effect.provide(DesignStore.layer));
+      expect(stored).toEqual({ html: "<p>Old</p>", revision: 3, css: "", svg: "" });
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+  );
+
+  it.effect("keeps a replaced board's style set unless the write names another", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      for (const name of ["ledger", "landing"]) {
+        yield* design.saveStyleSet({ threadId, name, css: "", svg: "" });
+      }
+      const input = { threadId, title: "A", html: "<p>A</p>", width: 390, height: 844 };
+      const board = yield* design.write({ ...input, styleSet: "ledger" });
+      const replaced = yield* design.write({ ...input, boardId: board.id, baseRevision: 1 });
+      expect(replaced.styleSet).toBe("ledger");
+      const moved = yield* design.write({
+        ...input,
+        boardId: board.id,
+        baseRevision: 2,
+        styleSet: "landing",
+      });
+      expect(moved.styleSet).toBe("landing");
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("revises and publishes only boards using the changed set, including copies", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const name = "music";
+      const initial = { threadId, name, css: "", svg: "" };
+      const created = yield* design.saveStyleSet(initial);
+      expect(created.set).toMatchObject({ name, revision: 1, boardIds: [] });
+      yield* design.saveStyleSet({ ...initial, name: "mail", css: "body{margin:0}" });
+      const input = { threadId, title: "A", html: "<p>A</p>", width: 390, height: 844 };
+      const otherId = ThreadId.make("other");
+      yield* design.saveStyleSet({ ...initial, threadId: otherId });
+      const other = yield* design.write({ ...input, threadId: otherId, styleSet: name });
+      const a = yield* design.write({ ...input, styleSet: name });
+      const b = yield* design.write({ threadId, title: "B", copyOf: a.id, width: 800 });
+      const c = yield* design.write({ threadId, title: "C", copyOf: a.id, styleSet: "mail" });
+      const plain = yield* design.write({ ...input, title: "D" });
+      const events = yield* design
+        .subscribeThread({ threadId })
+        .pipe(Stream.toQueue({ capacity: "unbounded" }));
+      expect(yield* Queue.take(events)).toEqual({ type: "snapshot", boards: [a, b, c, plain] });
+
+      yield* TestClock.adjust("1 second");
+      const css = "p{color:red}";
+      const svg = '<symbol id="star"><circle r="2"/></symbol>';
+      const { set, boards: updated } = yield* design.saveStyleSet({
+        threadId,
+        name,
+        css,
+        svg,
+        baseRevision: 1,
+      });
+      expect(set.revision).toBe(2);
+      expect((yield* design.listStyleSets({ threadId })).sets).toContainEqual(set);
+      expect(updated.map((board) => board.id).toSorted()).toEqual([a.id, b.id]);
+      for (const board of updated) {
+        expect(board.revision).toBe(2);
+        expect(board.updatedAt).not.toBe(board.createdAt);
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board });
+      }
+      for (const baseRevision of [undefined, 1]) {
+        const error = yield* Effect.flip(design.saveStyleSet({ ...initial, baseRevision }));
+        expect(error.problem).toContain("revision 2");
+      }
+      const canvas = yield* design.describeCanvas(threadId);
+      expect(canvas.boards).toEqual(expect.arrayContaining([...updated, c, plain]));
+      expect(canvas.sets).toEqual([
+        { name: "mail", revision: 1, cssChars: 14, svgChars: 0, boardIds: [c.id] },
+        { name, revision: 2, cssChars: css.length, svgChars: svg.length, boardIds: [a.id, b.id] },
+      ]);
+      expect(yield* design.readStyleSet(threadId, name)).toEqual({ css, svg, revision: 2 });
+      expect((yield* design.read(threadId, a.id)).html).toBe(input.html);
+      const source = yield* design.serve(threadId, a.id, "source");
+      expect(source?.html).toContain(css);
+      expect(source?.html).toContain('<symbol id="star">');
+      expect(source?.html).not.toMatch(/data-k2-id|<script/);
+      expect((yield* design.serve(threadId, b.id, "frame"))?.html).toContain(css);
+      expect((yield* design.serve(threadId, c.id, "source"))?.html).toContain("body{margin:0}");
+      expect((yield* design.serve(threadId, plain.id, "source"))?.html).toBe(input.html);
+      expect(yield* design.listThread(other.threadId)).toEqual([other]);
+      expect((yield* design.serve(other.threadId, other.id, "source"))?.html).toBe(input.html);
+
+      yield* design.saveStyleSet({ ...initial, baseRevision: 2 });
+      expect((yield* design.serve(threadId, a.id, "source"))?.html).toBe(input.html);
+      const store = yield* DesignStore.DesignStore;
+      yield* store.removeThread(threadId);
+      expect((yield* design.describeCanvas(threadId)).sets).toEqual([]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "rejects CSS breakouts and active or non-SVG markup before changing shared content",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const css = "body{margin:0}";
+        const set = { threadId, name: "theme", css, svg: "" };
+        yield* design.saveStyleSet(set);
+        for (const invalid of [
+          { css: "/* </StYle><script> */" },
+          { css: "", svg: "<defs><symbol><script>alert(1)</script></symbol></defs>" },
+          { css: "", svg: "<symbol><foreignObject/></symbol>" },
+          { css: "", svg: '<symbol><path onload="alert(1)"/></symbol>' },
+          { css: "", svg: "<defs><div>HTML</div></defs>" },
+        ]) {
+          expect(
+            (yield* Effect.flip(design.saveStyleSet({ ...set, baseRevision: 1, ...invalid })))._tag,
+          ).toBe("DesignError");
+        }
+        expect(yield* design.readStyleSet(threadId, set.name)).toEqual({
+          css,
+          svg: "",
+          revision: 1,
+        });
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
   it.effect("keeps auto-placement at MIN_BOARD_GAP and relocates explicit overlapping writes", () =>
     Effect.gen(function* () {
       const design = yield* DesignService.DesignService;

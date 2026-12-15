@@ -6,14 +6,21 @@ import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 
+type DesignCapability = "design" | "designComments" | "designStyleSetEditing";
+
+const servesAtom = (capability: DesignCapability) =>
+  Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(
+      (get) =>
+        get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment
+          .capabilities[capability] === true,
+    ).pipe(Atom.withLabel(`${capability}:available:${environmentId}`)),
+  );
+
 /** Whether `environmentId` keeps design canvases; older servers have none. */
-export const canDesignAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    (get) =>
-      get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
-        .design === true,
-  ).pipe(Atom.withLabel(`design:available:${environmentId}`)),
-);
+export const canDesignAtom = servesAtom("design");
+export const canPinDesignCommentsAtom = servesAtom("designComments");
+export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
 
 /** The thread's design boards, oldest first, or null while they load or where there are none to load. */
 export function useDesignBoards(
