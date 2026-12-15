@@ -23718,5 +23718,65 @@
   "6a8c1f49d00c8fb6": "Ajouter un réviseur",
   "70a42a3f65b6941b": "Choisissez les modèles de vos différents comptes. Le modèle du fil participe si vous l’activez ci-dessous et qu’il reste une place.",
   "dee460b3f9cef9b9": "Choisissez un réviseur ou incluez le modèle du fil ci-dessous.",
-  "d0c983c7b74ecb0f": "Liste personnalisée"
+  "d0c983c7b74ecb0f": "Liste personnalisée",
+  "54692e4f7a640dde": "Arbitrages de la revue",
+  "457aac5651da687e": ["Arbitrages en attente · ", ["findings"]],
+  "05d19aff8fd51e14": "Toutes les remarques",
+  "7f4798993226cce3": ["Désaccords (", ["count"], ")"],
+  "86e119d62bc97ac9": "Envoyez les arbitrages pour lancer un tour de suivi sans nouvelle revue.",
+  "824ba6ad670c5054": "L'agent doit corriger ces remarques lors de son prochain passage.",
+  "e552f6f624380f41": "Envoyer les remarques et les arbitrages",
+  "26555f065a151e77": "Arbitrages de l'utilisateur",
+  "14a8bc2dd3366749": ["Corrections obligatoires · ", ["findings"]],
+  "e09940e112f689d6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fausse alerte connue masquée"],
+        "other": [["count"], " fausses alertes connues masquées"]
+      }
+    ]
+  ],
+  "2990ce74cf936851": ["Correction obligatoire au tour ", ["round"]],
+  "c5c96d1b7936fcaa": "Fausse alerte",
+  "8b37fddf8e4005e2": "Correction obligatoire",
+  "ad803ebd9ea19a41": "Note facultative",
+  "fbbc066c2d542174": "Donner raison à l'agent",
+  "450565c8cac81414": "Marquer comme fausse alerte",
+  "5afeaef239aef9db": "Envoyer les arbitrages",
+  "fff32c5914169f7b": "Les relecteurs ne sont pas d'accord",
+  "40b01f28134fedf7": "Désaccord",
+  "6b045039bc649d09": "Aucune décision pour l'instant.",
+  "bd16c3cd756bf47f": "Aucune raison donnée.",
+  "f510356291976f4f": "Annuler",
+  "9ad23d92d2f3150a": "Donner raison au relecteur",
+  "63bc305010c49b4e": "Donner raison à l'agent marque ceci comme fausse alerte pour le projet.",
+  "c82a96714ae64d75": ["Taux de pertinence ", ["rate"]],
+  "da5cafd943534474": [
+    "Bloquant ",
+    ["blocker"],
+    " · Majeur ",
+    ["major"],
+    " · Mineur ",
+    ["minor"],
+    " · Détail ",
+    ["nit"]
+  ],
+  "6c8dfda9f81f0482": [
+    "Acceptées ",
+    ["accepted"],
+    " · Rejetées ",
+    ["rejected"],
+    " · Reportées ",
+    ["deferred"],
+    " · Fausses alertes ",
+    ["alarms"]
+  ],
+  "ad87bab0e30a8811": "Fausses alertes du projet",
+  "e0e9f5307f0978a4": "Aucune fausse alerte dans ce projet.",
+  "eb9e39f79d861f0b": "Les prochaines revues et audits masquent les remarques avec le même fichier et le même titre.",
+  "ca952590a8d0794a": "Bilan",
+  "966180261b0d506a": "Aucune revue dans ce projet pour l'instant.",
+  "c7282e69fc44a126": "Le taux de pertinence est la part des remarques tranchées qui ont été acceptées dans les 200 dernières revues et audits du projet."
 }
