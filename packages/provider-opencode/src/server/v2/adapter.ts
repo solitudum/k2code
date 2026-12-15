@@ -233,7 +233,7 @@ const OpenCode2ProviderCapabilities = {
 type EventOf<T extends OpenCodeEvent["type"]> = Extract<OpenCodeEvent, { readonly type: T }>;
 type Tokens = EventOf<"session.step.ended">["data"]["tokens"];
 
-interface TurnOwner {
+interface TurnOwner extends Pick<ProviderAdapter.ProviderAdapterV2TurnInput, "agentFeedback"> {
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: OrchestrationV2AppThread["id"];
   readonly runId: RunId | null;
@@ -406,6 +406,7 @@ interface ThreadState {
   /** The user's MCP servers OpenCode may hold for this thread, kept until a removal succeeds. */
   userMcp: Array<{ readonly name: string; readonly directory: string }>;
   instructions: string | undefined;
+  standardsDigest?: string | undefined;
 }
 
 type TurnTerminal =
@@ -3101,7 +3102,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           };
           return yield* emitCompaction(state, turn, "running");
         case "session.compaction.ended":
-          if (turn.input.runtimePolicy.standards) state.instructions = undefined;
+          if (state.standardsDigest) state.instructions = undefined;
           return yield* emitCompaction(state, turn, "completed", event.data.text);
         case "session.compaction.failed":
           return yield* emitCompaction(state, turn, "failed");
@@ -4692,7 +4693,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     const prepareTurn = Effect.fnUntraced(function* (
       sessionId: string,
       state: ThreadState,
-      turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+      turnInput: Pick<
+        ProviderAdapter.ProviderAdapterV2TurnInput,
+        "threadId" | "runtimePolicy" | "modelSelection" | "agentFeedback"
+      >,
     ) {
       const mcpSession = yield* mcpSessions.read(turnInput.threadId);
       const directory = turnInput.runtimePolicy.cwd ?? host.paths.cwd;
@@ -4769,6 +4773,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         });
         state.instructions = instructions;
       }
+      state.standardsDigest = turnInput.runtimePolicy.standards?.digest;
     });
 
     const beginTurn = Effect.fn("OpenCode2Adapter.beginTurn")(function* (
@@ -5348,7 +5353,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                 });
               }
               if (isContinuation(turnInput)) {
-                if (turnInput.runtimePolicy.standards || state.policy.standards)
+                if (turnInput.runtimePolicy.standards || state.standardsDigest)
                   yield* prepareTurn(sessionId, state, turnInput);
                 return yield* runWake(state, turnInput);
               }
@@ -5496,6 +5501,19 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           }
           const inboxID = steerPromptId(sessionId, steerInput.message.messageId);
           if (turn.settledInbox.has(inboxID)) return;
+          if (
+            state.standardsDigest !== steerInput.standards?.digest ||
+            (steerInput.standards && state.instructions === undefined)
+          ) {
+            yield* prepareTurn(sessionId, state, {
+              ...turn.input,
+              runtimePolicy: {
+                ...state.policy,
+                cwd: turn.input.runtimePolicy.cwd,
+                standards: steerInput.standards,
+              },
+            });
+          }
           turn.steers.add(inboxID);
           state.strandedSteers.delete(inboxID);
           const { files, messageText, skills } = yield* Effect.gen(function* () {

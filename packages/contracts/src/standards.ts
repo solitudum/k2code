@@ -54,6 +54,7 @@ export const StandardsSnapshot = Schema.Struct({
 export type StandardsSnapshot = typeof StandardsSnapshot.Type;
 
 export const StandardsScope = Schema.Struct({ projectId: Schema.NullOr(ProjectId) });
+const ProfileSelection = Schema.NullOr(Schema.Struct({ id: Id, revision: Schema.Int }));
 export const StandardsSaveInput = Schema.Struct({
   ...StandardsScope.fields,
   revision: Id,
@@ -65,8 +66,8 @@ export const StandardsSaveInput = Schema.Struct({
       enabled: Schema.Boolean,
     }),
     Schema.Struct({ type: Schema.Literal("deleteProfile"), profileId: Id }),
-    Schema.Struct({ type: Schema.Literal("select"), profileId: Schema.NullOr(Id) }),
-    Schema.Struct({ type: Schema.Literal("reset") }),
+    Schema.Struct({ type: Schema.Literal("select"), profile: ProfileSelection }),
+    Schema.Struct({ type: Schema.Literal("reset"), defaultProfile: ProfileSelection }),
     Schema.Struct({
       type: Schema.Literal("saveRule"),
       profileId: Schema.optionalKey(Id),

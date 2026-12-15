@@ -1893,13 +1893,16 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
 });
 
 const WsStandardsSubscribeRpc = Rpc.make(WS_METHODS.standardsSubscribe, {
-  payload: StandardsScope,
+  payload: Schema.Struct({
+    ...StandardsScope.fields,
+    summariesOnly: Schema.optionalKey(Schema.Boolean),
+  }),
   success: StandardsSnapshot,
   stream: true,
   error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
 });
 const WsStandardsSubscribePendingRpc = Rpc.make(WS_METHODS.standardsSubscribePending, {
-  payload: Schema.Struct({ threadId: ThreadId }),
+  payload: Schema.Struct({ threadId: ThreadId, projectId: ProjectId }),
   success: Schema.Boolean,
   stream: true,
   error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),

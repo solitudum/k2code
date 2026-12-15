@@ -3,8 +3,10 @@ import { expect, it } from "@effect/vitest";
 import { AuthSessionId, ProjectId, ThreadId, type StandardsSaveInput } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
 // oxlint-disable-next-line t3code/no-layout-command-approval-writes -- Exercises the authenticated client side of the approval boundary.
@@ -15,10 +17,13 @@ const projectId = ProjectId.make("app");
 const threadId = ThreadId.make("feature");
 const sessionId = AuthSessionId.make("owner");
 const layer = Layer.merge(Standards.layer, Writes.layer).pipe(
-  Layer.provide(NodeSqliteClient.layer({ filename: ":memory:" })),
+  Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
   Layer.provide(NodeCrypto.layer),
 );
 const setup = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, deleted_at TEXT)`;
+  yield* sql`INSERT INTO projection_projects (project_id) VALUES (${projectId})`;
   const service = yield* Standards.ProjectStandardsService;
   const owner = yield* Writes.ProjectStandardsApprovalWrites;
   const read = (scope: ProjectId | null) =>
@@ -35,16 +40,17 @@ const setup = Effect.gen(function* () {
   yield* change(null, { type: "createProfile", name: "Team" });
   const profileId = (yield* read(null)).profiles[0]!.id;
   yield* change(null, { type: "saveRule", profileId, value: "Run tests", enabled: true });
-  return { service, owner, read, change, profileId };
+  const profile = { id: profileId, revision: (yield* read(null)).profiles[0]!.revision };
+  return { sql, service, owner, read, change, profileId, profile };
 });
 
 it.effect(
   "keeps proposals inert and reconciles a stale edit against the latest inherited rule",
   () =>
     Effect.gen(function* () {
-      const { service, owner, read, change, profileId } = yield* setup;
+      const { service, owner, read, change, profileId, profile } = yield* setup;
       expect(yield* service.resolve(projectId)).toBeUndefined();
-      yield* change(null, { type: "select", profileId });
+      yield* change(null, { type: "select", profile });
       const { revision, rules } = yield* service.get(projectId);
       const ruleId = rules[0]!.id;
       const proposalId = yield* service.propose({
@@ -58,9 +64,14 @@ it.effect(
       });
       expect(
         yield* service
-          .subscribePending(threadId)
+          .subscribePending(threadId, projectId)
           .pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
       ).toBe(true);
+      expect(
+        yield* service
+          .subscribePending(threadId, ProjectId.make("destination"))
+          .pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+      ).toBe(false);
       expect((yield* service.resolve(projectId))?.block).not.toContain("Replace tests");
       yield* change(null, {
         type: "saveRule",
@@ -108,8 +119,8 @@ it.effect(
   "rejects profile growth and approval that would overflow a bound project's UTF-8 budget",
   () =>
     Effect.gen(function* () {
-      const { change, service, read, profileId } = yield* setup;
-      yield* change(projectId, { type: "select", profileId });
+      const { change, service, read, profileId, profile } = yield* setup;
+      yield* change(projectId, { type: "select", profile });
       yield* change(projectId, { type: "saveRule", value: "界".repeat(1000), enabled: true });
       const revision = (yield* service.get(projectId)).revision;
       const value = "界".repeat(200);
@@ -140,4 +151,87 @@ it.effect(
       expect((yield* read(projectId)).proposals).toHaveLength(0);
       expect((yield* service.get(projectId)).revision).toBe(revision);
     }).pipe(Effect.provide(layer)),
+);
+
+it.effect("ignores deleted project bindings without losing history or allowing new writes", () =>
+  Effect.gen(function* () {
+    const { sql, change, profile, profileId, service } = yield* setup;
+    const local = { type: "saveRule", value: "界".repeat(1000), enabled: true } as const;
+    yield* change(projectId, local);
+    const other = ProjectId.make("other");
+    yield* sql`INSERT INTO projection_projects (project_id) VALUES (${other})`;
+    yield* change(other, { type: "select", profile });
+    yield* change(null, { type: "saveRule", profileId, value: "界".repeat(200), enabled: true });
+    const select = {
+      type: "select",
+      profile: { id: profileId, revision: profile.revision + 1 },
+    } as const;
+    expect((yield* change(null, select).pipe(Effect.flip)).reason).toBe("size");
+    yield* sql`UPDATE projection_projects SET deleted_at = '2026-01-01'`;
+    yield* change(null, select);
+    yield* change(null, { type: "select", profile: null });
+    yield* change(null, { type: "deleteProfile", profileId });
+    expect((yield* change(projectId, local).pipe(Effect.flip)).reason).toBe("invalid");
+    expect((yield* change(ProjectId.make("missing"), local).pipe(Effect.flip)).reason).toBe(
+      "invalid",
+    );
+    expect(
+      (yield* service
+        .propose({
+          projectId,
+          threadId,
+          revision: (yield* service.get(projectId)).revision,
+          value: "More",
+          enabled: true,
+          rationale: "Test",
+        })
+        .pipe(Effect.flip)).reason,
+    ).toBe("invalid");
+    expect(
+      yield* sql`SELECT scope FROM k2_project_standards_revisions WHERE scope <> ''`,
+    ).toHaveLength(2);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("lets a project remove a local override after its inherited rule disappears", () =>
+  Effect.gen(function* () {
+    const { change, profile, profileId, read } = yield* setup;
+    yield* change(null, { type: "select", profile });
+    const ruleId = (yield* read(projectId)).rules[0]!.id;
+    yield* change(projectId, { type: "saveRule", ruleId, value: "Local", enabled: true });
+    yield* change(null, { type: "removeRule", profileId, ruleId });
+    const orphaned = yield* read(projectId);
+    expect(orphaned.rules).toHaveLength(0);
+    expect(orphaned.binding.rules[0]?.id).toBe(ruleId);
+    yield* change(projectId, { type: "removeRule", ruleId });
+    expect((yield* read(projectId)).binding.rules).toHaveLength(0);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("checks the destination revision and inherited default even on unchanged projects", () =>
+  Effect.gen(function* () {
+    const { change, profile, profileId, read, service } = yield* setup;
+    yield* change(projectId, { type: "select", profile: null });
+    const pull = yield* Stream.toPull(service.subscribe(projectId));
+    const [before] = yield* pull;
+    const next = yield* Effect.forkChild(pull, { startImmediately: true });
+    yield* change(null, { type: "select", profile });
+    const reset = { type: "reset", defaultProfile: null } as const;
+    expect((yield* change(projectId, reset).pipe(Effect.flip)).reason).toBe("stale");
+    yield* change(null, { type: "saveRule", profileId, value: "New", enabled: true });
+    expect(yield* read(projectId)).toEqual(before);
+    expect((yield* change(projectId, { type: "select", profile }).pipe(Effect.flip)).reason).toBe(
+      "stale",
+    );
+    expect(
+      (yield* change(projectId, { ...reset, defaultProfile: profile }).pipe(Effect.flip)).reason,
+    ).toBe("stale");
+    const summaries = yield* service
+      .subscribe(null, true)
+      .pipe(Stream.runHead, Effect.map(Option.getOrThrow));
+    const updated = summaries.profiles[0]!;
+    expect(updated.rules).toHaveLength(0);
+    yield* change(projectId, { ...reset, defaultProfile: updated });
+    expect((yield* Fiber.join(next))[0].rules).toHaveLength(2);
+  }).pipe(Effect.provide(layer)),
 );

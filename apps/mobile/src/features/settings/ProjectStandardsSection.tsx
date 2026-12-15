@@ -13,7 +13,13 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 
-export function ProjectStandardsSection({ member }: { readonly member: EnvironmentProject }) {
+export function ProjectStandardsSection({
+  member,
+  environmentLabel,
+}: {
+  readonly member: EnvironmentProject;
+  readonly environmentLabel: string;
+}) {
   const gt = useGT();
   const { environmentId, id: projectId } = member;
   const read = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
@@ -49,7 +55,7 @@ export function ProjectStandardsSection({ member }: { readonly member: Environme
     <SettingsSection title={gt`Project standards`}>
       <View className="gap-2 p-4">
         <Text className="text-xs text-foreground-muted" selectable>
-          {member.workspaceRoot}
+          {environmentLabel} · {member.workspaceRoot}
         </Text>
         {error ? (
           <Text className="text-danger">{error}</Text>

@@ -1023,6 +1023,7 @@ interface ActiveCursorTextStream {
 }
 
 interface ActiveCursorTurn {
+  standardsDigest: string | undefined;
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly run: CursorAgentSdk.CursorAgentSdkRun;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
@@ -1146,6 +1147,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           readonly browser: boolean;
           readonly backgroundWait: boolean;
           readonly runtime: string | undefined;
+          readonly standardsDigest?: string | undefined;
         } | null>(null);
         // Servers the team MCP policy rejected, left out of later turns so they skip the failed start.
         const blockedMcpServers = yield* Ref.make<ReadonlySet<string>>(new Set());
@@ -2785,7 +2787,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           );
           if (input.context.runtimeInstructions !== undefined) {
             const deliveredRuntime =
-              input.status === "completed" && !input.context.compacted
+              input.status === "completed" &&
+              !input.context.compacted &&
+              input.context.standardsDigest === input.context.input.runtimePolicy.standards?.digest
                 ? input.context.runtimeInstructions
                 : undefined;
             yield* Ref.update(told, (current) =>
@@ -3103,6 +3107,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     browser: false,
                     backgroundWait: false,
                     runtime: undefined,
+                    standardsDigest: undefined,
                   };
             const interrupted = yield* Ref.get(interruptedPrompt);
             const runCheckpointed = (runId?: string) =>
@@ -3256,6 +3261,10 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               ),
             );
             // A resume sends no new instructions, and a native one still continues the stopped request.
+            const standardsDigest =
+              resume !== undefined || runtimeInstructions === undefined
+                ? delivered.standardsDigest
+                : turnInput.runtimePolicy.standards?.digest;
             if (resume === undefined) {
               yield* Ref.set(told, {
                 agent: agent.nativeThreadId,
@@ -3265,6 +3274,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 backgroundWait:
                   !compacted && (delivered.backgroundWait || mcpServers !== undefined),
                 runtime: compacted ? undefined : delivered.runtime,
+                standardsDigest: compacted ? undefined : standardsDigest,
               });
             }
             if (!compacted && resume !== "native") {
@@ -3281,6 +3291,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             });
             context = {
               input: turnInput,
+              standardsDigest,
               run: sdkRun,
               providerTurnId,
               startedAt,
@@ -3325,7 +3336,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               updatedAt: startedAt,
             });
             if (
-              turnInput.runtimePolicy.standards &&
+              (turnInput.runtimePolicy.standards || delivered.standardsDigest) &&
               (resume !== undefined || turnInput.message.text.trimStart().startsWith("/"))
             ) {
               yield* emitNotice(
@@ -3612,7 +3623,6 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   detail: `Grok Build provider turn ${turnInput.providerTurnId} is not active.`,
                 });
               }
-              // The live run already has the runtime instructions from startTurn.
               const text = yield* providerMessageTextWithAttachmentPaths({
                 text: yield* resolveCursorSkillText(
                   turnInput.message.text,
@@ -3628,11 +3638,29 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   detail: "Grok Build steer requires non-empty text.",
                 });
               }
+              const changed = context.standardsDigest !== turnInput.standards?.digest;
+              const block =
+                changed && !text.trimStart().startsWith("/")
+                  ? turnInput.standards?.block
+                  : undefined;
               const outcome =
                 context.run.steer === undefined
                   ? "revert_to_followup"
-                  : yield* context.run.steer(text);
+                  : yield* context.run.steer(block ? `${text}\n\n${block}` : text);
               if (outcome === "complete_delivered") {
+                if (block) {
+                  context.standardsDigest = turnInput.standards?.digest;
+                  yield* Ref.update(told, (current) =>
+                    current?.agent === context.run.agentId
+                      ? { ...current, runtime: undefined, standardsDigest: context.standardsDigest }
+                      : current,
+                  );
+                } else if (changed) {
+                  yield* emitNotice(
+                    context,
+                    "This steer cannot update project rules. K2 Code sends updates with the next regular prompt.",
+                  );
+                }
                 return;
               }
               if (context.interrupted) {

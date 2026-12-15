@@ -530,6 +530,16 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         ),
       );
       let standardsDigest: string | undefined;
+      const updateStandards = Effect.fn("PiAdapter.updateStandards")(function* (
+        standards: ProviderAdapter.ProviderAdapterV2RuntimePolicy["standards"],
+      ) {
+        if (standardsDigest === standards?.digest) return false;
+        yield* fileSystem
+          .writeFileString(standardsFile, standards?.block ?? "")
+          .pipe(Effect.mapError(() => protocolError("Could not update Pi project rules")));
+        standardsDigest = standards?.digest;
+        return true;
+      });
       const resolvedLaunchArgs = resolvePiLaunchArgs(options.settings.launchArgs);
       if (!resolvedLaunchArgs.ok) {
         return yield* protocolError(resolvedLaunchArgs.message);
@@ -3587,14 +3597,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             const continuation =
               turnInput.message.createdBy === "agent" &&
               turnInput.message.creationSource === "provider";
-            const standards = turnInput.runtimePolicy.standards;
-            const changedStandards = standardsDigest !== standards?.digest;
-            if (changedStandards) {
-              yield* fileSystem
-                .writeFileString(standardsFile, standards?.block ?? "")
-                .pipe(Effect.mapError(() => protocolError("Could not update Pi project rules")));
-              standardsDigest = standards?.digest;
-            }
+            const changedStandards = yield* updateStandards(turnInput.runtimePolicy.standards);
             if (!continuation) yield* applySelection(turnInput.modelSelection);
             if (turnInput.appThread.title !== appliedSessionName) {
               yield* request({
@@ -3795,6 +3798,14 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               Effect.gen(function* () {
                 if (threadState?.activeTurn !== turn) {
                   return yield* protocolError(`Pi turn ${steerInput.providerTurnId} is not active`);
+                }
+                if (yield* updateStandards(steerInput.standards)) {
+                  yield* emitSystemNotice(
+                    turn,
+                    `${turn.providerTurn.id}:standards`,
+                    "Pi already started this turn. Updated project rules apply on the next prompt.",
+                    "warning",
+                  );
                 }
                 if (compactCommand !== null) {
                   turn.manualCompactInFlight = true;

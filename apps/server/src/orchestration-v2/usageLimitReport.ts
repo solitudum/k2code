@@ -27,6 +27,7 @@ import { quota } from "./leadHandoff.ts";
 import { ProjectionStoreV2, type ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
+import * as RuntimePolicy from "./RuntimePolicy.ts";
 import { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
 
 const memberOf = (thread: OrchestrationV2AppThread) =>
@@ -106,6 +107,7 @@ export const make = Effect.gen(function* () {
   const settings = yield* ServerSettingsService;
   const adapters = yield* ProviderAdapterRegistryV2;
   const sessions = yield* ProviderSessionManagerV2;
+  const policy = yield* RuntimePolicy.RuntimePolicyV2;
   const watches = yield* FiberMap.make<OrchestrationV2Run["id"]>();
   const enabled = settings.getSettings.pipe(
     Effect.map((s) => s.autoHandoffLimitedLeads),
@@ -253,6 +255,7 @@ export const make = Effect.gen(function* () {
       return;
     const afterSequence = yield* sink.latestSequence({ threadId });
     yield* session.value.steerTurn({
+      standards: yield* policy.resolveStandards(current.projectId),
       threadId,
       runId: run.id,
       providerThread,

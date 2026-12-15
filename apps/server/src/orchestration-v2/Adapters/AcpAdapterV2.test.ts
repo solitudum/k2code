@@ -1510,7 +1510,17 @@ describe("AcpAdapterV2", () => {
             update({ sessionUpdate: "session_info_update", title: "before steer" }),
             {
               type: "expect_outbound",
-              frame: { kind: "request", method: "session/prompt", params: "<any>" },
+              frame: {
+                kind: "request",
+                method: "session/prompt",
+                params: {
+                  sessionId,
+                  prompt: [
+                    { type: "text", text: "steer message" },
+                    { type: "text", text: "Use pnpm" },
+                  ],
+                },
+              },
             },
             // In request order this cancelled response settles the original prompt, which
             // the steer already superseded. Mis-paired onto the steer, it would end the
@@ -1619,6 +1629,7 @@ describe("AcpAdapterV2", () => {
         runId: RunId.make(`run:${threadId}:1`),
         providerThread,
         providerTurnId: running.providerTurn.id,
+        standards: { digest: "v2", block: "Use pnpm" },
         message: {
           createdBy: "user",
           creationSource: "web",

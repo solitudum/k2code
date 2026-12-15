@@ -19,10 +19,10 @@ export function useProjectStandards(
   const navigate = useNavigate();
   const read = useEnvironmentScope(thread?.environmentId ?? null, AuthOrchestrationReadScope);
   const { data } = useEnvironmentQuery(
-    thread && read
+    thread && project && read
       ? serverEnvironment.standardsPending({
           environmentId: thread.environmentId,
-          input: { threadId: thread.threadId },
+          input: { threadId: thread.threadId, projectId: project.id },
         })
       : null,
   );

@@ -2271,8 +2271,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             options: [{ id: "serviceTier", value: "fast" }],
           },
           message: { ...turnInput.message, text: "Hurry up." },
+          standards: { digest: "v2", block: "Use pnpm" },
         });
         yield* harness.firstTerminal;
+        assert.isTrue(
+          harness.events.some(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "system_notice" &&
+              event.turnItem.level === "warning" &&
+              event.turnItem.message.includes("project rules"),
+          ),
+        );
         assert.equal(harness.terminalEvents()[0]?.status, "completed");
       }).pipe(
         Effect.scoped,
@@ -4256,20 +4266,49 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const nativeThreadId = "compact-thread";
       const nativeTurnId = "compact-turn";
       const item = { type: "contextCompaction", id: "compact-item" };
+      const runtimePolicy = {
+        ...CODEX_TEST_RUNTIME_POLICY,
+        standards: { block: "Old rules", digest: "v1" },
+      };
+      const first = codexReplayPreamble({ nativeThreadId, nativeTurnId: "before", prompt: "work" });
+      const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+        nativeThreadId,
+        codexInput: [{ type: "text", text: "work" }],
+        runtimePolicy,
+        modelSelection: CODEX_TEST_MODEL_SELECTION,
+        hasT3Mcp: false,
+      });
       const transcript = makeCodexReplayTranscript({
         scenario: "native-compaction",
         entries: [
-          ...codexReplayPreamble({ nativeThreadId, nativeTurnId, prompt: "unused" }).slice(0, 5),
+          ...first.slice(0, 5),
+          {
+            type: "expect_outbound",
+            label: "original rules",
+            frame: { id: 3, method: "turn/start", params },
+          },
+          ...first.slice(6),
+          {
+            type: "emit_inbound",
+            label: "first complete",
+            frame: {
+              method: "turn/completed",
+              params: {
+                threadId: nativeThreadId,
+                turn: makeCodexReplayTurn({ id: "before", status: "completed" }),
+              },
+            },
+          },
           {
             type: "expect_outbound",
             label: "compact",
             frame: {
-              id: 3,
+              id: 4,
               method: "thread/compact/start",
               params: { threadId: nativeThreadId },
             },
           },
-          { type: "emit_inbound", label: "compact", frame: { id: 3, result: {} } },
+          { type: "emit_inbound", label: "compact", frame: { id: 4, result: {} } },
           {
             type: "emit_inbound",
             label: "start",
@@ -4297,20 +4336,66 @@ describe("CodexAdapterV2 post-settle continuation", () => {
               },
             },
           },
+          {
+            type: "expect_outbound",
+            label: "restore current rules",
+            frame: {
+              id: 5,
+              method: "thread/inject_items",
+              params: {
+                threadId: nativeThreadId,
+                items: [
+                  {
+                    type: "message",
+                    role: "developer",
+                    content: [
+                      {
+                        type: "input_text",
+                        text: "<t3_code_standards>New rules</t3_code_standards>",
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          { type: "emit_inbound", label: "restored", frame: { id: 5, result: {} } },
         ],
       });
-      const harness = yield* makeCodexReplayHarness(transcript);
+      const restored = yield* Deferred.make<unknown>();
+      const harness = yield* makeCodexReplayHarness(transcript, undefined, (method, request) =>
+        method === "thread/inject_items"
+          ? Deferred.succeed(restored, request).pipe(Effect.asVoid)
+          : Effect.void,
+      );
+      yield* harness.runtime.startTurn({
+        ...makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("before-compact"),
+          text: "work",
+        }),
+        runtimePolicy,
+      });
+      yield* harness.firstTerminal;
       assert.isDefined(harness.runtime.compactThread);
-      yield* harness.runtime.compactThread!(
-        makeCodexTestTurnInput({
+      yield* harness.runtime.compactThread!({
+        ...makeCodexTestTurnInput({
           threadId: harness.threadId,
           providerThread: harness.providerThread,
           now: yield* DateTime.now,
           attemptId: RunAttemptId.make("compact-attempt"),
           text: "/compact",
         }),
-      );
-      yield* harness.firstTerminal;
+        runtimePolicy: { ...runtimePolicy, standards: { block: "New rules", digest: "v2" } },
+        runOrdinal: 2,
+        providerTurnOrdinal: 2,
+      });
+      yield* harness.awaitTerminal(2);
+      const injected = JSON.stringify(yield* Deferred.await(restored));
+      assert.include(injected, "New rules");
+      assert.notInclude(injected, "Old rules");
       const items = harness.events.flatMap((event) =>
         event.type === "turn_item.updated" && event.turnItem.type === "compaction"
           ? [event.turnItem]
@@ -4321,7 +4406,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         ["running", "completed"],
       );
       assert.equal(items[0]?.id, items[1]?.id);
-      assert.equal(harness.terminalEvents()[0]?.status, "completed");
+      assert.equal(harness.terminalEvents()[1]?.status, "completed");
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

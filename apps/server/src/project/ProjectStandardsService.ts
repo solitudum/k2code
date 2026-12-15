@@ -54,8 +54,12 @@ export class ProjectStandardsService extends Context.Service<
     readonly propose: (input: ProposalInput) => Effect.Effect<string, StandardsError>;
     readonly subscribe: (
       projectId: ProjectId | null,
+      summariesOnly?: boolean,
     ) => Stream.Stream<StandardsSnapshot, StandardsError>;
-    readonly subscribePending: (threadId: ThreadId) => Stream.Stream<boolean, StandardsError>;
+    readonly subscribePending: (
+      threadId: ThreadId,
+      projectId: ProjectId,
+    ) => Stream.Stream<boolean, StandardsError>;
   }
 >()("t3/project/ProjectStandardsService") {}
 
@@ -70,18 +74,20 @@ const make = Effect.gen(function* () {
     return { revision, rules: resolveRules(catalog, binding) };
   });
   const snapshot = Effect.fn("ProjectStandardsService.snapshot")(
-    function* (projectId: ProjectId | null) {
+    function* (projectId: ProjectId | null, summariesOnly = false) {
       const { catalog, binding, revision } = yield* repo.read(projectId);
       const proposals = projectId === null ? [] : yield* repo.pending(projectId);
       return {
         revision,
         binding,
         proposals,
-        defaultProfileId: catalog.defaultProfileId,
+        defaultProfileId: projectId === null ? catalog.defaultProfileId : null,
         profiles:
-          projectId === null
-            ? catalog.profiles
-            : catalog.profiles.map((profile) => ({ ...profile, rules: [] })),
+          projectId !== null
+            ? []
+            : summariesOnly
+              ? catalog.profiles.map((profile) => ({ ...profile, rules: [] }))
+              : catalog.profiles,
         rules: projectId === null ? [] : resolveRules(catalog, binding),
       };
     },
@@ -100,19 +106,20 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(Repository.storageError));
       return { block, digest: Hex.encode(hash) };
     }),
-    subscribe: (projectId) =>
+    subscribe: (projectId, summariesOnly) =>
       repo.changes.pipe(
-        Stream.mapEffect(() => snapshot(projectId)),
+        Stream.mapEffect(() => snapshot(projectId, summariesOnly)),
         Stream.changes,
       ),
-    subscribePending: (threadId) =>
+    subscribePending: (threadId, projectId) =>
       repo.changes.pipe(
-        Stream.mapEffect(() => repo.hasPending(threadId)),
+        Stream.mapEffect(() => repo.hasPending(threadId, projectId)),
         Stream.changes,
       ),
     propose: Effect.fn("ProjectStandardsService.propose")(
       function* (input) {
         const { projectId, threadId, ruleId, revision, value, enabled, rationale } = input;
+        yield* repo.requireProject(projectId);
         const current = yield* get(projectId);
         if (current.revision !== revision) return yield* new StandardsError({ reason: "stale" });
         const before = current.rules.find((rule) => rule.id === ruleId) ?? null;

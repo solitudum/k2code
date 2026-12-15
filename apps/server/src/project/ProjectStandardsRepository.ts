@@ -46,11 +46,15 @@ export class ProjectStandardsRepository extends Context.Service<
   ProjectStandardsRepository,
   {
     readonly read: (projectId: ProjectId | null) => Effect.Effect<State, StandardsError>;
+    readonly requireProject: (projectId: ProjectId) => Effect.Effect<void, StandardsError>;
     readonly bindings: Effect.Effect<readonly StandardsBinding[], StandardsError>;
     readonly pending: (
       projectId: ProjectId,
     ) => Effect.Effect<readonly StandardsProposal[], StandardsError>;
-    readonly hasPending: (threadId: ThreadId) => Effect.Effect<boolean, StandardsError>;
+    readonly hasPending: (
+      threadId: ThreadId,
+      projectId: ProjectId,
+    ) => Effect.Effect<boolean, StandardsError>;
     readonly propose: (
       projectId: ProjectId,
       proposal: StandardsProposal,
@@ -115,9 +119,16 @@ const make = Effect.gen(function* () {
         nextRevision: ((projectId === null ? environment : project)?.revision ?? 0) + 1,
       };
     }, Effect.mapError(storageError)),
+    requireProject: Effect.fn("ProjectStandardsRepository.requireProject")(function* (projectId) {
+      const rows = yield* sql`
+        SELECT 1 FROM projection_projects WHERE project_id = ${projectId} AND deleted_at IS NULL
+      `.pipe(Effect.mapError(storageError));
+      if (!rows.length) return yield* new StandardsError({ reason: "invalid" });
+    }),
     bindings: sql<RecordRow>`
       SELECT document, MAX(revision) AS revision FROM k2_project_standards_revisions
-      WHERE scope <> '' GROUP BY scope
+      JOIN projection_projects ON project_id = scope AND deleted_at IS NULL
+      GROUP BY scope
     `.pipe(
       Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeBinding(row.document))),
       Effect.mapError(storageError),
@@ -129,10 +140,10 @@ const make = Effect.gen(function* () {
       `;
       return yield* Effect.forEach(rows, (row) => decodeProposal(row.proposal));
     }, Effect.mapError(storageError)),
-    hasPending: Effect.fn("ProjectStandardsRepository.hasPending")(function* (threadId) {
+    hasPending: Effect.fn("ProjectStandardsRepository.hasPending")(function* (threadId, projectId) {
       const rows = yield* sql`
         SELECT 1 FROM k2_project_standards_proposals
-        WHERE thread_id = ${threadId} AND decision IS NULL LIMIT 1
+        WHERE thread_id = ${threadId} AND project_id = ${projectId} AND decision IS NULL LIMIT 1
       `;
       return rows.length > 0;
     }, Effect.mapError(storageError)),

@@ -1155,6 +1155,81 @@ describe("MuseAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("delivers changed rules once per conversation and restores them after compaction", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakeMuse();
+      const harness = yield* makeHarness(fake);
+      const standards = { block: "Use pnpm", digest: "v1" };
+      const send = Effect.fnUntraced(function* (ordinal: number, digest: string, compact = false) {
+        yield* harness.runtime.startTurn(
+          yield* turnInput(harness.providerThread, ordinal, {
+            ...runtimePolicy,
+            standards: { ...standards, digest },
+          }),
+        );
+        const call = yield* fake.takeCall("turn/start");
+        const turnId = call.commandId!;
+        if (compact)
+          yield* fake.emit("item/completed", {
+            turnId,
+            item: {
+              itemId: "compact",
+              turnId,
+              kind: "compaction",
+              revision: 1,
+              status: "completed",
+              outcome: "compacted",
+            },
+          });
+        yield* fake.emit("turn/completed", { turnId, terminal: "completed" });
+        assert.equal((yield* harness.takeEvent("turn.terminal")).status, "completed");
+        return JSON.stringify(call.params.input).includes(standards.block);
+      });
+      assert.isTrue(yield* send(1, "v1"));
+      assert.isFalse(yield* send(2, "v1"));
+      assert.isTrue(yield* send(3, "v2", true));
+      assert.isTrue(yield* send(4, "v2"));
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("warns on a held Muse continuation without consuming the next rules update", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakeMuse();
+      const offered = yield* Deferred.make<void>();
+      const policy = { ...runtimePolicy, standards: { digest: "v2", block: "Use pnpm" } };
+      const harness = yield* makeHarness(
+        fake,
+        INSTANCE_ID,
+        undefined,
+        undefined,
+        undefined,
+        policy,
+        {
+          continuationRequests: {
+            offer: () => Deferred.succeed(offered, undefined).pipe(Effect.asVoid),
+          },
+        },
+      );
+      yield* fake.emit("turn/started", { turnId: "report" });
+      yield* Deferred.await(offered);
+      const turn = yield* turnInput(harness.providerThread, 1, policy);
+      yield* harness.runtime.startTurn({
+        ...turn,
+        message: { ...turn.message, createdBy: "agent", creationSource: "provider", text: "" },
+      });
+      const notice = yield* harness.takeEvent("turn_item.updated");
+      assert.equal(notice.turnItem.type, "system_notice");
+      assert.isFalse(fake.calls.some((call) => call.method === "turn/start"));
+      yield* fake.emit("turn/completed", { turnId: "report", terminal: "completed" });
+      yield* harness.takeEvent("turn.terminal");
+      yield* harness.runtime.startTurn(yield* turnInput(harness.providerThread, 2, policy));
+      assert.include(
+        JSON.stringify((yield* fake.takeCall("turn/start")).params.input),
+        policy.standards.block,
+      );
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("steers only the active native turn and waits for confirmed interruption", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakeMuse();
@@ -1175,9 +1250,15 @@ describe("MuseAdapterV2", () => {
         runId: input.runId,
         providerThread: harness.providerThread,
         providerTurnId: turn.providerTurn.id,
+        standards: { digest: "v2", block: "Use pnpm" },
         message: { ...input.message, text: "Focus on the parser" },
       });
-      assert.strictEqual((yield* fake.takeCall("turn/steer")).params.expectedTurnId, turn.nativeId);
+      const steer = yield* fake.takeCall("turn/steer");
+      assert.strictEqual(steer.params.expectedTurnId, turn.nativeId);
+      assert.deepEqual(steer.params.input, [
+        { type: "text", text: "Use pnpm" },
+        { type: "text", text: "Focus on the parser" },
+      ]);
       const interrupt = yield* harness.runtime
         .interruptTurn({
           providerThread: harness.providerThread,

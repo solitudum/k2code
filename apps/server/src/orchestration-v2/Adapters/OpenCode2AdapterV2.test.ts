@@ -5159,6 +5159,18 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         }),
         event("session.execution.started", { sessionID: SESSION }),
         event("session.inbox.delivered", { sessionID: SESSION, inboxID: "msg_report" }),
+        out("session.instructions.entry.put", {
+          sessionID: SESSION,
+          key: "t3-code",
+          value: "<any>",
+        }),
+        reply("session.instructions.entry.put", null),
+        out("session.instructions.entry.put", {
+          sessionID: SESSION,
+          key: "t3-code",
+          value: "<any>",
+        }),
+        reply("session.instructions.entry.put", null),
         out("session.prompt", {
           sessionID: SESSION,
           id: steerId,
@@ -5207,7 +5219,13 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(withLineage(thread));
       yield* Deferred.await(offered);
       const followUp = continuationTurn(thread, offers[0]!);
-      yield* runtime.startTurn(followUp);
+      yield* runtime.startTurn({
+        ...followUp,
+        runtimePolicy: {
+          ...followUp.runtimePolicy,
+          standards: { digest: "v1", block: "Use pnpm" },
+        },
+      });
       const followUpTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
         driver: OPENCODE_PROVIDER,
         nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter:wake`,

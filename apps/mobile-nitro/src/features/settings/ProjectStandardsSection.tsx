@@ -12,11 +12,16 @@ import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { ActionRow, TextBlock } from "./controls.tsx";
 
-export function ProjectStandardsSection({ member }: { readonly member: EnvironmentProject }) {
-  const read = useEnvironmentScope(member.environmentId, AuthOrchestrationReadScope);
-  return read ? <ProjectStandards member={member} /> : null;
+interface Props {
+  readonly member: EnvironmentProject;
+  readonly environmentLabel: string;
 }
-function ProjectStandards({ member }: { readonly member: EnvironmentProject }) {
+
+export function ProjectStandardsSection(props: Props) {
+  const read = useEnvironmentScope(props.member.environmentId, AuthOrchestrationReadScope);
+  return read ? <ProjectStandards {...props} /> : null;
+}
+function ProjectStandards({ member, environmentLabel }: Props) {
   const m = useMessages();
   const { environmentId, id: projectId } = member;
   const editable = useAtomValue(serverEnvironment.saveStandards.permissionAtom(environmentId));
@@ -53,7 +58,7 @@ function ProjectStandards({ member }: { readonly member: EnvironmentProject }) {
   const status = (enabled: boolean) => (enabled ? m(msg("Enabled")) : m(msg("Disabled")));
   return (
     <GroupedSection title={m(msg("Project standards"))}>
-      <TextBlock lines={[member.workspaceRoot]} />
+      <TextBlock title={environmentLabel} lines={[member.workspaceRoot]} />
       {error !== null && <TextBlock tone="danger" lines={[error]} />}
       {result._tag === "Failure" ? (
         <TextBlock tone="danger" lines={[m(msg("An error occurred."))]} />

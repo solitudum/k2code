@@ -49,6 +49,7 @@ import {
   refuseAgentModePick,
   resolveRuntimeMode,
 } from "../../delegatedTaskModes.ts";
+import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
@@ -590,7 +591,9 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
     ),
     McpToolAccess.actsAsCaller((input) =>
       Effect.gen(function* () {
-        const { caller } = yield* readCaller();
+        const context = yield* readCaller();
+        yield* assertNotLinked(context, "propose project standards");
+        const { caller } = context;
         if (!caller) return yield* unavailable();
         const { revision, ruleId, value, enabled, rationale } = input;
         if (!revision || !value || !rationale)

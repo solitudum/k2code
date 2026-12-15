@@ -3348,6 +3348,7 @@ describe("CursorAdapterV2", () => {
           runId: turn.runId,
           providerThread,
           providerTurnId,
+          standards: { digest: "v2", block: "Use pnpm" },
           message: {
             messageId: MessageId.make("cursor-steer-follow-up"),
             createdBy: "user",
@@ -3373,6 +3374,14 @@ describe("CursorAdapterV2", () => {
         });
         // Cursor hides `disable-model-invocation` skills from the model, so the SDK prompt must carry them.
         assert.include(steered.at(-1), "Ask one question at a time.");
+
+        yield* runtime.steerTurn({
+          ...turn,
+          providerTurnId,
+          standards: { digest: "v2", block: "Use pnpm" },
+          message: { ...turn.message, text: "Check the build" },
+        });
+        assert.equal(steered.at(-1), "Check the build\n\nUse pnpm");
 
         outcome = "revert_to_followup";
         const declined = yield* runtime

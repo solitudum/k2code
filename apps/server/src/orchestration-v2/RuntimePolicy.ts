@@ -70,6 +70,7 @@ export const RuntimePolicyV2Override = Schema.Struct({
 export type RuntimePolicyV2Override = typeof RuntimePolicyV2Override.Type;
 
 export interface RuntimePolicyV2Shape {
+  readonly resolveStandards: Standards.ProjectStandardsService["Service"]["resolve"];
   readonly resolve: (input: {
     readonly thread: OrchestrationV2AppThread;
     readonly modelSelection: ModelSelection;
@@ -121,6 +122,7 @@ export const layerEnforcingCeiling: Layer.Layer<
     const base = yield* RuntimePolicyV2;
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     return RuntimePolicyV2.of({
+      resolveStandards: base.resolveStandards,
       resolve: Effect.fn("RuntimePolicyV2.resolveWithinCeiling")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
         return yield* base.resolve(input);
@@ -148,6 +150,7 @@ export const layerFromProjectStore: Layer.Layer<
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
+      resolveStandards: standards.resolve,
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
         const instance = yield* providerInstances.getInstance(input.modelSelection.instanceId);
@@ -224,6 +227,7 @@ export function layerWithOverride(
     Effect.gen(function* () {
       const base = yield* RuntimePolicyV2;
       return {
+        resolveStandards: base.resolveStandards,
         resolve: (input) =>
           base.resolve(input).pipe(
             Effect.map((policy) =>

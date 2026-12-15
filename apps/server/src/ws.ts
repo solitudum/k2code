@@ -3209,9 +3209,10 @@ export const layerWsRpc = (
             Effect.andThen(crossReview.start(input)),
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
-        [WS_METHODS.standardsSubscribe]: (input) => standards.subscribe(input.projectId),
+        [WS_METHODS.standardsSubscribe]: (input) =>
+          standards.subscribe(input.projectId, input.summariesOnly),
         [WS_METHODS.standardsSubscribePending]: (input) =>
-          standards.subscribePending(input.threadId),
+          standards.subscribePending(input.threadId, input.projectId),
         [WS_METHODS.standardsSave]: (input) => standardsWrites.save(input, currentSessionId),
         [WS_METHODS.crossReviewRule]: (input) => crossReview.rule(input),
         [WS_METHODS.crossReviewTrackRecord]: (input) => crossReview.trackRecord(input),

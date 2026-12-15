@@ -264,6 +264,7 @@ function ProjectOverview(props: { readonly group: ProjectGroup<EnvironmentProjec
           <ProjectStandardsSection
             key={JSON.stringify([member.environmentId, member.id])}
             member={member}
+            environmentLabel={labelOf(member) ?? member.environmentId}
           />
         ) : null,
       )}

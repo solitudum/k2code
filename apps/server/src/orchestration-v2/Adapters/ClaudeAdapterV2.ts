@@ -255,6 +255,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
+  makeStandardsWarning,
   PROVIDER_RETRY_BUDGET_MS,
   providerProcessExitGuidance,
 } from "@t3tools/provider-core/server/failure";
@@ -16213,6 +16214,25 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   providerTurnId: turnInput.providerTurnId,
                 });
               }
+            }
+            if (existing.standardsDigest !== turnInput.standards?.digest) {
+              yield* emitProviderEvent(
+                makeStandardsWarning({
+                  driver: CLAUDE_PROVIDER,
+                  threadId: turnInput.threadId,
+                  runId: turnInput.runId,
+                  nodeId: currentTurn.input.rootNodeId,
+                  providerThreadId: turnInput.providerThread.id,
+                  providerTurnId: turnInput.providerTurnId,
+                  ordinal: yield* resolveItemOrdinal(
+                    currentTurn,
+                    `standards:${turnInput.providerTurnId}`,
+                  ),
+                  startedAt: yield* DateTime.now,
+                  message:
+                    "Claude already started this work. Updated project rules apply when Claude starts a new session.",
+                }),
+              );
             }
             // Claude echoes this uuid once it accepts the steer.
             const steerUuid = yield* random.uuidV4().pipe(

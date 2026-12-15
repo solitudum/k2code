@@ -28,13 +28,13 @@ const editRules = Effect.fn("ProjectStandardsApprovalWrites.editRules")(function
   proposal?: StandardsProposal,
 ) {
   const id = change.type === "approve" ? proposal?.before?.id : change.ruleId;
-  const previous = current.find((rule) => rule.id === id);
-  if (id !== undefined && !previous) return yield* new StandardsError({ reason: "stale" });
   const existing = local.find((rule) => rule.id === id);
   if (change.type === "removeRule") {
     if (!existing) return yield* new StandardsError({ reason: "invalid" });
     return local.filter((rule) => rule !== existing);
   }
+  const previous = current.find((rule) => rule.id === id);
+  if (id !== undefined && !previous) return yield* new StandardsError({ reason: "stale" });
   const next: StandardsRule = {
     kind: "instruction",
     id: id ?? SecureRandom.uuidV4Unsafe(),
@@ -67,11 +67,10 @@ const editCatalog = Effect.fn("ProjectStandardsApprovalWrites.editCatalog")(func
     };
     return { ...catalog, profiles: [...profiles, profile] };
   }
+  if (change.type === "select") return { ...catalog, defaultProfileId: change.profile?.id ?? null };
   if (!("profileId" in change)) return yield* new StandardsError({ reason: "invalid" });
   const profile = profiles.find((item) => item.id === change.profileId);
-  if (change.type === "select" && (change.profileId === null || profile))
-    return { ...catalog, defaultProfileId: change.profileId };
-  if (!profile || change.type === "select") return yield* new StandardsError({ reason: "invalid" });
+  if (!profile) return yield* new StandardsError({ reason: "invalid" });
   if (change.type === "deleteProfile") {
     if (
       defaultProfileId === profile.id ||
@@ -99,12 +98,7 @@ const editBinding = Effect.fn("ProjectStandardsApprovalWrites.editBinding")(func
     case "reset":
       return { rules: [] };
     case "select":
-      if (
-        change.profileId !== null &&
-        !catalog.profiles.some((profile) => profile.id === change.profileId)
-      )
-        return yield* new StandardsError({ reason: "invalid" });
-      return { ...binding, profileId: change.profileId };
+      return { ...binding, profileId: change.profile?.id ?? null };
     case "approve":
     case "saveRule":
     case "removeRule":
@@ -147,8 +141,17 @@ const make = Effect.gen(function* () {
   return ProjectStandardsApprovalWrites.of({
     save: Effect.fn("ProjectStandardsApprovalWrites.save")(
       function* ({ projectId, revision, change }, sessionId) {
+        if (projectId !== null) yield* repo.requireProject(projectId);
         const state = yield* repo.read(projectId);
         if (state.revision !== revision) return yield* new StandardsError({ reason: "stale" });
+        if (change.type === "select" || change.type === "reset") {
+          const expected = change.type === "select" ? change.profile : change.defaultProfile;
+          const id =
+            change.type === "select" ? (expected?.id ?? null) : state.catalog.defaultProfileId;
+          const profile = state.catalog.profiles.find((item) => item.id === id);
+          if ((expected?.id ?? null) !== id || expected?.revision !== profile?.revision)
+            return yield* new StandardsError({ reason: "stale" });
+        }
         const now = DateTime.formatIso(yield* DateTime.now);
         let document: string;
         if (projectId === null) {

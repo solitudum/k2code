@@ -96,6 +96,7 @@ import type * as ProviderContinuationRequests from "@t3tools/provider-core/serve
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
+  makeStandardsWarning,
 } from "@t3tools/provider-core/server/failure";
 import {
   makeSubagentChildThread,
@@ -357,6 +358,8 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       // Only idle host failures can be retried on this runtime.
       let relaunchable = false;
       let nativeSessionId: string | undefined;
+      let standardsDigest: string | undefined;
+      let compactions = 0;
       let thread: OrchestrationV2ProviderThread | undefined;
       let hasT3Mcp = false;
       let hasBrowserTools = false;
@@ -1514,6 +1517,14 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               yield* settleRetries(turn, "completed");
             turn.items.set(item.itemId, item);
             turn.dirty.delete(item.itemId);
+            if (
+              item.kind === "compaction" &&
+              item.status === "completed" &&
+              (!item.outcome || item.outcome === "compacted")
+            ) {
+              compactions++;
+              standardsDigest = undefined;
+            }
             yield* publishItem(turn, item);
             if (turn.compact && item.kind === "compaction" && item.status !== "inProgress") {
               yield* finish(
@@ -1955,6 +1966,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         let missingNativeSession = false;
         return yield* Effect.gen(function* () {
           nativeSessionId = requestedId ?? host.connection.mintCommandId();
+          standardsDigest = undefined;
           const mcpSession = yield* mcpSessions.read(args.threadId);
           if (mcpSession && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
             return yield* protocolError(
@@ -2101,6 +2113,22 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           selected,
         );
       });
+      const warnStandards = Effect.fn("MuseAdapter.warnStandards")(function* (turn: ActiveTurn) {
+        yield* emit(
+          makeStandardsWarning({
+            driver: MUSE_PROVIDER,
+            threadId: turn.input.threadId,
+            runId: turn.input.runId,
+            nodeId: turn.input.rootNodeId,
+            providerThreadId: turn.input.providerThread.id,
+            providerTurnId: turn.providerTurn.id,
+            ordinal: turn.nextOrdinal++,
+            startedAt: yield* DateTime.now,
+            message:
+              "Muse already started this work. Updated project rules apply on the next regular prompt.",
+          }),
+        );
+      });
       const start = Effect.fnUntraced(function* (
         turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
         compact = false,
@@ -2120,6 +2148,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const continuation =
           turnInput.message.createdBy === "agent" &&
           turnInput.message.creationSource === "provider";
+        const standards = turnInput.runtimePolicy.standards;
         const adopted = continuation ? wake : undefined;
         const effort = continuation ? undefined : yield* selectionEffort(turnInput.modelSelection);
         const parts = compact || continuation ? [] : yield* prompt(turnInput.message);
@@ -2186,6 +2215,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           const held = compact ? undefined : wake;
           if (held) wake = undefined;
           if (continuation && !held) return yield* finish(turn, "completed");
+          if (continuation && standardsDigest !== standards?.digest) yield* warnStandards(turn);
           if (held && !continuation) turn.joined.add(held.nativeId);
           for (const [method, data] of held?.events ?? [])
             yield* handleNotification(method, data).pipe(Effect.catch(failHost));
@@ -2212,6 +2242,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               turnInput.runtimePolicy.workspace?.extraRoots ?? [],
               (root) => museCanonicalPath(root).pipe(Effect.flatMap(museWorkspaceRoot)),
             );
+            const before = compactions;
             const result = yield* request(
               "turn/start",
               {
@@ -2224,7 +2255,10 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                         harness: "Muse Code",
                         model: session.model ?? undefined,
                         reasoningEffort: effort,
-                        runtimePolicy: turnInput.runtimePolicy,
+                        runtimePolicy: {
+                          ...turnInput.runtimePolicy,
+                          standards: standardsDigest === standards?.digest ? undefined : standards,
+                        },
                       }) +
                       (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : ""),
                   },
@@ -2245,6 +2279,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               );
               return yield* protocolError("Muse admitted the turn under an unexpected identity");
             }
+            if (before === compactions) standardsDigest = standards?.digest;
           }
         }).pipe(
           Effect.onError((cause) => {
@@ -2369,12 +2404,18 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
             )
               return yield* protocolError("This Muse turn cannot be steered");
             const parts = yield* prompt(args.message);
+            const before = compactions;
+            const changed = args.standards?.digest !== standardsDigest;
+            if (changed && args.standards)
+              parts.unshift({ type: "text", text: args.standards.block });
             const result = yield* request("turn/steer", {
               expectedTurnId: turn.nativeId,
               input: parts,
             }).pipe(Effect.flatMap((value) => decode(MuseTurnStartResult, value)));
             if (result.turnId !== turn.nativeId)
               return yield* protocolError("Muse steering targeted a different turn");
+            if (changed && !args.standards) yield* warnStandards(turn);
+            else if (before === compactions) standardsDigest = args.standards?.digest;
           },
           (effect, args) =>
             effect.pipe(

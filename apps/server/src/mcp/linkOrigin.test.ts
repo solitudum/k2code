@@ -416,6 +416,35 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
         "capability_denied",
       );
 
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("start:linked"),
+        threadId: ownLaunch,
+        messageId: MessageId.make("message:linked"),
+        text: "Review standards.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+      });
+      const agent = {
+        ...laptop,
+        thread: {
+          threadId: ownLaunch,
+          providerSessionId: "session",
+          providerInstanceId: instanceId,
+        },
+        client: undefined,
+      };
+      const proposal = yield* call(agent, "t3_standards", {
+        action: "propose",
+        revision: ":0:0",
+        value: "Run tests",
+        rationale: "Prevent regressions",
+      });
+      assert.equal(failureCode(proposal), "capability_denied", JSON.stringify(proposal.content));
+
       // Reads are not fenced.
       const read = yield* call(laptop, "t3_thread_read", { threadId: users });
       assert.equal(read.isError, false);

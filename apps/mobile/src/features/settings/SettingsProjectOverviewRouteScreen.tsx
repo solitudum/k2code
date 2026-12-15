@@ -456,18 +456,18 @@ function ProjectOverviewContent(props: {
           />
         );
       })}
-      {props.members.map((member) =>
-        props.environments.some(
-          (target) =>
-            target.environmentId === member.environmentId &&
-            target.serverConfig.environment.capabilities.projectStandards === true,
-        ) ? (
+      {props.members.map((member) => {
+        const environment = props.environments.find(
+          (entry) => entry.environmentId === member.environmentId,
+        );
+        return environment?.serverConfig.environment.capabilities.projectStandards === true ? (
           <ProjectStandardsSection
             key={JSON.stringify([member.environmentId, member.id])}
             member={member}
+            environmentLabel={environment.label}
           />
-        ) : null,
-      )}
+        ) : null;
+      })}
       <SettingsSection title={gt({ context: "section heading for destructive actions" })`Danger`}>
         <SettingsActionRow
           icon="trash"

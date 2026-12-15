@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationReadScope,
+  type StandardsProfile,
   type StandardsSaveInput,
   type StandardsRule,
   type StandardsProposal,
@@ -23,6 +24,10 @@ import { Textarea } from "../ui/textarea";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingsSection } from "./settingsLayout";
 import type { ScopedSettingsTarget } from "./scopedSettings";
+
+function selection(profile: StandardsProfile | undefined) {
+  return profile ? { id: profile.id, revision: profile.revision } : null;
+}
 
 type Change = StandardsSaveInput["change"];
 interface Editor {
@@ -78,16 +83,25 @@ function StandardsEditor({ target }: { readonly target: ScopedSettingsTarget }) 
   const { data, error, refresh } = useEnvironmentQuery(
     read ? serverEnvironment.standards({ environmentId, input: { projectId } }) : null,
   );
+  const catalog = useEnvironmentQuery(
+    read && projectId !== null
+      ? serverEnvironment.standards({
+          environmentId,
+          input: { projectId: null, summariesOnly: true },
+        })
+      : null,
+  );
   const command = useAtomCommand(serverEnvironment.saveStandards);
   const [busy, setBusy] = useState(false);
   if (!read) return null;
-  if (error)
+  if (error || catalog.error)
     return (
       <div role="alert">
-        {error} <Button size="xs" onClick={refresh}>{gt`Retry`}</Button>
+        {error ?? catalog.error}{" "}
+        <Button size="xs" onClick={error ? refresh : catalog.refresh}>{gt`Retry`}</Button>
       </div>
     );
-  if (!data) return <Spinner />;
+  if (!data || (projectId !== null && !catalog.data)) return <Spinner />;
   const save = async (change: Change) => {
     setBusy(true);
     const result = await command({
@@ -98,10 +112,17 @@ function StandardsEditor({ target }: { readonly target: ScopedSettingsTarget }) 
     return result._tag === "Success";
   };
   const editor = { save, busy, editable };
-  return projectId === null ? (
-    <Profiles key={data.revision} data={data} editor={editor} />
+  return catalog.data ? (
+    <ProjectRules
+      data={{
+        ...data,
+        profiles: catalog.data.profiles,
+        defaultProfileId: catalog.data.defaultProfileId,
+      }}
+      editor={editor}
+    />
   ) : (
-    <ProjectRules key={data.revision} data={data} editor={editor} />
+    <Profiles data={data} editor={editor} />
   );
 }
 
@@ -135,12 +156,16 @@ function Profiles({ data, editor }: { readonly data: StandardsSnapshot; readonly
                   checked={active}
                   disabled={!editor.editable || editor.busy}
                   onCheckedChange={(checked) =>
-                    void editor.save({ type: "select", profileId: checked ? profile.id : null })
+                    void editor.save({
+                      type: "select",
+                      profile: checked ? selection(profile) : null,
+                    })
                   }
                 />
               </label>
               {!active && editor.editable && (
                 <ConfirmAction
+                  key={profile.revision}
                   label={gt`Delete profile`}
                   editor={editor}
                   change={{ type: "deleteProfile", profileId: profile.id }}
@@ -156,7 +181,8 @@ function Profiles({ data, editor }: { readonly data: StandardsSnapshot; readonly
           className="flex items-center gap-2"
           onSubmit={async (event) => {
             event.preventDefault();
-            if (await editor.save({ type: "createProfile", name: name.trim() })) setName("");
+            if (await editor.save({ type: "createProfile", name: name.trim() }))
+              setName((current) => (current === name ? "" : current));
           }}
         >
           <Input
@@ -188,6 +214,8 @@ function ProjectRules({
   const { binding, profiles } = data;
   const selected = binding.profileId === undefined ? data.defaultProfileId : binding.profileId;
   const profile = profiles.find((item) => item.id === selected);
+  const defaultProfile = selection(profiles.find((item) => item.id === data.defaultProfileId));
+  const inactive = binding.rules.filter((rule) => !data.rules.some((item) => item.id === rule.id));
   const none = gt`No profile`;
   return (
     <>
@@ -195,7 +223,11 @@ function ProjectRules({
         <Select
           value={selected ?? ""}
           disabled={!editor.editable || editor.busy}
-          onValueChange={(id) => void editor.save({ type: "select", profileId: id || null })}
+          onValueChange={(id) => {
+            const destination = profiles.find((item) => item.id === id);
+            if (id && !destination) return;
+            void editor.save({ type: "select", profile: selection(destination) });
+          }}
         >
           <SelectTrigger size="sm" aria-label={gt`Saved profile`}>
             <SelectValue>
@@ -220,11 +252,26 @@ function ProjectRules({
           <ConfirmAction
             label={gt`Reset to inherited`}
             editor={editor}
-            change={{ type: "reset" }}
+            key={JSON.stringify([data.revision, defaultProfile])}
+            change={{ type: "reset", defaultProfile }}
           />
         )}
       </div>
       <Rules rules={data.rules} editor={editor} local={binding.rules} />
+      {inactive.map((rule) => (
+        <div key={rule.id} className="flex items-center gap-2 text-muted-foreground">
+          <p className="flex-1 wrap-anywhere whitespace-pre-wrap">{rule.value}</p>
+          <span className="text-xs">{gt`Disabled`}</span>
+          {editor.editable && (
+            <ConfirmAction
+              key={rule.approvedAt}
+              label={gt`Delete`}
+              editor={editor}
+              change={{ type: "removeRule", ruleId: rule.id }}
+            />
+          )}
+        </div>
+      ))}
       {data.proposals.map((proposal) => (
         <Proposal key={proposal.id} proposal={proposal} data={data} editor={editor} />
       ))}
@@ -279,10 +326,16 @@ function Rules({
   readonly editor: Editor;
 }) {
   const gt = useGT();
-  const [draft, setDraft] = useState<{ id?: string; value: string } | null>(null);
+  const [draft, setDraft] = useState<{ rule?: StandardsRule; value: string } | null>(null);
   const profile = profileId === undefined ? {} : { profileId };
   const edit = (rule?: StandardsRule) => (
     <div className="space-y-2">
+      {draft?.rule && draft.rule.value !== rule?.value && (
+        <div className="text-xs text-muted-foreground">
+          {rule ? gt`Current rule` : gt`Removed`}
+          <p className="wrap-anywhere whitespace-pre-wrap">{rule?.value ?? draft.rule.value}</p>
+        </div>
+      )}
       <Textarea
         size="sm"
         aria-label={gt`Instruction`}
@@ -295,7 +348,7 @@ function Rules({
         <Button size="xs" variant="ghost" onClick={() => setDraft(null)}>{gt`Cancel`}</Button>
         <Button
           size="xs"
-          disabled={!draft?.value.trim() || editor.busy}
+          disabled={!draft?.value.trim() || editor.busy || (!!draft.rule && !rule)}
           onClick={async () => {
             if (
               draft &&
@@ -307,7 +360,7 @@ function Rules({
                 enabled: rule?.enabled ?? true,
               }))
             )
-              setDraft(null);
+              setDraft((current) => (current === draft ? null : current));
           }}
         >{gt`Save`}</Button>
       </div>
@@ -315,14 +368,14 @@ function Rules({
   );
   return (
     <div className="space-y-2">
-      {rules.length === 0 && !draft && (
+      {rules.length === 0 && !local?.length && !draft && (
         <p className="text-xs text-muted-foreground">{gt`No project rules yet.`}</p>
       )}
       {rules.map((rule) => {
         const inherited = local !== undefined && !local.some((item) => item.id === rule.id);
         return (
           <div key={rule.id} className="space-y-2 border-t border-border/60 pt-2">
-            {editor.editable && draft?.id === rule.id ? (
+            {editor.editable && draft?.rule?.id === rule.id ? (
               edit(rule)
             ) : (
               <div className="flex flex-wrap items-center gap-2">
@@ -339,10 +392,11 @@ function Rules({
                     <Button
                       size="xs"
                       variant="ghost"
-                      onClick={() => setDraft({ id: rule.id, value: rule.value })}
+                      onClick={() => setDraft({ rule, value: rule.value })}
                     >{gt`Edit`}</Button>
                     {!inherited && (
                       <ConfirmAction
+                        key={rule.approvedAt}
                         label={rule.override ? gt`Reset to inherited` : gt`Delete`}
                         editor={editor}
                         change={{ type: "removeRule", ...profile, ruleId: rule.id }}
@@ -371,7 +425,7 @@ function Rules({
         );
       })}
       {editor.editable &&
-        (draft && draft.id === undefined ? (
+        (draft && (!draft.rule || !rules.some((rule) => rule.id === draft.rule?.id)) ? (
           edit()
         ) : (
           <Button
@@ -400,7 +454,8 @@ function Proposal({
   const gt = useGT();
   const [value, setValue] = useState(proposal.value);
   const [enabled, setEnabled] = useState(proposal.enabled);
-  const [reconcile, setReconcile] = useState(false);
+  const [reviewedRevision, setReviewedRevision] = useState<string | null>(null);
+  const reconcile = reviewedRevision === data.revision;
   const current = data.rules.find((rule) => rule.id === proposal.before?.id);
   const stale = data.revision !== proposal.revision;
   const removed = proposal.before !== null && !current;
@@ -456,7 +511,7 @@ function Proposal({
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setReconcile(true)}
+              onClick={() => setReviewedRevision(data.revision)}
             >{gt`I reviewed the changes`}</Button>
           ) : (
             <Button
