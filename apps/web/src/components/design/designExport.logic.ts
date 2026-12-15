@@ -24,6 +24,8 @@ export interface DesignSelection {
   readonly boardId: DesignBoardId;
   readonly element: DesignSelectedElement;
   readonly editing: boolean;
+  /** The board revision the element was picked in; element ids are only valid within it. */
+  readonly revision: number;
 }
 
 export const postToDesignFrame = (

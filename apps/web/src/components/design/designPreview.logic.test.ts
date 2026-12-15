@@ -52,7 +52,7 @@ describe("layoutPreviewBoards", () => {
     expect(result.every((item) => item.fixedWidth === false)).toBe(true);
   });
 
-  it("uses reported heights clamped to 200-8000 and falls back to stored height before a report arrives", () => {
+  it("uses reported heights clamped to 200-8000 and the stored height until one is measured at this width", () => {
     const boards = [
       board("unreported", 0, 0, 1440, 850),
       board("short", 100, 0, 1440, 900),
@@ -60,9 +60,10 @@ describe("layoutPreviewBoards", () => {
       board("tall", 300, 0, 1440, 900),
     ];
     const reportedSizes = new Map<DesignBoardId, DesignFrameSize>([
-      ["short" as DesignBoardId, { width: 390, height: 80 }],
-      ["medium" as DesignBoardId, { width: 390, height: 1_650 }],
-      ["tall" as DesignBoardId, { width: 390, height: 12_000 }],
+      ["short" as DesignBoardId, { width: 390, height: 80, viewportWidth: 390 }],
+      ["medium" as DesignBoardId, { width: 390, height: 1_650, viewportWidth: 390 }],
+      ["tall" as DesignBoardId, { width: 390, height: 12_000, viewportWidth: 390 }],
+      ["unreported" as DesignBoardId, { width: 1440, height: 2_400, viewportWidth: 1440 }],
     ]);
 
     const result = layoutPreviewBoards({
@@ -89,9 +90,9 @@ describe("layoutPreviewBoards", () => {
       board("unreported", 300, 0),
     ];
     const reportedSizes = new Map<DesignBoardId, DesignFrameSize>([
-      ["fits" as DesignBoardId, { width: 390, height: 900 }],
-      ["within-tolerance" as DesignBoardId, { width: 391, height: 900 }],
-      ["overflows" as DesignBoardId, { width: 392, height: 900 }],
+      ["fits" as DesignBoardId, { width: 390, height: 900, viewportWidth: 390 }],
+      ["within-tolerance" as DesignBoardId, { width: 391, height: 900, viewportWidth: 390 }],
+      ["overflows" as DesignBoardId, { width: 392, height: 900, viewportWidth: 390 }],
     ]);
 
     const result = layoutPreviewBoards({

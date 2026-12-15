@@ -3,6 +3,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  DESIGN_COMMENT_TEXT_MAX_CHARS,
   type DesignBoard,
   type DesignBoardId,
   type DesignBoardSnapshot,
@@ -102,6 +103,7 @@ import {
   type DesignPreviewScope,
   layoutPreviewBoards,
   previewBoardHeight,
+  reportedSizeAt,
 } from "./designPreview.logic";
 import { DesignSnapGuides } from "./DesignSnapGuides";
 import { DesignStylesButton } from "./DesignStylesDialog";
@@ -109,7 +111,9 @@ import { useDesignBoardLayout } from "./useDesignBoardLayout";
 
 // Narrower labels would let the badge squeeze the board's title out.
 const FIXED_WIDTH_BADGE_MIN_WIDTH = 320;
-const ownRevisionKey = (surface: DesignSurface, boardId: DesignBoardId) => `${surface}:${boardId}`;
+// A board drawn again under a deleted one's id starts over at revision 1.
+const ownRevisionKey = (surface: DesignSurface, board: Pick<DesignBoard, "id" | "createdAt">) =>
+  `${surface}:${board.id}:${board.createdAt}`;
 
 export default function DesignPanel(props: {
   readonly threadRef: ScopedThreadRef;
@@ -260,13 +264,28 @@ function DesignCanvas(props: {
   const selectedBoard =
     selection === null ? undefined : placed.find((board) => board.id === selection.boardId);
   const canPreviewSelected = selectedBoard !== undefined;
+  // Element ids are document positions, so they name other elements once someone else's revision loads.
+  const inCurrentRevision = (surface: DesignSurface, current: DesignSelection | null) => {
+    const board =
+      current === null ? undefined : placed.find((candidate) => candidate.id === current.boardId);
+    return (
+      current !== null &&
+      board !== undefined &&
+      (board.revision === current.revision ||
+        ownRevisions.get(ownRevisionKey(surface, board))?.has(board.revision) === true)
+    );
+  };
+  const editableSelection = inCurrentRevision("canvas", selection) ? selection : null;
+  const editableFullscreenSelection = inCurrentRevision("fullscreen", fullscreenSelection)
+    ? fullscreenSelection
+    : null;
   const effectivePreviewScope: DesignPreviewScope =
     previewScope === "selected" && canPreviewSelected ? "selected" : "all";
 
   const canvasReportedSizes = new Map<DesignBoardId, DesignFrameSize>();
   if (isPreview) {
     for (const board of placed) {
-      const reported = reportedSizes.get(ownRevisionKey("canvas", board.id));
+      const reported = reportedSizes.get(ownRevisionKey("canvas", board));
       if (reported !== undefined) canvasReportedSizes.set(board.id, reported);
     }
   }
@@ -297,9 +316,12 @@ function DesignCanvas(props: {
   const fullscreenBoard =
     fullscreenBoardId === null ? undefined : placed.find((board) => board.id === fullscreenBoardId);
   const fullscreenReportedSize =
-    fullscreenBoard === undefined
+    fullscreenBoard === undefined || fullscreenPreviewWidth === null
       ? undefined
-      : reportedSizes.get(ownRevisionKey("fullscreen", fullscreenBoard.id));
+      : reportedSizeAt(
+          reportedSizes.get(ownRevisionKey("fullscreen", fullscreenBoard)),
+          fullscreenPreviewWidth,
+        );
   const fullscreenDisplayBoard =
     fullscreenBoard === undefined || fullscreenPreviewWidth === null
       ? fullscreenBoard
@@ -316,14 +338,9 @@ function DesignCanvas(props: {
     return null;
   };
 
-  const markOwn = (
-    surface: DesignSurface,
-    boardId: DesignBoardId,
-    revision: number,
-    own: boolean,
-  ) =>
+  const markOwn = (surface: DesignSurface, board: DesignBoard, revision: number, own: boolean) =>
     setOwnRevisions((current) => {
-      const key = ownRevisionKey(surface, boardId);
+      const key = ownRevisionKey(surface, board);
       const next = new Set(current.get(key));
       if (own) next.add(revision);
       else next.delete(revision);
@@ -341,16 +358,17 @@ function DesignCanvas(props: {
 
   const saveEdit = (
     surface: DesignSurface,
-    boardId: DesignBoardId,
+    board: DesignBoard,
     frameRevision: number,
     failureTitle: string,
     send: (revision: number) => ReturnType<typeof editText> | ReturnType<typeof editStyle>,
   ) => {
-    const key = ownRevisionKey(surface, boardId);
+    const boardId = board.id;
+    const key = ownRevisionKey(surface, board);
     lastEdited.current = { surface, boardId };
     const run = async () => {
       const revision = Math.max(frameRevision, savedRevisions.current.get(key) ?? 0);
-      markOwn(surface, boardId, revision + 1, true);
+      markOwn(surface, board, revision + 1, true);
       const result = await send(revision);
       if (result._tag === "Success") {
         savedRevisions.current.set(key, result.value.revision);
@@ -360,7 +378,7 @@ function DesignCanvas(props: {
         });
         return;
       }
-      markOwn(surface, boardId, revision + 1, false);
+      markOwn(surface, board, revision + 1, false);
       setReloads((current) => new Map(current).set(boardId, (current.get(boardId) ?? 0) + 1));
       if (isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
@@ -383,13 +401,18 @@ function DesignCanvas(props: {
         });
         return;
       case "size": {
-        const key = ownRevisionKey(entry.surface, board.id);
+        const key = ownRevisionKey(entry.surface, board);
+        const { width, height, viewportWidth } = message;
         setReportedSizes((current) => {
           const existing = current.get(key);
-          if (existing?.width === message.width && existing?.height === message.height) {
+          if (
+            existing?.width === width &&
+            existing.height === height &&
+            existing.viewportWidth === viewportWidth
+          ) {
             return current;
           }
-          return new Map(current).set(key, { width: message.width, height: message.height });
+          return new Map(current).set(key, { width, height, viewportWidth });
         });
         return;
       }
@@ -412,8 +435,14 @@ function DesignCanvas(props: {
       }
       case "select":
         if (historical) return;
+        if (entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview) {
+          // A preview only shows the boards; drop the outline the click left inside one.
+          if (message.element !== null) {
+            postToDesignFrame(event.source as Window, { type: "select", elementId: null });
+          }
+          return;
+        }
         if (entry.surface === "fullscreen") {
-          if (fullscreenPreviewWidth !== null) return;
           if (message.element === null) {
             if (fullscreenSelection?.boardId === board.id) setFullscreenSelection(null);
             fullscreenFocusRef.current?.();
@@ -423,6 +452,7 @@ function DesignCanvas(props: {
             boardId: board.id,
             element: message.element,
             editing: message.editing,
+            revision: message.revision,
           });
           return;
         }
@@ -436,14 +466,19 @@ function DesignCanvas(props: {
             elementId: null,
           });
         }
-        setSelection({ boardId: board.id, element: message.element, editing: message.editing });
+        setSelection({
+          boardId: board.id,
+          element: message.element,
+          editing: message.editing,
+          revision: message.revision,
+        });
         return;
       case "edit":
         if (
           canWrite &&
           !(entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview)
         ) {
-          saveEdit(entry.surface, board.id, message.revision, gt`Text not saved`, (revision) =>
+          saveEdit(entry.surface, board, message.revision, gt`Text not saved`, (revision) =>
             editText({
               environmentId: threadRef.environmentId,
               input: {
@@ -462,7 +497,7 @@ function DesignCanvas(props: {
           canWrite &&
           !(entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview)
         ) {
-          saveEdit(entry.surface, board.id, message.revision, gt`Style not saved`, (revision) =>
+          saveEdit(entry.surface, board, message.revision, gt`Style not saved`, (revision) =>
             editStyle({
               environmentId: threadRef.environmentId,
               input: {
@@ -648,7 +683,8 @@ function DesignCanvas(props: {
   };
 
   const addComment = (comment: string, surface: DesignSurface = "canvas") => {
-    const activeSelection = surface === "fullscreen" ? fullscreenSelection : selection;
+    const activeSelection =
+      surface === "fullscreen" ? editableFullscreenSelection : editableSelection;
     const activeBoard = surface === "fullscreen" ? fullscreenBoard : selectedBoard;
     if (activeSelection === null || activeBoard === undefined) return;
     attachToComposer(activeBoard, comment, activeSelection.element);
@@ -660,18 +696,21 @@ function DesignCanvas(props: {
     else setSelection(null);
   };
 
-  const pinComment = (text: string, surface: DesignSurface) => {
-    const activeSelection = surface === "fullscreen" ? fullscreenSelection : selection;
+  const pinComment = async (text: string, surface: DesignSurface) => {
+    const activeSelection =
+      surface === "fullscreen" ? editableFullscreenSelection : editableSelection;
     const activeBoard = surface === "fullscreen" ? fullscreenBoard : selectedBoard;
-    if (activeSelection === null || activeBoard === undefined) return;
-    void designComments.addComment({
+    if (activeSelection === null || activeBoard === undefined) return false;
+    const pinned = await designComments.addComment({
       boardId: activeBoard.id,
       ...commentTarget(activeBoard, activeSelection.element),
       text,
     });
+    if (!pinned) return false;
     setShowPins(true);
     if (surface === "fullscreen") cancelFullscreenSelection();
     else clearCanvasSelection(activeBoard.id);
+    return true;
   };
 
   const commentActions = {
@@ -693,6 +732,7 @@ function DesignCanvas(props: {
   const focusComment = (comment: DesignComment) => {
     const board = placed.find((candidate) => candidate.id === comment.boardId);
     if (board === undefined) return;
+    if (isPreview) changePreviewWidth(null);
     setView(viewAtComment(shown, size, board, comment));
     setShowPins(true);
     setOpenCommentId(comment.id);
@@ -714,7 +754,7 @@ function DesignCanvas(props: {
   };
 
   const postToSelection = (surface: DesignSurface, message: Record<string, unknown>) => {
-    const active = surface === "fullscreen" ? fullscreenSelection : selection;
+    const active = surface === "fullscreen" ? editableFullscreenSelection : editableSelection;
     if (active === null) return;
     postToDesignFrame(frameOf(active.boardId, surface), {
       ...message,
@@ -748,8 +788,6 @@ function DesignCanvas(props: {
         setSelection(null);
       }
       setPreviewScope("all");
-    } else if (previewWidth === null && canWrite) {
-      clearSurfaceSizes("canvas");
     }
     setPreviewWidth(nextWidth);
     setView(null);
@@ -763,9 +801,6 @@ function DesignCanvas(props: {
   const changeFullscreenPreviewWidth = (nextWidth: number | null) => {
     if (nextWidth === fullscreenPreviewWidth) return;
     cancelFullscreenSelection();
-    if (nextWidth !== null && fullscreenPreviewWidth === null && canWrite) {
-      clearSurfaceSizes("fullscreen");
-    }
     setFullscreenPreviewWidth(nextWidth);
   };
 
@@ -773,17 +808,20 @@ function DesignCanvas(props: {
   const forwardHistoryKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();
     if (!(event.metaKey || event.ctrlKey) || (key !== "z" && key !== "y")) return;
+    const edited = lastEdited.current;
     if (
       !canWrite ||
-      isPreview ||
-      (fullscreenBoard !== undefined && fullscreenPreviewWidth !== null) ||
-      lastEdited.current === null ||
+      (fullscreenBoard === undefined ? isPreview : fullscreenPreviewWidth !== null) ||
+      edited === null ||
+      // With a board open full screen, the canvas behind it isn't what the user is looking at.
+      (fullscreenBoard !== undefined &&
+        (edited.surface !== "fullscreen" || edited.boardId !== fullscreenBoard.id)) ||
       isEditableFocused(event.target)
     ) {
       return;
     }
     event.preventDefault();
-    const { surface, boardId } = lastEdited.current;
+    const { surface, boardId } = edited;
     postToDesignFrame(frameOf(boardId, surface), {
       type: key === "y" || event.shiftKey ? "redo" : "undo",
     });
@@ -791,12 +829,12 @@ function DesignCanvas(props: {
 
   const activeSelection =
     !isPreview &&
-    selection !== null &&
-    !selection.editing &&
+    editableSelection !== null &&
+    !editableSelection.editing &&
     selectedBoard !== undefined &&
     size.width > 0 &&
     size.height > 0
-      ? { board: selectedBoard, element: selection.element }
+      ? { board: selectedBoard, element: editableSelection.element }
       : null;
 
   const selectionTopLeft =
@@ -861,7 +899,7 @@ function DesignCanvas(props: {
             board={frame}
             snapshotId={props.snapshotIds?.get(board.id)}
             selected={selection?.boardId === board.id}
-            ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board.id))}
+            ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board))}
             reload={reloads.get(board.id) ?? 0}
             locked={!canWrite || isPreview}
             frames={frames}
@@ -1030,6 +1068,7 @@ function DesignCanvas(props: {
             onShowPinsChange={setShowPins}
             onFocus={focusComment}
             onSendOpen={sendComments}
+            onOpen={designComments.reload}
           />
         ) : null}
         {canEditStyleSets ? (
@@ -1105,7 +1144,7 @@ function DesignCanvas(props: {
           environmentId={threadRef.environmentId}
           boards={placed}
           board={fullscreenBoard}
-          selection={fullscreenSelection}
+          selection={editableFullscreenSelection}
           canWrite={canWrite}
           previewWidth={fullscreenPreviewWidth}
           reportedSize={fullscreenReportedSize}
@@ -1117,8 +1156,8 @@ function DesignCanvas(props: {
               key={fullscreenBoard.id}
               environmentId={threadRef.environmentId}
               board={fullscreenDisplayBoard}
-              selected={fullscreenPreviewWidth === null && fullscreenSelection !== null}
-              ownRevisions={ownRevisions.get(ownRevisionKey("fullscreen", fullscreenBoard.id))}
+              selected={fullscreenPreviewWidth === null && editableFullscreenSelection !== null}
+              ownRevisions={ownRevisions.get(ownRevisionKey("fullscreen", fullscreenBoard))}
               reload={reloads.get(fullscreenBoard.id) ?? 0}
               locked={!canWrite || fullscreenPreviewWidth !== null}
               frames={frames}
@@ -1127,12 +1166,12 @@ function DesignCanvas(props: {
           }
           commentBox={
             fullscreenPreviewWidth === null &&
-            fullscreenSelection !== null &&
-            !fullscreenSelection.editing &&
+            editableFullscreenSelection !== null &&
+            !editableFullscreenSelection.editing &&
             canWrite ? (
               <DesignCommentBox
-                key={`${fullscreenSelection.boardId}:${fullscreenSelection.element.id}`}
-                element={fullscreenSelection.element}
+                key={`${editableFullscreenSelection.boardId}:${editableFullscreenSelection.element.id}`}
+                element={editableFullscreenSelection.element}
                 left={0}
                 top={0}
                 onSubmit={(comment) => {
@@ -1141,15 +1180,16 @@ function DesignCanvas(props: {
                 }}
                 onPin={
                   canPin
-                    ? (comment) => {
-                        pinComment(comment, "fullscreen");
-                        fullscreenFocusRef.current?.();
+                    ? async (comment) => {
+                        const pinned = await pinComment(comment, "fullscreen");
+                        if (pinned) fullscreenFocusRef.current?.();
+                        return pinned;
                       }
                     : undefined
                 }
                 onStyle={(changes) => applyStyle("fullscreen", changes)}
                 onCode={(target) => {
-                  requestCode(fullscreenBoard, target, fullscreenSelection.element);
+                  requestCode(fullscreenBoard, target, editableFullscreenSelection.element);
                   cancelFullscreenSelection();
                   fullscreenFocusRef.current?.();
                 }}
@@ -1354,14 +1394,15 @@ function DesignCommentBox(props: {
   readonly left: number;
   readonly top: number;
   readonly onSubmit: (comment: string) => void;
-  /** Absent where the server can't keep pinned comments. */
-  readonly onPin: ((comment: string) => void) | undefined;
+  /** Absent where the server can't keep pinned comments. Resolves whether the comment was pinned. */
+  readonly onPin: ((comment: string) => Promise<boolean>) | undefined;
   readonly onStyle: (changes: ReadonlyArray<DesignStyleChange>) => void;
   readonly onCode: (target: DesignCodeTarget) => void;
   readonly onCancel: () => void;
 }) {
   const gt = useGT();
   const [comment, setComment] = useState("");
+  const [pinning, setPinning] = useState(false);
   const submit = () => {
     if (comment.trim() !== "") props.onSubmit(comment.trim());
   };
@@ -1384,6 +1425,8 @@ function DesignCommentBox(props: {
       <Textarea
         size="sm"
         value={comment}
+        maxLength={DESIGN_COMMENT_TEXT_MAX_CHARS}
+        readOnly={pinning}
         placeholder={gt`What should change here?`}
         onChange={(event) => setComment(event.target.value)}
         onKeyDown={(event) => {
@@ -1408,8 +1451,11 @@ function DesignCommentBox(props: {
                 size="icon-xs"
                 variant="ghost"
                 aria-label={pinLabel}
-                disabled={comment.trim() === ""}
-                onClick={() => onPin(comment.trim())}
+                disabled={comment.trim() === "" || pinning}
+                onClick={async () => {
+                  setPinning(true);
+                  if (!(await onPin(comment.trim()))) setPinning(false);
+                }}
               />
             }
           >
