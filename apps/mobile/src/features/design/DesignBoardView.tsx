@@ -1,27 +1,45 @@
-import type { DesignBoard, EnvironmentId } from "@t3tools/contracts";
-import { useEffect, useRef, useState } from "react";
+import {
+  DESIGN_BRIDGE_TAG,
+  type DesignBoard,
+  type DesignComment,
+  type EnvironmentId,
+} from "@t3tools/contracts";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useAssetUrlState } from "../../state/assets";
-import { boardPageHtml, boardSource, LOADED_MESSAGE } from "./designBoardPage";
+import { boardPageHtml, boardSource, LOADED_MESSAGE, scriptValue } from "./designBoardPage";
+import { parseBoardMessage } from "./designComments";
 
 const originOf = (url: string) => /^[a-z][a-z\d+.-]*:\/\/[^/?#]+/i.exec(url)?.[0] ?? "";
 
 function showInPage(view: WebView<object> | null, src: string) {
-  view?.injectJavaScript(`window.k2Show(${JSON.stringify(src)}); true;`);
+  view?.injectJavaScript(`window.k2Show(${scriptValue(src)}); true;`);
 }
 
-export function DesignBoardView(props: {
+export interface DesignBoardHandle {
+  readonly clearSelection: () => void;
+}
+
+export function DesignBoardView({
+  ref,
+  environmentId,
+  board,
+  interaction,
+}: {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
-  /** Fills the screen, pinch-zooms and scrolls, instead of sitting still in a list. */
-  readonly zoomable: boolean;
+  readonly ref?: Ref<DesignBoardHandle>;
+  readonly interaction?: {
+    readonly comments: ReadonlyArray<DesignComment>;
+    readonly onMessage: (message: NonNullable<ReturnType<typeof parseBoardMessage>>) => void;
+  };
 }) {
-  const { board } = props;
-  const asset = useAssetUrlState(props.environmentId, {
+  const zoomable = interaction !== undefined;
+  const asset = useAssetUrlState(environmentId, {
     _tag: "design-board",
     threadId: board.threadId,
     boardId: board.id,
@@ -31,15 +49,30 @@ export function DesignBoardView(props: {
     null,
   );
   if (asset._tag === "Success" && frame?.revision !== board.revision) {
-    setFrame({ revision: board.revision, src: boardSource(asset.url, board.revision) });
+    setFrame({ revision: board.revision, src: boardSource(asset.url, board.revision, zoomable) });
   }
   const [generation, setGeneration] = useState(0);
   const pageKey = `${board.width}x${board.height}:${generation}`;
   const [page, setPage] = useState<{ readonly key: string; readonly src: string } | null>(null);
   if (frame !== null && page?.key !== pageKey) setPage({ key: pageKey, src: frame.src });
-  const [loaded, setLoaded] = useState(false);
+  const [loadedPage, setLoadedPage] = useState<string | null>(null);
+  const loaded = loadedPage === pageKey;
   const webView = useRef<WebView<object>>(null);
   const shown = useRef<string | null>(null);
+  useImperativeHandle(ref, () => ({
+    clearSelection: () => {
+      const message = { [DESIGN_BRIDGE_TAG]: 1, type: "select", elementId: null };
+      webView.current?.injectJavaScript(`window.k2Post?.(${scriptValue(message)}); true;`);
+    },
+  }));
+  const pins = interaction?.comments
+    .filter((comment) => comment.status === "open")
+    .map(({ id, anchor }) => ({ id, ...anchor }));
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates the host overlay without reloading the zoomed WebView
+  useEffect(() => {
+    if (loaded && pins)
+      webView.current?.injectJavaScript(`window.k2Pins(${scriptValue(pins)}); true;`);
+  }, [loaded, pins]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- swaps a new revision into the loaded page, which keeps its zoom and scroll
   useEffect(() => {
     if (frame === null || shown.current === null || shown.current === frame.src) return;
@@ -50,7 +83,6 @@ export function DesignBoardView(props: {
   const restart = () => {
     shown.current = null;
     setFrame(null);
-    setLoaded(false);
     setGeneration((value) => value + 1);
   };
 
@@ -61,24 +93,30 @@ export function DesignBoardView(props: {
           key={page.key}
           ref={webView}
           source={{
-            html: boardPageHtml(board, page.src, props.zoomable),
+            html: boardPageHtml(board, page.src, zoomable),
             baseUrl: originOf(page.src),
           }}
           accessibilityLabel={board.title}
           style={{ flex: 1, backgroundColor: "transparent" }}
-          scrollEnabled={props.zoomable}
-          bounces={props.zoomable}
-          showsVerticalScrollIndicator={props.zoomable}
-          showsHorizontalScrollIndicator={props.zoomable}
-          contentInsetAdjustmentBehavior={props.zoomable ? "automatic" : "never"}
+          scrollEnabled={zoomable}
+          bounces={zoomable}
+          showsVerticalScrollIndicator={zoomable}
+          showsHorizontalScrollIndicator={zoomable}
+          contentInsetAdjustmentBehavior={zoomable ? "automatic" : "never"}
           decelerationRate={webViewDecelerationRate}
-          overScrollMode={props.zoomable ? "always" : "never"}
+          overScrollMode={zoomable ? "always" : "never"}
           onLoadEnd={() => {
             shown.current = frame?.src ?? page.src;
             if (shown.current !== page.src) showInPage(webView.current, shown.current);
           }}
           onMessage={(event) => {
-            if (event.nativeEvent.data === LOADED_MESSAGE) setLoaded(true);
+            const data = event.nativeEvent.data;
+            if (data === LOADED_MESSAGE) {
+              setLoadedPage(page.key);
+            } else if (interaction) {
+              const message = parseBoardMessage(data, board.revision);
+              if (message) interaction.onMessage(message);
+            }
           }}
           onContentProcessDidTerminate={restart}
           onRenderProcessGone={restart}
