@@ -83,21 +83,24 @@ describe("mobile slash commands", () => {
     expect(build(true, false)).toEqual([]);
   });
 
-  it("offers K2's /design in place of the provider's where the canvas exists", () => {
-    const build = (offersDesign: boolean, atMessageStart = true) =>
+  it("offers K2's /design and /recreate in place of the provider's where the canvas exists", () => {
+    const build = (query: string, offersDesign: boolean, atMessageStart = true) =>
       buildComposerSlashCommandItems({
-        query: "des",
+        query,
         atMessageStart,
         hasThread: true,
         offersDesign,
         selectedProviderStatus: {
           driver: ProviderDriverKind.make("claudeAgent"),
-          slashCommands: [{ name: "design" }],
+          slashCommands: [{ name: "Design" }, { name: "Recreate" }],
         },
       }).map((item) => item.id);
-    expect(build(true)).toEqual(["cmd:design"]);
-    expect(build(false)).toEqual(["pcmd:design"]);
-    expect(build(true, false)).toEqual([]);
+    expect(build("des", true)).toEqual(["cmd:design"]);
+    expect(build("des", false)).toEqual(["pcmd:Design"]);
+    expect(build("des", true, false)).toEqual([]);
+    expect(build("rec", true)).toEqual(["cmd:recreate"]);
+    expect(build("rec", false)).toEqual(["pcmd:Recreate"]);
+    expect(build("rec", true, false)).toEqual([]);
   });
 });
 

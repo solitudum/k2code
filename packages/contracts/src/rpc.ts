@@ -523,6 +523,8 @@ import {
   DesignRemoveCommentInput,
   DesignSaveStyleSetInput,
   DesignSaveStyleSetResult,
+  DesignSetCodeSyncInput,
+  DesignSetCodeSyncResult,
   DesignSetCommentStatusInput,
   DesignThreadEvent,
   DesignThreadInput,
@@ -748,6 +750,7 @@ export const WS_METHODS = {
   designEditStyle: "design.editStyle",
   designListStyleSets: "design.listStyleSets",
   designSaveStyleSet: "design.saveStyleSet",
+  designSetCodeSync: "design.setCodeSync",
   designListComments: "design.listComments",
   designAddComment: "design.addComment",
   designSetCommentStatus: "design.setCommentStatus",
@@ -2752,6 +2755,12 @@ const WsDesignSaveStyleSetRpc = Rpc.make(WS_METHODS.designSaveStyleSet, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignSetCodeSyncRpc = Rpc.make(WS_METHODS.designSetCodeSync, {
+  payload: DesignSetCodeSyncInput,
+  success: DesignSetCodeSyncResult,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsDesignListCommentsRpc = Rpc.make(WS_METHODS.designListComments, {
   payload: DesignThreadInput,
   success: DesignListCommentsResult,
@@ -2994,6 +3003,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignEditStyleRpc,
   WsDesignListStyleSetsRpc,
   WsDesignSaveStyleSetRpc,
+  WsDesignSetCodeSyncRpc,
   WsDesignListCommentsRpc,
   WsDesignAddCommentRpc,
   WsDesignSetCommentStatusRpc,

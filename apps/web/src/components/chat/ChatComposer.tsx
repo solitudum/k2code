@@ -2428,10 +2428,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "audit") {
-        const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "/audit ", {
-          expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
-        });
+      if (item.command === "audit" || item.command === "recreate") {
+        const applied = applyPromptReplacement(
+          trigger.rangeStart,
+          trigger.rangeEnd,
+          `/${item.command} `,
+          { expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd) },
+        );
         if (applied) setComposerHighlightedItemId(null);
         return;
       }

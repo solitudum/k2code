@@ -5,6 +5,7 @@ An agent can draw designs, such as screens, layouts and variations, on a canvas 
 ## Start a design
 
 - Ask the agent to design something, or start a message with `/design`. `/design` opens the Design tab and tells the agent to draw on the canvas.
+- Attach a screenshot and send `/recreate` (with an optional note) to turn it into an editable board with its colors and type in a shared style set.
 - Open the Design tab yourself from **Open canvas** in the thread details card, the right panel's add menu, or **Show design canvas** in the command palette. When the right panel is closed, it also opens on the Design tab when the agent draws a new board.
 
 A one-off chart or diagram still appears in the reply as a [visual reply](./html-renders.md); the canvas is for design work you will iterate on.
@@ -21,6 +22,7 @@ A one-off chart or diagram still appears in the reply as a [visual reply](./html
 - **Pin a comment**: write the comment and choose the pin instead. It stays on the board as a numbered pin until you or the agent resolve it, and the agent sees open pins whenever it reads the canvas. The comments button in the bottom-right corner lists every pin, jumps to one, hides the pins, and sends all open ones to the agent in one message. A resolved comment can be reopened from its pin card.
 - **Turn into code**: choose **Code** in an element's card, in full screen, or from a board's hover buttons, then pick your project's own stack or React + Tailwind, React Native, SwiftUI, or HTML + CSS. The request goes into the composer for you to send; the agent asks where the code should go if the thread has no project.
 - **Shared styles**: the palette button in the bottom-right corner opens the style sets the agent made for this thread. Edit a color with the picker, retype any other variable, browse the set's icons, or edit its CSS and SVG directly. Saving reloads every board that uses the set and clears their undo history.
+- **Sync with code**: in the Shared styles dialog, use **Import from code** to add a message asking the agent to create or update a shared style set from your project's design tokens. Turn **Sync with code** on for the thread to keep shared styles and the project's tokens matching: saving a change to a set's CSS adds a token update to your message for the agent to apply, and the agent also updates the project's tokens when it changes a style set itself. After changing tokens in code, use **Import from code** to bring them back to the canvas.
 - **Preview at a size**: the preview size menu in the bottom-right corner, or in a full-screen board's header, shows every board, or only the selected one, side by side at a phone, tablet, laptop, desktop or custom width, each as tall as its content. A board that does not adapt is marked **Doesn't adapt to this width**. Boards cannot be moved or edited while previewing; choose **Board size** to go back.
 - **Copy or save an element**: click an element, then use the buttons next to it to copy its image or save it as a PNG. Only that element is exported.
 - **Download, copy or delete**: hover a board's title. Open the image menu to save the board as a PNG or copy it to the clipboard, or use the HTML button to download the board with its shared styles and icons. Deleting asks first and cannot be undone, but the agent can draw the board again.
@@ -30,7 +32,7 @@ If the agent changes a board while you retype or format it, your edit is refused
 
 ## Comment on mobile
 
-Use `/design` to ask the agent for a design. Once the thread has boards, tap the paintbrush in the thread header, then tap a board to open it. Pinch to zoom.
+Use `/design` to ask the agent for a design, or attach a screenshot and send `/recreate` to turn it into a board. Once the thread has boards, tap the paintbrush in the thread header, then tap a board to open it. Pinch to zoom.
 
 Tap an element, write what should change and choose **Pin comment**. The agent can read open comments and resolve them when it updates the board. Tap a numbered pin to read, resolve or delete a comment. Open **Board comments** in the header to see all comments, including resolved ones you can reopen.
 

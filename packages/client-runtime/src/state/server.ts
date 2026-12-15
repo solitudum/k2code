@@ -2674,6 +2674,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:design:save-style-set",
       tag: WS_METHODS.designSaveStyleSet,
     }),
+    setDesignCodeSync: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:set-code-sync",
+      tag: WS_METHODS.designSetCodeSync,
+    }),
     listDesignComments: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:list-comments",
       tag: WS_METHODS.designListComments,

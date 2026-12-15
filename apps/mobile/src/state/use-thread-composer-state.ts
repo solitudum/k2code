@@ -89,7 +89,11 @@ import { threadAllowsProviderSwitch } from "./thread-provider-switching";
 import { appAtomRegistry } from "./atom-registry";
 import { pendingThreadCreationMessage } from "./pending-thread-creation";
 import type { SideChatMessage } from "../features/threads/useStartSideChat";
-import { designCommandPrompt, fillDesignPrompt } from "../features/design/designCommand";
+import {
+  designCommandPrompt,
+  fillDesignPrompt,
+  recreateCommandPrompt,
+} from "../features/design/designCommand";
 import {
   composerAttachmentUploadBlockReason,
   composerAttachmentUploadsAtom,
@@ -557,6 +561,15 @@ export function useThreadComposerState(input: {
       );
       return;
     }
+    const recreateCommand =
+      selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.design === true
+        ? recreateCommandPrompt(text, [...keptAttachments, ...draft.attachments])
+        : null;
+    if (recreateCommand !== null && !recreateCommand.ok) {
+      Dialog.alert(m(msg("Attach a screenshot to recreate")));
+      return;
+    }
+    const editedText = recreateCommand?.ok ? recreateCommand.prompt : text;
     const finishSave = startQueuedRunEditSave(threadKey);
     if (finishSave === null) return;
     savingQueuedEditRef.current = true;
@@ -601,7 +614,7 @@ export function useThreadComposerState(input: {
       input: {
         threadId: thread.id,
         runId: edit.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(text, payload.attachments.length > 0),
+        text: restoreAttachmentOnlyBootstrapPrompt(editedText, payload.attachments.length > 0),
         ...(!edit.followsThreadSelection || draft.modelSelection
           ? { modelSelection: draft.modelSelection ?? thread.modelSelection }
           : {}),
@@ -668,12 +681,29 @@ export function useThreadComposerState(input: {
     if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
     const thread = selectedThreadShell;
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    // A redirect's text answers its approval, so `/design` there is that text, not the command.
-    const designCommand =
-      beforeDispatch === undefined && serverConfig?.environment.capabilities.design === true
-        ? designCommandPrompt(trimMessageText(draft.text))
+    const pendingRequests = appAtomRegistry.get(
+      environmentThreadDetails.pendingRequestsAtom({
+        environmentId: thread.environmentId,
+        threadId: thread.id,
+      }),
+    );
+    // Only approval feedback and questions consume the text; other redirects send a normal message.
+    const answeringPendingRequest =
+      beforeDispatch !== undefined &&
+      ((pendingRequests?.userInputs.length ?? 0) > 0 ||
+        pendingRequests?.approvals[0]?.supportsFeedback === true);
+    const canDesign =
+      !answeringPendingRequest && serverConfig?.environment.capabilities.design === true;
+    const trimmedDraft = trimMessageText(draft.text);
+    const designCommand = canDesign ? designCommandPrompt(trimmedDraft) : null;
+    const recreateCommand =
+      canDesign && designCommand === null
+        ? recreateCommandPrompt(trimmedDraft, draft.attachments)
         : null;
-    const text = designCommand?.prompt ?? trimMessageText(draft.text);
+    const text =
+      designCommand?.prompt ??
+      (recreateCommand?.ok ? recreateCommand.prompt : undefined) ??
+      trimmedDraft;
     const attachments = draft.attachments;
     if (
       composerAttachmentUploadBlockReason({
@@ -690,6 +720,10 @@ export function useThreadComposerState(input: {
     }
     if (designCommand?.brief === "") {
       fillDesignPrompt(threadKey, text);
+      return null;
+    }
+    if (recreateCommand !== null && !recreateCommand.ok) {
+      Dialog.alert(m(msg("Attach a screenshot to recreate")));
       return null;
     }
     const modelSelection =
@@ -869,7 +903,7 @@ export function useThreadComposerState(input: {
 
     if (beforeDispatch !== undefined) {
       const response = await beforeDispatch(
-        text,
+        trimmedDraft,
         attachments.length > 0 || draft.context !== undefined,
       );
       if (!response) return null;

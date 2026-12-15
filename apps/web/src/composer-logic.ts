@@ -33,7 +33,8 @@ export type ComposerSlashCommand =
   | "clear"
   | "cross-review"
   | "audit"
-  | "design";
+  | "design"
+  | "recreate";
 export type ComposerSubmissionIntent = "foreground" | "background" | "next" | "alternate";
 
 export interface ComposerTrigger {

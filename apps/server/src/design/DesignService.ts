@@ -17,6 +17,8 @@ import {
   type DesignRemoveCommentInput,
   type DesignSaveStyleSetInput,
   type DesignSaveStyleSetResult,
+  type DesignSetCodeSyncInput,
+  type DesignSetCodeSyncResult,
   type DesignSetCommentStatusInput,
   type DesignStyleSet,
   DesignStyleSetName,
@@ -82,6 +84,9 @@ export interface ServedBoard {
   readonly contentSecurityPolicy: string;
 }
 
+export const DESIGN_CODE_SYNC_NOTE =
+  "Code sync is on for this thread: whenever you change a shared style set, update the project's matching design tokens in the same turn; whenever you change the project's design tokens, update the shared style set to match.";
+
 export const styleSetSummary = ({ name, revision, css, svg, boardIds }: DesignStyleSet) => ({
   name,
   revision,
@@ -107,6 +112,7 @@ export interface DesignServiceShape {
       readonly boards: ReadonlyArray<DesignBoard>;
       readonly sets: ReadonlyArray<ReturnType<typeof styleSetSummary>>;
       readonly comments: ReadonlyArray<DesignStore.OpenComment>;
+      readonly codeSyncNote?: string;
     },
     DesignError
   >;
@@ -114,7 +120,12 @@ export interface DesignServiceShape {
     threadId: ThreadId,
     name: DesignStyleSetName,
   ) => Effect.Effect<
-    { readonly css: string; readonly svg: string; readonly revision: number },
+    {
+      readonly css: string;
+      readonly svg: string;
+      readonly revision: number;
+      readonly codeSyncNote?: string;
+    },
     DesignError
   >;
   readonly listStyleSets: (
@@ -123,6 +134,10 @@ export interface DesignServiceShape {
   readonly saveStyleSet: (
     input: DesignSaveStyleSetInput,
   ) => Effect.Effect<DesignSaveStyleSetResult, DesignError>;
+  readonly getCodeSync: (threadId: ThreadId) => Effect.Effect<boolean, DesignError>;
+  readonly setCodeSync: (
+    input: DesignSetCodeSyncInput,
+  ) => Effect.Effect<DesignSetCodeSyncResult, DesignError>;
   readonly listComments: (
     input: DesignThreadInput,
   ) => Effect.Effect<DesignListCommentsResult, DesignError>;
@@ -289,22 +304,49 @@ const make = Effect.gen(function* () {
     const boards = yield* store.listThread(threadId);
     const sets = yield* setsWithBoards(threadId, boards);
     const comments = yield* store.listOpenComments(threadId);
-    return { boards, sets: sets.map(styleSetSummary), comments };
+    const codeSync = yield* store.getCodeSync(threadId);
+    return {
+      boards,
+      sets: sets.map(styleSetSummary),
+      comments,
+      ...(codeSync ? { codeSyncNote: DESIGN_CODE_SYNC_NOTE } : {}),
+    };
   });
 
   const listStyleSets: DesignServiceShape["listStyleSets"] = Effect.fn(
     "DesignService.listStyleSets",
   )(function* ({ threadId }) {
     const boards = yield* store.listThread(threadId);
-    return { sets: yield* setsWithBoards(threadId, boards) };
+    const sets = yield* setsWithBoards(threadId, boards);
+    const codeSync = yield* store.getCodeSync(threadId);
+    return { sets, codeSync };
   });
 
   const readStyleSet: DesignServiceShape["readStyleSet"] = Effect.fn("DesignService.readStyleSet")(
     function* (threadId, name) {
       const set = yield* store.getStyleSet(threadId, name);
       if (!set) return yield* missingStyleSet(name);
-      return { css: set.css, svg: set.svg, revision: set.revision };
+      const codeSync = yield* store.getCodeSync(threadId);
+      return {
+        css: set.css,
+        svg: set.svg,
+        revision: set.revision,
+        ...(codeSync ? { codeSyncNote: DESIGN_CODE_SYNC_NOTE } : {}),
+      };
     },
+  );
+
+  const getCodeSync: DesignServiceShape["getCodeSync"] = Effect.fn("DesignService.getCodeSync")(
+    function* (threadId) {
+      return yield* store.getCodeSync(threadId);
+    },
+  );
+
+  const setCodeSync: DesignServiceShape["setCodeSync"] = Effect.fn("DesignService.setCodeSync")(
+    function* ({ threadId, enabled }) {
+      return { enabled: yield* store.setCodeSync(threadId, enabled, yield* nowIso) };
+    },
+    writes.withPermits(1),
   );
 
   const saveStyleSet: DesignServiceShape["saveStyleSet"] = Effect.fn("DesignService.saveStyleSet")(
@@ -342,7 +384,11 @@ const make = Effect.gen(function* () {
       const set = { name, css, svg, revision: (current ?? 0) + 1, updatedAt: yield* nowIso };
       const boards = yield* store.saveStyleSet(threadId, set);
       for (const board of boards) yield* PubSub.publish(changes, { type: "upsert", board });
-      return { set: { ...set, boardIds: boards.map((board) => board.id) }, boards };
+      return {
+        set: { ...set, boardIds: boards.map((board) => board.id) },
+        boards,
+        codeSync: yield* store.getCodeSync(threadId),
+      };
     },
     writes.withPermits(1),
   );
@@ -618,6 +664,8 @@ const make = Effect.gen(function* () {
     readStyleSet,
     listStyleSets,
     saveStyleSet,
+    getCodeSync,
+    setCodeSync,
     listComments,
     addComment,
     setCommentStatus,

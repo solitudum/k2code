@@ -152,6 +152,12 @@ export class DesignStore extends Context.Service<
       threadId: ThreadId,
       set: StoredStyleSet,
     ) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
+    readonly getCodeSync: (threadId: ThreadId) => Effect.Effect<boolean, DesignError>;
+    readonly setCodeSync: (
+      threadId: ThreadId,
+      enabled: boolean,
+      updatedAt: string,
+    ) => Effect.Effect<boolean, DesignError>;
     readonly listComments: (
       threadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<DesignComment>, DesignError>;
@@ -211,6 +217,12 @@ const make = Effect.gen(function* () {
     revision INTEGER NOT NULL,
     updated_at TEXT NOT NULL,
     PRIMARY KEY (thread_id, name)
+  )`;
+
+  yield* sql`CREATE TABLE IF NOT EXISTS k2_design_settings (
+    thread_id TEXT PRIMARY KEY,
+    code_sync INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
   )`;
 
   yield* sql`CREATE TABLE IF NOT EXISTS k2_design_comments (
@@ -439,6 +451,22 @@ const make = Effect.gen(function* () {
         .pipe(Effect.mapError(storeError("Could not save the shared styles and icons")));
       return yield* Effect.forEach(rows, boardOf);
     }),
+    getCodeSync: Effect.fn("DesignStore.getCodeSync")(function* (threadId) {
+      const [row] = yield* sql<{ code_sync: number }>`SELECT code_sync FROM k2_design_settings
+        WHERE thread_id = ${threadId}`.pipe(
+        Effect.mapError(storeError("Could not read the design code-sync setting")),
+      );
+      return row?.code_sync === 1;
+    }),
+    setCodeSync: Effect.fn("DesignStore.setCodeSync")(function* (threadId, enabled, updatedAt) {
+      yield* sql`INSERT INTO k2_design_settings (thread_id, code_sync, updated_at)
+        VALUES (${threadId}, ${enabled ? 1 : 0}, ${updatedAt})
+        ON CONFLICT (thread_id) DO UPDATE SET
+          code_sync = excluded.code_sync, updated_at = excluded.updated_at`.pipe(
+        Effect.mapError(storeError("Could not save the design code-sync setting")),
+      );
+      return enabled;
+    }),
     listComments: Effect.fn("DesignStore.listComments")(function* (threadId) {
       const rows = yield* sql<CommentRow>`SELECT * FROM k2_design_comments
         WHERE thread_id = ${threadId} ORDER BY created_at, rowid`.pipe(
@@ -553,6 +581,7 @@ const make = Effect.gen(function* () {
             yield* sql`DELETE FROM k2_design_board_revisions WHERE thread_id = ${threadId}`;
             yield* sql`DELETE FROM k2_design_boards WHERE thread_id = ${threadId}`;
             yield* sql`DELETE FROM k2_design_style_sets WHERE thread_id = ${threadId}`;
+            yield* sql`DELETE FROM k2_design_settings WHERE thread_id = ${threadId}`;
           }),
         )
         .pipe(Effect.mapError(storeError("Could not delete the thread's design canvas")));

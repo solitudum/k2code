@@ -105,6 +105,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.designEditStyle]: AuthOrchestrationOperateScope,
   [WS_METHODS.designListStyleSets]: AuthOrchestrationReadScope,
   [WS_METHODS.designSaveStyleSet]: AuthOrchestrationOperateScope,
+  [WS_METHODS.designSetCodeSync]: AuthOrchestrationOperateScope,
   [WS_METHODS.designListComments]: AuthOrchestrationReadScope,
   [WS_METHODS.designAddComment]: AuthOrchestrationOperateScope,
   [WS_METHODS.designSetCommentStatus]: AuthOrchestrationOperateScope,

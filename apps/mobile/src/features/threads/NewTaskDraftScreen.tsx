@@ -83,7 +83,11 @@ import {
   useRemoteEnvironmentRuntime,
 } from "../../state/use-remote-environment-registry";
 import { useNewTaskFlow } from "./new-task-flow-provider";
-import { designCommandPrompt, fillDesignPrompt } from "../design/designCommand";
+import {
+  designCommandPrompt,
+  fillDesignPrompt,
+  recreateCommandPrompt,
+} from "../design/designCommand";
 import {
   nextEnvironmentId,
   useHardwareKeyboardCommand,
@@ -700,16 +704,23 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
 
-    const designCommand =
-      selectedEnvironmentServerConfig?.environment.capabilities.design === true
-        ? designCommandPrompt(initialMessageText)
-        : null;
+    const canDesign = selectedEnvironmentServerConfig?.environment.capabilities.design === true;
+    const designCommand = canDesign ? designCommandPrompt(initialMessageText) : null;
     if (designCommand?.brief === "") {
       fillDesignPrompt(draftKey, designCommand.prompt);
       return null;
     }
+    const recreateCommand =
+      canDesign && designCommand === null
+        ? recreateCommandPrompt(initialMessageText, draft.attachments)
+        : null;
+    if (recreateCommand !== null && !recreateCommand.ok) {
+      Dialog.alert(gt`Attach a screenshot to recreate`);
+      return null;
+    }
     // The pending message is built from the draft, so the rewrite goes there.
     if (designCommand) setComposerDraftText(draftKey, designCommand.prompt);
+    else if (recreateCommand?.ok) setComposerDraftText(draftKey, recreateCommand.prompt);
     const message = flow.buildPendingTaskMessage(creationMetadata, {
       currentCheckoutBranch: queuesInsteadOfStarting ? null : flow.currentCheckoutBranchName,
     });

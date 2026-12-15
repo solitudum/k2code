@@ -12,7 +12,12 @@ import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 
-type DesignCapability = "design" | "designHistory" | "designComments" | "designStyleSetEditing";
+type DesignCapability =
+  | "design"
+  | "designHistory"
+  | "designComments"
+  | "designStyleSetEditing"
+  | "designCodeSync";
 
 const servesAtom = (capability: DesignCapability) =>
   Atom.family((environmentId: EnvironmentId) =>
@@ -28,6 +33,7 @@ export const canDesignAtom = servesAtom("design");
 export const canViewDesignHistoryAtom = servesAtom("designHistory");
 export const canPinDesignCommentsAtom = servesAtom("designComments");
 export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
+export const canDesignCodeSyncAtom = servesAtom("designCodeSync");
 
 export const designBoardsAtAtom = Atom.family(
   ({ environmentId, threadId, at }: ScopedThreadRef & DesignBoardsAtInput) =>

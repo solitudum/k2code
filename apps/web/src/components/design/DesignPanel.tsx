@@ -32,7 +32,11 @@ import {
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
-import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  type ComposerContextAddOptions,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { setTimeTravelThread } from "~/diffPanelStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { isEditableFocused } from "~/lib/editableFocus";
@@ -60,7 +64,14 @@ import {
 import type { TimeTravelTurn } from "../chat/timeTravel.logic";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "../ui/empty";
 import { Separator } from "../ui/separator";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Textarea } from "../ui/textarea";
@@ -120,6 +131,52 @@ const BOARD_BADGE_MIN_WIDTH = 320;
 const ownRevisionKey = (surface: DesignSurface, board: Pick<DesignBoard, "id" | "createdAt">) =>
   `${surface}:${board.id}:${board.createdAt}`;
 
+function attachDesignRequest(
+  target: ComposerThreadTarget,
+  board: DesignBoard | null,
+  comment: string,
+  element: DesignSelectedElement | null,
+  options?: ComposerContextAddOptions,
+) {
+  const now = new Date().toISOString();
+  const pageUrl = board === null ? "k2-design:canvas" : `k2-design:board/${board.id}`;
+  const pageTitle =
+    board === null ? "Design canvas" : `Design board "${board.title}" (${board.id})`;
+  const annotation: PreviewAnnotationPayload = {
+    id: randomUUID(),
+    pageUrl,
+    pageTitle,
+    comment,
+    elements:
+      element === null
+        ? []
+        : [
+            {
+              id: element.id,
+              element: {
+                pageUrl,
+                pageTitle,
+                tagName: element.tagName,
+                selector: null,
+                htmlPreview: element.html,
+                componentName: null,
+                source: null,
+                stack: [],
+                styles: "",
+                pickedAt: now,
+              },
+              rect: element.rect,
+            },
+          ],
+    regions: [],
+    strokes: [],
+    styleChanges: [],
+    screenshot: null,
+    createdAt: now,
+  };
+  useComposerDraftStore.getState().addPreviewAnnotation(target, annotation, options);
+}
+
 export default function DesignPanel(props: {
   readonly threadRef: ScopedThreadRef;
   readonly composerDraftTarget: ComposerThreadTarget;
@@ -158,6 +215,10 @@ export default function DesignPanel(props: {
             {gt`Ask the agent to design something, or start a message with /design. Its boards appear here, where you can move them, retype their text and comment on any element.`}
           </EmptyDescription>
         </EmptyHeader>
+        <EmptyCanvasStyles
+          threadRef={props.threadRef}
+          composerDraftTarget={props.composerDraftTarget}
+        />
       </Empty>
     );
   }
@@ -194,6 +255,33 @@ function HistoricalDesign(props: {
       snapshots={new Map(boards.map((board) => [board.id, board]))}
       composerDraftTarget={props.composerDraftTarget}
     />
+  );
+}
+
+// Style sets and the code sync setting outlive the boards, so they stay reachable without one.
+function EmptyCanvasStyles(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly composerDraftTarget: ComposerThreadTarget;
+}) {
+  const canWrite = useAtomValue(
+    serverEnvironment.editDesignText.permissionAtom(props.threadRef.environmentId),
+  );
+  const canEditStyleSets = useAtomValue(canEditDesignStyleSetsAtom(props.threadRef.environmentId));
+  if (!canEditStyleSets) return null;
+  return (
+    <EmptyContent>
+      <DesignStylesButton
+        labeled
+        threadRef={props.threadRef}
+        boards={[]}
+        canWrite={canWrite}
+        onAttachRequest={(request) =>
+          attachDesignRequest(props.composerDraftTarget, null, request, null, {
+            insertAtCaret: false,
+          })
+        }
+      />
+    </EmptyContent>
   );
 }
 
@@ -650,45 +738,8 @@ function DesignCanvas(props: {
     board: DesignBoard | null,
     comment: string,
     element: DesignSelectedElement | null,
-  ) => {
-    const now = new Date().toISOString();
-    const pageUrl = board === null ? "k2-design:canvas" : `k2-design:board/${board.id}`;
-    const pageTitle =
-      board === null ? "Design canvas" : `Design board "${board.title}" (${board.id})`;
-    const annotation: PreviewAnnotationPayload = {
-      id: randomUUID(),
-      pageUrl,
-      pageTitle,
-      comment,
-      elements:
-        element === null
-          ? []
-          : [
-              {
-                id: element.id,
-                element: {
-                  pageUrl,
-                  pageTitle,
-                  tagName: element.tagName,
-                  selector: null,
-                  htmlPreview: element.html,
-                  componentName: null,
-                  source: null,
-                  stack: [],
-                  styles: "",
-                  pickedAt: now,
-                },
-                rect: element.rect,
-              },
-            ],
-      regions: [],
-      strokes: [],
-      styleChanges: [],
-      screenshot: null,
-      createdAt: now,
-    };
-    useComposerDraftStore.getState().addPreviewAnnotation(props.composerDraftTarget, annotation);
-  };
+    options?: ComposerContextAddOptions,
+  ) => attachDesignRequest(props.composerDraftTarget, board, comment, element, options);
 
   const requestCode = (
     board: DesignBoard,
@@ -1114,7 +1165,15 @@ function DesignCanvas(props: {
           />
         ) : null}
         {canEditStyleSets ? (
-          <DesignStylesButton threadRef={threadRef} boards={placed} canWrite={canWrite} />
+          <DesignStylesButton
+            threadRef={threadRef}
+            boards={placed}
+            canWrite={canWrite}
+            onAttachRequest={(request) =>
+              // A pending question owns the caret; a style request belongs in the thread draft.
+              attachToComposer(null, request, null, { insertAtCaret: false })
+            }
+          />
         ) : null}
         {canPin || canEditStyleSets || props.showTimeTravel ? (
           <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />

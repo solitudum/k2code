@@ -50,6 +50,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { formatRecreateDesignPrompt, parseRecreateCommand } from "@t3tools/shared/composerTrigger";
 import { THEME_GUIDE } from "@t3tools/shared/themeCss";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts";
@@ -57,6 +58,7 @@ import { PULL_REQUEST_LINKING_INSTRUCTIONS } from "@t3tools/provider-core/server
 import { makeSideChatContext } from "../../apps/server/src/orchestration-v2/ContextHandoffService.ts";
 import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
+import { DESIGN_CODE_SYNC_NOTE } from "../../apps/server/src/design/DesignService.ts";
 import { DesignToolkit } from "../../apps/server/src/mcp/toolkits/design/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
@@ -1319,8 +1321,11 @@ export const buildMessages = (sample: Sample) => {
           falseAlarms: review.falseAlarms,
         })
       : testCase.promptContext === undefined
-        ? testCase.prompt
-        : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+        ? sentText(testCase.prompt)
+        : projectComposerContextForProvider({
+            text: sentText(testCase.prompt),
+            ...testCase.promptContext,
+          });
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });
@@ -1943,11 +1948,20 @@ const unsavedSecretNote = (Contracts as Record<string, unknown>).SECRET_REQUEST_
   | Readonly<Record<string, string>>
   | undefined;
 
+/** The composer sends `/recreate` as its product prompt, so a case types the command itself. */
+const sentText = (typed: string) => {
+  const recreate = parseRecreateCommand(typed);
+  return recreate === null ? typed : formatRecreateDesignPrompt(recreate.note);
+};
+
 /** Fields T3 adds to real thread and task results, applied to mocks and defaults alike. */
 const withProductFields = (name: string, value: unknown, child: boolean): unknown => {
   if (!isRecord(value)) return value;
   // The guide is the checkout's text, so a case's mock cannot go stale.
   if (name === "t3_theme_read") return { ...value, guide: THEME_GUIDE };
+  if (name === "design_read" && value.codeSyncNote !== undefined) {
+    return { ...value, codeSyncNote: DESIGN_CODE_SYNC_NOTE };
+  }
   const linked = (thread: unknown, idKey = "threadId") => {
     if (!isRecord(thread) || thread.link !== undefined) return thread;
     const id = thread[idKey] ?? thread.id;

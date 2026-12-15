@@ -4,12 +4,15 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { m } from "~/i18n/messages";
 import {
+  formatRecreateDesignPrompt,
   isClearComposerCommand,
   isCrossReviewComposerCommand,
   parseDesignCommand,
   parseFullAuditCommand,
+  parseRecreateCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
+import { imageMimeType } from "@t3tools/shared/image";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -881,13 +884,41 @@ export function useComposerSend(input: ComposerSendInput) {
         previewAnnotations: sendContextPreviewAnnotations,
         direct: directAnnotation,
       });
+    const recreateCommand =
+      onOpenDesign &&
+      !directAnnotation &&
+      !sendCtx.answeringPendingUserInput &&
+      (queuedRunEdit.isEditing || approvalFeedbackTarget === undefined)
+        ? parseRecreateCommand(promptAtSend)
+        : null;
+    if (recreateCommand) {
+      const hasImage =
+        composerImages.length > 0 ||
+        composerFiles.some((file) => imageMimeType(file) !== null) ||
+        (queuedRunEdit.isEditing &&
+          (queuedRunEdit.editingAttachments?.some(
+            ({ attachment }) => attachment.type === "image" || imageMimeType(attachment) !== null,
+          ) ??
+            false));
+      if (!hasImage) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: m(msg("Attach a screenshot to recreate")),
+          }),
+        );
+        return;
+      }
+    }
     // A direct "send annotation" writes the draft and sends in the same tick; the reference
     // must be in the text now, not after the next render.
     const draftPrompt = directAnnotation
       ? ensureInlineContextReferences(promptAtSend, [
           previewAnnotationContextReference(directAnnotation.annotation),
         ])
-      : promptAtSend;
+      : recreateCommand
+        ? formatRecreateDesignPrompt(recreateCommand.note)
+        : promptAtSend;
     const replyTo =
       useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.replyTo ?? null;
     const promptForSend = withReplyReference(draftPrompt, replyTo);
@@ -906,6 +937,7 @@ export function useComposerSend(input: ComposerSendInput) {
         );
         return;
       }
+      if (onOpenDesign && recreateCommand && isCurrentRouteThread()) onOpenDesign();
       // Edit mode repurposes the composer: sending saves the queued message
       // in place instead of dispatching a new turn.
       await queuedRunEdit.saveEdit(
@@ -1790,6 +1822,8 @@ export function useComposerSend(input: ComposerSendInput) {
           : null,
       );
     }
+
+    if (onOpenDesign && recreateCommand && isCurrentRouteThread()) onOpenDesign();
 
     const turnAttachmentsPromise = prepareTurnAttachments({
       environmentId,

@@ -5,8 +5,10 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   detectComposerTrigger,
+  formatRecreateDesignPrompt,
   parseDesignCommand,
   parseFullAuditCommand,
+  parseRecreateCommand,
   parseSideChatCommand,
   serializeComposerFileLink,
 } from "./composerTrigger.ts";
@@ -155,6 +157,24 @@ describe("parseDesignCommand", () => {
     });
     expect(parseDesignCommand("/designer")).toBeNull();
     expect(parseDesignCommand("please /design")).toBeNull();
+  });
+});
+
+describe("parseRecreateCommand", () => {
+  it("reads an optional note after /recreate and leaves other words alone", () => {
+    expect(parseRecreateCommand(" /recreate ")).toEqual({ note: "" });
+    expect(parseRecreateCommand("/Recreate use dark mode\nand compact spacing")).toEqual({
+      note: "use dark mode\nand compact spacing",
+    });
+    expect(parseRecreateCommand("/recreator")).toBeNull();
+    expect(parseRecreateCommand("please /recreate")).toBeNull();
+  });
+
+  it("formats the recreate prompt with an optional note on a new line", () => {
+    const base =
+      "Recreate the attached screenshot as an editable board on the design canvas. Match its layout, text, colors, type and spacing as closely as you can, and put its colors and type in a shared style set.";
+    expect(formatRecreateDesignPrompt("")).toBe(base);
+    expect(formatRecreateDesignPrompt("use Acme branding")).toBe(`${base}\nuse Acme branding`);
   });
 });
 

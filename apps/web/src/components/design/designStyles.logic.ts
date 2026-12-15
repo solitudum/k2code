@@ -1,3 +1,5 @@
+import { COMPOSER_CONTEXT_PREVIEW_COMMENT_MAX_CHARS } from "@t3tools/contracts";
+
 export interface CssVariable {
   readonly name: string;
   readonly value: string;
@@ -7,6 +9,10 @@ export interface CssVariable {
 
 const VARIABLE_NAME = /(--[\w-]+)\s*:\s*/g;
 const COMMENT = /\/\*[\s\S]*?\*\//g;
+
+// Blanking comments keeps every offset in place while hiding declarations inside them.
+const blankComments = (css: string) =>
+  css.replace(COMMENT, (comment) => " ".repeat(comment.length));
 
 /**
  * Where a declaration value starting at `from` ends: the `;` or `}` outside quotes and brackets.
@@ -31,9 +37,8 @@ function valueEnd(css: string, from: number): number {
 
 /** Every custom property declared in the CSS, in source order, with where its value sits. */
 export function cssVariables(css: string): ReadonlyArray<CssVariable> {
-  // Blanking comments keeps every offset in place while hiding declarations inside them.
-  const scanned = css.replace(COMMENT, (comment) => " ".repeat(comment.length));
   const variables: CssVariable[] = [];
+  const scanned = blankComments(css);
   const names = new RegExp(VARIABLE_NAME);
   for (let match = names.exec(scanned); match !== null; match = names.exec(scanned)) {
     const start = names.lastIndex;
@@ -53,6 +58,115 @@ export function isSelfContainedCssValue(value: string): boolean {
 
 export function setCssVariable(css: string, variable: CssVariable, value: string): string {
   return css.slice(0, variable.start) + value + css.slice(variable.end);
+}
+
+export interface CssVariableChange {
+  readonly name: string;
+  /** The enclosing selectors and at-rules, outermost first, such as `@media (…) :root`. */
+  readonly scope: string;
+  readonly before: string | null;
+  readonly after: string | null;
+}
+
+function scopedVariables(css: string) {
+  const scanned = blankComments(css);
+  const scopes: string[] = [];
+  let prelude = 0;
+  let cursor = 0;
+  return cssVariables(css).map((variable) => {
+    for (; cursor < variable.start; cursor++) {
+      const char = scanned[cursor];
+      if (char === "{") scopes.push(scanned.slice(prelude, cursor).trim().replace(/\s+/g, " "));
+      else if (char === "}") scopes.pop();
+      if (char === "{" || char === "}" || char === ";") prelude = cursor + 1;
+    }
+    return { name: variable.name, scope: scopes.join(" "), value: variable.value };
+  });
+}
+
+/** Variables added, removed or changed between two CSS sources, matched by name within each scope. */
+export function diffCssVariables(
+  beforeCss: string,
+  afterCss: string,
+): ReadonlyArray<CssVariableChange> {
+  const group = (css: string) => {
+    const byKey = new Map<string, { name: string; scope: string; values: string[] }>();
+    for (const { name, scope, value } of scopedVariables(css)) {
+      const key = `${scope}\u0000${name}`;
+      const entry = byKey.get(key);
+      if (entry) entry.values.push(value);
+      else byKey.set(key, { name, scope, values: [value] });
+    }
+    return byKey;
+  };
+  const before = group(beforeCss);
+  const after = group(afterCss);
+  const changes: CssVariableChange[] = [];
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const { name, scope } = (before.get(key) ?? after.get(key))!;
+    const previous = before.get(key)?.values ?? [];
+    const next = after.get(key)?.values ?? [];
+    for (let index = 0; index < Math.max(previous.length, next.length); index++) {
+      const oldValue = previous[index] ?? null;
+      const newValue = next[index] ?? null;
+      if (oldValue !== newValue) changes.push({ name, scope, before: oldValue, after: newValue });
+    }
+  }
+  return changes;
+}
+
+const clip = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1)}…` : text;
+
+function changeLine(change: CssVariableChange): string {
+  const label = change.scope === "" ? change.name : `${change.name} (${clip(change.scope, 80)})`;
+  const value = (text: string | null, missing: string) =>
+    text === null ? missing : clip(text, 120);
+  return `- ${label}: ${value(change.before, "(added)")} → ${value(change.after, "(removed)")}`;
+}
+
+// Read by the agent, so it stays English.
+export function styleSyncCodeRequest(input: {
+  readonly name: string;
+  readonly revision: number;
+  readonly changes: ReadonlyArray<CssVariableChange>;
+}): string {
+  const header = `Update the project's design tokens to match shared style set "${input.name}" (revision ${input.revision}).`;
+  if (input.changes.length === 0) {
+    return [
+      header,
+      `Read style set "${input.name}" with design_read and update any matching tokens in the project's stylesheets, Tailwind theme, or token files.`,
+    ].join(" ");
+  }
+  const footer = `Read style set "${input.name}" with design_read if you need more context, and update the matching tokens in the project.`;
+  const lines = [header, "Changed variables:"];
+  // Leaves room for the footer and the "…and N more" line within the composer's comment limit.
+  let budget = COMPOSER_CONTEXT_PREVIEW_COMMENT_MAX_CHARS - header.length - footer.length - 120;
+  let listed = 0;
+  for (const change of input.changes) {
+    const line = changeLine(change);
+    if (line.length + 1 > budget) break;
+    budget -= line.length + 1;
+    lines.push(line);
+    listed++;
+  }
+  if (listed < input.changes.length) {
+    lines.push(`- …and ${input.changes.length - listed} more; read the set for the rest.`);
+  }
+  return [...lines, footer].join("\n");
+}
+
+// Read by the agent, so it stays English.
+export function importStylesFromCodeRequest(existingSetName?: string): string {
+  const target =
+    existingSetName === undefined
+      ? "create a shared style set with design_shared"
+      : `update shared style set "${existingSetName}" (or create a new one if appropriate) with design_shared`;
+  return [
+    `Read this project's design tokens (CSS custom properties, Tailwind theme, or platform token files) and ${target}.`,
+    "Put the project's colors, typography, radii and spacing in CSS variables, and add any shared icons as SVG symbols.",
+    "If there is no project or no token files yet, ask me which styles to use.",
+  ].join(" ");
 }
 
 export function isCssColor(value: string): boolean {

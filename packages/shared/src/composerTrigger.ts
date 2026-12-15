@@ -198,6 +198,20 @@ export function parseDesignCommand(text: string): { brief: string } | null {
   return match ? { brief: trimMessageText(match[1] ?? "") } : null;
 }
 
+const RECREATE_DESIGN_PROMPT =
+  "Recreate the attached screenshot as an editable board on the design canvas. Match its layout, text, colors, type and spacing as closely as you can, and put its colors and type in a shared style set.";
+
+/** `/recreate [note]` as the whole message turns an attached screenshot into a design board. */
+export function parseRecreateCommand(text: string): { note: string } | null {
+  const match = /^\/recreate(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());
+  return match ? { note: trimMessageText(match[1] ?? "") } : null;
+}
+
+// Read by the agent, so it stays English.
+export function formatRecreateDesignPrompt(note: string): string {
+  return note === "" ? RECREATE_DESIGN_PROMPT : `${RECREATE_DESIGN_PROMPT}\n${note}`;
+}
+
 /** `/side [prompt]`, or its alias `/btw [prompt]`, as the whole message. */
 export function parseSideChatCommand(text: string): { prompt: string } | null {
   const match = /^\/(?:side|btw)(?=\s|$)[^\S\n]*([\s\S]*)$/i.exec(text.trim());

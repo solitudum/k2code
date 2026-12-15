@@ -124,6 +124,7 @@ const DesignReadTool = Tool.make("design_read", {
         ),
       ),
     ),
+    codeSyncNote: Schema.optional(Schema.String),
     revision: Schema.optional(PositiveInt),
     css: Schema.optional(SharedText),
     svg: Schema.optional(SharedText),
