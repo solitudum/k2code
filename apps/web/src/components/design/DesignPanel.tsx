@@ -29,7 +29,11 @@ import {
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
-import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import {
+  type ComposerContextAddOptions,
+  type ComposerThreadTarget,
+  useComposerDraftStore,
+} from "~/composerDraftStore";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
@@ -554,6 +558,7 @@ function DesignCanvas(props: {
     board: DesignBoard | null,
     comment: string,
     element: DesignSelectedElement | null,
+    options?: ComposerContextAddOptions,
   ) => {
     const now = new Date().toISOString();
     const pageUrl = board === null ? "k2-design:canvas" : `k2-design:board/${board.id}`;
@@ -591,7 +596,9 @@ function DesignCanvas(props: {
       screenshot: null,
       createdAt: now,
     };
-    useComposerDraftStore.getState().addPreviewAnnotation(props.composerDraftTarget, annotation);
+    useComposerDraftStore
+      .getState()
+      .addPreviewAnnotation(props.composerDraftTarget, annotation, options);
   };
 
   const requestCode = (
@@ -987,7 +994,10 @@ function DesignCanvas(props: {
             threadRef={threadRef}
             boards={placed}
             canWrite={canWrite}
-            onAttachRequest={(request) => attachToComposer(null, request, null)}
+            onAttachRequest={(request) =>
+              // A pending question owns the caret; a style request belongs in the thread draft.
+              attachToComposer(null, request, null, { insertAtCaret: false })
+            }
           />
         ) : null}
         <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
