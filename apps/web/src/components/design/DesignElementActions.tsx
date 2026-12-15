@@ -1,6 +1,6 @@
 import type { DesignBoard, DesignSelectedElement, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { CopyIcon, ImageDownIcon } from "lucide-react";
+import { ArrowUpLeftIcon, CopyIcon, ImageDownIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -13,6 +13,7 @@ export function DesignElementActions(props: {
   readonly element: DesignSelectedElement;
   readonly left: number;
   readonly top: number;
+  readonly onSelectParent: () => void;
 }) {
   const gt = useGT();
   const { busy, copySupported, copyUnavailableReason, saveElementPng, copyElementPng } =
@@ -21,6 +22,7 @@ export function DesignElementActions(props: {
   const copyLabel = gt`Copy image`;
   const copyTooltip = copySupported ? copyLabel : copyUnavailableReason;
   const saveLabel = gt`Save image`;
+  const parentLabel = gt`Select the enclosing element`;
 
   return (
     <div
@@ -28,6 +30,19 @@ export function DesignElementActions(props: {
       style={{ left: props.left, top: props.top }}
       onPointerDown={(event) => event.stopPropagation()}
     >
+      <SharedTooltipTrigger
+        render={
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            aria-label={parentLabel}
+            onClick={props.onSelectParent}
+          />
+        }
+        label={parentLabel}
+      >
+        <ArrowUpLeftIcon />
+      </SharedTooltipTrigger>
       <SharedTooltipTrigger
         render={
           <Button

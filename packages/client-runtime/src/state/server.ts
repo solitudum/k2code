@@ -2645,6 +2645,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:design:edit-text",
       tag: WS_METHODS.designEditText,
     }),
+    editDesignStyle: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:edit-style",
+      tag: WS_METHODS.designEditStyle,
+    }),
     moveDesignBoard: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:move-board",
       tag: WS_METHODS.designMoveBoard,

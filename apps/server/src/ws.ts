@@ -3208,6 +3208,7 @@ export const layerWsRpc = (
         [WS_METHODS.crossReviewRespond]: (input) => crossReview.respond(input),
         [WS_METHODS.designSubscribeThread]: (input) => design.subscribeThread(input),
         [WS_METHODS.designEditText]: (input) => design.editText(input),
+        [WS_METHODS.designEditStyle]: (input) => design.editStyle(input),
         [WS_METHODS.designMoveBoard]: (input) => design.moveBoard(input),
         [WS_METHODS.designRemoveBoard]: (input) => design.removeBoard(input),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>

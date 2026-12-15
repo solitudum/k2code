@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { replaceElementText, serveBoard } from "./designHtml.ts";
+import { replaceElementStyle, replaceElementText, serveBoard } from "./designHtml.ts";
 
 const servedId = (served: string, tag: string) =>
   new RegExp(`<${tag}\\b[^>]*\\sdata-k2-id="(\\d+)"`).exec(served)?.[1] ?? "none";
@@ -32,6 +32,64 @@ describe("design board HTML", () => {
       ok: true,
       source: "<body><div><b>bold</b> text</div><p>x</p></body>",
     });
+  });
+
+  it("adds a style to the selected container without rewriting its markup or children", () => {
+    const source = "<!doctype html>\r\n<p>👋</p>\r\n<section  class='hero'><b>Hi</b></section>";
+    const id = servedId(serveBoard(source, { revision: 1, nonce: "n" }), "section");
+
+    expect(replaceElementStyle(source, id, [{ property: "text-align", value: "center" }])).toEqual({
+      ok: true,
+      source: source.replace("<section", '<section style="text-align: center"'),
+    });
+  });
+
+  it("merges declarations without splitting quoted values or data URLs", () => {
+    const source = `<p id=x STYLE='COLOR :red; font-family: "A;B &amp; C"; background: url(data:image/png;base64,AA); font-size: 12px; color: blue;' lang=en>Hi</p>`;
+
+    expect(
+      replaceElementStyle(source, "0", [
+        { property: "color", value: "rgb(1, 2, 3)" },
+        { property: "font-size", value: null },
+        { property: "font-weight", value: "700" },
+      ]),
+    ).toEqual({
+      ok: true,
+      source:
+        '<p id=x style="font-family: &quot;A;B &amp; C&quot;; background: url(data:image/png;base64,AA); color: rgb(1, 2, 3); font-weight: 700" lang=en>Hi</p>',
+    });
+  });
+
+  it("removes only the attribute when its last declaration is cleared", () => {
+    const source = '<p class=x style="color: red" lang=en>Hi</p>';
+    expect(replaceElementStyle(source, "0", [{ property: "color", value: null }])).toEqual({
+      ok: true,
+      source: "<p class=x  lang=en>Hi</p>",
+    });
+  });
+
+  it("preserves the spelling and closing slash of a void tag", () => {
+    expect(replaceElementStyle("<BR/>", "0", [{ property: "font-size", value: "18px" }])).toEqual({
+      ok: true,
+      source: '<BR style="font-size: 18px"/>',
+    });
+  });
+
+  it("refuses head content, missing elements and invalid changes from direct callers", () => {
+    const source = "<head><title>Board</title></head><p>Hi</p>";
+    const served = serveBoard(source, { revision: 1, nonce: "n" });
+    const changes = [{ property: "color", value: "red" }] as const;
+
+    expect(replaceElementStyle(source, servedId(served, "title"), changes).ok).toBe(false);
+    expect(replaceElementStyle(source, "99", changes)).toEqual({
+      ok: false,
+      problem: "That element is no longer there.",
+    });
+    expect(
+      replaceElementStyle(source, servedId(served, "p"), [
+        { property: "color", value: "red; display: none" },
+      ]).ok,
+    ).toBe(false);
   });
 
   it("serves a copy without the page's own directives or bridge markers", () => {
