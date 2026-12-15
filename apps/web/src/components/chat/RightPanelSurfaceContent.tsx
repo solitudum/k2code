@@ -15,6 +15,7 @@ import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useDiffPanelSessionStore } from "../../diffPanelStore";
 import type { TimeTravelTurn } from "./timeTravel.logic";
 import { lazy, Suspense } from "react";
+import TimeTravelPanel from "./TimeTravelPanel";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -44,7 +45,6 @@ import {
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
 );
-const TimeTravelPanel = lazy(() => import("./TimeTravelPanel"));
 const DiffPanel = lazy(() => import("../DiffPanel"));
 const DesignPanel = lazy(() => import("../design/DesignPanel"));
 const DevicePanel = lazy(() =>
@@ -162,13 +162,15 @@ export function RightPanelSurfaceContent(props: {
           )}
         </Suspense>
       );
-      if (!timeTravel) return renderPanel(null);
       return (
-        <Suspense fallback={null}>
-          <TimeTravelPanel key={threadKey} threadRef={threadRef} surface={surface.kind}>
-            {renderPanel}
-          </TimeTravelPanel>
-        </Suspense>
+        <TimeTravelPanel
+          key={threadKey}
+          threadRef={threadRef}
+          surface={surface.kind}
+          open={timeTravel}
+        >
+          {renderPanel}
+        </TimeTravelPanel>
       );
     }
     case "pull-request": {

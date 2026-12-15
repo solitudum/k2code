@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -28,7 +29,6 @@ import {
   PinIcon,
   PlusIcon,
 } from "lucide-react";
-import * as DateTime from "effect/DateTime";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
@@ -41,8 +41,10 @@ import {
   canEditDesignStyleSetsAtom,
   canViewDesignHistoryAtom,
   canPinDesignCommentsAtom,
+  designBoardsAtAtom,
   useDesignBoards,
 } from "~/state/design";
+import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import {
@@ -110,7 +112,7 @@ import { DesignStylesButton } from "./DesignStylesDialog";
 import { useDesignBoardLayout } from "./useDesignBoardLayout";
 
 // Narrower labels would let the badge squeeze the board's title out.
-const FIXED_WIDTH_BADGE_MIN_WIDTH = 320;
+const BOARD_BADGE_MIN_WIDTH = 320;
 // A board drawn again under a deleted one's id starts over at revision 1.
 const ownRevisionKey = (surface: DesignSurface, board: Pick<DesignBoard, "id" | "createdAt">) =>
   `${surface}:${board.id}:${board.createdAt}`;
@@ -133,7 +135,7 @@ export default function DesignPanel(props: {
       return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
     return (
       <HistoricalDesign
-        key={historicalTurn.runId}
+        key={scopedThreadKey(threadRef)}
         threadRef={threadRef}
         turn={historicalTurn}
         composerDraftTarget={props.composerDraftTarget}
@@ -172,27 +174,13 @@ function HistoricalDesign(props: {
   readonly turn: TimeTravelTurn;
 }) {
   const gt = useGT();
-  const { environmentId, threadId } = props.threadRef;
-  const at = DateTime.toEpochMillis(props.turn.completedAt);
-  const load = useEffectEvent(useAtomCommand(serverEnvironment.designBoardsAt));
-  const [boards, setBoards] = useState<ReadonlyArray<DesignBoardSnapshot> | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel the server read when the scrubber leaves this turn
-  useEffect(() => {
-    const controller = new AbortController();
-    void load(
-      { environmentId, input: { threadId, at: DateTime.makeUnsafe(at) } },
-      { signal: controller.signal },
-    ).then((result) => {
-      if (controller.signal.aborted) return;
-      if (result._tag === "Success") setBoards(result.value);
-      else setFailed(true);
-    });
-    return () => controller.abort();
-  }, [environmentId, threadId, at]);
-
-  if (failed) return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
+  const { data, error } = useEnvironmentQuery(
+    designBoardsAtAtom({ ...props.threadRef, at: props.turn.completedAt }),
+  );
+  const [previous, setPrevious] = useState(data);
+  if (data !== null && data !== previous) setPrevious(data);
+  const boards = data ?? previous;
+  if (error) return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
   if (!boards) return <Empty size="compact">{gt`Loading design history…`}</Empty>;
   if (boards.length === 0)
     return <Empty size="compact">{gt`No boards available for this turn.`}</Empty>;
@@ -200,7 +188,7 @@ function HistoricalDesign(props: {
     <DesignCanvas
       threadRef={props.threadRef}
       boards={boards}
-      snapshotIds={new Map(boards.map((board) => [board.id, board.snapshotId]))}
+      snapshots={new Map(boards.map((board) => [board.id, board]))}
       composerDraftTarget={props.composerDraftTarget}
     />
   );
@@ -210,11 +198,11 @@ function DesignCanvas(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly composerDraftTarget: ComposerThreadTarget;
-  readonly snapshotIds?: ReadonlyMap<DesignBoardId, number>;
+  readonly snapshots?: ReadonlyMap<DesignBoardId, DesignBoardSnapshot>;
   readonly showTimeTravel?: boolean;
 }) {
   const { threadRef, boards } = props;
-  const historical = props.snapshotIds !== undefined;
+  const historical = props.snapshots !== undefined;
   const gt = useGT();
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   // Null follows `fitView` until the user pans or zooms, so new boards and resizes stay in view.
@@ -862,6 +850,7 @@ function DesignCanvas(props: {
   const dotStep = gridStep(shown.zoom);
   const tidyLabel = gt({ context: "verb, arranges design boards into neat rows" })`Tidy up`;
   const fixedWidthLabel = gt`Doesn't adapt to this width`;
+  const trimmedLabel = gt`Earlier history trimmed`;
   const previewWidthLabel = previewWidth === null ? null : gt`${{ width: previewWidth }}px`;
 
   return (
@@ -897,7 +886,7 @@ function DesignCanvas(props: {
             key={board.id}
             environmentId={threadRef.environmentId}
             board={frame}
-            snapshotId={props.snapshotIds?.get(board.id)}
+            snapshotId={props.snapshots?.get(board.id)?.snapshotId}
             selected={selection?.boardId === board.id}
             ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board))}
             reload={reloads.get(board.id) ?? 0}
@@ -911,6 +900,8 @@ function DesignCanvas(props: {
       {canvasItems.map(({ board, frame, fixedWidth }) => {
         const corner = boardPointInView(shown, frame, { x: 0, y: 0 });
         const label = boardLabel(frame, displayBoards, shown.zoom);
+        const trimmed = props.snapshots?.get(board.id)?.historyTrimmed;
+        const notice = trimmed ? trimmedLabel : fixedWidth ? fixedWidthLabel : null;
         return (
           <div
             key={board.id}
@@ -950,7 +941,7 @@ function DesignCanvas(props: {
                     className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
                   />
                 }
-                label={board.title}
+                label={trimmed ? `${board.title} · ${trimmedLabel}` : board.title}
               >
                 {label.showTitle ? board.title : null}
               </SharedTooltipTrigger>
@@ -959,19 +950,21 @@ function DesignCanvas(props: {
                   {previewWidthLabel}
                 </span>
               ) : null}
-              {label.showTitle && fixedWidth ? (
-                label.width >= FIXED_WIDTH_BADGE_MIN_WIDTH ? (
+              {label.showTitle && notice ? (
+                label.width >= BOARD_BADGE_MIN_WIDTH ? (
                   <Badge size="sm" variant="secondary">
-                    {fixedWidthLabel}
+                    {notice}
                   </Badge>
                 ) : (
                   <SharedTooltipTrigger
-                    render={
-                      <span role="img" aria-label={fixedWidthLabel} className="flex shrink-0" />
-                    }
-                    label={fixedWidthLabel}
+                    render={<span role="img" aria-label={notice} className="flex shrink-0" />}
+                    label={notice}
                   >
-                    <MoveHorizontalIcon className="size-3.5" />
+                    {trimmed ? (
+                      <HistoryIcon className="size-3.5" />
+                    ) : (
+                      <MoveHorizontalIcon className="size-3.5" />
+                    )}
                   </SharedTooltipTrigger>
                 )
               ) : null}
@@ -1298,14 +1291,10 @@ function DesignBoardFrame(props: {
   });
   const [documents, setDocuments] = useState<{
     readonly revision: number;
-    readonly reload: number;
-    readonly locked: boolean;
     readonly shown: FrameDocument | null;
     readonly pending: FrameDocument | null;
   }>({
     revision: board.revision,
-    reload: props.reload,
-    locked: props.locked,
     shown: null,
     pending: null,
   });
@@ -1314,23 +1303,19 @@ function DesignBoardFrame(props: {
     current: board.revision,
     own: props.ownRevisions ?? new Set(),
   });
-  const stale =
-    documents.shown === null && documents.pending === null
-      ? true
-      : revision !== documents.revision ||
-        props.reload !== documents.reload ||
-        props.locked !== documents.locked;
-  if (stale && assetUrl._tag === "Success") {
+  const key =
+    props.snapshotId === undefined
+      ? `${revision}:${props.reload}:${props.locked}`
+      : `snapshot:${props.snapshotId}`;
+  if (key !== (documents.pending ?? documents.shown)?.key && assetUrl._tag === "Success") {
     const url = new URL(assetUrl.url);
     url.searchParams.set("r", String(revision));
     if (props.reload > 0) url.searchParams.set("n", String(props.reload));
     if (props.locked) url.searchParams.set("ro", "1");
     setDocuments({
       revision,
-      reload: props.reload,
-      locked: props.locked,
       shown: documents.shown,
-      pending: { key: `${revision}:${props.reload}:${props.locked}`, src: url.href },
+      pending: documents.shown?.key === key ? null : { key, src: url.href },
     });
   }
 
