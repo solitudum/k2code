@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type {
   EnvironmentId,
+  ProviderTurnId,
   ScopedThreadRef,
   ThreadId,
   ThreadUsageReport,
@@ -14,12 +15,12 @@ import type {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { part, plural, useGT } from "gt-react";
-import { ChartColumnIcon, RefreshCwIcon, XIcon } from "lucide-react";
+import { ChartColumnIcon, RefreshCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { Alert, AlertDescription } from "../ui/alert";
+import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -37,6 +38,7 @@ import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import {
   agentRows,
   cacheHitRate,
+  detectCacheMisses,
   filteredTotals,
   filterOptions,
   mergeReportPage,
@@ -46,13 +48,16 @@ import {
   NO_FILTER,
   rankRows,
   rankTurns,
+  rankTurnsByCacheMiss,
   reconcileFilter,
   roleRows,
+  summarizeCacheMisses,
   type ThreadUsageFilter,
   type ThreadUsageMetric,
   tokenTypes,
   toolRows,
   totalTokens,
+  type TurnCacheMiss,
   turnMatcher,
 } from "./threadUsage.logic";
 import { closeThreadUsageDialog, threadUsageDialogAtom } from "./threadUsageDialogState";
@@ -76,6 +81,7 @@ import { tokenTypeSegments } from "./usageBreakdown";
 import { UsageShareBar } from "./UsageShareBar";
 
 type View = "overview" | "agents" | "turns";
+type TurnsOrder = "time" | "largest" | "misses";
 const TURN_STEP = 100;
 const TOP_ROWS = 6;
 
@@ -252,10 +258,12 @@ function UsageReport({
 }) {
   const gt = useGT();
   const [view, setView] = useState<View>("overview");
+  const [turnsOrder, setTurnsOrder] = useState<TurnsOrder>("time");
   const [chosenFilter, setFilter] = useState<ThreadUsageFilter>(NO_FILTER);
   const [metric, setMetric] = useState<ThreadUsageMetric>("tokens");
   const filter = reconcileFilter(report, chosenFilter);
   const filtered = filter.role !== null || filter.agent !== null || filter.model !== null;
+  const cacheMisses = detectCacheMisses(report.turns);
 
   if (report.totals.turnCount === 0) {
     return (
@@ -301,8 +309,13 @@ function UsageReport({
           report={report}
           filter={filter}
           metric={metric}
+          cacheMisses={cacheMisses}
           onFilter={setFilter}
           onShowAgents={() => setView("agents")}
+          onShowCacheMisses={() => {
+            setTurnsOrder("misses");
+            setView("turns");
+          }}
         />
       ) : view === "agents" ? (
         <AgentsTable
@@ -318,6 +331,9 @@ function UsageReport({
           report={report}
           filter={filter}
           metric={metric}
+          cacheMisses={cacheMisses}
+          order={turnsOrder}
+          onOrder={setTurnsOrder}
           loadingMore={loadingMore}
           onLoadMore={onLoadMore}
         />
@@ -566,9 +582,10 @@ function useStats(totals: ThreadUsageTotals, agents: number, roles: readonly str
     {
       label: gt`Cache hit`,
       value: hitRate === null ? <Unreported /> : format.percent(hitRate),
-      detail: totals.cachedInputTokens
-        ? gt`${{ tokens: format.tokens(totals.cachedInputTokens) ?? "" }} read from cache`
-        : gt`No cache reads reported`,
+      detail:
+        hitRate === null
+          ? gt`Not reported`
+          : gt`${{ tokens: format.tokens(totals.cachedInputTokens ?? 0) ?? "" }} read from cache`,
     },
   ];
 }
@@ -577,14 +594,18 @@ function Overview({
   report,
   filter,
   metric,
+  cacheMisses,
   onFilter,
   onShowAgents,
+  onShowCacheMisses,
 }: {
   readonly report: ThreadUsageReport;
   readonly filter: ThreadUsageFilter;
   readonly metric: ThreadUsageMetric;
+  readonly cacheMisses: ReadonlyMap<ProviderTurnId, TurnCacheMiss>;
   readonly onFilter: (filter: ThreadUsageFilter) => void;
   readonly onShowAgents: () => void;
+  readonly onShowCacheMisses: () => void;
 }) {
   const gt = useGT();
   const format = useUsageFormat();
@@ -598,6 +619,8 @@ function Overview({
   const roles = roleRows(report, filter);
   const models = modelRows(report, filter, metric);
   const tools = toolRows(report, filter);
+  const matchingTurns = report.turns.filter(turnMatcher(report, filter));
+  const missSummary = summarizeCacheMisses(matchingTurns, cacheMisses);
   const stats = useStats(
     totals,
     agents.length,
@@ -605,12 +628,22 @@ function Overview({
       .filter((row) => filter.role === null || row.role === filter.role)
       .map((row) => roleLabel(row.role)),
   );
+  const missExtraCost =
+    missSummary.estimatedExtraCostUsd !== null && missSummary.estimatedExtraCostUsd >= 0.005
+      ? format.usd(missSummary.estimatedExtraCostUsd)
+      : null;
   const primary = (row: { readonly totals: ThreadUsageTotals }) =>
     metric === "tokens"
       ? (format.tokens(totalTokens(row.totals)) ?? <Unreported />)
       : (format.usd(row.totals.costUsd) ?? <Unreported label={gt`Unpriced`} />);
   const secondary = (row: { readonly totals: ThreadUsageTotals }) =>
     metric === "tokens" ? format.usd(row.totals.costUsd) : format.tokens(totalTokens(row.totals));
+  const hitRateLabel = (row: { readonly totals: ThreadUsageTotals }) => {
+    const rate = cacheHitRate(row.totals);
+    return rate === null ? gt`Cache not reported` : gt`${{ rate: format.percent(rate) }} hit`;
+  };
+  const rowDetail = (row: { readonly totals: ThreadUsageTotals }) =>
+    [secondary(row), hitRateLabel(row)].filter((entry) => entry !== null).join(" · ");
   const bar = (
     key: string,
     label: BarRow["label"],
@@ -622,7 +655,7 @@ function Overview({
     label,
     value: metricValue(row.totals, metric),
     display: primary(row),
-    detail: secondary(row),
+    detail: rowDetail(row),
     tooltip: <TotalsTooltip title={title} totals={row.totals} />,
     ...rest,
   });
@@ -632,6 +665,42 @@ function Overview({
   return (
     <div className="flex flex-col gap-8">
       <StatTiles stats={stats} />
+      {missSummary.count > 0 ? (
+        <Alert variant="warning">
+          <TriangleAlertIcon aria-hidden />
+          <AlertTitle>
+            {gt`${plural(
+              { n: missSummary.count },
+              {
+                one: part`${{ count: format.count(missSummary.count) }} cache miss`,
+                other: part`${{ count: format.count(missSummary.count) }} cache misses`,
+              },
+            )}`}
+          </AlertTitle>
+          <AlertDescription>
+            {missExtraCost !== null
+              ? gt`${plural(
+                  { n: missSummary.uncachedTokens },
+                  {
+                    one: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached token read at full price (~${{ cost: missExtraCost }} est. extra)`,
+                    other: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached tokens read at full price (~${{ cost: missExtraCost }} est. extra)`,
+                  },
+                )}`
+              : gt`${plural(
+                  { n: missSummary.uncachedTokens },
+                  {
+                    one: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached token read at full price`,
+                    other: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached tokens read at full price`,
+                  },
+                )}`}
+          </AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="xs" onClick={onShowCacheMisses}>
+              {gt`View turns`}
+            </Button>
+          </AlertAction>
+        </Alert>
+      ) : null}
       {totalTokens(totals) !== null ? (
         <UsageShareBar
           label={gt`Tokens by type`}
@@ -753,21 +822,31 @@ function TurnsView({
   report,
   filter,
   metric,
+  cacheMisses,
+  order,
+  onOrder,
   loadingMore,
   onLoadMore,
 }: {
   readonly report: ThreadUsageReport;
   readonly filter: ThreadUsageFilter;
   readonly metric: ThreadUsageMetric;
+  readonly cacheMisses: ReadonlyMap<ProviderTurnId, TurnCacheMiss>;
+  readonly order: TurnsOrder;
+  readonly onOrder: (order: TurnsOrder) => void;
   readonly loadingMore: boolean;
   readonly onLoadMore: () => void;
 }) {
   const gt = useGT();
   const format = useUsageFormat();
-  const [order, setOrder] = useState<"time" | "largest">("time");
   const [shown, setShown] = useState(TURN_STEP);
   const matching = report.turns.filter(turnMatcher(report, filter));
-  const sorted = order === "largest" ? rankTurns(matching, metric) : matching;
+  const sorted =
+    order === "largest"
+      ? rankTurns(matching, metric)
+      : order === "misses"
+        ? rankTurnsByCacheMiss(matching, cacheMisses)
+        : matching;
   const visible = sorted.slice(0, shown);
   const total = filteredTotals(report, filter).turnCount;
   const nodes = new Map(report.nodes.map((node) => [node.threadId, node]));
@@ -789,14 +868,15 @@ function TurnsView({
           value={[order]}
           onValueChange={(next) => {
             const value = next[0];
-            if (value === "time" || value === "largest") setOrder(value);
+            if (value === "time" || value === "largest" || value === "misses") onOrder(value);
           }}
         >
           <Toggle value="time">{gt({ context: "sort turns by time" })`In order`}</Toggle>
           <Toggle value="largest">{gt`Largest first`}</Toggle>
+          <Toggle value="misses">{gt`Cache misses`}</Toggle>
         </ToggleGroup>
       </div>
-      <TurnsTable turns={visible} nodes={nodes} />
+      <TurnsTable turns={visible} nodes={nodes} cacheMisses={cacheMisses} />
       <div className="flex justify-center gap-2">
         {visible.length < sorted.length ? (
           <Button variant="outline" size="sm" onClick={() => setShown(shown + TURN_STEP)}>

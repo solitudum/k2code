@@ -1,6 +1,7 @@
 import {
   PROVIDER_DISPLAY_NAMES,
   type ProviderDriverKind,
+  type ProviderTurnId,
   type ThreadId,
   type ThreadUsageNode,
   type ThreadUsageTotals,
@@ -8,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { formatCount, formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { useGT, useLocale, useMessages } from "gt-react";
+import { part, plural, useGT, useLocale, useMessages } from "gt-react";
 import {
   CircleDashedIcon,
   GitForkIcon,
@@ -16,6 +17,7 @@ import {
   MessageSquareIcon,
   ScanSearchIcon,
   ShieldCheckIcon,
+  TriangleAlertIcon,
   UsersIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -29,10 +31,12 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import {
   type AgentRow,
+  cacheHitRate,
   metricValue,
   type ThreadUsageMetric,
   type ThreadUsageRole,
   totalTokens,
+  type TurnCacheMiss,
   turnDurationMs,
 } from "./threadUsage.logic";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
@@ -234,7 +238,7 @@ export function RankedBars({
             </>
           );
           const className = cn(
-            "grid h-8 w-full grid-cols-[minmax(0,13rem)_minmax(3rem,1fr)_auto] items-center gap-3 rounded-lg px-2 text-start text-xs",
+            "grid h-8 w-full grid-cols-[minmax(0,11rem)_minmax(2.5rem,1fr)_auto] items-center gap-3 rounded-lg px-2 text-start text-xs",
             row.onSelect &&
               "cursor-pointer outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             row.selected && "bg-accent",
@@ -279,8 +283,12 @@ export function TotalsTooltip({
   const gt = useGT();
   const format = useUsageFormat();
   const tokens = totalTokens(totals);
+  const hitRate = cacheHitRate(totals);
   const lines = [
     tokens === null ? gt`Tokens: not reported` : gt`Tokens: ${{ tokens: format.exact(tokens) }}`,
+    hitRate === null
+      ? gt`Cache hit: not reported`
+      : gt`Cache hit: ${{ rate: format.percent(hitRate) }}`,
     totals.cachedInputTokens
       ? gt`Cache read: ${{ tokens: format.exact(totals.cachedInputTokens) }}`
       : null,
@@ -336,6 +344,9 @@ export function AgentsTable({
             <div className="text-end">{gt`Tokens`}</div>
           </TableHead>
           <TableHead>
+            <div className="text-end">{gt`Cache hit`}</div>
+          </TableHead>
+          <TableHead>
             <div className="text-end">{gt`Cost`}</div>
           </TableHead>
           <TableHead>
@@ -348,6 +359,7 @@ export function AgentsTable({
           const value = metricValue(totals, metric);
           const share = total > 0 && value !== null ? value / total : null;
           const tokens = format.tokens(totalTokens(totals));
+          const hitRate = cacheHitRate(totals);
           const cost = format.usd(totals.costUsd);
           return (
             <TableRow
@@ -387,6 +399,11 @@ export function AgentsTable({
               </TableCell>
               <TableCell>
                 <div className="text-end tabular-nums">{tokens ?? <Unreported />}</div>
+              </TableCell>
+              <TableCell>
+                <div className="text-end tabular-nums">
+                  {hitRate === null ? <Unreported /> : format.percent(hitRate)}
+                </div>
               </TableCell>
               <TableCell>
                 <div className="text-end tabular-nums">
@@ -450,9 +467,11 @@ function ToolSummary({ tools }: { tools: ThreadUsageTurn["toolCalls"] }) {
 export function TurnsTable({
   turns,
   nodes,
+  cacheMisses,
 }: {
   readonly turns: readonly ThreadUsageTurn[];
   readonly nodes: ReadonlyMap<ThreadId, ThreadUsageNode>;
+  readonly cacheMisses: ReadonlyMap<ProviderTurnId, TurnCacheMiss>;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -474,6 +493,9 @@ export function TurnsTable({
             <div className="text-end">{gt`Cache read`}</div>
           </TableHead>
           <TableHead>
+            <div className="text-end">{gt`Cache hit`}</div>
+          </TableHead>
+          <TableHead>
             <div className="text-end">{gt`Output`}</div>
           </TableHead>
           <TableHead>
@@ -486,6 +508,8 @@ export function TurnsTable({
         {turns.map((turn) => {
           const node = nodes.get(turn.threadId);
           const duration = turnDurationMs(turn);
+          const hitRate = cacheHitRate(turn);
+          const miss = cacheMisses.get(turn.providerTurnId);
           const cost = format.usd(turn.costUsd);
           return (
             <TableRow key={turn.providerTurnId}>
@@ -543,6 +567,32 @@ export function TurnsTable({
               </TableCell>
               <TableCell>
                 <div className="text-end tabular-nums">{cell(turn.cachedInputTokens)}</div>
+              </TableCell>
+              <TableCell>
+                <div className="flex items-center justify-end gap-1.5 tabular-nums">
+                  {miss !== undefined ? (
+                    <Hint
+                      className="inline-flex items-center gap-1.5"
+                      label={gt`${plural(
+                        { n: miss.uncachedTokens },
+                        {
+                          one: part`Cache missed: ${{ tokens: format.tokens(miss.uncachedTokens) ?? "" }} token read at full price`,
+                          other: part`Cache missed: ${{ tokens: format.tokens(miss.uncachedTokens) ?? "" }} tokens read at full price`,
+                        },
+                      )}`}
+                    >
+                      <Badge size="sm" variant="warning">
+                        <TriangleAlertIcon aria-hidden />
+                        {gt`Cache miss`}
+                      </Badge>
+                      <span>{format.percent(miss.hitRate)}</span>
+                    </Hint>
+                  ) : hitRate === null ? (
+                    <Unreported />
+                  ) : (
+                    format.percent(hitRate)
+                  )}
+                </div>
               </TableCell>
               <TableCell>
                 <div className="text-end tabular-nums">

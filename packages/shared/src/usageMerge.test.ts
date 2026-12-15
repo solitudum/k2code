@@ -11,7 +11,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
+import { cacheHitRate, mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
 
@@ -155,6 +155,11 @@ describe("mergeUsage", () => {
       "claude",
       "codex",
     ]);
+    expect(
+      Object.fromEntries(
+        merged.providers.map((provider) => [provider.provider, cacheHitRate(provider.tokens)]),
+      ),
+    ).toEqual({ claude: 1000 / 1110, codex: 1000 / 1110 });
     expect(merged.sessions).toBe(2);
     expect(
       Object.fromEntries(
@@ -393,5 +398,53 @@ describe("mergeUsage", () => {
         expect(merged.duplicateSources).toEqual([`windows: ${windows.homePath}`]);
       }
     });
+  });
+});
+
+describe("cacheHitRate", () => {
+  it("computes hit rate for folded thread totals and keeps absent or zero input unreported", () => {
+    expect(
+      cacheHitRate({
+        inputTokens: 100_000,
+        cachedInputTokens: 75_000,
+        cacheCreationTokens: 15_000,
+      }),
+    ).toBe(0.75);
+    expect(cacheHitRate({ inputTokens: 100_000, cachedInputTokens: 0 })).toBe(0);
+    expect(cacheHitRate({ inputTokens: 100_000 })).toBeNull();
+    expect(cacheHitRate({ cachedInputTokens: 50_000 })).toBeNull();
+    expect(cacheHitRate({ inputTokens: 0, cachedInputTokens: 0 })).toBeNull();
+    expect(cacheHitRate({})).toBeNull();
+  });
+
+  it("computes hit rate for split usage-page totals including cache writes in the denominator", () => {
+    expect(
+      cacheHitRate({
+        uncachedInputTokens: 20_000,
+        cachedInputTokens: 60_000,
+        cacheCreationTokens: 20_000,
+      }),
+    ).toBe(0.6);
+    expect(
+      cacheHitRate({
+        uncachedInputTokens: 50_000,
+        cachedInputTokens: 0,
+        cacheCreationTokens: 0,
+      }),
+    ).toBe(0);
+    expect(
+      cacheHitRate({
+        uncachedInputTokens: 0,
+        cachedInputTokens: 0,
+        cacheCreationTokens: 0,
+      }),
+    ).toBeNull();
+    expect(
+      cacheHitRate({
+        uncachedInputTokens: undefined,
+        cachedInputTokens: 10_000,
+        cacheCreationTokens: 5_000,
+      }),
+    ).toBeNull();
   });
 });
