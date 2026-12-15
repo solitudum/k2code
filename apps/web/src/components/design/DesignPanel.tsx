@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -6,6 +7,7 @@ import {
   DESIGN_COMMENT_TEXT_MAX_CHARS,
   type DesignBoard,
   type DesignBoardId,
+  type DesignBoardSnapshot,
   type DesignComment,
   type DesignCommentId,
   type DesignSelectedElement,
@@ -18,6 +20,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import {
   GripVerticalIcon,
+  HistoryIcon,
   LayoutGridIcon,
   MaximizeIcon,
   MinusIcon,
@@ -30,15 +33,19 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import { setTimeTravelThread } from "~/diffPanelStore";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
 import {
   canEditDesignStyleSetsAtom,
+  canViewDesignHistoryAtom,
   canPinDesignCommentsAtom,
+  designBoardsAtAtom,
   useDesignBoards,
 } from "~/state/design";
+import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import {
@@ -50,6 +57,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import type { TimeTravelTurn } from "../chat/timeTravel.logic";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
@@ -107,7 +115,7 @@ import { DesignStylesButton } from "./DesignStylesDialog";
 import { useDesignBoardLayout } from "./useDesignBoardLayout";
 
 // Narrower labels would let the badge squeeze the board's title out.
-const FIXED_WIDTH_BADGE_MIN_WIDTH = 320;
+const BOARD_BADGE_MIN_WIDTH = 320;
 // A board drawn again under a deleted one's id starts over at revision 1.
 const ownRevisionKey = (surface: DesignSurface, board: Pick<DesignBoard, "id" | "createdAt">) =>
   `${surface}:${board.id}:${board.createdAt}`;
@@ -115,9 +123,28 @@ const ownRevisionKey = (surface: DesignSurface, board: Pick<DesignBoard, "id" | 
 export default function DesignPanel(props: {
   readonly threadRef: ScopedThreadRef;
   readonly composerDraftTarget: ComposerThreadTarget;
+  readonly historicalTurn: TimeTravelTurn | null;
+  readonly timeTravelOpen: boolean;
 }) {
   const gt = useGT();
-  const boards = useDesignBoards(props.threadRef);
+  const { threadRef, historicalTurn } = props;
+  const supported = useAtomValue(canViewDesignHistoryAtom(threadRef.environmentId));
+  const canRead = useAtomValue(
+    serverEnvironment.designBoardsAt.permissionAtom(threadRef.environmentId),
+  );
+  const boards = useDesignBoards(threadRef, !historicalTurn);
+  if (historicalTurn) {
+    if (!supported || !canRead)
+      return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
+    return (
+      <HistoricalDesign
+        key={scopedThreadKey(threadRef)}
+        threadRef={threadRef}
+        turn={historicalTurn}
+        composerDraftTarget={props.composerDraftTarget}
+      />
+    );
+  }
   if (boards === null) return null;
   if (boards.length === 0) {
     return (
@@ -139,6 +166,33 @@ export default function DesignPanel(props: {
       threadRef={props.threadRef}
       boards={boards}
       composerDraftTarget={props.composerDraftTarget}
+      showTimeTravel={supported && canRead && !props.timeTravelOpen}
+    />
+  );
+}
+
+function HistoricalDesign(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly composerDraftTarget: ComposerThreadTarget;
+  readonly turn: TimeTravelTurn;
+}) {
+  const gt = useGT();
+  const { data, error } = useEnvironmentQuery(
+    designBoardsAtAtom({ ...props.threadRef, at: props.turn.completedAt }),
+  );
+  const [previous, setPrevious] = useState(data);
+  if (data !== null && data !== previous) setPrevious(data);
+  const boards = data ?? previous;
+  if (error) return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
+  if (!boards) return <Empty size="compact">{gt`Loading design history…`}</Empty>;
+  if (boards.length === 0)
+    return <Empty size="compact">{gt`No boards available for this turn.`}</Empty>;
+  return (
+    <DesignCanvas
+      threadRef={props.threadRef}
+      boards={boards}
+      snapshots={new Map(boards.map((board) => [board.id, board]))}
+      composerDraftTarget={props.composerDraftTarget}
     />
   );
 }
@@ -147,8 +201,11 @@ function DesignCanvas(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly composerDraftTarget: ComposerThreadTarget;
+  readonly snapshots?: ReadonlyMap<DesignBoardId, DesignBoardSnapshot>;
+  readonly showTimeTravel?: boolean;
 }) {
   const { threadRef, boards } = props;
+  const historical = props.snapshots !== undefined;
   const gt = useGT();
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   // Null follows `fitView` until the user pans or zooms, so new boards and resizes stay in view.
@@ -187,9 +244,9 @@ function DesignCanvas(props: {
   const editText = useAtomCommand(serverEnvironment.editDesignText, { reportFailure: false });
   const editStyle = useAtomCommand(serverEnvironment.editDesignStyle, { reportFailure: false });
   const removeBoard = useAtomCommand(serverEnvironment.removeDesignBoard, { reportFailure: false });
-  const canWrite = useAtomValue(
-    serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId),
-  );
+  const canWrite =
+    useAtomValue(serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId)) &&
+    !historical;
   const { placed, guides, draggingBoardId, canTidy, tidying, startMove, tidyBoards } =
     useDesignBoardLayout({
       threadRef,
@@ -200,8 +257,9 @@ function DesignCanvas(props: {
 
   const isPreview = previewWidth !== null;
   const canDrag = canWrite && !isPreview;
-  const canPin = useAtomValue(canPinDesignCommentsAtom(threadRef.environmentId));
-  const canEditStyleSets = useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId));
+  const canPin = useAtomValue(canPinDesignCommentsAtom(threadRef.environmentId)) && !historical;
+  const canEditStyleSets =
+    useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId)) && !historical;
   const designComments = useDesignComments(threadRef, placed, canPin);
   const commentNumbersById = commentNumbers(designComments.comments);
   // A board deleted and drawn again under the same id is a different board.
@@ -399,6 +457,7 @@ function DesignCanvas(props: {
         return;
       }
       case "select":
+        if (historical) return;
         if (entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview) {
           // A preview only shows the boards; drop the outline the click left inside one.
           if (message.element !== null) {
@@ -840,6 +899,7 @@ function DesignCanvas(props: {
   const dotStep = gridStep(shown.zoom);
   const tidyLabel = gt({ context: "verb, arranges design boards into neat rows" })`Tidy up`;
   const fixedWidthLabel = gt`Doesn't adapt to this width`;
+  const trimmedLabel = gt`Earlier history trimmed`;
   const previewWidthLabel = previewWidth === null ? null : gt`${{ width: previewWidth }}px`;
 
   return (
@@ -861,7 +921,7 @@ function DesignCanvas(props: {
       <div
         className={cn(
           "absolute top-0 left-0 origin-top-left",
-          (panning || draggingBoardId !== null) && "pointer-events-none",
+          (historical || panning || draggingBoardId !== null) && "pointer-events-none",
         )}
         style={
           {
@@ -875,6 +935,7 @@ function DesignCanvas(props: {
             key={`${board.id}:${board.createdAt}`}
             environmentId={threadRef.environmentId}
             board={frame}
+            snapshotId={props.snapshots?.get(board.id)?.snapshotId}
             selected={selectedBoard === board}
             ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board))}
             reload={reloads.get(board.id) ?? 0}
@@ -888,6 +949,8 @@ function DesignCanvas(props: {
       {canvasItems.map(({ board, frame, fixedWidth }) => {
         const corner = boardPointInView(shown, frame, { x: 0, y: 0 });
         const label = boardLabel(frame, displayBoards, shown.zoom);
+        const trimmed = props.snapshots?.get(board.id)?.historyTrimmed;
+        const notice = trimmed ? trimmedLabel : fixedWidth ? fixedWidthLabel : null;
         return (
           <div
             key={board.id}
@@ -927,7 +990,7 @@ function DesignCanvas(props: {
                     className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
                   />
                 }
-                label={board.title}
+                label={trimmed ? `${board.title} · ${trimmedLabel}` : board.title}
               >
                 {label.showTitle ? board.title : null}
               </SharedTooltipTrigger>
@@ -936,48 +999,52 @@ function DesignCanvas(props: {
                   {previewWidthLabel}
                 </span>
               ) : null}
-              {label.showTitle && fixedWidth ? (
-                label.width >= FIXED_WIDTH_BADGE_MIN_WIDTH ? (
+              {label.showTitle && notice ? (
+                label.width >= BOARD_BADGE_MIN_WIDTH ? (
                   <Badge size="sm" variant="secondary">
-                    {fixedWidthLabel}
+                    {notice}
                   </Badge>
                 ) : (
                   <SharedTooltipTrigger
-                    render={
-                      <span role="img" aria-label={fixedWidthLabel} className="flex shrink-0" />
-                    }
-                    label={fixedWidthLabel}
+                    render={<span role="img" aria-label={notice} className="flex shrink-0" />}
+                    label={notice}
                   >
-                    <MoveHorizontalIcon className="size-3.5" />
+                    {trimmed ? (
+                      <HistoryIcon className="size-3.5" />
+                    ) : (
+                      <MoveHorizontalIcon className="size-3.5" />
+                    )}
                   </SharedTooltipTrigger>
                 )
               ) : null}
             </div>
-            <span
-              className={cn(
-                "pointer-events-none absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100",
-                label.actionsInside ? "bottom-0.5" : "bottom-full",
-              )}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <DesignBoardHoverActions
-                environmentId={threadRef.environmentId}
-                board={board}
-                canWrite={canWrite && !isPreview}
-                onFullscreen={() => {
-                  setFullscreenSelection(null);
-                  setFullscreenPreviewWidth(previewWidth);
-                  clearSurfaceSizes("fullscreen");
-                  setFullscreenBoardId(board.id);
-                }}
-                onDelete={() => setDeleting(board)}
-                onCode={(target) => requestCode(board, target, null)}
-              />
-            </span>
+            {!historical && (
+              <span
+                className={cn(
+                  "pointer-events-none absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100",
+                  label.actionsInside ? "bottom-0.5" : "bottom-full",
+                )}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <DesignBoardHoverActions
+                  environmentId={threadRef.environmentId}
+                  board={board}
+                  canWrite={canWrite && !isPreview}
+                  onFullscreen={() => {
+                    setFullscreenSelection(null);
+                    setFullscreenPreviewWidth(previewWidth);
+                    clearSurfaceSizes("fullscreen");
+                    setFullscreenBoardId(board.id);
+                  }}
+                  onDelete={() => setDeleting(board)}
+                  onCode={(target) => requestCode(board, target, null)}
+                />
+              </span>
+            )}
           </div>
         );
       })}
-      {showPins && !isPreview && fullscreenBoard === undefined ? (
+      {canPin && showPins && !isPreview && fullscreenBoard === undefined ? (
         <DesignCommentPins
           view={shown}
           boards={placed}
@@ -1019,6 +1086,21 @@ function DesignCanvas(props: {
         className="absolute end-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm"
         onPointerDown={(event) => event.stopPropagation()}
       >
+        {props.showTimeTravel ? (
+          <SharedTooltipTrigger
+            label={gt`Time travel`}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={gt`Time travel`}
+                onClick={() => setTimeTravelThread(threadRef)}
+              />
+            }
+          >
+            <HistoryIcon />
+          </SharedTooltipTrigger>
+        ) : null}
         {canPin ? (
           <DesignCommentsMenu
             boards={placed}
@@ -1034,7 +1116,9 @@ function DesignCanvas(props: {
         {canEditStyleSets ? (
           <DesignStylesButton threadRef={threadRef} boards={placed} canWrite={canWrite} />
         ) : null}
-        <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+        {canPin || canEditStyleSets || props.showTimeTravel ? (
+          <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+        ) : null}
         <Button
           size="icon-xs"
           variant="ghost"
@@ -1078,15 +1162,19 @@ function DesignCanvas(props: {
             <LayoutGridIcon />
           </SharedTooltipTrigger>
         ) : null}
-        <Separator orientation="vertical" className="mx-0.5 h-4" />
-        <DesignPreviewSizeMenu
-          width={previewWidth}
-          onWidthChange={changePreviewWidth}
-          scope={effectivePreviewScope}
-          canPreviewSelected={canPreviewSelected}
-          onScopeChange={changePreviewScope}
-          side="top"
-        />
+        {!historical && (
+          <>
+            <Separator orientation="vertical" className="mx-0.5 h-4" />
+            <DesignPreviewSizeMenu
+              width={previewWidth}
+              onWidthChange={changePreviewWidth}
+              scope={effectivePreviewScope}
+              canPreviewSelected={canPreviewSelected}
+              onScopeChange={changePreviewScope}
+              side="top"
+            />
+          </>
+        )}
       </div>
       <DeleteBoardDialog
         board={deleting}
@@ -1227,6 +1315,7 @@ interface FrameDocument {
 function DesignBoardFrame(props: {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
+  readonly snapshotId?: number | undefined;
   readonly selected: boolean;
   readonly ownRevisions: ReadonlySet<number> | undefined;
   readonly reload: number;
@@ -1239,17 +1328,14 @@ function DesignBoardFrame(props: {
     _tag: "design-board",
     threadId: board.threadId,
     boardId: board.id,
+    ...(props.snapshotId === undefined ? {} : { snapshotId: props.snapshotId }),
   });
   const [documents, setDocuments] = useState<{
     readonly revision: number;
-    readonly reload: number;
-    readonly locked: boolean;
     readonly shown: FrameDocument | null;
     readonly pending: FrameDocument | null;
   }>({
     revision: board.revision,
-    reload: props.reload,
-    locked: props.locked,
     shown: null,
     pending: null,
   });
@@ -1258,23 +1344,19 @@ function DesignBoardFrame(props: {
     current: board.revision,
     own: props.ownRevisions ?? new Set(),
   });
-  const stale =
-    documents.shown === null && documents.pending === null
-      ? true
-      : revision !== documents.revision ||
-        props.reload !== documents.reload ||
-        props.locked !== documents.locked;
-  if (stale && assetUrl._tag === "Success") {
+  const key =
+    props.snapshotId === undefined
+      ? `${revision}:${props.reload}:${props.locked}`
+      : `snapshot:${props.snapshotId}`;
+  if (key !== (documents.pending ?? documents.shown)?.key && assetUrl._tag === "Success") {
     const url = new URL(assetUrl.url);
     url.searchParams.set("r", String(revision));
     if (props.reload > 0) url.searchParams.set("n", String(props.reload));
     if (props.locked) url.searchParams.set("ro", "1");
     setDocuments({
       revision,
-      reload: props.reload,
-      locked: props.locked,
       shown: documents.shown,
-      pending: { key: `${revision}:${props.reload}:${props.locked}`, src: url.href },
+      pending: documents.shown?.key === key ? null : { key, src: url.href },
     });
   }
 
@@ -1317,6 +1399,7 @@ function DesignBoardFrame(props: {
             src={document.src}
             onLoad={() => promote(document)}
             title={board.title}
+            inert={props.snapshotId !== undefined}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             className={cn(

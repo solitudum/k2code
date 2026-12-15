@@ -1,8 +1,11 @@
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { useEffect, useEffectEvent } from "react";
+import { setTimeTravelThread, useDiffPanelSessionStore } from "../../diffPanelStore";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
+import { isEditableFocused } from "../../lib/editableFocus";
 import { isElementOfAnyWindow } from "../../lib/ownerWindow";
+import { isBrowserSurfaceFocused } from "../../lib/previewFocus";
 import { isTerminalCloseConfirmPending } from "../../lib/terminalCloseConfirm";
 import {
   preventRepeatedTerminalCloseShortcut,
@@ -112,6 +115,7 @@ interface ChatShortcutsInput {
     readonly modelPickerOpen: boolean;
   };
   readonly threadFindActive: boolean;
+  readonly reviewThreadKey?: string | null;
   /** Takes type-to-focus keys and the composer and branch toolbar chords. */
   readonly composerRef: ComposerHandleRef;
   readonly branchToolbarRef: { readonly current: BranchToolbarHandle | null };
@@ -121,8 +125,16 @@ interface ChatShortcutsInput {
   readonly fallback: (command: KeybindingCommand) => ChatShortcutHandler | undefined;
 }
 
+function timeTravelActive(input: ChatShortcutsInput) {
+  return (
+    input.enabled &&
+    input.reviewThreadKey != null &&
+    input.reviewThreadKey === useDiffPanelSessionStore.getState().timeTravelThreadKey
+  );
+}
+
 /**
- * The chat's window keyboard shortcuts, plus Escape closing thread find.
+ * The chat's window keyboard shortcuts, plus Escape closing thread find or time travel.
  * Listeners attach once; the effect events read the latest input, so handlers
  * act on the current render without re-registering on every change.
  */
@@ -138,7 +150,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       event.stopPropagation();
       return;
     }
-    if (input.threadFindActive && event.key === "Escape") return;
+    if (event.key === "Escape" && (input.threadFindActive || timeTravelActive(input))) return;
     if (isTerminalCloseConfirmPending() && preventTerminalCloseShortcut(event, keybindings)) {
       event.stopPropagation();
       return;
@@ -208,10 +220,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.preventDefault();
     event.stopPropagation();
   });
-  const dismissFind = useEffectEvent((event: KeyboardEvent, pane: HTMLElement | null) => {
+  const dismissOnEscape = useEffectEvent((event: KeyboardEvent, pane: HTMLElement | null) => {
     if (
       event.key !== "Escape" ||
-      !input.threadFindActive ||
+      (!input.threadFindActive && !timeTravelActive(input)) ||
       event.defaultPrevented ||
       event.isComposing ||
       event.keyCode === 229 ||
@@ -220,11 +232,17 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     )
       return;
     const context = input.getShortcutContext(event.target);
-    if (context.terminalFocus || context.previewFocus || context.modelPickerOpen) return;
+    if (context.terminalFocus || context.modelPickerOpen) return;
+    // The whole right panel counts as preview focus, so time travel yields Escape only to a browser.
+    if (input.threadFindActive ? context.previewFocus : isBrowserSurfaceFocused()) return;
+    if (!input.threadFindActive && isTextEntry(event.target)) return;
+    if (!input.threadFindActive && (pane?.ownerDocument ?? document).querySelector(OPEN_LAYER))
+      return;
     // The narrow right panel sheet closes on Escape and ignores defaultPrevented.
     event.preventDefault();
     event.stopPropagation();
-    input.closeThreadFind();
+    if (input.threadFindActive) input.closeThreadFind();
+    else setTimeTravelThread(null);
   });
   const handleSideChatShortcut = useEffectEvent((event: KeyboardEvent, pane: HTMLElement) => {
     if (event.defaultPrevented || isCommandPaletteOpen()) return;
@@ -264,7 +282,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.preventDefault();
     event.stopPropagation();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble find-dismissal listeners
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble Escape listeners
   useEffect(() => {
     const pane = embedded
       ? (composerElement?.closest<HTMLElement>("[data-side-chat-pane]") ?? null)
@@ -287,7 +305,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     }
     const onKeyDownCapture = (event: KeyboardEvent) =>
       pane ? handleSideChatShortcut(event, pane) : handleShortcut(event);
-    const onKeyDown = (event: KeyboardEvent) => dismissFind(event, pane);
+    const onKeyDown = (event: KeyboardEvent) => dismissOnEscape(event, pane);
     // A pop-out's bare page is outside its pane, so its window hears find's Escape.
     const dismissTarget = pane && paneWindow !== window ? paneWindow : target;
     paneWindow.addEventListener("keydown", onKeyDownCapture, true);
@@ -305,4 +323,12 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       }
     };
   }, [composerElement, embedded]);
+}
+
+const NON_TEXT_INPUT_TYPES = new Set(["button", "checkbox", "color", "file", "radio", "range"]);
+
+// Escape in a text field ends the edit; the time-travel scrubber is a range input.
+function isTextEntry(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type);
+  return isEditableFocused(target);
 }

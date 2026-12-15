@@ -5,6 +5,7 @@ import * as NodeHttpPlatform from "@effect/platform-node/NodeHttpPlatform";
 import * as NodeFSP from "node:fs/promises";
 import {
   AssetAccessError,
+  DesignBoardId,
   AssetCreateUrlInput,
   AssetCreateUrlResult,
   AssetPreviewTypeValidationError,
@@ -183,6 +184,23 @@ describe("AssetAccess", () => {
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     );
   });
+
+  it.effect("binds a historical board URL to its thread, board and snapshot", () =>
+    Effect.gen(function* () {
+      const target = {
+        threadId: screenshotItem.threadId,
+        boardId: DesignBoardId.make("menu"),
+        snapshotId: 7,
+      };
+      const result = yield* issueAssetUrl({ resource: { _tag: "design-board", ...target } });
+      const suffix = result.relativeUrl.slice(`${ASSET_ROUTE_PREFIX}/`.length);
+      const separator = suffix.indexOf("/");
+      expect(yield* resolveAsset(suffix.slice(0, separator), suffix.slice(separator + 1))).toEqual({
+        kind: "design-board",
+        ...target,
+      });
+    }).pipe(Effect.provide(layerTest)),
+  );
 
   it.effect("serves an image a tool returned inline from the stored item", () =>
     Effect.gen(function* () {

@@ -100,6 +100,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.crossReviewStop]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewRule]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewRespond]: AuthOrchestrationOperateScope,
+  [WS_METHODS.designBoardsAt]: AuthOrchestrationReadScope,
   [WS_METHODS.designEditText]: AuthOrchestrationOperateScope,
   [WS_METHODS.designEditStyle]: AuthOrchestrationOperateScope,
   [WS_METHODS.designListStyleSets]: AuthOrchestrationReadScope,

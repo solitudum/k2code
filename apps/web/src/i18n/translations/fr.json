@@ -24008,5 +24008,18 @@
   "18163ec05e631fe0": "Personnalisé…",
   "e6af27366c8d4249": "Toutes les planches",
   "c8b227569157d467": "Planche sélectionnée",
-  "3fe100b99f4c6cef": "Appliquer"
+  "3fe100b99f4c6cef": "Appliquer",
+  "85bc2142d8e04edb": "Voyage dans le temps",
+  "cd6106c492006349": "Aucun diff disponible pour ce tour.",
+  "bc84286bfe3daca1": ["Tour ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Maintenant",
+  "1e6b74c8cfc12cec": "Aucun tour terminé pour l'instant.",
+  "c644fe25bcf2de90": "Tour terminé",
+  "a9f50960db3b73b2": "Afficher le diff",
+  "5622e4b2bc9f993e": "Revenir à maintenant",
+  "09104d2759316a49": "Fermer le voyage dans le temps",
+  "a69363c17cbb8783": "L'historique du design n'est pas disponible.",
+  "091b608290392f2c": "Chargement de l'historique du design…",
+  "dc2159cb594c659b": "Aucune planche disponible pour ce tour.",
+  "2501be5dcbcbf1bb": "Historique antérieur tronqué"
 }

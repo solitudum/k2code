@@ -76,6 +76,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  HistoryIcon,
   MessageSquareDashedIcon,
   LinkIcon,
   MessageSquareIcon,
@@ -92,6 +93,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
+import { setTimeTravelThread } from "../diffPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1735,6 +1737,17 @@ function OpenCommandPaletteDialog(props: {
 
   if (activeThread != null) {
     const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:time-travel",
+      searchTerms: ["time", "travel", "history", "turns", "diff", "canvas"],
+      title: gt`Time travel`,
+      icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        setTimeTravelThread(threadRef);
+        useRightPanelStore.getState().open(threadRef, "diff");
+      },
+    });
     const hasSubagents =
       activeThread.pendingBackgroundTasks.some((task) => task.kind === "subagent") ||
       (activeThread.runningSubagentCount ?? 0) > 0 ||

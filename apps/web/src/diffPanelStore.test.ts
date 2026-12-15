@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import {
   resolveToolCallDiffTarget,
   selectThreadGitRepositoryPath,
+  setTimeTravelThread,
   useDiffPanelSessionStore,
   useDiffPanelStore,
 } from "./diffPanelStore";
@@ -18,6 +19,7 @@ describe("diffPanelStore", () => {
       gitRepositoryPathByThreadKey: {},
     });
     useDiffPanelSessionStore.setState({
+      timeTravelThreadKey: null,
       collapsedFileKeysByScopeKey: {},
       knownFileKeysByScopeKey: {},
     });
@@ -31,7 +33,13 @@ describe("diffPanelStore", () => {
       revision: "1",
     };
     const store = useDiffPanelStore.getState();
+    setTimeTravelThread(ref);
     store.selectToolCall(ref, target);
+    expect(useDiffPanelSessionStore.getState().timeTravelThreadKey).toBeNull();
+    setTimeTravelThread(ref);
+    store.selectCommit({ ...ref, environmentId: EnvironmentId.make("other") }, "abc", null);
+    expect(useDiffPanelSessionStore.getState().timeTravelThreadKey).toBe(scopedThreadKey(ref));
+    setTimeTravelThread(null);
     store.reconcileTurnSelection(ref, []);
     expect(useDiffPanelStore.getState().byThreadKey[scopedThreadKey(ref)]).toEqual({
       kind: "tool-call",
@@ -137,7 +145,9 @@ describe("diffPanelStore", () => {
     store.selectGitRepository(ref, null);
     expect(repository(ref)).toBeNull();
 
+    setTimeTravelThread(ref);
     store.selectCommit(ref, "abc123", "/work/web");
+    expect(useDiffPanelSessionStore.getState().timeTravelThreadKey).toBeNull();
     expect(repository(ref)).toBe("/work/web");
     store.selectCommit(ref, "def456", null);
     expect(repository(ref)).toBeNull();

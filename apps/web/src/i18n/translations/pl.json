@@ -25558,5 +25558,18 @@
   "18163ec05e631fe0": "Niestandardowe…",
   "e6af27366c8d4249": "Wszystkie plansze",
   "c8b227569157d467": "Zaznaczona plansza",
-  "3fe100b99f4c6cef": "Zastosuj"
+  "3fe100b99f4c6cef": "Zastosuj",
+  "85bc2142d8e04edb": "Podróż w czasie",
+  "cd6106c492006349": "Brak diffu dla tej tury.",
+  "bc84286bfe3daca1": ["Tura ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Teraz",
+  "1e6b74c8cfc12cec": "Brak zakończonych tur.",
+  "c644fe25bcf2de90": "Zakończona tura",
+  "a9f50960db3b73b2": "Pokaż diff",
+  "5622e4b2bc9f993e": "Wróć do teraz",
+  "09104d2759316a49": "Zamknij podróż w czasie",
+  "a69363c17cbb8783": "Historia projektu jest niedostępna.",
+  "091b608290392f2c": "Wczytywanie historii projektu…",
+  "dc2159cb594c659b": "Brak plansz dla tej tury.",
+  "2501be5dcbcbf1bb": "Skrócono wcześniejszą historię"
 }

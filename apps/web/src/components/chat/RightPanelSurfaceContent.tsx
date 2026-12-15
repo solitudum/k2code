@@ -12,7 +12,10 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { useDiffPanelSessionStore } from "../../diffPanelStore";
+import type { TimeTravelTurn } from "./timeTravel.logic";
 import { lazy, Suspense } from "react";
+import TimeTravelPanel from "./TimeTravelPanel";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import { ThreadSubagentsPanel } from "./ThreadSubagentsPanel";
@@ -108,6 +111,8 @@ export function RightPanelSurfaceContent(props: {
 }) {
   const { surface, threadRef, visible, onCloseSurface } = props;
   const gt = useGT();
+  const threadKey = scopedThreadKey(threadRef);
+  const timeTravel = useDiffPanelSessionStore((state) => state.timeTravelThreadKey === threadKey);
   if (surface === null) return null;
   switch (surface.kind) {
     case "preview":
@@ -132,18 +137,42 @@ export function RightPanelSurfaceContent(props: {
           surface={surface}
         />
       );
-    case "diff":
-      return (
+    case "design":
+    case "diff": {
+      const renderPanel = (turn: TimeTravelTurn | null) => (
         <Suspense fallback={null}>
-          <DiffPanel
-            key={scopedThreadKey(threadRef)}
-            mode="embedded"
-            composerDraftTarget={props.composerDraftTarget}
-            workspaceMutationId={props.workspaceRevision}
-            visible={visible}
-          />
+          {surface.kind === "design" ? (
+            <DesignPanel
+              key={threadKey}
+              threadRef={threadRef}
+              composerDraftTarget={props.composerDraftTarget}
+              historicalTurn={turn}
+              timeTravelOpen={timeTravel}
+            />
+          ) : (
+            <DiffPanel
+              key={threadKey}
+              mode="embedded"
+              composerDraftTarget={props.composerDraftTarget}
+              workspaceMutationId={props.workspaceRevision}
+              visible={visible}
+              historicalTurn={turn}
+              timeTravelOpen={timeTravel}
+            />
+          )}
         </Suspense>
       );
+      return (
+        <TimeTravelPanel
+          key={threadKey}
+          threadRef={threadRef}
+          surface={surface.kind}
+          open={timeTravel}
+        >
+          {renderPanel}
+        </TimeTravelPanel>
+      );
+    }
     case "pull-request": {
       const pullRequest = props.pullRequest;
       if (!pullRequest.capabilityKnown) return <PullRequestDetailGhost />;
@@ -263,16 +292,6 @@ export function RightPanelSurfaceContent(props: {
       );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
-    case "design":
-      return (
-        <Suspense fallback={null}>
-          <DesignPanel
-            key={scopedThreadKey(threadRef)}
-            threadRef={threadRef}
-            composerDraftTarget={props.composerDraftTarget}
-          />
-        </Suspense>
-      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

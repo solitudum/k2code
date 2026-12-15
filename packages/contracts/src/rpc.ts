@@ -510,6 +510,8 @@ import {
 import {
   DesignAddCommentInput,
   DesignBoard,
+  DesignBoardsAtInput,
+  DesignBoardSnapshot,
   DesignComment,
   DesignEditStyleInput,
   DesignEditTextInput,
@@ -740,6 +742,7 @@ export const WS_METHODS = {
   crossReviewSubscribeFalseAlarms: "crossReview.subscribeFalseAlarms",
   crossReviewTrackRecord: "crossReview.trackRecord",
 
+  designBoardsAt: "design.boardsAt",
   designSubscribeThread: "design.subscribeThread",
   designEditText: "design.editText",
   designEditStyle: "design.editStyle",
@@ -2712,6 +2715,12 @@ const WsCrossReviewRespondRpc = Rpc.make(WS_METHODS.crossReviewRespond, {
   error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignBoardsAtRpc = Rpc.make(WS_METHODS.designBoardsAt, {
+  payload: DesignBoardsAtInput,
+  success: Schema.Array(DesignBoardSnapshot),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsDesignSubscribeThreadRpc = Rpc.make(WS_METHODS.designSubscribeThread, {
   payload: DesignThreadInput,
   success: DesignThreadEvent,
@@ -2979,6 +2988,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewRuleRpc,
   WsCrossReviewSubscribeFalseAlarmsRpc,
   WsCrossReviewTrackRecordRpc,
+  WsDesignBoardsAtRpc,
   WsDesignSubscribeThreadRpc,
   WsDesignEditTextRpc,
   WsDesignEditStyleRpc,

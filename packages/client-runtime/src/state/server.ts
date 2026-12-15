@@ -2654,6 +2654,10 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.crossReviewRespond,
       concurrency: crossReviewLoopConcurrency,
     }),
+    designBoardsAt: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:boards-at",
+      tag: WS_METHODS.designBoardsAt,
+    }),
     editDesignText: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:edit-text",
       tag: WS_METHODS.designEditText,

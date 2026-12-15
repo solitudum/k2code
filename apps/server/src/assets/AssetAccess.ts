@@ -14,6 +14,7 @@ import {
   AssetWorkspaceResolutionError,
   AssetWorkspaceRootNormalizationError,
   DesignBoardId,
+  PositiveInt,
   SOURCE_CONTROL_MEDIA_ASSET,
   ThreadId,
   NativeAppIconReference,
@@ -199,6 +200,7 @@ const AssetClaimsSchema = Schema.Union([
     kind: Schema.Literal("design-board"),
     threadId: ThreadId,
     boardId: DesignBoardId,
+    snapshotId: Schema.optionalKey(PositiveInt),
     expiresAt: Schema.Number,
   }),
   Schema.Struct({
@@ -245,6 +247,7 @@ export type ResolvedAsset =
       readonly kind: "design-board";
       readonly threadId: ThreadId;
       readonly boardId: DesignBoardId;
+      readonly snapshotId?: number;
     }
   | {
       readonly kind: "source-control-media";
@@ -963,6 +966,9 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
         kind: "design-board",
         threadId: input.resource.threadId,
         boardId: input.resource.boardId,
+        ...(input.resource.snapshotId === undefined
+          ? {}
+          : { snapshotId: input.resource.snapshotId }),
         expiresAt,
       };
       fileName = "board.html";
@@ -1138,6 +1144,7 @@ export const resolveAsset = Effect.fn("AssetAccess.resolveAsset")(function* (
       kind: "design-board",
       threadId: claims.threadId,
       boardId: claims.boardId,
+      ...(claims.snapshotId === undefined ? {} : { snapshotId: claims.snapshotId }),
     } satisfies ResolvedAsset;
   }
 

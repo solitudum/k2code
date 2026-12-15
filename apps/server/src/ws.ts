@@ -3210,6 +3210,7 @@ export const layerWsRpc = (
         [WS_METHODS.crossReviewSubscribeFalseAlarms]: (input) =>
           crossReview.subscribeFalseAlarms(input),
         [WS_METHODS.crossReviewRespond]: (input) => crossReview.respond(input),
+        [WS_METHODS.designBoardsAt]: (input) => design.boardsAt(input),
         [WS_METHODS.designSubscribeThread]: (input) => design.subscribeThread(input),
         [WS_METHODS.designEditText]: (input) => design.editText(input),
         [WS_METHODS.designEditStyle]: (input) => design.editStyle(input),

@@ -84,7 +84,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
       byThreadKey: {},
       branchBaseRefByThreadKey: {},
       gitRepositoryPathByThreadKey: {},
-      selectGitScope: (ref, scope) =>
+      selectGitScope: (ref, scope) => {
+        closeTimeTravelFor(ref);
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const previous = state.byThreadKey[threadKey];
@@ -102,7 +103,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
                 ? { ...state.branchBaseRefByThreadKey, [threadKey]: previous.baseRef }
                 : state.branchBaseRefByThreadKey,
           };
-        }),
+        });
+      },
       selectBranchBaseRef: (ref, baseRef) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
@@ -118,14 +120,17 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             },
           };
         }),
-      selectToolCall: (ref, target) =>
+      selectToolCall: (ref, target) => {
+        closeTimeTravelFor(ref);
         set((state) => ({
           byThreadKey: {
             ...state.byThreadKey,
             [scopedThreadKey(ref)]: { kind: "tool-call", ...target },
           },
-        })),
-      selectTurn: (ref, turnId, filePath) =>
+        }));
+      },
+      selectTurn: (ref, turnId, filePath) => {
+        closeTimeTravelFor(ref);
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const previous = state.byThreadKey[threadKey];
@@ -148,7 +153,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
               },
             },
           };
-        }),
+        });
+      },
       selectTurnRepository: (ref, turnId, repository) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
@@ -166,7 +172,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             },
           };
         }),
-      selectCommit: (ref, sha, repositoryPath) =>
+      selectCommit: (ref, sha, repositoryPath) => {
+        closeTimeTravelFor(ref);
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const baseRef = branchBaseRef(state, threadKey);
@@ -182,7 +189,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
               repositoryPath,
             ),
           };
-        }),
+        });
+      },
       selectGitRepository: (ref, repositoryPath) =>
         set((state) => ({
           gitRepositoryPathByThreadKey: withGitRepositoryPath(
@@ -244,6 +252,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
 );
 
 interface DiffPanelSessionStoreState {
+  timeTravelThreadKey: string | null;
   collapsedFileKeysByScopeKey: Record<string, ReadonlySet<string>>;
   // Every file present at a fold change; a file outside it starts folded as the default says.
   knownFileKeysByScopeKey: Record<string, ReadonlySet<string>>;
@@ -261,6 +270,7 @@ interface DiffPanelSessionStoreState {
 // Session-only so folds and the whitespace toggle survive right-panel switches without
 // changing reload defaults.
 export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((set) => ({
+  timeTravelThreadKey: null,
   collapsedFileKeysByScopeKey: {},
   knownFileKeysByScopeKey: {},
   updateCollapsedFileKeys: (scopeKey, fileKeys, defaults, update) =>
@@ -284,6 +294,16 @@ export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((se
   ignoreWhitespace: null,
   setIgnoreWhitespace: (ignoreWhitespace) => set({ ignoreWhitespace }),
 }));
+
+export function setTimeTravelThread(ref: ScopedThreadRef | null) {
+  useDiffPanelSessionStore.setState({ timeTravelThreadKey: ref ? scopedThreadKey(ref) : null });
+}
+
+function closeTimeTravelFor(ref: ScopedThreadRef) {
+  if (useDiffPanelSessionStore.getState().timeTravelThreadKey === scopedThreadKey(ref)) {
+    setTimeTravelThread(null);
+  }
+}
 
 export function selectThreadDiffPanelSelection(
   byThreadKey: Record<string, DiffPanelSelection>,

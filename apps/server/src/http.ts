@@ -752,7 +752,7 @@ export const layerAssetRoute = HttpRouter.add(
       const served = Option.isNone(design)
         ? null
         : yield* design.value
-            .serve(asset.threadId, asset.boardId, download ? "source" : "frame")
+            .serve(asset.threadId, asset.boardId, download ? "source" : "frame", asset.snapshotId)
             .pipe(Effect.orElseSucceed(() => null));
       if (served === null) return HttpServerResponse.text("Not Found", { status: 404 });
       // Each response carries a fresh nonce, so a cached copy could never run its bridge.
