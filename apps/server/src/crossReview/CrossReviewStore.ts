@@ -54,7 +54,6 @@ export class CrossReviewStore extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<CrossReviewFalseAlarm>, CrossReviewError>;
     readonly markFalseAlarm: (
       alarm: CrossReviewFalseAlarm,
-      detail: string,
     ) => Effect.Effect<void, CrossReviewError>;
     readonly removeFalseAlarm: (
       loopId: CrossReviewLoopId,
@@ -90,7 +89,6 @@ const make = Effect.gen(function* () {
     line INTEGER,
     severity TEXT NOT NULL,
     title TEXT NOT NULL,
-    detail TEXT NOT NULL,
     note TEXT,
     created_at TEXT NOT NULL,
     PRIMARY KEY (loop_id, finding_id)
@@ -158,11 +156,11 @@ const make = Effect.gen(function* () {
         Effect.mapError(storeError("Could not read the project's false alarms")),
       );
     }),
-    markFalseAlarm: Effect.fn("CrossReviewStore.markFalseAlarm")(function* (alarm, detail) {
+    markFalseAlarm: Effect.fn("CrossReviewStore.markFalseAlarm")(function* (alarm) {
       yield* sql`INSERT INTO k2_cross_review_false_alarms
-        (project_id, loop_id, finding_id, file, line, severity, title, detail, note, created_at)
+        (project_id, loop_id, finding_id, file, line, severity, title, note, created_at)
         VALUES (${alarm.projectId}, ${alarm.loopId}, ${alarm.findingId}, ${alarm.file}, ${alarm.line},
-          ${alarm.severity}, ${alarm.title}, ${detail}, ${alarm.note}, ${alarm.createdAt})
+          ${alarm.severity}, ${alarm.title}, ${alarm.note}, ${alarm.createdAt})
         ON CONFLICT (loop_id, finding_id) DO NOTHING`.pipe(
         Effect.mapError(storeError("Could not save the false alarm")),
       );

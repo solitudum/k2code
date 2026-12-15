@@ -23778,5 +23778,5 @@
   "eb9e39f79d861f0b": "Les prochaines revues et audits masquent les remarques avec le même fichier et le même titre.",
   "ca952590a8d0794a": "Bilan",
   "966180261b0d506a": "Aucune revue dans ce projet pour l'instant.",
-  "c7282e69fc44a126": "Le taux de pertinence est la part des remarques tranchées qui ont été acceptées dans les 200 dernières revues et audits du projet."
+  "109a6d6697e850d7": "Le taux de pertinence correspond à la part des remarques que vous ou l’agent avez acceptées lors des 200 dernières revues et audits de ce projet. Les remarques reportées ou en attente de décision sont exclues."
 }

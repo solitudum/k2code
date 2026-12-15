@@ -67,9 +67,11 @@ const alarmKey = (finding: {
   const normalize = (text: string) => text.toLowerCase().replace(/\s+/gu, " ").trim();
   const file = normalize(finding.file ?? "")
     .replace(/^[`'“"‘ ]+|[`'”"’.,:;!? ]+$/gu, "")
+    .replace(/:\d+(?::\d+)?$/u, "")
     .split(/[\\/]/u)
     .filter((segment) => segment !== "" && segment !== ".")
     .join("/");
+  if (!file) return null;
   const title = normalize(findingTitle(finding.title)).replace(/^[\p{P}` ]+|[\p{P}` ]+$/gu, "");
   return JSON.stringify([file, title]);
 };
@@ -78,10 +80,20 @@ export const filterFalseAlarms = (
   report: CrossReviewReport,
   alarms: ReadonlyArray<CrossReviewFalseAlarm>,
 ) => {
-  if (!alarms.length) return { report, hidden: 0 };
+  if (!alarms.length) return { report, hidden: 0, hiddenTitles: [] };
+  const hiddenTitles = new Set<string>();
   const keys = new Set(alarms.map(alarmKey));
-  const findings = report.findings.filter((finding) => !keys.has(alarmKey(finding)));
-  return { report: { ...report, findings }, hidden: report.findings.length - findings.length };
+  const findings = report.findings.filter((finding) => {
+    const key = alarmKey(finding);
+    if (key === null || !keys.has(key)) return true;
+    if (hiddenTitles.size < MAX_FINDINGS_PER_REVIEW) hiddenTitles.add(findingTitle(finding.title));
+    return false;
+  });
+  return {
+    report: { ...report, findings },
+    hidden: report.findings.length - findings.length,
+    hiddenTitles: [...hiddenTitles],
+  };
 };
 
 /** Ids keep counting across rounds, so a finding is never confused with an earlier one. */
@@ -164,6 +176,11 @@ export const reviewerTrackRecords = (
           [],
       ),
     );
+    for (const { findingId } of loop.pendingRulings ?? []) decisions.set(findingId, "accepted");
+    for (const { apply } of loop.rounds) {
+      if (apply?.status === "failed" || apply?.status === "stopped") continue;
+      for (const { findingId } of apply?.rulings ?? []) decisions.set(findingId, "accepted");
+    }
     for (const round of loop.rounds) {
       const counted = new Set<string>();
       for (const review of round.reviews) {
@@ -185,7 +202,7 @@ export const reviewerTrackRecords = (
     }
   }
   return Array.from(records.values(), (record) => {
-    const decided = record.accepted + record.rejected + record.deferred + record.falseAlarms;
+    const decided = record.accepted + record.rejected + record.falseAlarms;
     return { ...record, signalRate: decided === 0 ? null : record.accepted / decided };
   });
 };

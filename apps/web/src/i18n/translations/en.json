@@ -23367,5 +23367,5 @@
   "eb9e39f79d861f0b": "Future reviews and audits hide findings with the same file and title.",
   "ca952590a8d0794a": "Track record",
   "966180261b0d506a": "No reviews in this project yet.",
-  "c7282e69fc44a126": "Signal rate is the share of decided findings accepted in this project's last 200 reviews and audits."
+  "109a6d6697e850d7": "Signal rate is the share of findings you or the agent accepted in this project's last 200 reviews and audits. Deferred and undecided findings are excluded."
 }

@@ -13,7 +13,7 @@ import { part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState } from "react";
 
-import { canRuleOnCrossReviewAtom, hasCrossReviewTrackRecordAtom } from "~/state/crossReview";
+import { hasCrossReviewRulingsAtom, hasCrossReviewTrackRecordAtom } from "~/state/crossReview";
 import { useEnvironmentQuery } from "~/state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -28,7 +28,8 @@ export function useCrossReviewRulings(
   projectId: ProjectId | undefined,
 ) {
   const gt = useGT();
-  const enabled = useAtomValue(canRuleOnCrossReviewAtom(environmentId));
+  const enabled = useAtomValue(hasCrossReviewRulingsAtom(environmentId));
+  const canRule = useAtomValue(serverEnvironment.ruleOnCrossReview.permissionAtom(environmentId));
   const { data, error } = useEnvironmentQuery(
     enabled && projectId !== undefined
       ? serverEnvironment.crossReviewFalseAlarms({ environmentId, input: { projectId } })
@@ -49,11 +50,11 @@ export function useCrossReviewRulings(
       });
     }
   };
-  return { enabled, alarms: data, error, busy, rule };
+  return { enabled, canRule, alarms: data, error, busy, rule };
 }
 
 export function ProjectFalseAlarms(props: ScopedProjectRef) {
-  const enabled = useAtomValue(canRuleOnCrossReviewAtom(props.environmentId));
+  const enabled = useAtomValue(hasCrossReviewRulingsAtom(props.environmentId));
   if (!enabled) return null;
   return (
     <Collapsible>
@@ -69,7 +70,7 @@ export function ProjectFalseAlarms(props: ScopedProjectRef) {
 }
 
 function FalseAlarmList({ environmentId, projectId }: ScopedProjectRef) {
-  const { alarms, error, rule, busy } = useCrossReviewRulings(environmentId, projectId);
+  const { alarms, error, rule, busy, canRule } = useCrossReviewRulings(environmentId, projectId);
   if (error)
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -97,14 +98,16 @@ function FalseAlarmList({ environmentId, projectId }: ScopedProjectRef) {
                   {file ? <p className="font-mono">{line ? `${file}:${line}` : file}</p> : null}
                   {note ? <p>{note}</p> : null}
                 </div>
-                <Button
-                  size="xs"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => void rule({ loopId, findingId, action: "remove_false_alarm" })}
-                >
-                  <T>Remove</T>
-                </Button>
+                {canRule ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void rule({ loopId, findingId, action: "remove_false_alarm" })}
+                  >
+                    <T>Remove</T>
+                  </Button>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -157,8 +160,8 @@ function TrackRecordList({ environmentId, projectId }: ScopedProjectRef) {
     <div className="mt-2 space-y-2 text-xs text-muted-foreground">
       <p>
         <T>
-          Signal rate is the share of decided findings accepted in this project's last 200 reviews
-          and audits.
+          Signal rate is the share of findings you or the agent accepted in this project's last 200
+          reviews and audits. Deferred and undecided findings are excluded.
         </T>
       </p>
       <ul className="max-h-64 divide-y overflow-y-auto rounded-md border tabular-nums">

@@ -47,7 +47,7 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { providerInstanceEntriesFor } from "~/providerInstances";
 import {
-  canRuleOnCrossReviewAtom,
+  hasCrossReviewRulingsAtom,
   closeCrossReviewDialog,
   crossReviewDialogAtom,
   hasFullAuditSettingsAtom,
@@ -182,10 +182,11 @@ function CrossReviewStartDialog({
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(threadRef.environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
-  const canRule = useAtomValue(canRuleOnCrossReviewAtom(threadRef.environmentId));
+  const supportsRulings = useAtomValue(hasCrossReviewRulingsAtom(threadRef.environmentId));
   const history = loops
     ?.filter(
-      (loop, index) => index === loops.length - 1 || (canRule && loop.pendingRulings?.length),
+      (loop, index) =>
+        index === loops.length - 1 || (supportsRulings && loop.pendingRulings?.length),
     )
     .toReversed();
   const hasAuditChoices = useAtomValue(hasFullAuditSettingsAtom(threadRef.environmentId));
@@ -320,7 +321,7 @@ function CrossReviewStartDialog({
                 className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
               >
                 <span className="min-w-0 truncate text-muted-foreground">
-                  {canRule && previous.pendingRulings?.length
+                  {supportsRulings && previous.pendingRulings?.length
                     ? gt`Pending rulings · ${{ findings: previous.pendingRulings.map((entry) => entry.findingId).join(", ") }}`
                     : gt`Last time: ${{ status: crossReviewStatus(previous, locale, m).title }}`}
                 </span>
@@ -596,12 +597,23 @@ function useFindingRulings(threadRef: ScopedThreadRef, loop: CrossReviewLoop | n
   );
   const pending = new Map(loop?.pendingRulings?.map((entry) => [entry.findingId, entry]));
   const sent = new Map(
-    loop?.rounds.flatMap(
-      (round) =>
-        round.apply?.rulings?.map((entry) => [entry.findingId, { ...entry, round }] as const) ?? [],
-    ),
+    loop?.rounds.flatMap((round) => {
+      const apply = round.apply;
+      if (!apply?.rulings || apply.status === "failed" || apply.status === "stopped") return [];
+      return apply.rulings.map(
+        (entry) =>
+          [
+            entry.findingId,
+            { ...entry, round, outcome: crossReviewDecision(round, entry.findingId) },
+          ] as const,
+      );
+    }),
   );
-  const disagreements = new Set(loop?.rounds.flatMap(crossReviewDisagreementIds));
+  const disagreements = new Set(
+    loop?.rounds
+      .flatMap(crossReviewDisagreementIds)
+      .filter((id) => !alarms.has(id) && sent.get(id)?.outcome?.decision !== "accepted"),
+  );
   return { ...controls, alarms, pending, sent, disagreements };
 }
 
@@ -702,7 +714,6 @@ function CrossReviewDetailsDialog({
                     <Button
                       size="xs"
                       variant={filtering ? "secondary" : "outline"}
-                      aria-pressed={filtering}
                       onClick={() => setOnlyDisagreements(!filtering)}
                     >
                       {filtering
@@ -927,7 +938,11 @@ function ReviewBlock(props: RoundProps & { readonly review: CrossReviewReview })
       .map((finding) => ({ finding })),
   );
   const hidden = review.hiddenFalseAlarms ?? 0;
-  if (props.filtering && !findings.length && !crossReviewVerdictsSplit(round)) return null;
+  if (props.filtering && !findings.length) return null;
+  const hiddenLabel =
+    rulings.enabled && hidden > 0
+      ? gt`${plural({ count: hidden }, { one: part`${{ count: hidden }} known false alarm hidden`, other: part`${{ count: hidden }} known false alarms hidden` })}`
+      : null;
   return (
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -965,10 +980,19 @@ function ReviewBlock(props: RoundProps & { readonly review: CrossReviewReview })
           <CodeSpans text={review.summary.trim()} />
         </p>
       ) : null}
-      {rulings.enabled && hidden > 0 ? (
-        <p className="text-muted-foreground text-xs">
-          {gt`${plural({ count: hidden }, { one: part`${{ count: hidden }} known false alarm hidden`, other: part`${{ count: hidden }} known false alarms hidden` })}`}
-        </p>
+      {hiddenLabel && review.hiddenFalseAlarmTitles?.length ? (
+        <details className="text-muted-foreground text-xs">
+          <summary className="cursor-pointer">{hiddenLabel}</summary>
+          <ul className="mt-1 list-disc space-y-1 ps-4 wrap-anywhere">
+            {review.hiddenFalseAlarmTitles.map((title) => (
+              <li key={title}>
+                <CodeSpans text={title} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : hiddenLabel ? (
+        <p className="text-muted-foreground text-xs">{hiddenLabel}</p>
       ) : null}
       {findings.length === 0 ? null : (
         <ul className="divide-y rounded-md border">
@@ -981,6 +1005,7 @@ function ReviewBlock(props: RoundProps & { readonly review: CrossReviewReview })
               filtering={props.filtering}
               decision={crossReviewDecision(round, finding.id)}
               held={round.apply?.excludedFindingIds.includes(finding.id) === true}
+              applying={round.apply?.status === "starting" || round.apply?.status === "running"}
               choosing={props.choosing}
               included={!props.excluded.has(finding.id)}
               onToggle={(include) => props.onToggle(finding.id, include)}
@@ -999,6 +1024,7 @@ function FindingRow(props: {
   readonly filtering: boolean;
   readonly decision: ReturnType<typeof crossReviewDecision>;
   readonly held: boolean;
+  readonly applying: boolean;
   readonly choosing: boolean;
   readonly included: boolean;
   readonly onToggle: (include: boolean) => void;
@@ -1012,7 +1038,12 @@ function FindingRow(props: {
   const alarm = rulings.alarms.get(finding.id);
   const pending = rulings.pending.get(finding.id);
   const sent = rulings.sent.get(finding.id);
-  const outcome = sent ? crossReviewDecision(sent.round, finding.id) : undefined;
+  const outcome = sent?.outcome;
+  const canRequireFix = disagreement && !sent;
+  const canMarkFalseAlarm =
+    (!props.applying || props.held) &&
+    (!decision || decision.decision === "rejected") &&
+    (!sent || outcome?.decision === "rejected");
   const location =
     finding.file === undefined
       ? null
@@ -1122,26 +1153,29 @@ function FindingRow(props: {
             <p className="font-medium">{alarm ? gt`False alarm` : gt`Fix required`}</p>
             {alarm?.note ?? pending?.note}
           </div>
-          <Button
-            size="xs"
-            variant="ghost"
-            disabled={rulings.busy}
-            onClick={() =>
-              void rulings.rule({
-                loopId: loop.id,
-                findingId: finding.id,
-                action: alarm ? "remove_false_alarm" : "undo_fix",
-              })
-            }
-          >
-            <T>Undo</T>
-          </Button>
+          {rulings.canRule ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={rulings.busy}
+              onClick={() =>
+                void rulings.rule({
+                  loopId: loop.id,
+                  findingId: finding.id,
+                  action: alarm ? "remove_false_alarm" : "undo_fix",
+                })
+              }
+            >
+              <T>Undo</T>
+            </Button>
+          ) : null}
         </div>
-      ) : rulings.enabled && open ? (
+      ) : rulings.enabled && rulings.canRule && open && (canRequireFix || canMarkFalseAlarm) ? (
         <FindingActions
           loopId={loop.id}
           findingId={finding.id}
-          disagreement={disagreement && !sent}
+          canRequireFix={canRequireFix}
+          canMarkFalseAlarm={canMarkFalseAlarm}
           rulings={rulings}
         />
       ) : null}
@@ -1152,12 +1186,14 @@ function FindingRow(props: {
 function FindingActions({
   loopId,
   findingId,
-  disagreement,
+  canRequireFix,
+  canMarkFalseAlarm,
   rulings,
 }: {
   readonly loopId: CrossReviewLoopId;
   readonly findingId: string;
-  readonly disagreement: boolean;
+  readonly canRequireFix: boolean;
+  readonly canMarkFalseAlarm: boolean;
   readonly rulings: FindingRulings;
 }) {
   const gt = useGT();
@@ -1175,7 +1211,7 @@ function FindingActions({
           onChange={(event) => setNote(event.target.value)}
         />
       </div>
-      {disagreement ? (
+      {canRequireFix ? (
         <Button
           size="xs"
           variant="outline"
@@ -1185,15 +1221,17 @@ function FindingActions({
           <T>Side with reviewer</T>
         </Button>
       ) : null}
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={rulings.busy}
-        onClick={() => void rulings.rule({ loopId, findingId, action: "false_alarm", note })}
-      >
-        {disagreement ? gt`Side with implementer` : gt`Mark false alarm`}
-      </Button>
-      {disagreement ? (
+      {canMarkFalseAlarm ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={rulings.busy}
+          onClick={() => void rulings.rule({ loopId, findingId, action: "false_alarm", note })}
+        >
+          {canRequireFix ? gt`Side with implementer` : gt`Mark false alarm`}
+        </Button>
+      ) : null}
+      {canRequireFix && canMarkFalseAlarm ? (
         <p className="w-full text-xs text-muted-foreground">
           <T>Siding with the implementer marks this as a false alarm for the project.</T>
         </p>

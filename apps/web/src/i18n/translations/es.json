@@ -23670,5 +23670,5 @@
   "eb9e39f79d861f0b": "Las próximas revisiones y auditorías ocultan los hallazgos con el mismo archivo y título.",
   "ca952590a8d0794a": "Historial",
   "966180261b0d506a": "Aún no hay revisiones en este proyecto.",
-  "c7282e69fc44a126": "La precisión es la proporción de hallazgos decididos que se aceptaron en las últimas 200 revisiones y auditorías del proyecto."
+  "109a6d6697e850d7": "La precisión es la proporción de hallazgos aceptados por ti o por el agente en las últimas 200 revisiones y auditorías de este proyecto. Se excluyen los hallazgos aplazados y los que siguen sin decisión."
 }

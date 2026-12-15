@@ -23,14 +23,21 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
 
-/** Whether `environmentId` runs cross-reviews and this client may start one there. */
+export const hasCrossReviewAtom = Atom.family((environmentId: EnvironmentId | null) =>
+  Atom.make(
+    (get) =>
+      environmentId !== null &&
+      get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
+        .crossReview === true,
+  ).pipe(Atom.withLabel(`cross-review:available:${environmentId}`)),
+);
+
 export const canCrossReviewAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make(
     (get) =>
-      get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
-        .crossReview === true &&
+      get(hasCrossReviewAtom(environmentId)) &&
       get(serverEnvironment.startCrossReview.permissionAtom(environmentId)),
-  ).pipe(Atom.withLabel(`cross-review:available:${environmentId}`)),
+  ).pipe(Atom.withLabel(`cross-review:can-start:${environmentId}`)),
 );
 
 /** Whether `environmentId` also runs full audits; older servers would review changes instead. */
@@ -128,13 +135,12 @@ export async function startCrossReview(
   return false;
 }
 
-export const canRuleOnCrossReviewAtom = Atom.family((environmentId: EnvironmentId | null) =>
+export const hasCrossReviewRulingsAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make(
     (get) =>
       environmentId !== null &&
       get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
-        .crossReviewRulings === true &&
-      get(serverEnvironment.ruleOnCrossReview.permissionAtom(environmentId)),
+        .crossReviewRulings === true,
   ).pipe(Atom.withLabel(`cross-review:rulings:${environmentId}`)),
 );
 

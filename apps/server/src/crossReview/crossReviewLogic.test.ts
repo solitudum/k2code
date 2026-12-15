@@ -5,6 +5,8 @@ import {
   type CrossReviewLoop,
   type CrossReviewLoopConfig,
   CrossReviewLoopId,
+  crossReviewDisagreementIds,
+  crossReviewVerdictsSplit,
   MessageId,
   ProjectId,
   ThreadId,
@@ -253,14 +255,56 @@ describe("cross-review rulings", () => {
     };
     const other = [
       { ...similar, file: "src/new.ts" },
+      { ...similar, file: undefined },
+      { ...similar, file: "  " },
       { ...similar, title: "Missing session guard" },
     ];
     const result = filterFalseAlarms(
-      { verdict: "changes_requested", summary: "", findings: [similar, ...other] },
-      [alarm],
+      {
+        verdict: "changes_requested",
+        summary: "Two issues",
+        findings: [
+          similar,
+          { ...similar, file: "src/auth.ts:42" },
+          { ...similar, file: "src/auth.ts:42:7", title: "Missing guard" },
+          ...other,
+        ],
+      },
+      [
+        { ...alarm, file: "./src/Auth.ts:1" },
+        { ...alarm, file: null },
+      ],
     );
-    expect(result.hidden).toBe(1);
+    expect(result.hidden).toBe(3);
+    expect(result.hiddenTitles).toEqual([similar.title, "Missing guard"]);
+    expect(result.report.summary).toBe("Two issues");
     expect(result.report.findings).toEqual(other);
+  });
+
+  it("limits disputes to rejected and deferred findings even when reviewers split", () => {
+    const round = savedLoop("split").rounds[0]!;
+    const approve = { ...review("completed", 0), verdict: "approve" as const };
+    const changes = { ...review("completed", 4), verdict: "changes_requested" as const };
+    const split = {
+      ...round,
+      reviews: [approve, changes],
+      apply: {
+        ...round.apply!,
+        decisions: [
+          decision("accepted"),
+          { ...decision("rejected"), findingId: "C3" },
+          { ...decision("deferred"), findingId: "C4" },
+        ],
+      },
+    };
+    expect(crossReviewVerdictsSplit(split)).toBe(true);
+    expect(crossReviewDisagreementIds(split)).toEqual(["C3", "C4"]);
+    expect(
+      crossReviewVerdictsSplit({
+        ...split,
+        reviews: [{ ...approve, hiddenFalseAlarms: 1 }, changes],
+      }),
+    ).toBe(false);
   });
 
   it("counts a finding once with its latest outcome, across repeated ids, models and accounts", () => {
@@ -276,7 +320,7 @@ describe("cross-review rulings", () => {
         ...applied,
         excludedFindingIds: [],
         rulings: [{ findingId: "C1", note: "Fix this" }],
-        decisions: [decision("accepted")],
+        decisions: [decision("rejected")],
       },
     };
     const loop = {
@@ -327,8 +371,12 @@ describe("cross-review rulings", () => {
       rejected: 1,
       deferred: 1,
       falseAlarms: 1,
-      signalRate: 0.25,
+      signalRate: 1 / 3,
     });
     expect(records.slice(1).map((entry) => entry.signalRate)).toEqual([null, null]);
+    expect(
+      reviewerTrackRecords([{ ...first, pendingRulings: [{ findingId: "C1" }] }], [])[0]
+        ?.signalRate,
+    ).toBe(1);
   });
 });

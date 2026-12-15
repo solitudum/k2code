@@ -23509,5 +23509,5 @@
   "eb9e39f79d861f0b": "Framtida granskningar och revisioner döljer fynd med samma fil och titel.",
   "ca952590a8d0794a": "Resultathistorik",
   "966180261b0d506a": "Inga granskningar i det här projektet ännu.",
-  "c7282e69fc44a126": "Träffsäkerheten är andelen avgjorda fynd som godkändes i projektets senaste 200 granskningar och revisioner."
+  "109a6d6697e850d7": "Träffsäkerheten är andelen fynd som du eller agenten har godkänt i projektets senaste 200 granskningar och revisioner. Uppskjutna fynd och fynd utan beslut räknas inte med."
 }

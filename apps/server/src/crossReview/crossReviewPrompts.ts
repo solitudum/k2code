@@ -263,24 +263,26 @@ export const applyPrompt = (input: {
   readonly rulings: CrossReviewApply["rulings"];
 }) =>
   [
-    input.reviewerLabels.length === 0
-      ? "Follow-up on the user's rulings from the completed review."
-      : input.audit && input.round === 1
-        ? `Full audit, round 1: ${input.reviewerLabels.join(", ")} audited the whole project and reported ${input.findings.length} ${input.findings.length === 1 ? "finding" : "findings"}.`
-        : `${input.audit ? "Full audit" : "Cross-review"}, round ${input.round}: ${input.reviewerLabels.join(", ")} reviewed the changes in this thread and reported ${input.findings.length} ${input.findings.length === 1 ? "finding" : "findings"}.`,
-    "",
-    "Reviewers can be wrong. Check each finding against the code before you act on it:",
-    "- Fix the ones that are real problems.",
-    "- Reject the ones that are wrong or not worth changing, and say why. The reviewer reads your reason.",
-    input.audit
-      ? "- Defer the ones that are real but too large or risky to fix here, and say why."
-      : "- Defer the ones that are real but outside this change, and say why.",
-    "Several reviewers may report the same problem. Fix it once and accept each of them.",
+    ...(input.reviewerLabels.length === 0
+      ? ["Follow-up on the user's rulings from the completed review."]
+      : [
+          input.audit && input.round === 1
+            ? `Full audit, round 1: ${input.reviewerLabels.join(", ")} audited the whole project.`
+            : `${input.audit ? "Full audit" : "Cross-review"}, round ${input.round}: ${input.reviewerLabels.join(", ")} reviewed the changes in this thread.`,
+          "",
+          "Reviewers can be wrong. Check each finding against the code before you act on it:",
+          "- Fix the ones that are real problems.",
+          "- Reject the ones that are wrong or not worth changing, and say why. The reviewer reads your reason.",
+          input.audit
+            ? "- Defer the ones that are real but too large or risky to fix here, and say why."
+            : "- Defer the ones that are real but outside this change, and say why.",
+          "Several reviewers may report the same problem. Fix it once and accept each of them.",
+        ]),
     ...(input.rulings?.length
       ? [
           "",
           "## User rulings",
-          "The user sided with the reviewer on the following findings. These rulings override the general discretion above and any earlier rejection or deferral. You must fix each one, verify the fix and report your decision. If a fix is impossible, explain the blocker.",
+          "The user sided with the reviewer on the following findings. These rulings take priority over reviewer guidance and any earlier rejection or deferral. You must fix each one, verify the fix and report your decision. If a fix is impossible, explain the blocker.",
           ...input.rulings.map(
             ({ findingId, note }) => `- ${findingId}${note ? ` · User note: ${note}` : ""}`,
           ),
@@ -290,7 +292,7 @@ export const applyPrompt = (input: {
       ? []
       : ["", `Note from the user: ${input.note.trim()}`]),
     "",
-    "## Findings",
+    `## Findings (${input.findings.length})`,
     "",
     findingsSection(input.findings),
     "",

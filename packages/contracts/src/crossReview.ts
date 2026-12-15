@@ -357,6 +357,7 @@ export const CrossReviewReview = Schema.Struct({
   summary: Schema.optional(Schema.String),
   findings: Schema.Array(CrossReviewFinding),
   hiddenFalseAlarms: Schema.optional(NonNegativeInt),
+  hiddenFalseAlarmTitles: Schema.optional(Schema.Array(Schema.String)),
   failure: Schema.optional(Schema.String),
   /** The review file, relative to the workspace, when the loop saves them. */
   file: Schema.optional(Schema.String),
@@ -390,19 +391,24 @@ export const CrossReviewRound = Schema.Struct({
 });
 export type CrossReviewRound = typeof CrossReviewRound.Type;
 
-export const crossReviewVerdictsSplit = (round: CrossReviewRound) =>
-  round.reviews.some((review) => review.verdict === "approve") &&
-  round.reviews.some((review) => review.verdict === "changes_requested");
+export const crossReviewVerdictsSplit = (round: CrossReviewRound) => {
+  const reviews = round.reviews.filter(
+    (review) => review.findings.length > 0 || !review.hiddenFalseAlarms,
+  );
+  return (
+    reviews.some((review) => review.verdict === "approve") &&
+    reviews.some((review) => review.verdict === "changes_requested")
+  );
+};
 
 export const crossReviewDisagreementIds = (round: CrossReviewRound) => {
-  const split = crossReviewVerdictsSplit(round);
   const disputed = new Set(
     round.apply?.decisions.flatMap(({ findingId, decision }) =>
       decision === "accepted" ? [] : [findingId],
     ),
   );
   return round.reviews.flatMap((review) =>
-    review.findings.flatMap(({ id }) => (split || disputed.has(id) ? [id] : [])),
+    review.findings.flatMap(({ id }) => (disputed.has(id) ? [id] : [])),
   );
 };
 

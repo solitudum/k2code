@@ -171,25 +171,25 @@ const isRunning = (status: CrossReviewStepStatus) => status === "starting" || st
 /** Ends whatever step was still under way, as the loop's ending says. */
 const settleSteps = (loop: CrossReviewLoop, status: "stopped" | "failed") => {
   const apply = currentRound(loop)?.apply;
-  const unsent = apply?.status === "starting" && apply.runId === null ? apply.rulings : undefined;
+  const retry = apply?.status !== "completed" ? apply?.rulings : undefined;
   const settled = withRound(loop, (round) => ({
     ...round,
     reviews: round.reviews.map((review) =>
       isRunning(review.status) ? { ...review, status } : review,
     ),
-    ...(apply && isRunning(apply.status)
+    ...(apply && apply.status !== "completed"
       ? {
           apply: {
             ...apply,
             status,
             waitingForLimit: undefined,
-            ...(unsent ? { rulings: undefined } : {}),
+            rulings: undefined,
           },
         }
       : {}),
   }));
-  return unsent
-    ? { ...settled, pendingRulings: [...unsent, ...(loop.pendingRulings ?? [])] }
+  return retry
+    ? { ...settled, pendingRulings: [...retry, ...(loop.pendingRulings ?? [])] }
     : settled;
 };
 
@@ -1006,13 +1006,15 @@ const make = Effect.gen(function* () {
         : "";
     yield* mutate(loop.id, (current) =>
       Effect.gen(function* () {
-        const { report: filtered, hidden } = filterFalseAlarms(
-          report,
-          yield* store.falseAlarms(current.projectId),
-        );
+        const {
+          report: filtered,
+          hidden,
+          hiddenTitles,
+        } = filterFalseAlarms(report, yield* store.falseAlarms(current.projectId));
         const findings = assignFindingIds(current, review, filtered);
-        const verdict = hidden > 0 && findings.length === 0 ? "approve" : report.verdict;
-        const summary = hidden > 0 ? "" : clip(report.summary, 2_000);
+        const allHidden = hidden > 0 && findings.length === 0;
+        const verdict = allHidden ? "approve" : report.verdict;
+        const summary = allHidden ? "" : clip(report.summary, 2_000);
         const file =
           folder === null
             ? undefined
@@ -1032,7 +1034,7 @@ const make = Effect.gen(function* () {
                     round: round.number,
                     review: { ...review, verdict, summary },
                     findings,
-                    reply: hidden > 0 ? "" : reply,
+                    reply: allHidden ? "" : reply,
                     reviewedAt: yield* nowIso,
                   }),
                 })
@@ -1048,7 +1050,9 @@ const make = Effect.gen(function* () {
           status: "completed",
           verdict,
           summary,
-          ...(hidden > 0 ? { hiddenFalseAlarms: hidden } : {}),
+          ...(hidden > 0
+            ? { hiddenFalseAlarms: hidden, hiddenFalseAlarmTitles: hiddenTitles }
+            : {}),
           findings,
           ...(file === undefined ? {} : { file }),
           ...(changedWorkspace ? { changedWorkspace: true } : {}),
@@ -1511,6 +1515,16 @@ const make = Effect.gen(function* () {
             if (pending.some((entry) => entry.findingId === findingId)) {
               return yield* new CrossReviewError({ problem: "Undo the pending ruling first." });
             }
+            const current = currentRound(loop);
+            if (
+              current?.apply &&
+              isRunning(current.apply.status) &&
+              sentFindings(loop, current).some((entry) => entry.finding.id === findingId)
+            ) {
+              return yield* new CrossReviewError({
+                problem: "The agent is working on this finding.",
+              });
+            }
             if (action === "require_fix") {
               if (
                 !loop.rounds.some((round) => crossReviewDisagreementIds(round).includes(findingId))
@@ -1518,8 +1532,10 @@ const make = Effect.gen(function* () {
                 return yield* new CrossReviewError({ problem: "This finding is not disputed." });
               }
               if (
-                loop.rounds.some((round) =>
-                  round.apply?.rulings?.some((entry) => entry.findingId === findingId),
+                loop.rounds.some(
+                  (round) =>
+                    round.apply?.status === "completed" &&
+                    round.apply.rulings?.some((entry) => entry.findingId === findingId),
                 )
               ) {
                 return yield* new CrossReviewError({ problem: "This ruling was already sent." });
@@ -1535,20 +1551,28 @@ const make = Effect.gen(function* () {
                 pendingRulings: [...pending, { findingId, note: note?.trim() || undefined }],
               };
             }
-            yield* store.markFalseAlarm(
-              {
-                projectId: loop.projectId,
-                loopId,
-                findingId,
-                file: finding.file ?? null,
-                line: finding.line ?? null,
-                severity: finding.severity,
-                title: finding.title,
-                note: note?.trim() || null,
-                createdAt: yield* nowIso,
-              },
-              finding.detail,
-            );
+            if (
+              loop.rounds.some(({ apply }) =>
+                apply?.decisions.some(
+                  (entry) => entry.findingId === findingId && entry.decision !== "rejected",
+                ),
+              )
+            ) {
+              return yield* new CrossReviewError({
+                problem: "An accepted or deferred finding cannot be marked as a false alarm.",
+              });
+            }
+            yield* store.markFalseAlarm({
+              projectId: loop.projectId,
+              loopId,
+              findingId,
+              file: finding.file ?? null,
+              line: finding.line ?? null,
+              severity: finding.severity,
+              title: finding.title,
+              note: note?.trim() || null,
+              createdAt: yield* nowIso,
+            });
           }
           yield* PubSub.publish(alarmChanges, loop.projectId);
           return loop;

@@ -16,8 +16,8 @@ import { ScanSearchIcon, ShieldCheckIcon } from "lucide-react";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import {
-  canCrossReviewAtom,
-  canRuleOnCrossReviewAtom,
+  hasCrossReviewAtom,
+  hasCrossReviewRulingsAtom,
   openCrossReviewDialog,
 } from "~/state/crossReview";
 import { useEnvironmentQuery } from "~/state/query";
@@ -42,9 +42,7 @@ const DismissedLoops = Schema.Array(Schema.String);
 export function useCrossReviewLoops(
   threadRef: ScopedThreadRef | null,
 ): ReadonlyArray<CrossReviewLoop> | null {
-  const available = useAtomValue(
-    canCrossReviewAtom(threadRef?.environmentId ?? ("" as ScopedThreadRef["environmentId"])),
-  );
+  const available = useAtomValue(hasCrossReviewAtom(threadRef?.environmentId ?? null));
   return useEnvironmentQuery(
     threadRef !== null && available
       ? serverEnvironment.crossReviewLoops({
@@ -63,7 +61,7 @@ export function useCrossReviewBannerItem(
   const m = useMessages();
   const locale = useLocale();
   const loop = latestCrossReviewLoop(useCrossReviewLoops(threadRef));
-  const canRule = useAtomValue(canRuleOnCrossReviewAtom(threadRef?.environmentId ?? null));
+  const supportsRulings = useAtomValue(hasCrossReviewRulingsAtom(threadRef?.environmentId ?? null));
   const canOperate = useAtomValue(
     serverEnvironment.respondToCrossReview.permissionAtom(threadRef?.environmentId ?? null),
   );
@@ -80,7 +78,7 @@ export function useCrossReviewBannerItem(
   if (loop.phase === "finished" && dismissed.includes(loop.id)) return null;
 
   const status = crossReviewStatus(loop, locale, m);
-  const pending = canRule && !!loop.pendingRulings?.length;
+  const pending = supportsRulings && !!loop.pendingRulings?.length;
   const round = loop.rounds.at(-1)?.number ?? 1;
   const reportFailure = (title: string) => (result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;

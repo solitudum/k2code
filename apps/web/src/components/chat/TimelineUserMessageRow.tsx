@@ -17,7 +17,7 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
-import { canRuleOnCrossReviewAtom, openCrossReviewDialog } from "../../state/crossReview";
+import { hasCrossReviewRulingsAtom, openCrossReviewDialog } from "../../state/crossReview";
 import { useCrossReviewLoops } from "./CrossReviewBanner";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentMachines } from "../../state/environments";
@@ -361,10 +361,11 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
   const crossReview = parseCrossReviewMessageId(row.message.id);
   const taskTitle = useScheduledTaskTitle(ctx.activeThreadEnvironmentId, scheduledTaskId);
   const loops = useCrossReviewLoops(crossReview === null ? null : ctx.threadRef);
-  const canRule = useAtomValue(canRuleOnCrossReviewAtom(ctx.activeThreadEnvironmentId));
+  const supportsRulings = useAtomValue(hasCrossReviewRulingsAtom(ctx.activeThreadEnvironmentId));
   const loop = crossReview && loops?.find((entry) => entry.id === crossReview.loopId);
   const audit = loop?.config.scope === "project";
-  const rulings = canRule && crossReview && loop?.rounds[crossReview.round - 1]?.apply?.rulings;
+  const rulings =
+    supportsRulings && crossReview && loop?.rounds[crossReview.round - 1]?.apply?.rulings;
   const label = crossReview === null ? gt`Automation` : audit ? gt`Full audit` : gt`Cross-review`;
   const summary =
     crossReview !== null
