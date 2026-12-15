@@ -4,8 +4,11 @@ import {
   defaultTreeAdapter,
   html as htmlSpec,
   parse,
+  parseFragment,
   serialize,
 } from "parse5";
+
+import type { SharedDesign } from "./DesignStore.ts";
 
 type Node = DefaultTreeAdapterTypes.Node;
 type ParentNode = DefaultTreeAdapterTypes.ParentNode;
@@ -87,6 +90,61 @@ export const replaceElementText = (
 const findChild = (node: ParentNode, tagName: string) =>
   node.childNodes.find((child): child is Element => isElement(child) && child.tagName === tagName);
 
+// In an SVG context parse5 also assigns the SVG namespace to unknown tags.
+const STATIC_SVG = new Set(
+  (
+    "symbol defs svg g title desc path rect circle ellipse line polyline polygon text tspan textPath " +
+    "use image clipPath mask marker pattern linearGradient radialGradient stop filter feBlend " +
+    "feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting " +
+    "feDisplacementMap feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR " +
+    "feGaussianBlur feImage feMerge feMergeNode feMorphology feOffset fePointLight " +
+    "feSpecularLighting feSpotLight feTile feTurbulence"
+  ).split(" "),
+);
+
+const isStaticSvg = (node: Node): boolean => {
+  if (!isElement(node)) return node.nodeName === "#text" || node.nodeName === "#comment";
+  return (
+    node.namespaceURI === htmlSpec.NS.SVG &&
+    STATIC_SVG.has(node.tagName) &&
+    node.attrs.every(
+      ({ name, value }) =>
+        !name.startsWith("on") &&
+        !name.startsWith("data-k2-") &&
+        (name !== "href" || /^(?:#|https:|data:image\/)/i.test(value.trim())),
+    ) &&
+    node.childNodes.every(isStaticSvg)
+  );
+};
+
+const parseSymbols = (svg: string) => {
+  const fragment = parseFragment(
+    `<svg data-k2-shared aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">${svg}</svg>`,
+  );
+  const root = findChild(fragment, "svg");
+  if (fragment.childNodes.length !== 1 || !root) return undefined;
+  const valid = root.childNodes.every((child) =>
+    isElement(child)
+      ? (child.tagName === "symbol" || child.tagName === "defs") && isStaticSvg(child)
+      : child.nodeName === "#comment" ||
+        (defaultTreeAdapter.isTextNode(child) && !child.value.trim()),
+  );
+  return valid ? root : undefined;
+};
+
+export const sharedDesignProblem = ({ css, svg }: SharedDesign) => {
+  if (/<\/style/i.test(css)) return "Shared CSS must not contain </style.";
+  if (svg && !parseSymbols(svg)) {
+    return "Shared SVG must contain only static <symbol> or <defs> elements without scripts or event handlers.";
+  }
+  return undefined;
+};
+
+const prepend = (parent: Element, child: Element) => {
+  parent.childNodes.unshift(child);
+  child.parentNode = parent;
+};
+
 const appendScript = (parent: Element, nonce: string, code: string) => {
   const script = defaultTreeAdapter.createElement("script", htmlSpec.NS.HTML, [
     { name: "nonce", value: nonce },
@@ -108,25 +166,40 @@ const removeMetaDirectives = (node: ParentNode) => {
 };
 
 /**
- * The document a canvas frames: the stored source with each element numbered, text elements
- * marked, and the bridge added. The source itself stays as the agent wrote it, so its edits keep
- * matching what it wrote.
+ * Both downloads and frames include the shared parts. Only frames get the bridge and ids,
+ * numbered before injection so they still address the source the agent wrote.
  */
 export const serveBoard = (
   source: string,
-  options: { readonly revision: number; readonly nonce: string },
+  frame: { readonly revision: number; readonly nonce: string } | null,
+  shared?: SharedDesign,
 ): string => {
-  const document = parseSource(source);
-  sourceElements(document).forEach((element, index) => {
-    element.attrs = element.attrs.filter((attribute) => !attribute.name.startsWith("data-k2-"));
-    element.attrs.push({ name: ID_ATTRIBUTE, value: String(index) });
-    if (isTextElement(element)) element.attrs.push({ name: TEXT_ATTRIBUTE, value: "" });
-  });
-  // A page's own refresh or policy directive could navigate the frame or block the bridge.
-  removeMetaDirectives(document);
+  if (!frame && !shared?.css && !shared?.svg) return source;
+  const document = frame ? parseSource(source) : parse(source);
+  if (frame) {
+    sourceElements(document).forEach((element, index) => {
+      element.attrs = element.attrs.filter((attribute) => !attribute.name.startsWith("data-k2-"));
+      element.attrs.push({ name: ID_ATTRIBUTE, value: String(index) });
+      if (isTextElement(element)) element.attrs.push({ name: TEXT_ATTRIBUTE, value: "" });
+    });
+    // A page's own refresh or policy directive could navigate the frame or block the bridge.
+    removeMetaDirectives(document);
+  }
   const root = findChild(document, "html");
+  const head = root === undefined ? undefined : findChild(root, "head");
   const body = root === undefined ? undefined : findChild(root, "body");
-  if (body !== undefined) appendScript(body, options.nonce, bridgeScript(options.revision));
+  if (head && shared?.css) {
+    const style = defaultTreeAdapter.createElement("style", htmlSpec.NS.HTML, [
+      { name: "data-k2-shared", value: "" },
+    ]);
+    defaultTreeAdapter.insertText(style, shared.css);
+    prepend(head, style);
+  }
+  if (body && shared?.svg) {
+    const symbols = parseSymbols(shared.svg);
+    if (symbols) prepend(body, symbols);
+  }
+  if (body && frame) appendScript(body, frame.nonce, bridgeScript(frame.revision));
   const served = serialize(document);
   return document.mode === "no-quirks" ? served : `<!DOCTYPE html>${served}`;
 };

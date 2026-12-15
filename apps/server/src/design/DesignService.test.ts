@@ -4,7 +4,9 @@ import { MIN_BOARD_GAP, rectsCollide } from "@t3tools/shared/designLayout";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
@@ -28,7 +30,133 @@ const makeTestLayer = () => {
   return Layer.merge(storeLayer, serviceLayer);
 };
 
-describe("DesignService layout enforcement", () => {
+describe("DesignService", () => {
+  it.effect("copies the latest board with ordered edits and leaves the original untouched", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const html = '<main data-theme="light"><p>Draft</p></main>';
+      const original = yield* design.write({
+        threadId,
+        title: "Inbox",
+        html,
+        width: 390,
+        height: 844,
+      });
+      yield* design.editText({
+        threadId,
+        boardId: original.id,
+        revision: 1,
+        elementId: "1",
+        text: "Inbox",
+      });
+      const copy = yield* design.write({
+        threadId,
+        title: "Inbox",
+        copyOf: original.id,
+        edits: [
+          { oldText: "light", newText: "dark" },
+          { oldText: 'data-theme="dark"', newText: 'data-theme="dark" lang="en"' },
+        ],
+      });
+      expect(copy.id).not.toBe(original.id);
+      expect(copy).toMatchObject({
+        width: 390,
+        height: 844,
+        x: 390 + MIN_BOARD_GAP,
+        y: 0,
+        revision: 1,
+      });
+      expect((yield* design.read(threadId, copy.id)).html).toBe(
+        '<main data-theme="dark" lang="en"><p>Inbox</p></main>',
+      );
+      expect((yield* design.read(threadId, original.id)).html).toBe(html.replace("Draft", "Inbox"));
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("refuses ambiguous writes and failed copy edits without changing the canvas", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const input = { threadId, title: "Inbox", width: 390, height: 844 };
+      const html = "<p>New</p><p>New</p>";
+      const board = yield* design.write({ ...input, html });
+      const copyOf = board.id;
+      for (const invalid of [
+        input,
+        { threadId, title: "Missing size", html },
+        { ...input, copyOf, html },
+        { ...input, copyOf, boardId: board.id, baseRevision: board.revision },
+        { ...input, copyOf, edits: [{ oldText: "New", newText: "Read" }] },
+        { ...input, copyOf: DesignBoardId.make("missing") },
+      ]) {
+        expect((yield* Effect.flip(design.write(invalid)))._tag).toBe("DesignError");
+      }
+      expect(yield* design.listThread(threadId)).toEqual([board]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "revises and publishes every board on just this canvas and includes shared parts in downloads",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const input = { threadId, title: "A", html: "<p>A</p>", width: 390, height: 844 };
+        const other = yield* design.write({ ...input, threadId: ThreadId.make("other") });
+        const a = yield* design.write(input);
+        const b = yield* design.write({ threadId, title: "B", copyOf: a.id, width: 800 });
+        const events = yield* design
+          .subscribeThread({ threadId })
+          .pipe(Stream.toQueue({ capacity: "unbounded" }));
+        expect(yield* Queue.take(events)).toEqual({ type: "snapshot", boards: [a, b] });
+
+        yield* TestClock.adjust("1 second");
+        const css = "p{color:red}";
+        const svg = '<symbol id="star"><circle r="2"/></symbol>';
+        const updated = yield* design.setShared({ threadId, css, svg });
+        expect(updated.map((board) => board.id).toSorted()).toEqual([a.id, b.id]);
+        for (const board of updated) {
+          expect(board.revision).toBe(2);
+          expect(board.updatedAt).not.toBe(board.createdAt);
+          expect(yield* Queue.take(events)).toEqual({ type: "upsert", board });
+        }
+        const canvas = yield* design.describeCanvas(threadId);
+        expect(canvas.boards).toEqual(expect.arrayContaining([...updated]));
+        expect(canvas.shared).toEqual({ cssChars: css.length, svgChars: svg.length });
+        expect(yield* design.readShared(threadId)).toEqual({ css, svg });
+        expect((yield* design.read(threadId, a.id)).html).toBe(input.html);
+        const source = yield* design.serve(threadId, a.id, "source");
+        expect(source?.html).toContain(css);
+        expect(source?.html).toContain('<symbol id="star">');
+        expect(source?.html).not.toMatch(/data-k2-id|<script/);
+        expect(yield* design.listThread(other.threadId)).toEqual([other]);
+        expect((yield* design.serve(other.threadId, other.id, "source"))?.html).toBe(input.html);
+
+        yield* design.setShared({ threadId, css: "" });
+        expect((yield* design.serve(threadId, a.id, "source"))?.html).toBe(input.html);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "rejects CSS breakouts and active or non-SVG markup before changing shared content",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const css = "body{margin:0}";
+        yield* design.setShared({ threadId, css });
+        for (const invalid of [
+          { css: "/* </StYle><script> */" },
+          { css: "", svg: "<defs><symbol><script>alert(1)</script></symbol></defs>" },
+          { css: "", svg: "<symbol><foreignObject/></symbol>" },
+          { css: "", svg: '<symbol><path onload="alert(1)"/></symbol>' },
+          { css: "", svg: "<defs><div>HTML</div></defs>" },
+        ]) {
+          expect((yield* Effect.flip(design.setShared({ threadId, ...invalid })))._tag).toBe(
+            "DesignError",
+          );
+        }
+        expect(yield* design.readShared(threadId)).toEqual({ css, svg: "" });
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
   it.effect("keeps auto-placement at MIN_BOARD_GAP and relocates explicit overlapping writes", () =>
     Effect.gen(function* () {
       const design = yield* DesignService.DesignService;

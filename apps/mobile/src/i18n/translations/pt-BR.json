@@ -14224,5 +14224,20 @@
   "cf9a7c662d8d7a9e": "Peça ao agente para criar um design ou comece uma mensagem com /design. Os quadros dele aparecem aqui.",
   "4543cc0fdd741548": "Trocar de modelo ao atingir limites de uso",
   "83f83b87507a17b6": "Quando restarem 5% da cota ou um limite interromper o trabalho, outro modelo ativado receberá parte da conversa e usará a própria cota. Se nenhum estiver disponível, o trabalho será retomado na próxima renovação conhecida. Ao atingir esses limites, os membros da equipe e os revisores também publicam relatórios de progresso.",
-  "0b64f8043f1a8451": "Limite de uso atingido. Retome a conversa para continuar com os resultados salvos."
+  "0b64f8043f1a8451": "Limite de uso atingido. Retome a conversa para continuar com os resultados salvos.",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Atualizou os estilos e ícones compartilhados",
+        "declined": "Recusou-se a atualizar os estilos e ícones compartilhados",
+        "failed": "Falha ao atualizar os estilos e ícones compartilhados",
+        "inProgress": "Atualizando os estilos e ícones compartilhados",
+        "other": "Atualizando os estilos e ícones compartilhados",
+        "stopped": "Parou de atualizar os estilos e ícones compartilhados"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Atualizar os estilos e ícones compartilhados"
 }

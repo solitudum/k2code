@@ -23307,5 +23307,20 @@
   "6a8c1f49d00c8fb6": "Add reviewer",
   "70a42a3f65b6941b": "Choose models from any account. The thread's own model joins only if enabled below and there's room.",
   "dee460b3f9cef9b9": "Choose a reviewer or include the thread's model below.",
-  "d0c983c7b74ecb0f": "Custom list"
+  "d0c983c7b74ecb0f": "Custom list",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Updated shared styles and icons",
+        "declined": "Declined to update shared styles and icons",
+        "failed": "Failed to update shared styles and icons",
+        "inProgress": "Updating shared styles and icons",
+        "other": "Updating shared styles and icons",
+        "stopped": "Stopped updating shared styles and icons"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Update shared styles and icons"
 }

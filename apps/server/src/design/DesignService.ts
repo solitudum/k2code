@@ -23,7 +23,12 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
-import { boardContentSecurityPolicy, replaceElementText, serveBoard } from "./designHtml.ts";
+import {
+  boardContentSecurityPolicy,
+  replaceElementText,
+  serveBoard,
+  sharedDesignProblem,
+} from "./designHtml.ts";
 import * as DesignStore from "./DesignStore.ts";
 
 type Change =
@@ -34,9 +39,11 @@ export interface DesignWriteInput {
   readonly threadId: ThreadId;
   readonly boardId?: DesignBoardId | undefined;
   readonly title: string;
-  readonly html: string;
-  readonly width: number;
-  readonly height: number;
+  readonly html?: string | undefined;
+  readonly copyOf?: DesignBoardId | undefined;
+  readonly edits?: DesignEditInput["edits"] | undefined;
+  readonly width?: number | undefined;
+  readonly height?: number | undefined;
   readonly x?: number | undefined;
   readonly y?: number | undefined;
   readonly baseRevision?: number | undefined;
@@ -65,14 +72,27 @@ export interface DesignServiceShape {
     threadId: ThreadId,
     boardId: DesignBoardId,
   ) => Effect.Effect<DesignStore.StoredBoard, DesignError>;
-  /** Creates a board, or replaces one at `baseRevision`. */
+  readonly describeCanvas: (threadId: ThreadId) => Effect.Effect<
+    {
+      readonly boards: ReadonlyArray<DesignBoard>;
+      readonly shared: { readonly cssChars: number; readonly svgChars: number };
+    },
+    DesignError
+  >;
+  readonly readShared: (threadId: ThreadId) => Effect.Effect<DesignStore.SharedDesign, DesignError>;
+  readonly setShared: (input: {
+    readonly threadId: ThreadId;
+    readonly css: string;
+    readonly svg?: string | undefined;
+  }) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
+  /** Creates or copies a board, or replaces one at `baseRevision`. */
   readonly write: (input: DesignWriteInput) => Effect.Effect<DesignBoard, DesignError>;
   /** Replaces snippets of a board's HTML, each found exactly once, at `baseRevision`. */
   readonly edit: (input: DesignEditInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly editText: (input: DesignEditTextInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly moveBoard: (input: DesignMoveBoardInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly removeBoard: (input: DesignRemoveBoardInput) => Effect.Effect<void, DesignError>;
-  /** The canvas copy with the bridge, or the board's own source for a download. */
+  /** The canvas copy with the bridge, or a standalone download. */
   readonly serve: (
     threadId: ThreadId,
     boardId: DesignBoardId,
@@ -188,6 +208,28 @@ const make = Effect.gen(function* () {
 
   const listThread: DesignServiceShape["listThread"] = (threadId) => store.listThread(threadId);
 
+  const describeCanvas = Effect.fn("DesignService.describeCanvas")(function* (threadId: ThreadId) {
+    const boards = yield* store.listThread(threadId);
+    const { css, svg } = yield* store.getShared(threadId);
+    return { boards, shared: { cssChars: css.length, svgChars: svg.length } };
+  });
+
+  const setShared: DesignServiceShape["setShared"] = Effect.fn("DesignService.setShared")(
+    function* ({ threadId, css, svg = "" }) {
+      if (css.length > DESIGN_BOARD_HTML_MAX_CHARS || svg.length > DESIGN_BOARD_HTML_MAX_CHARS) {
+        return yield* new DesignError({
+          problem: `Shared CSS and SVG are each limited to ${DESIGN_BOARD_HTML_MAX_CHARS} characters.`,
+        });
+      }
+      const problem = sharedDesignProblem({ css, svg });
+      if (problem) return yield* new DesignError({ problem });
+      const boards = yield* store.setShared(threadId, { css, svg }, yield* nowIso);
+      for (const board of boards) yield* PubSub.publish(changes, { type: "upsert", board });
+      return boards;
+    },
+    writes.withPermits(1),
+  );
+
   const subscribeThread: DesignServiceShape["subscribeThread"] = (input) =>
     Stream.unwrap(
       Effect.gen(function* () {
@@ -213,78 +255,65 @@ const make = Effect.gen(function* () {
     );
 
   const write: DesignServiceShape["write"] = Effect.fn("DesignService.write")(function* (input) {
-    yield* checkSize(input.html);
-    return yield* writes.withPermits(1)(
-      Effect.gen(function* () {
-        const boards = yield* store.listThread(input.threadId);
-        const existing =
-          input.boardId === undefined
-            ? undefined
-            : boards.find((board) => board.id === input.boardId);
-        const now = yield* nowIso;
-        if (existing !== undefined) {
-          if (input.baseRevision !== existing.revision) {
-            return yield* staleRevision(existing, input.baseRevision);
-          }
-          const others = boards.filter((board) => board.id !== existing.id);
-          const position = resolveBoardPosition(
-            {
-              x: input.x ?? existing.x,
-              y: input.y ?? existing.y,
-              width: input.width,
-              height: input.height,
-            },
-            others,
-            MIN_BOARD_GAP,
-          );
-          return yield* save({
-            board: {
-              ...existing,
-              title: input.title,
-              width: input.width,
-              height: input.height,
-              x: position.x,
-              y: position.y,
-              revision: existing.revision + 1,
-              updatedAt: now,
-            },
-            html: input.html,
-          });
-        }
-        if (boards.length >= DESIGN_BOARDS_PER_THREAD) {
-          return yield* new DesignError({
-            problem: `A canvas holds at most ${DESIGN_BOARDS_PER_THREAD} boards. Replace one instead.`,
-          });
-        }
-        const place = rightOf(boards);
-        const position = resolveBoardPosition(
-          {
-            x: input.x ?? place.x,
-            y: input.y ?? place.y,
-            width: input.width,
-            height: input.height,
-          },
-          boards,
-          MIN_BOARD_GAP,
-        );
-        return yield* save({
-          board: {
-            id: input.boardId ?? freeBoardId(input.title, boards),
-            threadId: input.threadId,
-            title: input.title,
-            x: position.x,
-            y: position.y,
-            width: input.width,
-            height: input.height,
-            revision: 1,
-            createdAt: now,
-            updatedAt: now,
-          },
-          html: input.html,
+    const { threadId, copyOf, boardId } = input;
+    let { html, width, height } = input;
+    if (copyOf !== undefined) {
+      if (html !== undefined || boardId !== undefined) {
+        return yield* new DesignError({
+          problem: "copyOf creates a new board. Omit html and boardId.",
         });
-      }),
+      }
+      const original = yield* load(threadId, copyOf);
+      html = yield* applyEdits(original.html, input.edits ?? []);
+      width ??= original.board.width;
+      height ??= original.board.height;
+    } else if (input.edits !== undefined) {
+      return yield* new DesignError({
+        problem: "Use edits with copyOf, or design_edit to change a board.",
+      });
+    }
+    if (html === undefined) {
+      return yield* new DesignError({ problem: "Provide html or copyOf." });
+    }
+    if (width === undefined || height === undefined) {
+      return yield* new DesignError({ problem: "Provide width and height with html." });
+    }
+    yield* checkSize(html);
+
+    const boards = yield* store.listThread(threadId);
+    const existing =
+      boardId === undefined ? undefined : boards.find((board) => board.id === boardId);
+    if (existing && input.baseRevision !== existing.revision) {
+      return yield* staleRevision(existing, input.baseRevision);
+    }
+    if (!existing && boards.length >= DESIGN_BOARDS_PER_THREAD) {
+      return yield* new DesignError({
+        problem: `A canvas holds at most ${DESIGN_BOARDS_PER_THREAD} boards. Replace one instead.`,
+      });
+    }
+    const place = existing ?? rightOf(boards);
+    const position = resolveBoardPosition(
+      { x: input.x ?? place.x, y: input.y ?? place.y, width, height },
+      existing ? boards.filter((board) => board.id !== existing.id) : boards,
+      MIN_BOARD_GAP,
     );
-  });
+    const now = yield* nowIso;
+    return yield* save({
+      board: {
+        id: boardId ?? freeBoardId(input.title, boards),
+        threadId,
+        title: input.title,
+        x: position.x,
+        y: position.y,
+        width,
+        height,
+        revision: (existing?.revision ?? 0) + 1,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      },
+      html,
+    });
+  }, writes.withPermits(1));
 
   const edit: DesignServiceShape["edit"] = Effect.fn("DesignService.edit")(function* (input) {
     return yield* revise(input.threadId, input.boardId, ({ board, html }) =>
@@ -346,15 +375,18 @@ const make = Effect.gen(function* () {
 
   const serve: DesignServiceShape["serve"] = Effect.fn("DesignService.serve")(
     function* (threadId, boardId, as) {
-      const stored = yield* store.get(threadId, boardId);
+      const stored = yield* store.getForServe(threadId, boardId);
       if (stored === null) return null;
-      if (as === "source") {
-        return { html: stored.html, contentSecurityPolicy: boardContentSecurityPolicy(null) };
-      }
-      const nonce = Buffer.from(yield* random.randomBytes(16)).toString("base64");
+      const frame =
+        as === "frame"
+          ? {
+              revision: stored.revision,
+              nonce: Buffer.from(yield* random.randomBytes(16)).toString("base64"),
+            }
+          : null;
       return {
-        html: serveBoard(stored.html, { revision: stored.board.revision, nonce }),
-        contentSecurityPolicy: boardContentSecurityPolicy(nonce),
+        html: serveBoard(stored.html, frame, stored),
+        contentSecurityPolicy: boardContentSecurityPolicy(frame?.nonce ?? null),
       };
     },
   );
@@ -379,6 +411,9 @@ const make = Effect.gen(function* () {
     listThread,
     subscribeThread,
     read: load,
+    describeCanvas,
+    readShared: store.getShared,
+    setShared,
     write,
     edit,
     editText,

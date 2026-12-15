@@ -43,13 +43,26 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
       return { board: summary(board) };
     }),
   ),
+  design_shared: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const threadId = yield* callerThread("design_shared");
+      const design = yield* DesignService.DesignService;
+      const boards = yield* design.setShared({ ...input, threadId }).pipe(Effect.mapError(refused));
+      return { boards: boards.map(summary) };
+    }),
+  ),
   design_read: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const threadId = yield* callerThread("design_read");
       const design = yield* DesignService.DesignService;
+      if (input.shared) {
+        return yield* design.readShared(threadId).pipe(Effect.mapError(refused));
+      }
       if (input.boardId === undefined) {
-        const boards = yield* design.listThread(threadId).pipe(Effect.mapError(refused));
-        return { boards: boards.map(summary) };
+        const { boards, shared } = yield* design
+          .describeCanvas(threadId)
+          .pipe(Effect.mapError(refused));
+        return { boards: boards.map(summary), shared };
       }
       const stored = yield* design.read(threadId, input.boardId).pipe(Effect.mapError(refused));
       return { board: summary(stored.board), html: stored.html };

@@ -23684,5 +23684,20 @@
   "6a8c1f49d00c8fb6": "Prüfer hinzufügen",
   "70a42a3f65b6941b": "Wähle Modelle aus beliebigen Konten. Das Modell des Threads nimmt nur teil, wenn es unten aktiviert ist und noch Platz ist.",
   "dee460b3f9cef9b9": "Wähle einen Prüfer oder aktiviere unten das Modell des Threads.",
-  "d0c983c7b74ecb0f": "Eigene Liste"
+  "d0c983c7b74ecb0f": "Eigene Liste",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Gemeinsame Stile und Symbole aktualisiert",
+        "declined": "Aktualisieren der gemeinsamen Stile und Symbole abgelehnt",
+        "failed": "Gemeinsame Stile und Symbole konnten nicht aktualisiert werden",
+        "inProgress": "Gemeinsame Stile und Symbole werden aktualisiert",
+        "other": "Gemeinsame Stile und Symbole werden aktualisiert",
+        "stopped": "Aktualisieren der gemeinsamen Stile und Symbole abgebrochen"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Gemeinsame Stile und Symbole aktualisieren"
 }

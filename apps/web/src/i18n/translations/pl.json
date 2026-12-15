@@ -25252,5 +25252,20 @@
   "6a8c1f49d00c8fb6": "Dodaj recenzenta",
   "70a42a3f65b6941b": "Wybierz modele z dowolnych kont. Model wątku dołączy tylko wtedy, gdy włączysz go poniżej i będzie wolne miejsce.",
   "dee460b3f9cef9b9": "Wybierz recenzenta lub dodaj poniżej model wątku.",
-  "d0c983c7b74ecb0f": "Własna lista"
+  "d0c983c7b74ecb0f": "Własna lista",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Zaktualizowano wspólne style i ikony",
+        "declined": "Odrzucono aktualizację wspólnych stylów i ikon",
+        "failed": "Nie udało się zaktualizować wspólnych stylów i ikon",
+        "inProgress": "Aktualizowanie wspólnych stylów i ikon",
+        "other": "Aktualizowanie wspólnych stylów i ikon",
+        "stopped": "Zatrzymano aktualizowanie wspólnych stylów i ikon"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Zaktualizuj wspólne style i ikony"
 }

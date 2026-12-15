@@ -23610,5 +23610,20 @@
   "6a8c1f49d00c8fb6": "Añadir revisor",
   "70a42a3f65b6941b": "Elige modelos de cualquier cuenta. El modelo del hilo solo participa si lo activas abajo y queda sitio.",
   "dee460b3f9cef9b9": "Elige un revisor o incluye el modelo del hilo más abajo.",
-  "d0c983c7b74ecb0f": "Lista personalizada"
+  "d0c983c7b74ecb0f": "Lista personalizada",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Actualizó los estilos e iconos compartidos",
+        "declined": "Se rechazó actualizar los estilos e iconos compartidos",
+        "failed": "No se pudieron actualizar los estilos e iconos compartidos",
+        "inProgress": "Actualizando los estilos e iconos compartidos",
+        "other": "Actualizando los estilos e iconos compartidos",
+        "stopped": "Se dejó de actualizar los estilos e iconos compartidos"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Actualizar los estilos e iconos compartidos"
 }

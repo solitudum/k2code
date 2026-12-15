@@ -23619,5 +23619,20 @@
   "6a8c1f49d00c8fb6": "Adicionar revisor",
   "70a42a3f65b6941b": "Escolha modelos de qualquer conta. O modelo da conversa só participa se estiver ativado abaixo e houver espaço.",
   "dee460b3f9cef9b9": "Escolha um revisor ou inclua o modelo da conversa abaixo.",
-  "d0c983c7b74ecb0f": "Lista personalizada"
+  "d0c983c7b74ecb0f": "Lista personalizada",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Atualizou os estilos e ícones compartilhados",
+        "declined": "Recusou-se a atualizar os estilos e ícones compartilhados",
+        "failed": "Falha ao atualizar os estilos e ícones compartilhados",
+        "inProgress": "Atualizando os estilos e ícones compartilhados",
+        "other": "Atualizando os estilos e ícones compartilhados",
+        "stopped": "Parou de atualizar os estilos e ícones compartilhados"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Atualizar os estilos e ícones compartilhados"
 }

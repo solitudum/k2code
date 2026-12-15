@@ -23718,5 +23718,20 @@
   "6a8c1f49d00c8fb6": "Ajouter un réviseur",
   "70a42a3f65b6941b": "Choisissez les modèles de vos différents comptes. Le modèle du fil participe si vous l’activez ci-dessous et qu’il reste une place.",
   "dee460b3f9cef9b9": "Choisissez un réviseur ou incluez le modèle du fil ci-dessous.",
-  "d0c983c7b74ecb0f": "Liste personnalisée"
+  "d0c983c7b74ecb0f": "Liste personnalisée",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Styles et icônes partagés mis à jour",
+        "declined": "Refus de mettre à jour les styles et icônes partagés",
+        "failed": "Impossible de mettre à jour les styles et icônes partagés",
+        "inProgress": "Mise à jour des styles et icônes partagés",
+        "other": "Mise à jour des styles et icônes partagés",
+        "stopped": "Arrêt de la mise à jour des styles et icônes partagés"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Mettre à jour les styles et icônes partagés"
 }
