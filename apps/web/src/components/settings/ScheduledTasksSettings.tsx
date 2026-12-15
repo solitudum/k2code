@@ -1,3 +1,5 @@
+import { RecipeChoice, RecipeInputs } from "./RecipeFields";
+import { renderRecipe, type RecipeReference } from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -837,7 +839,15 @@ function ScheduledTaskRow({
   return (
     <SettingsRow
       title={task.title}
-      description={<span className="line-clamp-2">{task.prompt}</span>}
+      description={
+        <span className="line-clamp-2">
+          {task.recipeMissing ? (
+            <span className="text-destructive">{gt`Recipe deleted. Choose another recipe.`}</span>
+          ) : (
+            task.prompt
+          )}
+        </span>
+      }
       status={
         <div className="flex flex-wrap items-center gap-2">
           <span>
@@ -1482,6 +1492,12 @@ function ScheduledTaskEditorForm({
   const offersOnce =
     environment?.serverConfig?.environment.capabilities.oneTimeSchedules === true ||
     task?.schedule.type === "once";
+  const offersRecipes = environment?.serverConfig?.environment.capabilities.recipes === true;
+  const [reference, setReference] = useState<RecipeReference | null>(task?.recipe ?? null);
+  const recipes = useEnvironmentQuery(
+    offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
+  );
+  const recipe = reference ? recipes.data?.find((item) => item.id === reference.id) : undefined;
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const connected =
@@ -1536,10 +1552,10 @@ function ScheduledTaskEditorForm({
   const liveTask = tasksQuery.data
     ? (tasksQuery.data.tasks.find((entry) => entry.id === draft.editingId) ?? null)
     : task;
-  const selectedProjectId = draft.projectId || projects[0]?.id || "";
+  const selectedProjectId = recipe?.projectId || draft.projectId || projects[0]?.id || "";
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const automaticBaseRef =
-    draft.workspaceMode === "worktree" && !trimAsciiWhitespace(draft.baseRef);
+    !reference && draft.workspaceMode === "worktree" && !trimAsciiWhitespace(draft.baseRef);
   const automaticBaseRefs = usePaginatedBranches({
     environmentId,
     cwd: automaticBaseRef ? (selectedProject?.workspaceRoot ?? null) : null,
@@ -1608,10 +1624,12 @@ function ScheduledTaskEditorForm({
       automaticBaseRefLoading
     )
       return;
-    const selection = activeSelection;
+    const selection = recipe?.modelSelection ?? activeSelection;
     if (
       !draft.title.trim() ||
-      !draft.prompt.trim() ||
+      (reference
+        ? !recipe || !!renderRecipe(recipe, reference.values).error
+        : !draft.prompt.trim()) ||
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
@@ -1652,7 +1670,11 @@ function ScheduledTaskEditorForm({
       );
       return;
     }
-    if (draft.workspaceMode === "existing_worktree" && !draft.existingWorktreePath.trim()) {
+    if (
+      !recipe &&
+      draft.workspaceMode === "existing_worktree" &&
+      !draft.existingWorktreePath.trim()
+    ) {
       reportFailure(gt`Checkout path is required`, gt`Enter the path of the checkout to run in.`);
       return;
     }
@@ -1669,14 +1691,15 @@ function ScheduledTaskEditorForm({
     const input: ScheduledTaskUpsertInput = {
       ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
       title: draft.title.trim(),
-      prompt: draft.prompt.trim(),
+      ...(!recipe ? { prompt: draft.prompt.trim() } : {}),
+      ...(offersRecipes ? { recipe: reference } : {}),
       enabled: draft.enabled,
       schedule,
       projectId: selectedProjectId as ProjectId,
       threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
       ...(draft.threadId === "" && draft.savedThreadId !== "" ? { unbindThread: true } : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
-      workspaceStrategy,
+      workspaceStrategy: recipe?.workspaceStrategy ?? workspaceStrategy,
       modelSelection: selection,
       // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
       runtimeMode:
@@ -1728,6 +1751,7 @@ function ScheduledTaskEditorForm({
                 const next = connectedEnvironments.find((entry) => entry.environmentId === id);
                 if (!next) return;
                 setEnvironmentId(next.environmentId);
+                setReference(null);
                 setDraft((current) => ({
                   ...unbindDraftFromThread(current),
                   projectId: defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
@@ -1802,179 +1826,245 @@ function ScheduledTaskEditorForm({
             />
           </Field>
 
-          <ScheduledTaskDestination
-            environmentId={environmentId}
-            projectId={selectedProjectId}
-            threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
-            threadMode={draft.threadMode}
-            disabled={saving || !connected}
-            onSelect={(thread) =>
-              setDraft((current) =>
-                thread === null
-                  ? { ...unbindDraftFromThread(current), threadMode: "new_thread" }
-                  : moveDraftToThread(current, thread),
-              )
-            }
-            onThreadModeChange={
-              offersThreadModes
-                ? (threadMode) =>
-                    setDraft((current) => ({
-                      ...(threadMode === "new_thread" ? unbindDraftFromThread(current) : current),
-                      threadMode,
-                    }))
-                : undefined
-            }
-          />
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={gt`Project`} htmlFor="scheduled-task-project">
-              <Select
-                value={selectedProjectId}
-                onValueChange={(projectId) =>
-                  setDraft((current) => changeDraftProject(current, projectId ?? ""))
-                }
-              >
-                <SelectTrigger size="sm" id="scheduled-task-project">
-                  <SelectValue placeholder={gt`Select a project`}>
-                    {selectedProject?.title}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id} label={project.title}>
-                      <span className="block truncate">{project.title}</span>
-                      {allProjects.some(
-                        (other) =>
-                          other.title === project.title &&
-                          (other.environmentId !== project.environmentId ||
-                            other.id !== project.id),
-                      ) ? (
-                        <span className="block max-w-72 truncate text-xs text-muted-foreground">
-                          {project.workspaceRoot}
-                        </span>
-                      ) : null}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </Field>
-
-            <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
-              <Select
-                value={draft.workspaceMode}
-                onValueChange={(value) =>
-                  setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
-                }
-              >
-                <SelectTrigger size="sm" id="scheduled-task-workspace">
-                  <SelectValue>{messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  <SelectItem value="worktree">
-                    <T>Create a new worktree</T>
-                  </SelectItem>
-                  <SelectItem value="root">
-                    <T>Use the project checkout</T>
-                  </SelectItem>
-                  <SelectItem value="existing_worktree">
-                    <T>Use a specific checkout</T>
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
-            </Field>
-          </div>
-
-          {draft.workspaceMode === "worktree" ? (
-            <Field label={gt`Base branch`} htmlFor="scheduled-task-base-ref">
-              <WorktreeBaseBranchPicker
-                key={`${environmentId}:${selectedProjectId}`}
-                id="scheduled-task-base-ref"
-                environmentId={environmentId}
-                cwd={selectedProject?.workspaceRoot ?? null}
-                value={automaticBaseRefLoading ? "" : worktreeBaseRef}
-                onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
-                startFromOrigin={draft.startFromOrigin}
-                onStartFromOriginChange={(startFromOrigin) =>
-                  setDraft((current) => ({ ...current, startFromOrigin }))
-                }
-                disabled={saving || !connected}
-              />
-            </Field>
-          ) : null}
-          {draft.workspaceMode === "existing_worktree" ? (
-            <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
-              <Input
-                id="scheduled-task-checkout"
-                value={draft.existingWorktreePath}
-                placeholder="/path/to/checkout"
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    existingWorktreePath: resolvePastedPath(
-                      current.existingWorktreePath,
-                      event.target.value,
-                    ),
-                  }))
-                }
-              />
-            </Field>
-          ) : null}
-
-          <Field label={gt`Prompt`} htmlFor="scheduled-task-prompt">
-            <Textarea
-              id="scheduled-task-prompt"
-              className="max-h-64 overflow-y-auto"
-              placeholder={gt`What should the agent do each time this runs?`}
-              value={draft.prompt}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, prompt: event.target.value }))
-              }
+          {offersRecipes &&
+          draft.scheduleMode !== "webhook" &&
+          (reference || recipes.data?.length) ? (
+            <RecipeChoice
+              label={gt`Recipe`}
+              value={reference?.id ?? ""}
+              options={[
+                { id: "", label: gt`Prompt` },
+                ...(recipes.data ?? [])
+                  .filter(
+                    (item) =>
+                      !item.projectId || projects.some((project) => project.id === item.projectId),
+                  )
+                  .map((item) => ({ id: item.id, label: item.name })),
+              ]}
+              onChange={(id) => {
+                setReference(id ? { id, values: {} } : null);
+                setDraft((current) => ({
+                  ...unbindDraftFromThread(current),
+                  threadMode: "new_thread",
+                  prompt: current.prompt === task?.prompt && task.recipe ? "" : current.prompt,
+                }));
+              }}
             />
-          </Field>
-
-          <Field label={gt`Model`}>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <ProviderModelPicker
+          ) : null}
+          {reference ? (
+            <>
+              {recipe ? (
+                <>
+                  <RecipeChoice
+                    label={gt`Project`}
+                    disabled={!!recipe.projectId}
+                    options={projects.map((p) => ({ id: String(p.id), label: p.title }))}
+                    value={selectedProjectId}
+                    onChange={(id) => setDraft((current) => changeDraftProject(current, id))}
+                  />
+                  <p className="text-sm text-muted-foreground">
+                    {recipe.modelSelection.model} · {gt`Each run starts a new thread.`}
+                  </p>
+                  <RecipeInputs
+                    recipe={recipe}
+                    values={reference.values}
+                    onChange={(values) => setReference({ ...reference, values })}
+                  />
+                </>
+              ) : (
+                <p role="alert">
+                  {recipes.error ??
+                    (recipes.isPending ? gt`Loading…` : gt`Recipe deleted. Choose another recipe.`)}
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <ScheduledTaskDestination
                 environmentId={environmentId}
-                // The saved selection only seeds new threads; bound runs ignore it.
-                disabled={saving || !connected || draft.threadId !== ""}
-                activeInstanceId={shownInstanceId}
-                model={shownModel}
-                lockedProvider={null}
-                instanceEntries={instanceEntries}
-                modelOptionsByInstance={modelOptionsByInstance}
-                isComposerOwned={false}
-                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                onInstanceModelChange={(instanceId, model) => {
-                  if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
-                    return;
-                  setDraft((current) => ({
-                    ...current,
-                    modelSelection: createModelSelection(instanceId, model),
-                  }));
-                }}
+                projectId={selectedProjectId}
+                threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
+                threadMode={draft.threadMode}
+                disabled={saving || !connected}
+                onSelect={(thread) =>
+                  setDraft((current) =>
+                    thread === null
+                      ? { ...unbindDraftFromThread(current), threadMode: "new_thread" }
+                      : moveDraftToThread(current, thread),
+                  )
+                }
+                onThreadModeChange={
+                  offersThreadModes
+                    ? (threadMode) =>
+                        setDraft((current) => ({
+                          ...(threadMode === "new_thread"
+                            ? unbindDraftFromThread(current)
+                            : current),
+                          threadMode,
+                        }))
+                    : undefined
+                }
               />
-              {!draft.threadId && activeSelection && activeEntry ? (
-                <TraitsPicker
-                  provider={activeEntry.driverKind}
-                  models={activeEntry.models}
-                  model={activeModel}
-                  modelOptions={activeSelection.options ?? []}
-                  allowPromptInjectedEffort={false}
-                  includePlanAgent={selectsPlanAgent(activeSelection.options)}
-                  disabled={saving || !connected}
-                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  onModelOptionsChange={(options) =>
-                    setDraft((current) => ({
-                      ...current,
-                      modelSelection: createModelSelection(activeInstanceId, activeModel, options),
-                    }))
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={gt`Project`} htmlFor="scheduled-task-project">
+                  <Select
+                    value={selectedProjectId}
+                    onValueChange={(projectId) =>
+                      setDraft((current) => changeDraftProject(current, projectId ?? ""))
+                    }
+                  >
+                    <SelectTrigger size="sm" id="scheduled-task-project">
+                      <SelectValue placeholder={gt`Select a project`}>
+                        {selectedProject?.title}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {projects.map((project) => (
+                        <SelectItem key={project.id} value={project.id} label={project.title}>
+                          <span className="block truncate">{project.title}</span>
+                          {allProjects.some(
+                            (other) =>
+                              other.title === project.title &&
+                              (other.environmentId !== project.environmentId ||
+                                other.id !== project.id),
+                          ) ? (
+                            <span className="block max-w-72 truncate text-xs text-muted-foreground">
+                              {project.workspaceRoot}
+                            </span>
+                          ) : null}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+
+                <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
+                  <Select
+                    value={draft.workspaceMode}
+                    onValueChange={(value) =>
+                      setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
+                    }
+                  >
+                    <SelectTrigger size="sm" id="scheduled-task-workspace">
+                      <SelectValue>
+                        {messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      <SelectItem value="worktree">
+                        <T>Create a new worktree</T>
+                      </SelectItem>
+                      <SelectItem value="root">
+                        <T>Use the project checkout</T>
+                      </SelectItem>
+                      <SelectItem value="existing_worktree">
+                        <T>Use a specific checkout</T>
+                      </SelectItem>
+                    </SelectPopup>
+                  </Select>
+                </Field>
+              </div>
+
+              {draft.workspaceMode === "worktree" ? (
+                <Field label={gt`Base branch`} htmlFor="scheduled-task-base-ref">
+                  <WorktreeBaseBranchPicker
+                    key={`${environmentId}:${selectedProjectId}`}
+                    id="scheduled-task-base-ref"
+                    environmentId={environmentId}
+                    cwd={selectedProject?.workspaceRoot ?? null}
+                    value={automaticBaseRefLoading ? "" : worktreeBaseRef}
+                    onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
+                    startFromOrigin={draft.startFromOrigin}
+                    onStartFromOriginChange={(startFromOrigin) =>
+                      setDraft((current) => ({ ...current, startFromOrigin }))
+                    }
+                    disabled={saving || !connected}
+                  />
+                </Field>
+              ) : null}
+              {draft.workspaceMode === "existing_worktree" ? (
+                <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
+                  <Input
+                    id="scheduled-task-checkout"
+                    value={draft.existingWorktreePath}
+                    placeholder="/path/to/checkout"
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        existingWorktreePath: resolvePastedPath(
+                          current.existingWorktreePath,
+                          event.target.value,
+                        ),
+                      }))
+                    }
+                  />
+                </Field>
+              ) : null}
+
+              <Field label={gt`Prompt`} htmlFor="scheduled-task-prompt">
+                <Textarea
+                  id="scheduled-task-prompt"
+                  className="max-h-64 overflow-y-auto"
+                  placeholder={gt`What should the agent do each time this runs?`}
+                  value={draft.prompt}
+                  onChange={(event) =>
+                    setDraft((current) => ({ ...current, prompt: event.target.value }))
                   }
                 />
-              ) : null}
-            </div>
-          </Field>
+              </Field>
 
+              <Field label={gt`Model`}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ProviderModelPicker
+                    environmentId={environmentId}
+                    // The saved selection only seeds new threads; bound runs ignore it.
+                    disabled={saving || !connected || draft.threadId !== ""}
+                    activeInstanceId={shownInstanceId}
+                    model={shownModel}
+                    lockedProvider={null}
+                    instanceEntries={instanceEntries}
+                    modelOptionsByInstance={modelOptionsByInstance}
+                    isComposerOwned={false}
+                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    onInstanceModelChange={(instanceId, model) => {
+                      if (
+                        instanceId === activeSelection?.instanceId &&
+                        model === activeSelection.model
+                      )
+                        return;
+                      setDraft((current) => ({
+                        ...current,
+                        modelSelection: createModelSelection(instanceId, model),
+                      }));
+                    }}
+                  />
+                  {!draft.threadId && activeSelection && activeEntry ? (
+                    <TraitsPicker
+                      provider={activeEntry.driverKind}
+                      models={activeEntry.models}
+                      model={activeModel}
+                      modelOptions={activeSelection.options ?? []}
+                      allowPromptInjectedEffort={false}
+                      includePlanAgent={selectsPlanAgent(activeSelection.options)}
+                      disabled={saving || !connected}
+                      triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                      onModelOptionsChange={(options) =>
+                        setDraft((current) => ({
+                          ...current,
+                          modelSelection: createModelSelection(
+                            activeInstanceId,
+                            activeModel,
+                            options,
+                          ),
+                        }))
+                      }
+                    />
+                  ) : null}
+                </div>
+              </Field>
+            </>
+          )}
           <div className="space-y-3">
             {task?.schedule.type === "interval" &&
             task.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS ? (
@@ -2037,7 +2127,9 @@ function ScheduledTaskEditorForm({
                 </Toggle>
                 <Toggle
                   value="webhook"
-                  disabled={webhookDenial !== undefined && draft.scheduleMode !== "webhook"}
+                  disabled={
+                    !!reference || (webhookDenial !== undefined && draft.scheduleMode !== "webhook")
+                  }
                 >
                   <T>On webhook</T>
                 </Toggle>

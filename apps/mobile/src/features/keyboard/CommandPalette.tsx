@@ -306,6 +306,9 @@ export function CommandPalette(props: {
     useAtomValue(serverEnvironment.prepareTriage.permissionAtom(triageEnvironmentId)) &&
     triageEnvironmentId !== null &&
     serverConfigs.get(triageEnvironmentId)?.environment.capabilities.triage === true;
+  const canSaveRecipe = useAtomValue(
+    serverEnvironment.saveRecipe.permissionAtom(activeThreadRef?.environmentId ?? null),
+  );
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
@@ -394,6 +397,14 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsArchive"),
       },
     ];
+    if ([...serverConfigs.values()].some((config) => config.environment.capabilities.recipes))
+      actions.push({
+        key: "runRecipe",
+        kind: "action",
+        title: gt`Run recipe…`,
+        searchTerms: [],
+        run: () => openSettings(navigation, "SettingsRecipes"),
+      });
     if (canTriage) {
       const triageEnvironmentLabel = savedConnectionsById[triageEnvironmentId]?.environmentLabel;
       actions.push({
@@ -452,6 +463,17 @@ export function CommandPalette(props: {
           run: () => runCommand(command),
         })),
       );
+      if (
+        serverConfigs.get(activeThreadRef.environmentId)?.environment.capabilities.recipes &&
+        canSaveRecipe
+      )
+        actions.push({
+          key: "saveRecipe",
+          kind: "action",
+          title: gt`Save as recipe`,
+          searchTerms: [],
+          run: () => openSettings(navigation, "SettingsRecipeSave", activeThreadRef),
+        });
       if (canShareWithGuest) {
         actions.push({
           key: "shareWithGuest",
@@ -555,6 +577,8 @@ export function CommandPalette(props: {
     activeThread,
     activeThreadRef,
     environments.length,
+    serverConfigs,
+    canSaveRecipe,
     canTriage,
     canShareWithGuest,
     canMoveThreads,

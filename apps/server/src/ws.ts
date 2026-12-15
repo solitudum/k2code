@@ -162,6 +162,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunchService from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts";
 import * as DocumentText from "./provider/DocumentText.ts";
+import * as Recipes from "./recipes/RecipeService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as CrossReview from "./crossReview/CrossReviewService.ts";
 import * as Design from "./design/DesignService.ts";
@@ -2069,6 +2070,7 @@ export const layerWsRpc = (
       const commandOutputHub = yield* CommandOutputHub.CommandOutputHub;
       const threadViewers = yield* ThreadViewers.ThreadViewers;
       const providerSessionManager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const recipes = yield* Recipes.RecipeService;
       const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
       const crossReview = yield* CrossReview.CrossReviewService;
       const design = yield* Design.DesignService;
@@ -3223,6 +3225,11 @@ export const layerWsRpc = (
         [WS_METHODS.designRemoveComment]: (input) => design.removeComment(input),
         [WS_METHODS.designMoveBoard]: (input) => design.moveBoard(input),
         [WS_METHODS.designRemoveBoard]: (input) => design.removeBoard(input),
+        [WS_METHODS.recipesSubscribe]: (_input) => recipes.subscribe(),
+        [WS_METHODS.recipesCapture]: (input) => recipes.capture(input.threadId),
+        [WS_METHODS.recipesSave]: (input) => recipes.save(input),
+        [WS_METHODS.recipesDelete]: (input) => recipes.remove(input),
+        [WS_METHODS.recipesRun]: (input) => recipes.run(input),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),

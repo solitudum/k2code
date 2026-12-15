@@ -26,6 +26,7 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
+import * as Recipes from "../../../recipes/RecipeService.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
@@ -45,6 +46,7 @@ import { parseT3ProjectFile } from "@t3tools/shared/t3ProjectFile";
 import {
   providerOptionDescriptors,
   refuseAgentModePick,
+  resolveInteractionMode,
   resolveRuntimeMode,
 } from "../../delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
@@ -240,11 +242,55 @@ const withSavedProjectSettingsAfterCreate = withSavedProjectSettings.pipe(
 
 const launchesThread = McpToolAccess.startsThreads(
   (input: Tool.Parameters<typeof ProjectToolkit.tools.t3_thread_launch>) => input,
-  (input, { runtimeMode, interactionMode, linkOrigin }) =>
+  (request, { runtimeMode, interactionMode, linkOrigin }) =>
     Effect.gen(function* () {
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const context = yield* readCaller();
       const { caller } = context;
+      let input = request;
+      if (request.recipe) {
+        if (
+          request.message ||
+          request.attachments?.length ||
+          request.scratch ||
+          request.modelSelection ||
+          request.runtimeMode ||
+          request.interactionMode ||
+          request.workspaceStrategy
+        ) {
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "A recipe supplies its own message, workspace, model and modes.",
+          });
+        }
+        const recipes = yield* Recipes.RecipeService;
+        const { recipe, projectId, prompt } = yield* recipes
+          .resolve({
+            ...request.recipe,
+            ...(request.projectId ? { projectId: request.projectId } : {}),
+          })
+          .pipe(
+            Effect.mapError(
+              (error) =>
+                new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+            ),
+          );
+        runtimeMode = yield* resolveRuntimeMode(context.limits.runtimeMode, recipe.runtimeMode);
+        interactionMode = yield* resolveInteractionMode(
+          context.limits.interactionMode,
+          recipe.interactionMode,
+        );
+        input = {
+          ...request,
+          projectId,
+          message: prompt,
+          modelSelection: recipe.modelSelection,
+          runtimeMode,
+          interactionMode,
+          workspaceStrategy: recipe.workspaceStrategy,
+        };
+      }
+
       // A retry with the same key replays the first launch: the ids derive
       // from the caller and the key, and the launch service replays a
       // command it already accepted.
@@ -719,7 +765,22 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
       const page = yield* projects
         .listPage({ cursor: input.cursor ?? 0, limit: input.limit ?? 20 })
         .pipe(Effect.mapError(unavailable));
-      return { ...page, projects: page.projects.map(yield* withSavedProjectSettings) };
+      const recipes = input.includeRecipes
+        ? (yield* (yield* Recipes.RecipeService).list.pipe(Effect.mapError(unavailable))).map(
+            ({ id, name, description, projectId, variables }) => ({
+              id,
+              name,
+              description,
+              projectId,
+              variables,
+            }),
+          )
+        : undefined;
+      return {
+        ...page,
+        projects: page.projects.map(yield* withSavedProjectSettings),
+        ...(recipes ? { recipes } : {}),
+      };
     }),
   ),
   t3_project_read: McpToolAccess.reads((input) =>

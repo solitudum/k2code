@@ -1,3 +1,4 @@
+import * as Recipes from "../src/recipes/RecipeService.ts";
 // @effect-diagnostics nodeBuiltinImport:off - Measures real local HTTP, SSE, and WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -1378,6 +1379,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(ReviewService.ReviewService)({
           getDiffPreview: () => Effect.succeed(reviewDiffFixture),
         }),
+        Layer.mock(Recipes.RecipeService)({}),
         Layer.mock(ScheduledTasks.ScheduledTaskService)({}),
         Layer.mock(CrossReview.CrossReviewService)({}),
         Layer.mock(Design.DesignService)({}),

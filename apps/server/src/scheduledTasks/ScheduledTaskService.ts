@@ -3,6 +3,7 @@ import {
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
+  RecipeReference,
   ScheduledTask,
   ScheduledTaskError,
   ScheduledTaskId,
@@ -50,6 +51,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Recipes from "../recipes/RecipeService.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -208,6 +210,7 @@ const webhookFilters = (filters: ReadonlyArray<ScheduledTaskWebhookFilter> | und
 
 const decodeTask = Schema.decodeUnknownEffect(ScheduledTask);
 const decodeTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
+const decodeRecipeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(RecipeReference));
 const decodeScheduleJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.schedule),
 );
@@ -241,6 +244,8 @@ interface ScheduledTaskRow {
   readonly task_id: string;
   readonly title: string;
   readonly prompt: string;
+  readonly recipe_json: string | null;
+  readonly recipe_missing?: number;
   readonly enabled: number;
   readonly schedule_json: string;
   readonly project_id: string;
@@ -451,6 +456,12 @@ const decodeRow = Effect.fnUntraced(
       id: row.task_id,
       title: row.title,
       prompt: row.prompt,
+      ...(row.recipe_json == null
+        ? {}
+        : {
+            recipe: yield* decodeRecipeJson(row.recipe_json),
+            recipeMissing: row.recipe_missing === 1,
+          }),
       enabled: row.enabled === 1,
       schedule,
       projectId: row.project_id,
@@ -524,6 +535,7 @@ export const layer = Layer.effect(
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     const mac = yield* Mac.Mac;
+    const recipes = yield* Recipes.RecipeService;
     const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const serviceScope = yield* Effect.scope;
@@ -589,6 +601,10 @@ export const layer = Layer.effect(
         task_id,
         title,
         prompt,
+        recipe_json,
+        recipe_json IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM thread_recipes WHERE id = json_extract(scheduled_tasks.recipe_json, '$.id')
+        ) AS recipe_missing,
         enabled,
         schedule_json,
         project_id,
@@ -631,6 +647,10 @@ export const layer = Layer.effect(
         task_id,
         title,
         prompt,
+        recipe_json,
+        recipe_json IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM thread_recipes WHERE id = json_extract(scheduled_tasks.recipe_json, '$.id')
+        ) AS recipe_missing,
         enabled,
         schedule_json,
         project_id,
@@ -724,6 +744,7 @@ export const layer = Layer.effect(
           task_id,
           title,
           prompt,
+          recipe_json,
           enabled,
           schedule_json,
           project_id,
@@ -749,6 +770,7 @@ export const layer = Layer.effect(
           ${task.id},
           ${task.title},
           ${task.prompt},
+          ${task.recipe ? JSON.stringify(task.recipe) : null},
           ${task.enabled ? 1 : 0},
           ${JSON.stringify(task.schedule)},
           ${task.projectId},
@@ -775,6 +797,7 @@ export const layer = Layer.effect(
         DO UPDATE SET
           title = excluded.title,
           prompt = excluded.prompt,
+          recipe_json = excluded.recipe_json,
           enabled = excluded.enabled,
           schedule_json = excluded.schedule_json,
           project_id = excluded.project_id,
@@ -1266,8 +1289,18 @@ export const layer = Layer.effect(
             );
 
         // Capture defects and interrupts too so dispatch failures still reach markCompleted.
-        const result =
-          active.threadId === null
+        const result = active.recipe
+          ? yield* Effect.exit(
+              recipes
+                .run({
+                  ...active.recipe,
+                  projectId: active.projectId,
+                  commandId,
+                  schedule: { ...active, messageId },
+                })
+                .pipe(Effect.map((result) => result.threadId)),
+            )
+          : active.threadId === null
             ? yield* Effect.exit(
                 resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy).pipe(
                   Effect.flatMap((workspaceStrategy) =>
@@ -1653,9 +1686,13 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           // Subscribe before reading to buffer concurrent changes.
           const subscription = yield* PubSub.subscribe(changesPubSub);
+          const deleted = yield* recipes.deletions;
           return Stream.concat(
             Stream.fromEffect(list()),
-            Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => list())),
+            Stream.merge(
+              Stream.fromSubscription(subscription),
+              Stream.fromSubscription(deleted),
+            ).pipe(Stream.mapEffect(() => list())),
           );
         }),
       );
@@ -1715,6 +1752,20 @@ export const layer = Layer.effect(
       // of silently resetting an existing row.
       const existingTask = yield* findTask(id);
       const threadMode = resolveThreadMode(input, existingTask);
+      if (existingTask?.recipe && input.recipe === undefined)
+        return yield* taskError("Edit this recipe task with an updated client.", { taskId: id });
+      if (input.recipe && (threadMode !== "new_thread" || input.schedule.type === "webhook"))
+        return yield* taskError("Recipes need a timed schedule with a new thread each run.", {
+          taskId: id,
+        });
+      const recipe = input.recipe
+        ? (yield* recipes
+            .resolve({ ...input.recipe, projectId: input.projectId })
+            .pipe(Effect.mapError((cause) => taskError(cause.message, { taskId: id, cause }))))
+            .recipe
+        : undefined;
+      const prompt = recipe?.name ?? input.prompt;
+      if (!prompt) return yield* taskError("Enter a prompt or choose a recipe.", { taskId: id });
       const keptThreadId =
         input.threadId ?? (input.unbindThread === true ? null : (existingTask?.threadId ?? null));
       // A bound thread belongs to its project, so moving the task leaves it for a new one.
@@ -1733,7 +1784,10 @@ export const layer = Layer.effect(
       // the save consumes a webhook secret.
       const modeDenial =
         input.enabled && threadId === null
-          ? managedRuntimeModeDenial(managedPolicy.summary, input.runtimeMode)
+          ? managedRuntimeModeDenial(
+              managedPolicy.summary,
+              recipe?.runtimeMode ?? input.runtimeMode,
+            )
           : undefined;
       if (modeDenial !== undefined) return yield* taskError(modeDenial, { taskId: id });
       // Keep the existing next_run_at when the schedule itself is untouched:
@@ -1806,10 +1860,9 @@ export const layer = Layer.effect(
               return { token, secret, secretChanged };
             })
           : { token: null, secret: null, secretChanged: true };
-      const workspaceStrategy = yield* resolveWorkspaceStrategy(
-        input.projectId,
-        input.workspaceStrategy,
-      );
+      const workspaceStrategy =
+        recipe?.workspaceStrategy ??
+        (yield* resolveWorkspaceStrategy(input.projectId, input.workspaceStrategy));
       const scheduleUnchanged =
         existingTask !== null &&
         existingTask.enabled === input.enabled &&
@@ -1819,16 +1872,17 @@ export const layer = Layer.effect(
       const task: ScheduledTask = {
         id,
         title: input.title,
-        prompt: input.prompt,
+        prompt,
+        ...(input.recipe ? { recipe: input.recipe } : {}),
         enabled: input.enabled,
         schedule,
         projectId: input.projectId,
         threadId,
         threadMode,
         workspaceStrategy,
-        modelSelection: input.modelSelection,
-        runtimeMode: input.runtimeMode,
-        interactionMode: input.interactionMode,
+        modelSelection: recipe?.modelSelection ?? input.modelSelection,
+        runtimeMode: recipe?.runtimeMode ?? input.runtimeMode,
+        interactionMode: recipe?.interactionMode ?? input.interactionMode,
         createdBy: existingTask?.createdBy ?? input.createdBy ?? "user",
         creationSource: input.creationSource ?? "web",
         createdAt: existingTask?.createdAt ?? iso(now),

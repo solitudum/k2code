@@ -34,6 +34,7 @@ export type ThreadActionMenuId =
   | "copy"
   | "copy-path"
   | "copy-branch"
+  | "save-recipe"
   | "copy-thread"
   | "copy-thread-id"
   | "archive"
@@ -104,6 +105,7 @@ export function buildDraftActionMenuItems(
 }
 
 export interface ThreadActionMenuState {
+  readonly recipes?: boolean;
   readonly canOperate: boolean;
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
@@ -440,6 +442,15 @@ export function buildThreadActionMenuItems(
         { id: "copy-thread-id", label: resolve(msg("Thread ID")), icon: "hash" },
       ],
     },
+    ...(state.recipes && state.canOperate
+      ? [
+          {
+            id: "save-recipe" as const,
+            label: resolve(msg("Save as recipe")),
+            icon: "message-square-plus",
+          },
+        ]
+      : []),
     { id: "project-settings", label: resolve(msg("Project settings")), icon: "settings" },
     {
       id: "archive",

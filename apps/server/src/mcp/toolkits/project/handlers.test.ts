@@ -24,6 +24,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as Recipes from "../../../recipes/RecipeService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -143,6 +144,27 @@ const clientLaunchHarness = (input: {
         );
       },
     }),
+    Layer.mock(Recipes.RecipeService)({
+      resolve: ({ id }) =>
+        Effect.succeed({
+          recipe: {
+            id,
+            revision: 1,
+            name: "Review",
+            description: "",
+            template: "Review changes",
+            variables: [],
+            projectId,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            workspaceStrategy: { type: "root" },
+          },
+          projectId,
+          modelSelection,
+          prompt: "Review changes",
+        }),
+    }),
     Layer.mock(ThreadLaunch.ThreadLaunchService)({
       checkWorktreeBase: input.checkWorktreeBase ?? (() => Effect.void),
       launch: (launch) => {
@@ -222,6 +244,7 @@ it.effect(
           readonly title: string;
           readonly generateTitle?: boolean;
           readonly message?: string;
+          readonly recipe?: { id: string; values: Record<string, string> };
           readonly outputSchema?: { readonly type: "object" };
           readonly runtimeMode?: RuntimeMode;
           readonly targeted?: false;
@@ -320,6 +343,23 @@ it.effect(
       });
       expect(escalated.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
       expect(escalated.launched).toHaveLength(0);
+
+      const recipe = { id: "review", values: {} };
+      const denied = yield* launchWith("approval-required", "approval-required", {
+        title: "Review",
+        recipe,
+      });
+      expect(denied.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
+      expect(denied.launched).toHaveLength(0);
+      const allowed = yield* launchWith("full-access", "approval-required", {
+        title: "Review",
+        recipe,
+      });
+      expect(allowed.launched[0]).toMatchObject({
+        initialMessage: { text: "Review changes" },
+        runtimeMode: "full-access",
+        modelSelection: allowed.modelSelection,
+      });
 
       const untargeted = yield* launchWith("full-access", "full-access", {
         title: "Fix",

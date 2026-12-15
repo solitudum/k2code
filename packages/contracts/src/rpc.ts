@@ -1,4 +1,14 @@
 import {
+  Recipe,
+  RecipeDraft,
+  RecipeCaptureInput,
+  RecipeSaveInput,
+  RecipeDeleteInput,
+  RecipeRunInput,
+  RecipeRunResult,
+  RecipeError,
+} from "./recipe.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -758,6 +768,11 @@ export const WS_METHODS = {
   designMoveBoard: "design.moveBoard",
   designRemoveBoard: "design.removeBoard",
 
+  recipesSubscribe: "recipes.subscribe",
+  recipesCapture: "recipes.capture",
+  recipesSave: "recipes.save",
+  recipesDelete: "recipes.delete",
+  recipesRun: "recipes.run",
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
@@ -2797,6 +2812,37 @@ const WsDesignRemoveBoardRpc = Rpc.make(WS_METHODS.designRemoveBoard, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsRecipesSubscribeRpc = Rpc.make(WS_METHODS.recipesSubscribe, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(Recipe),
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsRecipesCaptureRpc = Rpc.make(WS_METHODS.recipesCapture, {
+  payload: RecipeCaptureInput,
+  success: RecipeDraft,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesSaveRpc = Rpc.make(WS_METHODS.recipesSave, {
+  payload: RecipeSaveInput,
+  success: Recipe,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesDeleteRpc = Rpc.make(WS_METHODS.recipesDelete, {
+  payload: RecipeDeleteInput,
+  success: Schema.Void,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesRunRpc = Rpc.make(WS_METHODS.recipesRun, {
+  payload: RecipeRunInput,
+  success: RecipeRunResult,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
   payload: ScheduledTaskListInput,
   success: ScheduledTaskListResult,
@@ -3010,6 +3056,11 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignRemoveCommentRpc,
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
+  WsRecipesSubscribeRpc,
+  WsRecipesCaptureRpc,
+  WsRecipesSaveRpc,
+  WsRecipesDeleteRpc,
+  WsRecipesRunRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

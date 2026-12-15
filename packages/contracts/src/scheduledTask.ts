@@ -10,6 +10,7 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { RecipeReference } from "./recipe.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
   OrchestrationV2Actor,
@@ -254,6 +255,8 @@ export function scheduledTaskThreadMode(
 export const ScheduledTask = Schema.Struct({
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
+  recipe: Schema.optionalKey(RecipeReference),
+  recipeMissing: Schema.optionalKey(Schema.Boolean),
   prompt: TrimmedNonEmptyString,
   enabled: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
@@ -296,8 +299,9 @@ export const ScheduledTaskUpsertInput = Schema.Struct({
       "Reject the save if the task no longer exists, for edits based on an earlier read.",
   }),
   commandId: Schema.optional(CommandId),
+  recipe: Schema.optionalKey(Schema.NullOr(RecipeReference)),
   title: TrimmedNonEmptyString,
-  prompt: TrimmedNonEmptyString,
+  prompt: Schema.optionalKey(TrimmedNonEmptyString),
   enabled: Schema.Boolean,
   schedule: ScheduledTaskUpsertSchedule,
   projectId: ProjectId,

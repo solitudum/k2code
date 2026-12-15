@@ -1,4 +1,4 @@
-import { useNavigation } from "@react-navigation/native";
+import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
@@ -74,6 +74,13 @@ export function ThreadHeader(props: {
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   const agentsVisible = props.inspectorMode === "agents" && panes.auxiliaryPaneVisible;
   const actions: AppBarAction[] = [];
+  if (designThreadRef && canOperate && serverConfig?.environment.capabilities.recipes)
+    actions.push({
+      accessibilityLabel: gt`Save as recipe`,
+      icon: "text.bubble",
+      overflowOnly: true,
+      onPress: () => navigation.dispatch(StackActions.push("SettingsRecipeSave", designThreadRef)),
+    });
   if (props.hasSubagents && props.onOpenAgentsInspector) {
     actions.push({
       accessibilityLabel: gt`Agents`,
