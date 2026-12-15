@@ -12,6 +12,16 @@ export type DesignPreviewScope = "all" | "selected";
 export interface DesignFrameSize {
   readonly width: number;
   readonly height: number;
+  /** The frame's width when measured. */
+  readonly viewportWidth: number;
+}
+
+/** A size measured at another width says nothing about how the board fits this one. */
+export function reportedSizeAt(
+  reported: DesignFrameSize | undefined,
+  width: number,
+): DesignFrameSize | undefined {
+  return reported?.viewportWidth === width ? reported : undefined;
 }
 
 export type PreviewableBoard = Pick<DesignBoard, "id" | "x" | "y" | "width" | "height">;
@@ -73,7 +83,7 @@ export function layoutPreviewBoards<T extends PreviewableBoard>(input: {
   const ordered = [...targets].sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
 
   return ordered.map((board, index) => {
-    const reported = input.reportedSizes.get(board.id);
+    const reported = reportedSizeAt(input.reportedSizes.get(board.id), width);
     return {
       board,
       x: index * (width + gap),

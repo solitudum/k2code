@@ -43,14 +43,20 @@ export function useDesignComments(
     });
   };
 
-  const refresh = useEffectEvent(
-    async (environment: typeof environmentId, thread: typeof threadId) => {
-      const id = ++request.current;
-      const result = await list({ environmentId: environment, input: { threadId: thread } });
-      if (id !== request.current || result._tag !== "Success") return;
-      setComments(result.value.comments);
-    },
-  );
+  const load = async (environment: typeof environmentId, thread: typeof threadId) => {
+    const id = ++request.current;
+    const result = await list({ environmentId: environment, input: { threadId: thread } });
+    if (id !== request.current || result._tag !== "Success") return;
+    setComments(result.value.comments);
+  };
+  const refresh = useEffectEvent(load);
+  // A list that started before a change came back must not undo it.
+  const applyChange = (
+    update: (current: ReadonlyArray<DesignComment>) => ReadonlyArray<DesignComment>,
+  ) => {
+    request.current++;
+    setComments(update);
+  };
 
   const revisions = boards.map((board) => `${board.id}:${board.revision}`).join(",");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- comments live on the server
@@ -65,7 +71,7 @@ export function useDesignComments(
   ]);
 
   const replace = (comment: DesignComment) =>
-    setComments((current) =>
+    applyChange((current) =>
       current.some((entry) => entry.id === comment.id)
         ? current.map((entry) => (entry.id === comment.id ? comment : entry))
         : [...current, comment],
@@ -75,6 +81,7 @@ export function useDesignComments(
     const result = await add({ environmentId, input: { ...input, threadId } });
     if (result._tag === "Success") replace(result.value);
     else report(gt`Comment not pinned`, result);
+    return result._tag === "Success";
   };
 
   const setCommentStatus = async (commentId: DesignCommentId, status: DesignComment["status"]) => {
@@ -86,11 +93,19 @@ export function useDesignComments(
   const removeComment = async (commentId: DesignCommentId) => {
     const result = await remove({ environmentId, input: { threadId, commentId } });
     if (result._tag === "Success") {
-      setComments((current) => current.filter((entry) => entry.id !== commentId));
+      applyChange((current) => current.filter((entry) => entry.id !== commentId));
     } else report(gt`Comment not deleted`, result);
   };
 
-  return { comments: enabled ? comments : [], addComment, setCommentStatus, removeComment };
+  return {
+    comments: enabled ? comments : [],
+    reload: () => {
+      if (enabled) void load(environmentId, threadId);
+    },
+    addComment,
+    setCommentStatus,
+    removeComment,
+  };
 }
 
 export type DesignComments = ReturnType<typeof useDesignComments>;

@@ -22,6 +22,8 @@ export function DesignCommentsMenu(props: {
   readonly onShowPinsChange: (show: boolean) => void;
   readonly onFocus: (comment: DesignComment) => void;
   readonly onSendOpen: (comments: ReadonlyArray<DesignComment>) => void;
+  /** Comments change on other devices without a board changing, so the list reloads when shown. */
+  readonly onOpen: () => void;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -36,7 +38,13 @@ export function DesignCommentsMenu(props: {
     props.boards.find((board) => board.id === comment.boardId)?.title ?? comment.boardId;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) props.onOpen();
+      }}
+    >
       <SharedTooltipTrigger
         render={
           <PopoverTrigger

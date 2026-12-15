@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import {
+  DESIGN_COMMENT_TEXT_MAX_CHARS,
   DesignAddCommentInput,
   type DesignBoard,
   type DesignComment,
@@ -132,7 +133,7 @@ export function DesignCommentSheet(props: {
                 multiline
                 scrollEnabled
                 editable={!busy}
-                maxLength={2000}
+                maxLength={DESIGN_COMMENT_TEXT_MAX_CHARS}
                 textAlignVertical="top"
                 placeholder={gt`Leave a comment...`}
                 accessibilityLabel={gt({ context: "noun, field label" })`Comment`}
