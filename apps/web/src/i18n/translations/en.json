@@ -23644,5 +23644,11 @@
   "ce123a214e447880": "Recipe deleted. Choose another recipe.",
   "02173b92073dc71a": "Recipe",
   "2103f4975328c00d": "Each run starts a new thread.",
-  "76eb2c1c71a416a3": "Recipes"
+  "76eb2c1c71a416a3": "Recipes",
+  "8008975871e09fe1": "Shorten the recipe prompt to 64,000 characters or fewer.",
+  "e8b54fac695bf20e": "Use at most 64 recipe inputs.",
+  "6f7dc47647a9e53c": "Limit each input value, label and description to 8,192 characters.",
+  "8f258112b7f9ad58": "Remove credentials from the recipe and its inputs.",
+  "badfb4a6014851d0": "You need permission to manage providers to run this command.",
+  "8f784d0694b45efb": "This provider does not support Plan mode."
 }

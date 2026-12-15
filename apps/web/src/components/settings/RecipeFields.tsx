@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import type { RecipeDraft, RecipeReference } from "@t3tools/contracts";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -50,12 +51,14 @@ export function RecipeInputs({
   values: RecipeReference["values"];
   onChange: (values: RecipeReference["values"]) => void;
 }) {
+  const gt = useGT();
   return recipe.variables.map((v) => (
     <label key={v.name} className="grid gap-1.5 text-sm">
       {v.label || v.name}
       <Input
         value={Object.hasOwn(values, v.name) ? (values[v.name] ?? "") : ""}
-        placeholder={v.defaultValue ?? ""}
+        placeholder={v.defaultValue?.trim() ? v.defaultValue : gt`Required`}
+        required={!v.defaultValue?.trim()}
         onChange={(event) => onChange({ ...values, [v.name]: event.target.value })}
       />
       {v.description && <span className="text-xs text-muted-foreground">{v.description}</span>}

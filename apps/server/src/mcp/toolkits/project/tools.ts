@@ -12,7 +12,7 @@ import {
   OrchestrationV2RunStatus,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
-  Recipe,
+  RecipeSummary,
   RecipeReference,
   ProviderInteractionMode,
   Project,
@@ -71,17 +71,7 @@ const ProjectListTool = Tool.make("t3_project_list", {
   }),
   success: Schema.Struct({
     projects: Schema.Array(Project),
-    recipes: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({
-          id: Recipe.fields.id,
-          name: Recipe.fields.name,
-          description: Recipe.fields.description,
-          projectId: Recipe.fields.projectId,
-          variables: Recipe.fields.variables,
-        }),
-      ),
-    ),
+    recipes: Schema.optionalKey(Schema.Array(RecipeSummary)),
     nextCursor: Schema.NullOr(NonNegativeInt),
   }),
 })

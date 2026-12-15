@@ -892,6 +892,8 @@ export type OrchestratorMcpSaveScheduledTaskInput =
 
 export const OrchestratorMcpScheduledTask = Schema.Struct({
   scheduledTaskId: ScheduledTaskId,
+  runtimeMode: RuntimeMode,
+  interactionMode: ProviderInteractionMode,
   title: Schema.String,
   prompt: Schema.optional(Schema.String).annotate({
     description: "Lists omit it unless `scheduledTaskId` is given.",

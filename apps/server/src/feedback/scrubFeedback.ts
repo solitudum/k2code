@@ -1,22 +1,10 @@
+import { TOKEN_PREFIX, JWT, CREDENTIAL_URL } from "@t3tools/shared/credentials";
+
 const FEEDBACK_TEXT_MAX_CHARS = 300;
 
 const REDACTED = "[redacted]";
 
 const escapeRegExp = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-
-const TOKEN_PREFIX =
-  /\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA)[A-Za-z0-9_-]{8,}/gu;
-const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/gu;
-const CREDENTIAL_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/@]+@\S+/giu;
-const CREDENTIAL =
-  /secret-ref:|-----BEGIN [\w ]*PRIVATE KEY-----|\bBearer\s+\S+|(?:password|api[_-]?key|access[_-]?token|secret|auth[_-]?token|token)["']?\s*[:=]\s*["']?(?!\{\{)[a-zA-Z0-9_./+=-]+/iu;
-
-export function containsCredential(text: string) {
-  return (
-    CREDENTIAL.test(text) ||
-    [CREDENTIAL_URL, TOKEN_PREFIX, JWT].some((pattern) => text.search(pattern) >= 0)
-  );
-}
 
 const EMAIL = /[A-Za-z0-9.!#$%&'*+=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/gu;
 // Where an absolute path starts: `/a/`, `~/` or `~\`, `file://`, a drive, UNC, or a redacted known

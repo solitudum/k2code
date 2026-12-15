@@ -2,9 +2,16 @@ import * as ScheduledTasksTest from "../scheduledTasks/ScheduledTaskService.test
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProjectId,
+  ProviderInstanceId,
+  ProviderDriverKind,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Recipes from "../recipes/RecipeService.ts";
 
 import * as ProviderAdapters from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
@@ -89,4 +96,137 @@ it.effect("an MCP edit cannot recreate a concurrently deleted schedule", () =>
     expect((yield* schedules.list()).tasks).toEqual([]);
     expect(result._tag).toBe("Failure");
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "MCP edits and policy checks follow the current recipe and allow recovery after deletion",
+  () => {
+    const projectId = ProjectId.make("project");
+    const checkedAt = "2026-06-20T00:00:00.000Z";
+    const modelSelection = { instanceId: ProviderInstanceId.make("test"), model: "workspace" };
+    const provider: ServerProvider = {
+      instanceId: modelSelection.instanceId,
+      driver: ProviderDriverKind.make("test"),
+      checkedAt,
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready",
+      auth: { status: "authenticated" },
+      showInteractionModeToggle: false,
+      models: [],
+      skills: [],
+      slashCommands: [],
+    };
+    const services = Layer.mergeAll(
+      dependencies,
+      ManagedPolicy.layerTest({
+        schemaVersion: 1,
+        organization: "Example",
+        limits: { maxRuntimeMode: "auto" },
+      }),
+      Layer.mock(Projects.ProjectService)({
+        getById: (id) =>
+          Effect.succeedSome({
+            id,
+            title: "Project",
+            workspaceRoot: "/repo",
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: checkedAt,
+            updatedAt: checkedAt,
+            deletedAt: null,
+          }),
+        workspaceScanDirectory: Effect.succeed,
+      }),
+      Layer.mock(Providers.ProviderRegistry)({
+        getProviders: Effect.succeed([provider]),
+        refreshWorkspaceSnapshot: ({ cwd }) =>
+          Effect.succeed([
+            {
+              ...provider,
+              workspaceSnapshots: [
+                {
+                  cwd,
+                  checkedAt,
+                  skills: [],
+                  slashCommands: [],
+                  models: [
+                    { slug: "workspace", name: "Workspace", isCustom: false, capabilities: null },
+                  ],
+                },
+              ],
+            },
+          ]),
+      }),
+    );
+    const recipeLayer = Mcp.layer.pipe(
+      Layer.provideMerge(Schedules.layer),
+      Layer.provideMerge(Recipes.layer),
+      Layer.provide(services),
+    );
+    return Effect.gen(function* () {
+      const recipes = yield* Recipes.RecipeService;
+      const schedules = yield* Schedules.ScheduledTaskService;
+      const mcp = yield* Mcp.OrchestratorMcpService;
+      const draft = {
+        name: "Review",
+        description: "",
+        template: "Review {{area}}",
+        variables: [{ name: "area" }],
+        projectId,
+        modelSelection,
+        workspaceStrategy: { type: "root" },
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+      } as const;
+      const plan = yield* Effect.flip(
+        recipes.save({ draft: { ...draft, interactionMode: "plan" } }),
+      );
+      expect(plan.message).toMatch(/Plan mode/);
+      const saved = yield* recipes.save({ draft });
+      const recipe = { id: saved.id, values: { area: "billing" } };
+      const { task } = yield* schedules.upsert({
+        title: "Scheduled review",
+        recipe,
+        projectId,
+        enabled: true,
+        schedule: { type: "interval", everyMs: 60_000 },
+        threadMode: "new_thread",
+        modelSelection,
+        workspaceStrategy: draft.workspaceStrategy,
+        runtimeMode: draft.runtimeMode,
+        interactionMode: draft.interactionMode,
+      });
+      const target = { scheduledTaskId: task.id };
+      yield* mcp.updateScheduledTask(client, { ...target, title: "Renamed" });
+      expect((yield* schedules.list()).tasks[0]).toMatchObject({ title: "Renamed", recipe });
+      const paused = yield* mcp.updateScheduledTask(client, { ...target, enabled: false });
+      expect(paused.enabled).toBe(false);
+      const edited = yield* recipes.save({
+        editing: saved,
+        draft: { ...draft, runtimeMode: "full-access" },
+      });
+      const limited = {
+        ...client,
+        client: { sessionId: "limited", label: "Limited", access: "approval-required" as const },
+      };
+      const denied = yield* Effect.flip(mcp.deleteScheduledTask(limited, target));
+      expect(denied.code).toBe("runtime_mode_escalation_denied");
+      expect((yield* mcp.listScheduledTasks(client, target)).tasks[0]?.runtimeMode).toBe(
+        "full-access",
+      );
+      const blocked = yield* Effect.flip(schedules.setEnabled({ id: task.id, enabled: true }));
+      expect(blocked.message).toMatch(/Example/);
+      const restored = yield* recipes.save({ editing: edited, draft });
+      yield* mcp.updateScheduledTask(client, { ...target, enabled: true });
+      yield* recipes.remove(restored);
+      expect((yield* mcp.updateScheduledTask(client, { ...target, enabled: false })).enabled).toBe(
+        false,
+      );
+      yield* Effect.flip(mcp.updateScheduledTask(client, { ...target, enabled: true }));
+      yield* mcp.deleteScheduledTask(client, target);
+      expect((yield* schedules.list()).tasks).toEqual([]);
+    }).pipe(Effect.provide(recipeLayer));
+  },
 );

@@ -1,8 +1,10 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { ServerProvider } from "./server.ts";
 import {
   CommandId,
   GitRefName,
+  IsoDateTime,
   ProjectId,
   ThreadId,
   TrimmedNonEmptyString,
@@ -30,7 +32,7 @@ export const RecipeDraft = Schema.Struct({
   description: Schema.String,
   template: Schema.String.check(Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS)),
   variables: Schema.Array(RecipeVariable).check(Schema.isMaxLength(64)),
-  projectId: Schema.NullOr(ProjectId),
+  projectId: Schema.NullOr(ProjectId.check(Schema.isMaxLength(512))),
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
   interactionMode: ProviderInteractionMode,
@@ -39,7 +41,7 @@ export const RecipeDraft = Schema.Struct({
     Schema.Struct({
       type: Schema.Literal("worktree"),
       baseRef: GitRefName,
-      startFromOrigin: Schema.optionalKey(Schema.Boolean),
+      startFromOrigin: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
     }),
   ]),
 });
@@ -51,12 +53,24 @@ const recipeKey = {
 };
 export const Recipe = Schema.Struct({ ...RecipeDraft.fields, ...recipeKey });
 export type Recipe = typeof Recipe.Type;
+export const RecipeSummary = Schema.Struct({
+  ...recipeKey,
+  name: RecipeDraft.fields.name,
+  description: Schema.String.check(Schema.isMaxLength(400)),
+  projectId: RecipeDraft.fields.projectId,
+  variables: Schema.Array(Schema.Struct({ name: RecipeVariable.fields.name })).check(
+    Schema.isMaxLength(64),
+  ),
+  updatedAt: Schema.NullOr(IsoDateTime),
+});
+export type RecipeSummary = typeof RecipeSummary.Type;
+export const RecipeGetInput = Schema.Struct(recipeKey);
 export const RecipeSaveInput = Schema.Struct({
   draft: RecipeDraft,
   editing: Schema.optionalKey(Schema.Struct(recipeKey)),
 });
 export type RecipeSaveInput = typeof RecipeSaveInput.Type;
-export const RecipeDeleteInput = Schema.Struct(recipeKey);
+export const RecipeDeleteInput = RecipeGetInput;
 export const RecipeCaptureInput = Schema.Struct({ threadId: ThreadId });
 export const RecipeReference = Schema.Struct({
   id: TrimmedNonEmptyString,
@@ -78,7 +92,35 @@ export class RecipeError extends Schema.TaggedError<RecipeError>()("RecipeError"
   cause: Schema.optional(Schema.Defect()),
 }) {}
 
-export function recipeModelAvailable(
+export function currentRecipeValues(recipe: RecipeDraft, values: RecipeReference["values"]) {
+  return Object.fromEntries(
+    Object.entries(values).filter(([name]) =>
+      recipe.variables.some((variable) => variable.name === name),
+    ),
+  );
+}
+
+export function advertisedModel(provider: ServerProvider, model: string, cwd?: string) {
+  const models = provider.workspaceSnapshots?.find((s) => s.cwd === cwd)?.models ?? provider.models;
+  return (
+    models.find((candidate) => candidate.slug === model) ??
+    models.find((candidate) =>
+      candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
+    )
+  );
+}
+
+export function recipeSupportsPlan(
+  providers: readonly ServerProvider[],
+  selection: ModelSelection,
+) {
+  return (
+    providers.find((p) => p.instanceId === selection.instanceId)?.showInteractionModeToggle !==
+    false
+  );
+}
+
+export function recipeModel(
   providers: readonly ServerProvider[],
   selection: ModelSelection,
   cwd?: string,
@@ -92,13 +134,33 @@ export function recipeModelAvailable(
     provider.auth.status === "unauthenticated" ||
     provider.availability === "unavailable"
   )
-    return false;
-  const models = provider.workspaceSnapshots?.find((s) => s.cwd === cwd)?.models ?? provider.models;
-  const model = models.find((m) => m.slug === selection.model);
-  return (
-    !!model &&
+    return undefined;
+  const model = advertisedModel(provider, selection.model, cwd);
+  return model &&
     !provider.subProviders?.some((s) => s.name === model.subProvider && s.unavailableReason)
-  );
+    ? model
+    : undefined;
+}
+
+const RECIPE_TEMPLATE_LIMIT = 64_000;
+const RECIPE_VALUE_LIMIT = 8_192;
+
+export function recipeSizeProblem(
+  draft: Pick<RecipeDraft, "template" | "variables">,
+  values: RecipeReference["values"] = {},
+) {
+  if (draft.template.length > RECIPE_TEMPLATE_LIMIT) return "template";
+  if (draft.variables.length > 64 || Object.keys(values).length > 64) return "count";
+  if (
+    draft.variables.some((variable) =>
+      [variable.label, variable.description, variable.defaultValue].some(
+        (value) => value && value.length > RECIPE_VALUE_LIMIT,
+      ),
+    ) ||
+    Object.values(values).some((value) => value.length > RECIPE_VALUE_LIMIT)
+  )
+    return "value";
+  return null;
 }
 
 export function renderRecipe(recipe: RecipeDraft, values: RecipeReference["values"]) {

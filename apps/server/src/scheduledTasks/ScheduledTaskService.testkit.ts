@@ -7,7 +7,7 @@ import * as ScheduledTasks from "./ScheduledTaskService.ts";
 export const layer = ScheduledTasks.layer.pipe(
   Layer.provide(
     Layer.mock(Recipes.RecipeService)({
-      deletions: PubSub.sliding<void>(1).pipe(Effect.flatMap(PubSub.subscribe)),
+      changes: PubSub.sliding<void>(1).pipe(Effect.flatMap(PubSub.subscribe)),
     }),
   ),
 );

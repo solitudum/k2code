@@ -5,7 +5,10 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import {
   CommandId,
   recipeVariables,
-  recipeModelAvailable,
+  recipeModel,
+  recipeSupportsPlan,
+  AuthProvidersManageScope,
+  type RecipeSummary,
   renderRecipe,
   type Recipe,
   type RecipeDraft,
@@ -13,6 +16,14 @@ import {
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
+import {
+  recipeFormProblem,
+  recipeFormState,
+  type RecipeAction,
+} from "@t3tools/client-runtime/recipes";
+import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
+import { useEnvironmentScope } from "~/state/session";
+import { useProviderWorkspaceSnapshotRefresh } from "../chat/useProviderWorkspaceSnapshotRefresh";
 import { createModelSelection } from "@t3tools/shared/model";
 import { useGT, useMessages } from "gt-react";
 import { CopyIcon, PencilIcon, PlayIcon, Trash2Icon } from "lucide-react";
@@ -83,7 +94,7 @@ function RecipeLibrary({
   const navigate = useNavigate();
   const setting = useSearchableSetting();
   const [search, setSearch] = useState("");
-  const [edit, setEdit] = useState<Edit | null>(null);
+  const [edit, setEdit] = useState<RecipeAction | null>(null);
   const [error, setError] = useState("");
   const canSave = useAtomValue(serverEnvironment.saveRecipe.permissionAtom(environmentId));
   const canRun = useAtomValue(serverEnvironment.runRecipe.permissionAtom(environmentId));
@@ -97,12 +108,22 @@ function RecipeLibrary({
   const library = useEnvironmentQuery(
     !fromThread ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
   );
+  const selected =
+    edit?.action === "run" ? library.data?.find((r) => r.id === edit.summary.id) : edit?.summary;
+  const detail = useEnvironmentQuery(
+    selected && canSave
+      ? serverEnvironment.getRecipe({
+          environmentId,
+          input: { id: selected.id, revision: selected.revision },
+        })
+      : null,
+  );
   const close = () => {
     setEdit(null);
     if (fromThread)
       void navigate({ to: "/settings/recipes", replace: true, search: { machine: environmentId } });
   };
-  const deleteRecipe = async (recipe: Recipe) => {
+  const deleteRecipe = async (recipe: RecipeSummary) => {
     const message = gt`Delete recipe? Scheduled tasks that use it will stop working.`;
     if (!(
       (await requestConfirmDialog(message, { variant: "destructive" })) ?? window.confirm(message)
@@ -128,7 +149,28 @@ function RecipeLibrary({
         <Button variant="outline" onClick={close}>{gt`Cancel`}</Button>
       </div>
     );
-  if (edit) return <RecipeForm environmentId={environmentId} {...edit} close={close} />;
+  if (edit)
+    return detail.data ? (
+      <RecipeForm
+        key={detail.data.revision}
+        environmentId={environmentId}
+        {...recipeFormState(detail.data, edit.action)}
+        close={close}
+      />
+    ) : (
+      <div className="space-y-3">
+        <p>
+          {detail.error ??
+            library.error ??
+            (!canSave
+              ? gt`Recipes unavailable`
+              : selected || library.isPending
+                ? gt`Loading…`
+                : gt`Recipe deleted. Choose another recipe.`)}
+        </p>
+        <Button variant="outline" onClick={close}>{gt`Cancel`}</Button>
+      </div>
+    );
   const matches = library.data?.filter((recipe) =>
     [recipe.name, recipe.description].some((text) =>
       text.toLowerCase().includes(search.trim().toLowerCase()),
@@ -157,13 +199,13 @@ function RecipeLibrary({
         <SettingsRow
           key={recipe.id}
           title={recipe.name}
-          description={recipe.description || recipe.modelSelection.model}
+          description={recipe.description || undefined}
           control={
             <div className="flex flex-wrap items-center gap-1">
               <Button
                 size="sm"
                 disabled={!canRun}
-                onClick={() => setEdit({ draft: recipe, running: recipe })}
+                onClick={() => setEdit({ summary: recipe, action: "run" })}
               >
                 <PlayIcon />
                 {gt`Run`}
@@ -174,7 +216,7 @@ function RecipeLibrary({
                 aria-label={gt`Edit`}
                 title={gt`Edit`}
                 disabled={!canSave}
-                onClick={() => setEdit({ draft: recipe, editing: recipe })}
+                onClick={() => setEdit({ summary: recipe, action: "edit" })}
               >
                 <PencilIcon />
               </Button>
@@ -184,7 +226,7 @@ function RecipeLibrary({
                 aria-label={gt`Duplicate`}
                 title={gt`Duplicate`}
                 disabled={!canSave}
-                onClick={() => setEdit({ draft: { ...recipe, name: recipe.name + " (2)" } })}
+                onClick={() => setEdit({ summary: recipe, action: "duplicate" })}
               >
                 <CopyIcon />
               </Button>
@@ -228,15 +270,21 @@ function RecipeForm({
   );
   const project = projects.find((p) => p.id === draft.projectId);
   const settings = useEnvironmentSettings(environmentId);
-  const providers =
+  const catalog =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  const providers = resolveProvidersForCwd(catalog, project?.workspaceRoot);
+  const resolved = recipeModel(providers, draft.modelSelection, project?.workspaceRoot);
+  const supportsPlan = recipeSupportsPlan(providers, draft.modelSelection);
+  useProviderWorkspaceSnapshotRefresh({
+    environmentId,
+    instanceId: draft.modelSelection.instanceId,
+    gitCwd: !resolved && project ? project.workspaceRoot : null,
+  });
   const entries = providerInstanceEntriesFor(providers, settings, draft.projectId);
-  const { instanceId, model, options } = draft.modelSelection;
+  const { instanceId, options } = draft.modelSelection;
+  const model = resolved?.slug ?? draft.modelSelection.model;
   const active = entries.find((e) => e.instanceId === instanceId);
-  const available =
-    active?.enabled &&
-    active.isAvailable &&
-    recipeModelAvailable(providers, draft.modelSelection, project?.workspaceRoot);
+  const available = active?.enabled && active.isAvailable && !!resolved;
   const modelOptions = getCustomModelOptionsByInstance(settings, providers, instanceId, model);
   const { workspaceStrategy: workspace } = draft;
   const rendered = renderRecipe(draft, values);
@@ -245,7 +293,14 @@ function RecipeForm({
       environmentId,
     ),
   );
+  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const problem = recipeFormProblem(draft, values, m, {
+    prompt: rendered.prompt,
+    ...(running ? { canManageProviders } : {}),
+    supportsPlan,
+  });
   const disabled =
+    !!problem ||
     busy ||
     !canSubmit ||
     !draft.name.trim() ||
@@ -271,13 +326,11 @@ function RecipeForm({
       if (asDraft) {
         const opened = await openDraft(scopeProjectRef(environmentId, project.id), {
           prompt: rendered.prompt,
-          launchSettings: draft,
+          launchSettings: { ...draft, modelSelection: { ...draft.modelSelection, model } },
           envMode: workspace.type === "worktree" ? "worktree" : "local",
           worktreePath: null,
           branch: workspace.type === "worktree" ? workspace.baseRef : null,
-          ...(workspace.type === "worktree" && workspace.startFromOrigin !== undefined
-            ? { startFromOrigin: workspace.startFromOrigin }
-            : {}),
+          ...(workspace.type === "worktree" ? { startFromOrigin: workspace.startFromOrigin } : {}),
         }).catch(() => null);
         if (!opened) setError(gt`K2 Code could not open a new thread.`);
       } else {
@@ -442,7 +495,7 @@ function RecipeForm({
             value={draft.interactionMode}
             options={[
               { id: "default", label: gt`Default` },
-              { id: "plan", label: gt`Plan` },
+              ...(supportsPlan ? [{ id: "plan" as const, label: gt`Plan` }] : []),
             ]}
             disabled={!!running}
             onChange={(interactionMode) => patch({ interactionMode })}
@@ -458,7 +511,9 @@ function RecipeForm({
             onChange={(type) =>
               patch({
                 workspaceStrategy:
-                  type === "worktree" ? { type, baseRef: "HEAD" } : { type: "root" },
+                  type === "worktree"
+                    ? { type, baseRef: "HEAD", startFromOrigin: false }
+                    : { type: "root" },
               })
             }
           />
@@ -487,9 +542,9 @@ function RecipeForm({
             {gt`Start from origin`}
           </label>
         )}
-        {error && (
+        {(problem || error) && (
           <p role="alert" className="text-destructive">
-            {error}
+            {problem || error}
           </p>
         )}
         <div className="flex flex-wrap justify-end gap-2">

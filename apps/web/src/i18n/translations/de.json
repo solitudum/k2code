@@ -24021,5 +24021,11 @@
   "ce123a214e447880": "Rezept gelöscht. Wähle ein anderes Rezept.",
   "02173b92073dc71a": "Rezept",
   "2103f4975328c00d": "Jede Ausführung startet einen neuen Thread.",
-  "76eb2c1c71a416a3": "Rezepte"
+  "76eb2c1c71a416a3": "Rezepte",
+  "8008975871e09fe1": "Kürze den Prompt des Rezepts auf höchstens 64.000 Zeichen.",
+  "e8b54fac695bf20e": "Verwende höchstens 64 Eingaben pro Rezept.",
+  "6f7dc47647a9e53c": "Begrenze Eingabewerte, Beschriftungen und Beschreibungen auf jeweils 8.192 Zeichen.",
+  "8f258112b7f9ad58": "Entferne Zugangsdaten aus dem Rezept und seinen Eingaben.",
+  "badfb4a6014851d0": "Für diesen Befehl brauchst du die Berechtigung, Anbieter zu verwalten.",
+  "8f784d0694b45efb": "Dieser Anbieter unterstützt den Planungsmodus nicht."
 }

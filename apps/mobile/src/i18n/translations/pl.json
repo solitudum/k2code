@@ -15392,5 +15392,12 @@
   "fcc33dabec2335ed": "Uruchom teraz",
   "9eb77efe0f9960aa": "Otwórz jako wersję roboczą",
   "02173b92073dc71a": "Przepis",
-  "ce123a214e447880": "Przepis został usunięty. Wybierz inny przepis."
+  "ce123a214e447880": "Przepis został usunięty. Wybierz inny przepis.",
+  "8008975871e09fe1": "Skróć polecenie przepisu do 64 000 znaków.",
+  "e8b54fac695bf20e": "Użyj maksymalnie 64 pól w przepisie.",
+  "6f7dc47647a9e53c": "Ogranicz każdą wartość, etykietę i opis do 8192 znaków.",
+  "8f258112b7f9ad58": "Usuń dane uwierzytelniające z przepisu i jego pól.",
+  "badfb4a6014851d0": "Aby uruchomić to polecenie, potrzebujesz uprawnień do zarządzania dostawcami.",
+  "8f784d0694b45efb": "Ten dostawca nie obsługuje trybu planowania.",
+  "f498622283676a30": "Wymagane"
 }

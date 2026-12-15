@@ -115,12 +115,13 @@ export function RecipeInputs({
   values: RecipeReference["values"];
   onChange: (values: RecipeReference["values"]) => void;
 }) {
+  const gt = useGT();
   return recipe.variables.map((v) => (
     <View key={v.name}>
       <FormField
         borderTop
         label={v.label || v.name}
-        placeholder={v.defaultValue ?? ""}
+        placeholder={v.defaultValue?.trim() ? v.defaultValue : gt`Required`}
         value={Object.hasOwn(values, v.name) ? (values[v.name] ?? "") : ""}
         onChange={(value) => onChange({ ...values, [v.name]: value })}
       />

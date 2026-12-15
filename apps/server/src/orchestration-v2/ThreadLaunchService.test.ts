@@ -17,6 +17,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   ChatAttachmentId,
   ComposerContextId,
+  currentRecipeValues,
+  renderRecipe,
   type ChatAttachment,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
@@ -411,39 +413,154 @@ const forkSideChat = (
     .pipe(Effect.as(targetThreadId));
 };
 
+function recipeLayer() {
+  const harness = makeHarness({
+    providers: [
+      {
+        instanceId: modelSelection.instanceId,
+        driver: adapter.driver,
+        enabled: true,
+        installed: true,
+        version: null,
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: project.createdAt,
+        models: [
+          {
+            slug: modelSelection.model,
+            aliases: ["review-alias"],
+            name: "Codex",
+            isCustom: false,
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "effort",
+                  label: "Effort",
+                  type: "select",
+                  options: [{ id: "high", label: "High" }],
+                },
+                { id: "fast", label: "Fast", type: "boolean" },
+              ],
+            },
+          },
+        ],
+        skills: [],
+        slashCommands: [],
+      },
+    ],
+  });
+  const dependencies = Layer.mergeAll(
+    harness.layer,
+    NodeCrypto.layer,
+    Scheduler.layer,
+    Layer.mock(SecretRequests.SecretRequests)({}),
+    ManagedPolicy.layerTest(),
+  );
+  return ScheduledTasks.layer.pipe(
+    Layer.provideMerge(Recipes.layer),
+    Layer.provideMerge(dependencies),
+  );
+}
+
+it.effect(
+  "recipes capture only advertised choices and reject credentials and unauthorized rendered commands",
+  () =>
+    Effect.gen(function* () {
+      const recipes = yield* Recipes.RecipeService;
+      const tasks = yield* ScheduledTasks.ScheduledTaskService;
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const webhook = "https://local.invalid/api/hooks/scheduled-task%3Areview/synthetic";
+      const source = yield* launches.launch({
+        ...launchInput({ command: "source", thread: "source", message: "{{action}}" }),
+        modelSelection: {
+          ...modelSelection,
+          options: [
+            { id: "effort", value: "high" },
+            { id: "fast", value: true },
+            { id: "AWS_SECRET_ACCESS_KEY", value: "synthetic" },
+            { id: "notes", value: "free text" },
+            { id: "webhook", value: webhook },
+          ],
+        },
+      });
+      const draft = yield* recipes.capture(source.threadId);
+      assert.deepEqual(draft.modelSelection.options, [
+        { id: "effort", value: "high" },
+        { id: "fast", value: true },
+      ]);
+      const hook = yield* launches.launch(
+        launchInput({ command: "hook", thread: "hook", message: webhook }),
+      );
+      assert.match((yield* Effect.flip(recipes.capture(hook.threadId))).message, /credentials/);
+      for (const value of [
+        webhook,
+        "AWS_SECRET_ACCESS_KEY=synthetic",
+        "Authorization: Basic synthetic",
+        "https://example.invalid/guest#test.signature",
+      ]) {
+        const rejected = yield* Effect.flip(
+          recipes.save({
+            draft: { ...draft, variables: [{ name: "action", defaultValue: value }] },
+          }),
+        );
+        assert.match(rejected.message, /credentials/);
+      }
+      const assembled = yield* Effect.flip(
+        recipes.save({
+          draft: {
+            ...draft,
+            template: "https://local.invalid/api/{{action}}",
+            variables: [{ name: "action", defaultValue: "hooks/task/synthetic" }],
+          },
+        }),
+      );
+      assert.match(assembled.message, /credentials/);
+      const tooLong = yield* Effect.flip(
+        recipes.save({ draft: { ...draft, template: "x".repeat(64_001) } }),
+      );
+      assert.match(tooLong.message, /64,000/);
+      const saved = yield* recipes.save({ draft });
+      const schedule = {
+        title: "Review",
+        enabled: true,
+        projectId,
+        modelSelection,
+        schedule: { type: "interval", everyMs: 60_000 },
+        threadMode: "new_thread",
+        workspaceStrategy: { type: "root" },
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+      } as const;
+      for (const [action, reason] of [
+        ["  /LOGOUT ", /management permission/],
+        [webhook, /credentials/],
+        ["x".repeat(8_193), /8,192/],
+      ] as const) {
+        const recipe = { id: saved.id, values: { action } };
+        const error = yield* Effect.flip(
+          recipes.run({ ...recipe, commandId: CommandId.make("denied") }),
+        );
+        assert.match(error.message, reason);
+        const denied = yield* Effect.flip(tasks.upsert({ ...schedule, recipe }));
+        assert.match(denied.message, reason);
+      }
+      assert.deepEqual((yield* tasks.list()).tasks, []);
+      const permitted = yield* recipes.run(
+        {
+          id: saved.id,
+          values: { action: "/logout" },
+          commandId: CommandId.make("allowed"),
+        },
+        true,
+      );
+      assert.isDefined(permitted.threadId);
+    }).pipe(Effect.provide(recipeLayer())),
+);
+
 it.effect(
   "recipes launch the saved first prompt, track edits and fail closed on deleted schedules",
   () => {
-    const harness = makeHarness({
-      providers: [
-        {
-          instanceId: modelSelection.instanceId,
-          driver: adapter.driver,
-          enabled: true,
-          installed: true,
-          version: null,
-          status: "ready",
-          auth: { status: "authenticated" },
-          checkedAt: project.createdAt,
-          models: [
-            { slug: modelSelection.model, name: "Codex", isCustom: false, capabilities: null },
-          ],
-          skills: [],
-          slashCommands: [],
-        },
-      ],
-    });
-    const dependencies = Layer.mergeAll(
-      harness.layer,
-      NodeCrypto.layer,
-      Scheduler.layer,
-      Layer.mock(SecretRequests.SecretRequests)({}),
-      ManagedPolicy.layerTest(),
-    );
-    const layer = ScheduledTasks.layer.pipe(
-      Layer.provideMerge(Recipes.layer),
-      Layer.provideMerge(dependencies),
-    );
+    const layer = recipeLayer();
     return Effect.gen(function* () {
       const recipes = yield* Recipes.RecipeService;
       const tasks = yield* ScheduledTasks.ScheduledTaskService;
@@ -479,13 +596,19 @@ it.effect(
         draft: { ...draft, projectId: null, variables: [{ name: "area", defaultValue: "UI" }] },
       });
       const reference = { id: saved.id, values: { area: "{{area}} $&" } };
+      const snapshot = Option.getOrThrow(yield* Stream.runHead(recipes.subscribe()));
+      assert.deepEqual(snapshot[0]?.variables, [{ name: "area" }]);
+      assert.isFalse("template" in snapshot[0]!);
+      assert.deepEqual(yield* recipes.get(saved), saved);
       const started = yield* recipes.run({
         ...reference,
+        modelSelection: { ...modelSelection, model: "REVIEW-alias" },
         projectId: otherProjectId,
         commandId: CommandId.make("recipe:run"),
       });
       const projection = yield* threads.getThreadProjection(started.threadId);
       assert.equal(projection.thread.projectId, otherProjectId);
+      assert.equal(projection.thread.modelSelection.model, modelSelection.model);
       assert.equal(projection.thread.runtimeMode, "approval-required");
       assert.equal(projection.thread.interactionMode, "plan");
       assert.deepEqual(
@@ -517,6 +640,8 @@ it.effect(
         draft: { ...saved, template: "Check {{area}}." },
         editing: saved,
       });
+      assert.equal((yield* recipes.list)[0]?.revision, edited.revision);
+      yield* Effect.flip(recipes.get(saved));
       const stale = yield* Effect.flip(recipes.save({ draft, editing: saved }));
       assert.match(stale.message, /changed/);
       const run = yield* tasks.runNow({ id: task.id });
@@ -524,7 +649,14 @@ it.effect(
       const scheduled = yield* threads.getThreadProjection(run.threadId!);
       assert.equal(scheduled.messages[0]?.text, "Check UI.");
       assert.equal(scheduled.messages[0]?.scheduledTaskId, task.id);
-      yield* recipes.remove(edited);
+      const changed = yield* recipes.save({
+        draft: { ...edited, template: "Review {{area}} for {{risk}}" },
+        editing: edited,
+      });
+      const values = currentRecipeValues(changed, { area: "API", obsolete: "legacy" });
+      assert.deepEqual(values, { area: "API" });
+      assert.deepEqual(renderRecipe(changed, values), { error: "missing", name: "risk" });
+      yield* recipes.remove(changed);
       assert.equal((yield* tasks.list()).tasks[0]?.recipeMissing, true);
       const failed = yield* tasks.runNow({ id: task.id });
       assert.equal(failed.threadId, null);

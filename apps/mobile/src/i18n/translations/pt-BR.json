@@ -14281,5 +14281,12 @@
   "fcc33dabec2335ed": "Iniciar agora",
   "9eb77efe0f9960aa": "Abrir como rascunho",
   "02173b92073dc71a": "Receita",
-  "ce123a214e447880": "Receita excluída. Escolha outra receita."
+  "ce123a214e447880": "Receita excluída. Escolha outra receita.",
+  "8008975871e09fe1": "Reduza o prompt da receita para no máximo 64.000 caracteres.",
+  "e8b54fac695bf20e": "Use no máximo 64 entradas por receita.",
+  "6f7dc47647a9e53c": "Limite cada valor, rótulo e descrição a 8.192 caracteres.",
+  "8f258112b7f9ad58": "Remova as credenciais da receita e das entradas.",
+  "badfb4a6014851d0": "Você precisa de permissão para gerenciar provedores para executar este comando.",
+  "8f784d0694b45efb": "Este provedor não oferece suporte ao modo de planejamento.",
+  "f498622283676a30": "Obrigatório"
 }

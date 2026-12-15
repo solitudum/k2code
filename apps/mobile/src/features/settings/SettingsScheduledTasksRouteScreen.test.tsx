@@ -4,6 +4,7 @@ import {
   ProjectId,
   ProviderInstanceId,
   ScheduledTaskId,
+  type Recipe,
   type ScheduledTask,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
@@ -17,6 +18,7 @@ const { Children, mocks } = vi.hoisted(() => ({
     upsert: vi.fn(),
     alert: vi.fn(),
     tasks: [] as ScheduledTask[],
+    recipe: null as Recipe | null,
     timePicker: null as {
       value: Date;
       onValueChange: (event: unknown, selected: Date) => void;
@@ -109,10 +111,20 @@ vi.mock("../../components/ui/ThemedSwitch", () => ({
 vi.mock("../../state/entities", () => ({
   useProjects: () => [
     { environmentId: "environment", id: "project", title: "Project" },
+    { environmentId: "environment", id: "changed", title: "New destination" },
     { environmentId: "target", id: "target-project", title: "Target project" },
   ],
   useServerConfigs: () => new Map(),
-  useEnvironmentServerConfig: () => null,
+  useEnvironmentServerConfig: () =>
+    mocks.recipe
+      ? {
+          environment: {
+            platform: { machine: "desktop" },
+            capabilities: { recipes: true, scheduledTaskThreadModes: true },
+          },
+          providers: [],
+        }
+      : null,
   useThreadShell: () => null,
 }));
 vi.mock("./settings-environment-filter", () => ({
@@ -137,12 +149,23 @@ vi.mock("../../state/session", () => ({
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
-    scheduledTasksLive: () => ({}),
+    scheduledTasksLive: () => "tasks",
+    recipesLive: () => "recipes",
+    getRecipe: () => "recipe",
     upsertScheduledTask: { permissionAtom: () => Atom.make(true) },
   },
 }));
 vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: () => ({ data: { tasks: mocks.tasks, threads: [] } }),
+  useEnvironmentQuery: (request: unknown) => ({
+    data:
+      request === "tasks"
+        ? { tasks: mocks.tasks, threads: [] }
+        : request === "recipes"
+          ? [mocks.recipe]
+          : request === "recipe"
+            ? mocks.recipe
+            : null,
+  }),
 }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.upsert }));
 vi.mock("../../state/queries", () => ({
@@ -166,6 +189,7 @@ beforeEach(() => {
   mocks.alert.mockReset();
   mocks.upsert.mockReset();
   mocks.timePicker = null;
+  mocks.recipe = null;
   mocks.upsert.mockResolvedValue({ _tag: "Success" });
   const task: ScheduledTask = {
     id: ScheduledTaskId.make("task"),
@@ -231,6 +255,42 @@ describe("scheduled task batched edits", () => {
         id: "task",
         requireExisting: true,
         schedule: { type: "interval", everyMs: 3_600_000 },
+      }),
+    });
+  });
+  it("saves only current inputs at the recipe's new fixed project", async () => {
+    const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;
+    if (!editor) throw new Error("Missing editor");
+    mocks.recipe = {
+      id: "review",
+      revision: 2,
+      name: "Review",
+      description: "",
+      template: "{{area}}",
+      variables: [{ name: "area" }],
+      projectId: ProjectId.make("changed"),
+      modelSelection: mocks.tasks[0]!.modelSelection,
+      workspaceStrategy: { type: "root" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+    };
+    act(() =>
+      startScheduledTaskEditor({
+        ...editor,
+        draft: {
+          ...editor.draft,
+          recipe: { id: "review", values: { area: "billing", obsolete: "old" } },
+          threadMode: "new_thread",
+        },
+      }),
+    );
+    await act(async () => button("Save changes").click());
+    expect(mocks.alert).not.toHaveBeenCalled();
+    expect(mocks.upsert).toHaveBeenCalledExactlyOnceWith({
+      environmentId: "environment",
+      input: expect.objectContaining({
+        projectId: "changed",
+        recipe: { id: "review", values: { area: "billing" } },
       }),
     });
   });

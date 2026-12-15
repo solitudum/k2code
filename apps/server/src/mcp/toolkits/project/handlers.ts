@@ -247,6 +247,25 @@ const launchesThread = McpToolAccess.startsThreads(
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const context = yield* readCaller();
       const { caller } = context;
+      // A retry with the same key replays the first launch: the ids derive
+      // from the caller and the key, and the launch service replays a
+      // command it already accepted.
+      const commandId =
+        request.clientRequestId === undefined
+          ? yield* newCommandId()
+          : yield* launchCommandId(scope.requestNamespace, request.clientRequestId);
+      const threadId = ThreadId.make(commandId);
+      const messageId = MessageId.make(commandId);
+      // A retry of an accepted launch replays it: it keeps the model it started
+      // with and skips the checks only a new launch needs, which the project
+      // may no longer pass, such as a base branch deleted since.
+      const launched =
+        request.clientRequestId === undefined
+          ? null
+          : yield* context.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
+      const launchedModel =
+        launched === null || launched.deletedAt !== null ? undefined : launched.modelSelection;
+      const replaying = launchedModel !== undefined;
       let input = request;
       if (request.recipe) {
         if (
@@ -263,43 +282,43 @@ const launchesThread = McpToolAccess.startsThreads(
             message: "A recipe supplies its own message, workspace, model and modes.",
           });
         }
-        const recipes = yield* Recipes.RecipeService;
-        const { recipe, projectId, prompt } = yield* recipes
-          .resolve({
-            ...request.recipe,
-            ...(request.projectId ? { projectId: request.projectId } : {}),
-          })
-          .pipe(
-            Effect.mapError(
-              (error) =>
-                new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
-            ),
+        if (launched !== null && replaying) {
+          runtimeMode = yield* resolveRuntimeMode(context.limits.runtimeMode, launched.runtimeMode);
+          interactionMode = yield* resolveInteractionMode(
+            context.limits.interactionMode,
+            launched.interactionMode,
           );
-        runtimeMode = yield* resolveRuntimeMode(context.limits.runtimeMode, recipe.runtimeMode);
-        interactionMode = yield* resolveInteractionMode(
-          context.limits.interactionMode,
-          recipe.interactionMode,
-        );
-        input = {
-          ...request,
-          projectId,
-          message: prompt,
-          modelSelection: recipe.modelSelection,
-          runtimeMode,
-          interactionMode,
-          workspaceStrategy: recipe.workspaceStrategy,
-        };
+          input = { title: request.title, projectId: request.projectId ?? launched.projectId };
+        } else {
+          const recipes = yield* Recipes.RecipeService;
+          const { recipe, projectId, prompt, modelSelection } = yield* recipes
+            .resolve({
+              ...request.recipe,
+              ...(request.projectId ? { projectId: request.projectId } : {}),
+            })
+            .pipe(
+              Effect.mapError(
+                (error) =>
+                  new OrchestratorMcpFailure({ code: "invalid_request", message: error.message }),
+              ),
+            );
+          runtimeMode = yield* resolveRuntimeMode(context.limits.runtimeMode, recipe.runtimeMode);
+          interactionMode = yield* resolveInteractionMode(
+            context.limits.interactionMode,
+            recipe.interactionMode,
+          );
+          input = {
+            ...request,
+            projectId,
+            message: prompt,
+            modelSelection,
+            runtimeMode,
+            interactionMode,
+            workspaceStrategy: recipe.workspaceStrategy,
+          };
+        }
       }
 
-      // A retry with the same key replays the first launch: the ids derive
-      // from the caller and the key, and the launch service replays a
-      // command it already accepted.
-      const commandId =
-        input.clientRequestId === undefined
-          ? yield* newCommandId()
-          : yield* launchCommandId(scope.requestNamespace, input.clientRequestId);
-      const threadId = ThreadId.make(commandId);
-      const messageId = MessageId.make(commandId);
       const attachments = input.attachments ?? [];
       if (input.generateTitle === true && !input.message?.trim() && attachments.length === 0)
         return yield* new OrchestratorMcpFailure({
@@ -345,16 +364,6 @@ const launchesThread = McpToolAccess.startsThreads(
               ),
             )).projectId
           : yield* resolveProjectId(context, input.projectId);
-      // A retry of an accepted launch replays it: it keeps the model it started
-      // with and skips the checks only a new launch needs, which the project
-      // may no longer pass, such as a base branch deleted since.
-      const launched =
-        input.clientRequestId === undefined
-          ? null
-          : yield* context.threads.getThreadShell(threadId).pipe(Effect.mapError(unavailable));
-      const launchedModel =
-        launched === null || launched.deletedAt !== null ? undefined : launched.modelSelection;
-      const replaying = launchedModel !== undefined;
       if (launched !== null && replaying && launched.projectId !== projectId)
         return yield* new OrchestratorMcpFailure({
           code: "invalid_request",
@@ -762,24 +771,17 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
     Effect.gen(function* () {
       const projects = yield* access;
       // Identities are resolved: linked environments find this side's project by repository.
-      const page = yield* projects
-        .listPage({ cursor: input.cursor ?? 0, limit: input.limit ?? 20 })
-        .pipe(Effect.mapError(unavailable));
+      const cursor = input.cursor ?? 0;
+      const limit = input.limit ?? 20;
+      const page = yield* projects.listPage({ cursor, limit }).pipe(Effect.mapError(unavailable));
       const recipes = input.includeRecipes
-        ? (yield* (yield* Recipes.RecipeService).list.pipe(Effect.mapError(unavailable))).map(
-            ({ id, name, description, projectId, variables }) => ({
-              id,
-              name,
-              description,
-              projectId,
-              variables,
-            }),
-          )
+        ? yield* (yield* Recipes.RecipeService).list.pipe(Effect.mapError(unavailable))
         : undefined;
       return {
-        ...page,
         projects: page.projects.map(yield* withSavedProjectSettings),
-        ...(recipes ? { recipes } : {}),
+        nextCursor:
+          page.nextCursor ?? (recipes && cursor + limit < recipes.length ? cursor + limit : null),
+        ...(recipes ? { recipes: recipes.slice(cursor, cursor + limit) } : {}),
       };
     }),
   ),

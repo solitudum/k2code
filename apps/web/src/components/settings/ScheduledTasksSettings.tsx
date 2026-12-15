@@ -1,5 +1,11 @@
+import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
 import { RecipeChoice, RecipeInputs } from "./RecipeFields";
-import { renderRecipe, type RecipeReference } from "@t3tools/contracts";
+import {
+  currentRecipeValues,
+  recipeSupportsPlan,
+  renderRecipe,
+  type RecipeReference,
+} from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -1497,7 +1503,17 @@ function ScheduledTaskEditorForm({
   const recipes = useEnvironmentQuery(
     offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
   );
-  const recipe = reference ? recipes.data?.find((item) => item.id === reference.id) : undefined;
+  const summary = reference ? recipes.data?.find((item) => item.id === reference.id) : undefined;
+  const detail = useEnvironmentQuery(
+    summary
+      ? serverEnvironment.getRecipe({
+          environmentId,
+          input: { id: summary.id, revision: summary.revision },
+        })
+      : null,
+  );
+  const recipe = detail.data;
+  const values = recipe && reference ? currentRecipeValues(recipe, reference.values) : {};
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const connected =
@@ -1625,11 +1641,21 @@ function ScheduledTaskEditorForm({
     )
       return;
     const selection = recipe?.modelSelection ?? activeSelection;
+    const rendered = recipe ? renderRecipe(recipe, values) : null;
+    if (recipe) {
+      const problem = recipeFormProblem(recipe, values, messages, {
+        prompt: rendered?.prompt,
+        canManageProviders: false,
+        supportsPlan: recipeSupportsPlan(providers, recipe.modelSelection),
+      });
+      if (problem) {
+        reportFailure(gt`Could not save scheduled task`, problem);
+        return;
+      }
+    }
     if (
       !draft.title.trim() ||
-      (reference
-        ? !recipe || !!renderRecipe(recipe, reference.values).error
-        : !draft.prompt.trim()) ||
+      (reference ? !recipe || !!rendered?.error : !draft.prompt.trim()) ||
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
@@ -1692,7 +1718,7 @@ function ScheduledTaskEditorForm({
       ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
       title: draft.title.trim(),
       ...(!recipe ? { prompt: draft.prompt.trim() } : {}),
-      ...(offersRecipes ? { recipe: reference } : {}),
+      ...(offersRecipes ? { recipe: recipe ? { id: recipe.id, values } : null } : {}),
       enabled: draft.enabled,
       schedule,
       projectId: selectedProjectId as ProjectId,
@@ -1867,14 +1893,17 @@ function ScheduledTaskEditorForm({
                   </p>
                   <RecipeInputs
                     recipe={recipe}
-                    values={reference.values}
+                    values={values}
                     onChange={(values) => setReference({ ...reference, values })}
                   />
                 </>
               ) : (
                 <p role="alert">
-                  {recipes.error ??
-                    (recipes.isPending ? gt`Loading…` : gt`Recipe deleted. Choose another recipe.`)}
+                  {detail.error ??
+                    recipes.error ??
+                    (recipes.isPending || detail.isPending
+                      ? gt`Loading…`
+                      : gt`Recipe deleted. Choose another recipe.`)}
                 </p>
               )}
             </>

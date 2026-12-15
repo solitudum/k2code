@@ -14300,5 +14300,12 @@
   "fcc33dabec2335ed": "Iniciar ahora",
   "9eb77efe0f9960aa": "Abrir como borrador",
   "02173b92073dc71a": "Receta",
-  "ce123a214e447880": "Receta eliminada. Elige otra receta."
+  "ce123a214e447880": "Receta eliminada. Elige otra receta.",
+  "8008975871e09fe1": "Acorta el prompt de la receta a un máximo de 64.000 caracteres.",
+  "e8b54fac695bf20e": "Usa un máximo de 64 entradas por receta.",
+  "6f7dc47647a9e53c": "Limita cada valor, etiqueta y descripción a 8192 caracteres.",
+  "8f258112b7f9ad58": "Elimina las credenciales de la receta y de sus entradas.",
+  "badfb4a6014851d0": "Necesitas permiso para gestionar proveedores para ejecutar este comando.",
+  "8f784d0694b45efb": "Este proveedor no admite el modo de planificación.",
+  "f498622283676a30": "Obligatorio"
 }

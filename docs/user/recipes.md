@@ -8,4 +8,6 @@ Save a prompt and its launch settings to start similar work in a new thread. Rec
 
 Choose **Run recipe…** in the command palette or go to **Settings → Recipes**. Find the recipe, choose **Run** and fill in the inputs. **Start now** sends the prompt in a new thread. **Open as draft** lets you review and edit it first. If the saved model is unavailable, choose a replacement for this run or edit the recipe.
 
-Use **Settings → Recipes** to edit, duplicate or delete a recipe. In [Scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks), a timed task can use a recipe and saved input values. Each run uses the current recipe in a new thread. After deleting a recipe, edit any affected tasks to choose another recipe or a plain prompt.
+Use **Settings → Recipes** to edit, duplicate or delete a recipe. In [Scheduled tasks](./project-settings.md#scheduled-tasks-and-webhooks), a timed task can use a recipe and saved input values. Each run uses the current recipe in a new thread.
+
+If the project is unavailable, edit the recipe to choose another project or select **Choose when running**. You can also delete the recipe. After changing a project or adding, removing or renaming inputs, reopen each affected task, check the destination, fill in any required inputs and save. If you deleted the recipe, choose another recipe or switch to a plain prompt.

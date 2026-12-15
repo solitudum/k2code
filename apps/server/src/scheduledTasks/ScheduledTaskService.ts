@@ -595,25 +595,22 @@ export const layer = Layer.effect(
       Effect.asVoid,
     );
 
-    const selectAllRows = () =>
-      sql<ScheduledTaskRow>`
+    const taskRows = sql<ScheduledTaskRow>`
       SELECT
         task_id,
         title,
-        prompt,
+        coalesce(json_extract(r.draft_json, '$.name'), prompt) AS prompt,
         recipe_json,
-        recipe_json IS NOT NULL AND NOT EXISTS (
-          SELECT 1 FROM thread_recipes WHERE id = json_extract(scheduled_tasks.recipe_json, '$.id')
-        ) AS recipe_missing,
+        recipe_json IS NOT NULL AND r.id IS NULL AS recipe_missing,
         enabled,
         schedule_json,
         project_id,
         thread_id,
         thread_mode,
-        workspace_strategy_json,
-        model_selection_json,
-        runtime_mode,
-        interaction_mode,
+        coalesce(json_extract(r.draft_json, '$.workspaceStrategy'), workspace_strategy_json) AS workspace_strategy_json,
+        coalesce(json_extract(r.draft_json, '$.modelSelection'), model_selection_json) AS model_selection_json,
+        coalesce(json_extract(r.draft_json, '$.runtimeMode'), runtime_mode) AS runtime_mode,
+        coalesce(json_extract(r.draft_json, '$.interactionMode'), interaction_mode) AS interaction_mode,
         created_by,
         creation_source,
         created_at,
@@ -626,6 +623,10 @@ export const layer = Layer.effect(
         webhook_token,
         webhook_secret
       FROM scheduled_tasks
+      LEFT JOIN thread_recipes r ON r.id = json_extract(scheduled_tasks.recipe_json, '$.id')`;
+
+    const selectAllRows = () =>
+      sql<ScheduledTaskRow>`${taskRows}
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
       -- this order as-is, so rows would move under the pointer.
       ORDER BY created_at DESC, task_id ASC
@@ -642,36 +643,7 @@ export const layer = Layer.effect(
     });
 
     const getRows = (id: ScheduledTaskId) =>
-      sql<ScheduledTaskRow>`
-      SELECT
-        task_id,
-        title,
-        prompt,
-        recipe_json,
-        recipe_json IS NOT NULL AND NOT EXISTS (
-          SELECT 1 FROM thread_recipes WHERE id = json_extract(scheduled_tasks.recipe_json, '$.id')
-        ) AS recipe_missing,
-        enabled,
-        schedule_json,
-        project_id,
-        thread_id,
-        thread_mode,
-        workspace_strategy_json,
-        model_selection_json,
-        runtime_mode,
-        interaction_mode,
-        created_by,
-        creation_source,
-        created_at,
-        updated_at,
-        next_run_at,
-        last_run_at,
-        last_run_status,
-        last_run_error,
-        run_count,
-        webhook_token,
-        webhook_secret
-      FROM scheduled_tasks
+      sql<ScheduledTaskRow>`${taskRows}
       WHERE task_id = ${id}
     `.pipe(NodeSqliteClient.readOnly);
 
@@ -1686,12 +1658,12 @@ export const layer = Layer.effect(
         Effect.gen(function* () {
           // Subscribe before reading to buffer concurrent changes.
           const subscription = yield* PubSub.subscribe(changesPubSub);
-          const deleted = yield* recipes.deletions;
+          const recipeChanges = yield* recipes.changes;
           return Stream.concat(
             Stream.fromEffect(list()),
             Stream.merge(
               Stream.fromSubscription(subscription),
-              Stream.fromSubscription(deleted),
+              Stream.fromSubscription(recipeChanges),
             ).pipe(Stream.mapEffect(() => list())),
           );
         }),
@@ -1911,6 +1883,14 @@ export const layer = Layer.effect(
     )(function* (input) {
       const existing = yield* loadTask(input.id);
       if (existing.enabled === input.enabled) return { task: existing };
+      const resolved =
+        input.enabled && existing.recipe
+          ? yield* recipes
+              .resolve({ ...existing.recipe, projectId: existing.projectId })
+              .pipe(
+                Effect.mapError((cause) => taskError(cause.message, { taskId: input.id, cause })),
+              )
+          : undefined;
       if (
         input.enabled &&
         existing.schedule.type === "webhook" &&
@@ -1920,7 +1900,10 @@ export const layer = Layer.effect(
       }
       const modeDenial =
         input.enabled && existing.threadId === null
-          ? managedRuntimeModeDenial(managedPolicy.summary, existing.runtimeMode)
+          ? managedRuntimeModeDenial(
+              managedPolicy.summary,
+              resolved?.recipe.runtimeMode ?? existing.runtimeMode,
+            )
           : undefined;
       if (modeDenial !== undefined) {
         return yield* taskError(modeDenial, { taskId: input.id });

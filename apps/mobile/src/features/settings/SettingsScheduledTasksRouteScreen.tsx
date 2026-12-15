@@ -1,4 +1,5 @@
-import { renderRecipe } from "@t3tools/contracts";
+import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
+import { currentRecipeValues, recipeSupportsPlan, renderRecipe } from "@t3tools/contracts";
 import { FormField, RecipeInputs, SelectRow } from "./components/SettingsFormFields";
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
@@ -644,20 +645,39 @@ function TaskForm({
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
   );
+  const config = useEnvironmentServerConfig(environmentId);
+  const offersRecipes = config?.environment.capabilities.recipes === true;
+  const library = useEnvironmentQuery(
+    offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
+  );
+  const summary = draft.recipe
+    ? library.data?.find((item) => item.id === draft.recipe?.id)
+    : undefined;
+  const detail = useEnvironmentQuery(
+    summary
+      ? serverEnvironment.getRecipe({
+          environmentId,
+          input: { id: summary.id, revision: summary.revision },
+        })
+      : null,
+  );
+  const recipe = summary ? detail.data : null;
+  const values = recipe && draft.recipe ? currentRecipeValues(recipe, draft.recipe.values) : {};
+  const projectId = summary?.projectId ?? draft.projectId;
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = useProjects()
     .filter(
       (project) =>
         project.environmentId === environmentId &&
         (project.archivedAt == null ||
-          project.id === draft.projectId ||
+          project.id === projectId ||
           project.id === draft.task?.projectId),
     )
     .sort((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
   const automaticBaseRef =
     !draft.recipe && draft.workspace === "worktree" && !trimAsciiWhitespace(draft.baseRef);
   const automaticBaseRefCwd = automaticBaseRef
-    ? (projects.find((project) => project.id === draft.projectId)?.workspaceRoot ?? null)
+    ? (projects.find((project) => project.id === projectId)?.workspaceRoot ?? null)
     : null;
   const automaticBaseRefs = usePaginatedBranches({
     environmentId,
@@ -670,20 +690,12 @@ function TaskForm({
     automaticBaseRefCwd !== null &&
     automaticBaseRefs.data === null &&
     automaticBaseRefs.error === null;
-  const config = useEnvironmentServerConfig(environmentId);
-  const offersRecipes = config?.environment.capabilities.recipes === true;
-  const library = useEnvironmentQuery(
-    offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
-  );
-  const recipe = draft.recipe
-    ? library.data?.find((item) => item.id === draft.recipe?.id)
-    : undefined;
   const destinationLabel = useScheduledTaskDestinationLabel(environmentId, draft.threadId);
   const boundThread = useScheduledTaskThread(environmentId, draft.threadId);
   // Bound runs use the thread's current model, so the locked row shows that one.
   const shownSelection =
     draft.threadId === null ? draft.modelSelection : (boundThread?.modelSelection ?? null);
-  const modelOptions = buildModelOptions(config, null, undefined, draft.projectId);
+  const modelOptions = buildModelOptions(config, null, undefined, projectId);
   // Existing webhook tasks keep the option so they can still switch to a timer.
   const webhookDenial = managedCapabilityDenial(config?.managedPolicy, "webhookTasks", m);
   const canOperate = useAtomValue(
@@ -765,13 +777,30 @@ function TaskForm({
       );
       return;
     }
+    const selectedRecipe = draft.recipe && recipe && draft.recipe.id === recipe.id ? recipe : null;
+    const currentValues =
+      selectedRecipe && draft.recipe
+        ? currentRecipeValues(selectedRecipe, draft.recipe.values)
+        : {};
+    const destination = selectedRecipe?.projectId ?? draft.projectId;
+    const selection = selectedRecipe?.modelSelection ?? draft.modelSelection;
+    const rendered = selectedRecipe ? renderRecipe(selectedRecipe, currentValues) : null;
+    if (selectedRecipe) {
+      const problem = recipeFormProblem(selectedRecipe, currentValues, m, {
+        prompt: rendered?.prompt,
+        canManageProviders: false,
+        supportsPlan: recipeSupportsPlan(config?.providers ?? [], selectedRecipe.modelSelection),
+      });
+      if (problem) {
+        Dialog.alert(gt`Could not save task`, problem);
+        return;
+      }
+    }
     if (
       !draft.title.trim() ||
-      (draft.recipe
-        ? !recipe || !!renderRecipe(recipe, draft.recipe.values).error
-        : !draft.prompt.trim()) ||
-      !draft.projectId ||
-      !draft.modelSelection ||
+      (draft.recipe ? !selectedRecipe || !!rendered?.error : !draft.prompt.trim()) ||
+      !destination ||
+      !selection ||
       !schedule ||
       (draft.workspace === "existing_worktree" && !draft.checkoutPath.trim())
     ) {
@@ -781,24 +810,26 @@ function TaskForm({
       );
       return;
     }
-    if (!projects.some((project) => project.id === draft.projectId)) {
+    if (!projects.some((project) => project.id === destination)) {
       Dialog.alert(gt`Project unavailable`, gt`Choose a project in this environment.`);
       return;
     }
     const input: ScheduledTaskUpsertInput = {
       ...(draft.task ? { id: draft.task.id, requireExisting: true } : {}),
       title: draft.title.trim(),
-      ...(!recipe ? { prompt: draft.prompt.trim() } : {}),
-      ...(offersRecipes ? { recipe: draft.recipe ?? null } : {}),
-      projectId: draft.projectId,
-      modelSelection: withImplicitFastModeSelection(draft.modelSelection, config?.providers ?? []),
+      ...(!selectedRecipe ? { prompt: draft.prompt.trim() } : {}),
+      ...(offersRecipes
+        ? { recipe: selectedRecipe ? { id: selectedRecipe.id, values: currentValues } : null }
+        : {}),
+      projectId: destination,
+      modelSelection: withImplicitFastModeSelection(selection, config?.providers ?? []),
       schedule,
       enabled: draft.enabled,
       threadId: draft.threadId,
       ...(draft.threadId === null && draft.task?.threadId != null ? { unbindThread: true } : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
       workspaceStrategy:
-        recipe?.workspaceStrategy ??
+        selectedRecipe?.workspaceStrategy ??
         (draft.workspace === "root"
           ? { type: "root" }
           : draft.workspace === "existing_worktree"
@@ -889,8 +920,11 @@ function TaskForm({
             <SelectRow
               label={gt`Recipe`}
               value={
-                recipe?.name ??
-                (draft.recipe ? gt`Recipe deleted. Choose another recipe.` : gt`Prompt`)
+                summary?.name ??
+                (draft.recipe
+                  ? (library.error ??
+                    (library.isPending ? gt`Loading…` : gt`Recipe deleted. Choose another recipe.`))
+                  : gt`Prompt`)
               }
               actions={[
                 { id: "prompt", title: gt`Prompt` },
@@ -904,7 +938,6 @@ function TaskForm({
                   threadMode: "new_thread",
                   workspace: "root",
                   recipe: next ? { id, values: {} } : null,
-                  modelSelection: next?.modelSelection ?? current.modelSelection,
                   projectId: next?.projectId ?? current.projectId,
                   prompt:
                     current.task?.recipe && current.prompt === current.task.prompt
@@ -918,11 +951,13 @@ function TaskForm({
             recipe ? (
               <RecipeInputs
                 recipe={recipe}
-                values={draft.recipe.values}
+                values={values}
                 onChange={(values) =>
                   setDraft((current) => ({ ...current, recipe: { id: recipe.id, values } }))
                 }
               />
+            ) : detail.error || detail.isPending ? (
+              <Text className="p-4 text-foreground-muted">{detail.error ?? gt`Loading…`}</Text>
             ) : null
           ) : (
             promptField
@@ -933,16 +968,20 @@ function TaskForm({
           <SelectRow
             label={gt`Project`}
             value={
-              projects.find((project) => project.id === draft.projectId)?.title ??
-              (projects.length ? gt`Choose project` : gt`No projects available`)
+              projects.find((project) => project.id === projectId)?.title ??
+              (summary?.projectId
+                ? gt`Project unavailable`
+                : projects.length
+                  ? gt`Choose project`
+                  : gt`No projects available`)
             }
             actions={
-              recipe?.projectId
+              summary?.projectId
                 ? []
                 : projects.map((project) => ({
                     id: project.id,
                     title: project.title,
-                    state: project.id === draft.projectId ? "on" : undefined,
+                    state: project.id === projectId ? "on" : undefined,
                   }))
             }
             onSelect={(id) => {

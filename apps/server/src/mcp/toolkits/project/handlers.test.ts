@@ -138,6 +138,8 @@ const clientLaunchHarness = (input: {
             : ({
                 id: launch.threadId,
                 projectId: launch.projectId,
+                runtimeMode: launch.runtimeMode,
+                interactionMode: launch.interactionMode,
                 modelSelection: launch.modelSelection,
                 deletedAt: null,
               } as unknown as OrchestrationV2ThreadShell),
@@ -688,6 +690,43 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
     expect(ids[2]).not.toEqual(ids[0]);
     // Without a key every launch is new.
     expect(ids[3]).not.toEqual(ids[4]);
+  }),
+);
+
+it.effect("an accepted recipe launch replays after deletion and keeps the original project", () =>
+  Effect.gen(function* () {
+    const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+    const { projectId, dependencies } = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      launched,
+    });
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
+      ),
+    );
+    const launch = (project?: ProjectId) =>
+      toolkit
+        .handle("t3_thread_launch", {
+          title: "Review",
+          clientRequestId: "review",
+          recipe: { id: "review", values: {} },
+          ...(project ? { projectId: project } : {}),
+        })
+        .pipe(
+          Stream.unwrap,
+          Stream.runCollect,
+          Effect.provide(launched.length ? Layer.merge(dependencies, deleted) : dependencies),
+        );
+    const deleted = Layer.mock(Recipes.RecipeService)({
+      resolve: () => Effect.die("deleted recipe"),
+    });
+    yield* launch();
+    yield* launch();
+    expect(launched[1]?.commandId).toBe(launched[0]?.commandId);
+    expect(launched[1]?.projectId).toBe(projectId);
+    yield* launch(ProjectId.make("other"));
+    expect(launched).toHaveLength(2);
   }),
 );
 

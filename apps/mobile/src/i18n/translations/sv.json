@@ -14143,5 +14143,12 @@
   "fcc33dabec2335ed": "Starta nu",
   "9eb77efe0f9960aa": "Öppna som utkast",
   "02173b92073dc71a": "Recept",
-  "ce123a214e447880": "Receptet har tagits bort. Välj ett annat recept."
+  "ce123a214e447880": "Receptet har tagits bort. Välj ett annat recept.",
+  "8008975871e09fe1": "Korta receptets prompt till högst 64 000 tecken.",
+  "e8b54fac695bf20e": "Använd högst 64 inmatningsfält per recept.",
+  "6f7dc47647a9e53c": "Begränsa varje värde, etikett och beskrivning till 8 192 tecken.",
+  "8f258112b7f9ad58": "Ta bort inloggningsuppgifter från receptet och dess inmatningsfält.",
+  "badfb4a6014851d0": "Du behöver behörighet att hantera leverantörer för att köra det här kommandot.",
+  "8f784d0694b45efb": "Den här leverantören stöder inte planeringsläget.",
+  "f498622283676a30": "Obligatoriskt"
 }

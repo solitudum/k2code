@@ -2241,6 +2241,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:recipes:subscribe",
       tag: WS_METHODS.recipesSubscribe,
     }),
+    getRecipe: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:recipes:get",
+      tag: WS_METHODS.recipesGet,
+    }),
     captureRecipe: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:recipes:capture",
       tag: WS_METHODS.recipesCapture,

@@ -2,6 +2,8 @@ import {
   Recipe,
   RecipeDraft,
   RecipeCaptureInput,
+  RecipeSummary,
+  RecipeGetInput,
   RecipeSaveInput,
   RecipeDeleteInput,
   RecipeRunInput,
@@ -769,6 +771,7 @@ export const WS_METHODS = {
   designRemoveBoard: "design.removeBoard",
 
   recipesSubscribe: "recipes.subscribe",
+  recipesGet: "recipes.get",
   recipesCapture: "recipes.capture",
   recipesSave: "recipes.save",
   recipesDelete: "recipes.delete",
@@ -2814,9 +2817,15 @@ const WsDesignRemoveBoardRpc = Rpc.make(WS_METHODS.designRemoveBoard, {
 
 const WsRecipesSubscribeRpc = Rpc.make(WS_METHODS.recipesSubscribe, {
   payload: Schema.Struct({}),
-  success: Schema.Array(Recipe),
+  success: Schema.Array(RecipeSummary),
   error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
   stream: true,
+});
+
+const WsRecipesGetRpc = Rpc.make(WS_METHODS.recipesGet, {
+  payload: RecipeGetInput,
+  success: Recipe,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
 });
 
 const WsRecipesCaptureRpc = Rpc.make(WS_METHODS.recipesCapture, {
@@ -3057,6 +3066,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
   WsRecipesSubscribeRpc,
+  WsRecipesGetRpc,
   WsRecipesCaptureRpc,
   WsRecipesSaveRpc,
   WsRecipesDeleteRpc,

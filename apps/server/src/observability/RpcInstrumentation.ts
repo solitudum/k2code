@@ -149,6 +149,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.designMoveBoard]: "design",
   [WS_METHODS.designRemoveBoard]: "design",
   [WS_METHODS.recipesSubscribe]: "recipes",
+  [WS_METHODS.recipesGet]: "recipes",
   [WS_METHODS.recipesCapture]: "recipes",
   [WS_METHODS.recipesSave]: "recipes",
   [WS_METHODS.recipesDelete]: "recipes",

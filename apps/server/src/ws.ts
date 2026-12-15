@@ -2209,7 +2209,11 @@ export const layerWsRpc = (
           ? result
           : {
               ...result,
-              tasks: result.tasks.map(({ webhook: _webhook, ...task }) => task),
+              tasks: result.tasks.map(({ webhook: _webhook, ...task }) => {
+                if (!task.recipe) return task;
+                const { options: _options, ...modelSelection } = task.modelSelection;
+                return { ...task, modelSelection, recipe: { id: task.recipe.id, values: {} } };
+              }),
             };
       // A project's layout command is its owner's code: only a session that may already run
       // commands on the host has it run from a worktree request.
@@ -3226,10 +3230,12 @@ export const layerWsRpc = (
         [WS_METHODS.designMoveBoard]: (input) => design.moveBoard(input),
         [WS_METHODS.designRemoveBoard]: (input) => design.removeBoard(input),
         [WS_METHODS.recipesSubscribe]: (_input) => recipes.subscribe(),
+        [WS_METHODS.recipesGet]: (input) => recipes.get(input),
         [WS_METHODS.recipesCapture]: (input) => recipes.capture(input.threadId),
         [WS_METHODS.recipesSave]: (input) => recipes.save(input),
         [WS_METHODS.recipesDelete]: (input) => recipes.remove(input),
-        [WS_METHODS.recipesRun]: (input) => recipes.run(input),
+        [WS_METHODS.recipesRun]: (input) =>
+          recipes.run(input, currentSession.scopes.includes(AuthProvidersManageScope)),
         [WS_METHODS.scheduledTasksSubscribe]: (_input) =>
           scheduledTasks.subscribeList().pipe(Stream.map(withVisibleWebhookUrls)),
         [WS_METHODS.scheduledTasksUpsert]: (input) => scheduledTasks.upsert(input),

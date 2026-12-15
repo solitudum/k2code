@@ -1,10 +1,14 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   CommandId,
   recipeVariables,
-  recipeModelAvailable,
+  recipeModel,
+  recipeSupportsPlan,
+  AuthProvidersManageScope,
+  AuthOrchestrationOperateScope,
+  type RecipeSummary,
   renderRecipe,
   type EnvironmentId,
   type Recipe,
@@ -20,7 +24,14 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { buildModelOptions } from "../../lib/modelOptions";
+import {
+  recipeFormProblem,
+  recipeFormState,
+  type RecipeAction,
+} from "@t3tools/client-runtime/recipes";
+import { useEnvironmentScope } from "../../state/session";
+import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
+import { buildModelOptions, serverConfigForCwd } from "../../lib/modelOptions";
 import {
   applyProviderOptionSelection,
   resolveProviderOptionDescriptors,
@@ -44,6 +55,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 
+type Selection = RecipeAction & { environmentId: EnvironmentId };
 type Session = {
   environmentId: EnvironmentId;
   draft: RecipeDraft;
@@ -67,11 +79,32 @@ function RecipesScreen({ source }: { source?: ScopedThreadRef }) {
   );
   const menu = useSettingsEnvironmentMenu();
   const insets = useSafeAreaInsets();
-  const [session, setSession] = useState<Session | null>(null);
+  const [session, setSession] = useState<Selection | null>(null);
   const [search, setSearch] = useState("");
   const config = useEnvironmentServerConfig(source?.environmentId ?? null);
+  const canOperate = useEnvironmentScope(
+    source?.environmentId ?? session?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
+  const library = useEnvironmentQuery(
+    session?.action === "run"
+      ? serverEnvironment.recipesLive({ environmentId: session.environmentId, input: {} })
+      : null,
+  );
+  const selected =
+    session?.action === "run"
+      ? library.data?.find((r) => r.id === session.summary.id)
+      : session?.summary;
+  const detail = useEnvironmentQuery(
+    session && selected && canOperate
+      ? serverEnvironment.getRecipe({
+          environmentId: session.environmentId,
+          input: { id: selected.id, revision: selected.revision },
+        })
+      : null,
+  );
   const capture = useEnvironmentQuery(
-    source && config?.environment.capabilities.recipes
+    source && canOperate && config?.environment.capabilities.recipes
       ? serverEnvironment.captureRecipe({
           environmentId: source.environmentId,
           input: { threadId: source.threadId },
@@ -79,11 +112,15 @@ function RecipesScreen({ source }: { source?: ScopedThreadRef }) {
       : null,
   );
   const editor =
-    source && capture.data ? { environmentId: source.environmentId, draft: capture.data } : session;
+    source && capture.data
+      ? { environmentId: source.environmentId, draft: capture.data }
+      : session && detail.data
+        ? { environmentId: session.environmentId, ...recipeFormState(detail.data, session.action) }
+        : null;
   return (
     <SettingsScreen
       title={source ? gt`Save as recipe` : gt`Recipes`}
-      menus={source || editor ? [] : [menu]}
+      menus={source || session ? [] : [menu]}
     >
       <ScreenScrollView
         key={editor ? "editor" : "library"}
@@ -95,7 +132,30 @@ function RecipesScreen({ source }: { source?: ScopedThreadRef }) {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {editor ? (
-          <RecipeForm {...editor} close={() => (source ? navigation.goBack() : setSession(null))} />
+          <RecipeForm
+            key={session ? session.action + detail.data?.revision : "capture"}
+            {...editor}
+            close={() => (source ? navigation.goBack() : setSession(null))}
+            edit={
+              session
+                ? () =>
+                    setSession({ ...session, action: "edit", summary: selected ?? session.summary })
+                : undefined
+            }
+          />
+        ) : session ? (
+          <>
+            <Text className="text-foreground-muted">
+              {detail.error ??
+                library.error ??
+                (!canOperate
+                  ? gt`Recipes unavailable`
+                  : selected || library.isPending
+                    ? gt`Loading…`
+                    : gt`Recipe deleted. Choose another recipe.`)}
+            </Text>
+            <Button fullWidth tone="text" label={gt`Cancel`} onPress={() => setSession(null)} />
+          </>
         ) : source ? (
           <Text className="text-foreground-muted">
             {capture.error ?? (capture.isPending ? gt`Loading…` : gt`Recipes unavailable`)}
@@ -133,7 +193,7 @@ function Library({
   environmentId: EnvironmentId;
   title: string;
   search: string;
-  open: (session: Session) => void;
+  open: (session: Selection) => void;
 }) {
   const gt = useGT();
   const query = useEnvironmentQuery(serverEnvironment.recipesLive({ environmentId, input: {} }));
@@ -146,7 +206,7 @@ function Library({
   const canDelete = useAtomValue(serverEnvironment.deleteRecipe.permissionAtom(environmentId));
   const canRun = useAtomValue(serverEnvironment.runRecipe.permissionAtom(environmentId));
   const remove = useAtomCommand(serverEnvironment.deleteRecipe);
-  const confirm = (recipe: Recipe) =>
+  const confirm = (recipe: RecipeSummary) =>
     Dialog.alert(recipe.name, gt`Delete recipe? Scheduled tasks that use it will stop working.`, [
       { text: gt`Cancel`, style: "cancel" },
       {
@@ -175,30 +235,28 @@ function Library({
           <Text textRole="body" className="font-t3-medium text-foreground">
             {recipe.name}
           </Text>
-          <Text className="text-foreground-muted">
-            {recipe.description || recipe.modelSelection.model}
-          </Text>
+          {!!recipe.description && (
+            <Text className="text-foreground-muted">{recipe.description}</Text>
+          )}
           <View className="flex-row flex-wrap gap-2">
             <Button
               size="compact"
               tone="primary"
               disabled={!canRun}
               label={gt`Run`}
-              onPress={() => open({ environmentId, draft: recipe, running: recipe })}
+              onPress={() => open({ environmentId, summary: recipe, action: "run" })}
             />
             <Button
               size="compact"
               disabled={!canSave}
               label={gt`Edit`}
-              onPress={() => open({ environmentId, draft: recipe, editing: recipe })}
+              onPress={() => open({ environmentId, summary: recipe, action: "edit" })}
             />
             <Button
               size="compact"
               disabled={!canSave}
               label={gt`Duplicate`}
-              onPress={() =>
-                open({ environmentId, draft: { ...recipe, name: recipe.name + " (2)" } })
-              }
+              onPress={() => open({ environmentId, summary: recipe, action: "duplicate" })}
             />
             <Button
               size="compact"
@@ -214,13 +272,19 @@ function Library({
   );
 }
 
+function RefreshWorkspace(props: Parameters<typeof providerWorkspaceSnapshotRefresh>[0]) {
+  useAtomMount(providerWorkspaceSnapshotRefresh(props));
+  return null;
+}
+
 function RecipeForm({
   environmentId,
   draft: initial,
   editing,
   running,
   close,
-}: Session & { close: () => void }) {
+  edit,
+}: Session & { close: () => void; edit: (() => void) | undefined }) {
   const gt = useGT();
   const m = useMessages();
   const [draft, setDraft] = useState(initial);
@@ -232,15 +296,22 @@ function RecipeForm({
     (p) => p.environmentId === environmentId && (!p.archivedAt || p.id === draft.projectId),
   );
   const project = projects.find((p) => p.id === draft.projectId);
-  const models = buildModelOptions(config, null, undefined, draft.projectId).filter(
-    (o) => !o.isUnavailable,
+  const missingProject = !!draft.projectId && !project;
+  const resolved = recipeModel(
+    config?.providers ?? [],
+    draft.modelSelection,
+    project?.workspaceRoot,
   );
+  const supportsPlan = recipeSupportsPlan(config?.providers ?? [], draft.modelSelection);
+  const models = buildModelOptions(
+    serverConfigForCwd(config, project?.workspaceRoot ?? null),
+    null,
+    undefined,
+    draft.projectId,
+  ).filter((o) => !o.isUnavailable);
   const { modelSelection, workspaceStrategy: workspace } = draft;
   const selected = models.find(
-    (o) =>
-      o.selection.instanceId === modelSelection.instanceId &&
-      o.selection.model === modelSelection.model &&
-      recipeModelAvailable(config?.providers ?? [], modelSelection, project?.workspaceRoot),
+    (o) => o.selection.instanceId === modelSelection.instanceId && o.slug === resolved?.slug,
   );
   const descriptors = resolveProviderOptionDescriptors({
     capabilities: selected?.capabilities,
@@ -255,7 +326,15 @@ function RecipeForm({
     ),
   );
   const rendered = renderRecipe(draft, values);
+  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
+  const problem = recipeFormProblem(draft, values, m, {
+    prompt: rendered.prompt,
+    ...(running ? { canManageProviders } : {}),
+    supportsPlan,
+  });
   const disabled =
+    !!problem ||
+    missingProject ||
     busy ||
     !permitted ||
     !config?.environment.capabilities.recipes ||
@@ -287,7 +366,7 @@ function RecipeForm({
           const draftId = createNewTaskDraft({ environmentId, projectId: project.id });
           setComposerDraftText(draftId, rendered.prompt);
           updateComposerDraftSettings(draftId, {
-            modelSelection,
+            modelSelection: { ...modelSelection, model: resolved?.slug ?? modelSelection.model },
             runtimeMode: draft.runtimeMode,
             interactionMode: draft.interactionMode,
             workspaceSelection:
@@ -296,7 +375,7 @@ function RecipeForm({
                     mode: "worktree",
                     branch: workspace.baseRef,
                     worktreePath: null,
-                    startFromOrigin: workspace.startFromOrigin ?? false,
+                    startFromOrigin: workspace.startFromOrigin,
                   }
                 : { mode: "local", branch: null, worktreePath: null },
           });
@@ -389,10 +468,27 @@ function RecipeForm({
           ))}
         </>
       )}
+      {!resolved && project && (
+        <RefreshWorkspace
+          environmentId={environmentId}
+          cwd={project.workspaceRoot}
+          instanceId={modelSelection.instanceId}
+        />
+      )}
+      {missingProject && running && edit && (
+        <Button fullWidth label={gt`Edit recipe`} onPress={edit} />
+      )}
       <SettingsSection>
         <SelectRow
           label={gt`Project`}
-          value={project?.title ?? (running ? gt`Select a project` : gt`Choose when running`)}
+          value={
+            project?.title ??
+            (missingProject
+              ? gt`Project unavailable`
+              : running
+                ? gt`Select a project`
+                : gt`Choose when running`)
+          }
           actions={
             running?.projectId
               ? []
@@ -467,7 +563,7 @@ function RecipeForm({
               ? []
               : [
                   { id: "default", title: gt`Default` },
-                  { id: "plan", title: gt`Plan` },
+                  ...(supportsPlan ? [{ id: "plan", title: gt`Plan` }] : []),
                 ]
           }
           onSelect={(id) => patch({ interactionMode: id === "plan" ? "plan" : "default" })}
@@ -487,7 +583,9 @@ function RecipeForm({
           onSelect={(id) =>
             patch({
               workspaceStrategy:
-                id === "worktree" ? { type: "worktree", baseRef: "HEAD" } : { type: "root" },
+                id === "worktree"
+                  ? { type: "worktree", baseRef: "HEAD", startFromOrigin: false }
+                  : { type: "root" },
             })
           }
         />
@@ -519,6 +617,7 @@ function RecipeForm({
           </>
         )}
       </SettingsSection>
+      {problem && <Text className="text-danger-foreground">{problem}</Text>}
       <Button
         fullWidth
         tone="primary"
