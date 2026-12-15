@@ -1283,7 +1283,6 @@ export default function DiffPanel({
       );
   };
   const selectScopeValue = (value: string) => {
-    if (timeTravelOpen) setTimeTravelThread(null);
     if (value === "unstaged" || value === "branch") {
       selectGitScope(value);
     } else if (value === selectedCommitValue) {

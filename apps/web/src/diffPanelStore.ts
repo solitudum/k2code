@@ -84,7 +84,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
       byThreadKey: {},
       branchBaseRefByThreadKey: {},
       gitRepositoryPathByThreadKey: {},
-      selectGitScope: (ref, scope) =>
+      selectGitScope: (ref, scope) => {
+        closeTimeTravelFor(ref);
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const previous = state.byThreadKey[threadKey];
@@ -102,7 +103,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
                 ? { ...state.branchBaseRefByThreadKey, [threadKey]: previous.baseRef }
                 : state.branchBaseRefByThreadKey,
           };
-        }),
+        });
+      },
       selectBranchBaseRef: (ref, baseRef) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
@@ -118,14 +120,17 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             },
           };
         }),
-      selectToolCall: (ref, target) =>
+      selectToolCall: (ref, target) => {
+        closeTimeTravelFor(ref);
         set((state) => ({
           byThreadKey: {
             ...state.byThreadKey,
             [scopedThreadKey(ref)]: { kind: "tool-call", ...target },
           },
-        })),
-      selectTurn: (ref, turnId, filePath) =>
+        }));
+      },
+      selectTurn: (ref, turnId, filePath) => {
+        closeTimeTravelFor(ref);
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const previous = state.byThreadKey[threadKey];
@@ -148,7 +153,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
               },
             },
           };
-        }),
+        });
+      },
       selectTurnRepository: (ref, turnId, repository) =>
         set((state) => {
           const threadKey = scopedThreadKey(ref);
@@ -166,7 +172,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
             },
           };
         }),
-      selectCommit: (ref, sha, repositoryPath) =>
+      selectCommit: (ref, sha, repositoryPath) => {
+        closeTimeTravelFor(ref);
         set((state) => {
           const threadKey = scopedThreadKey(ref);
           const baseRef = branchBaseRef(state, threadKey);
@@ -182,7 +189,8 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
               repositoryPath,
             ),
           };
-        }),
+        });
+      },
       selectGitRepository: (ref, repositoryPath) =>
         set((state) => ({
           gitRepositoryPathByThreadKey: withGitRepositoryPath(
@@ -288,13 +296,13 @@ export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((se
 }));
 
 export function setTimeTravelThread(ref: ScopedThreadRef | null) {
-  if (ref) {
-    const store = useDiffPanelStore.getState();
-    const current = selectThreadDiffPanelSelection(store.byThreadKey, ref);
-    if (current.kind !== "branch" && current.kind !== "unstaged")
-      store.selectGitScope(ref, "branch");
-  }
   useDiffPanelSessionStore.setState({ timeTravelThreadKey: ref ? scopedThreadKey(ref) : null });
+}
+
+function closeTimeTravelFor(ref: ScopedThreadRef) {
+  if (useDiffPanelSessionStore.getState().timeTravelThreadKey === scopedThreadKey(ref)) {
+    setTimeTravelThread(null);
+  }
 }
 
 export function selectThreadDiffPanelSelection(

@@ -123,8 +123,16 @@ interface ChatShortcutsInput {
   readonly fallback: (command: KeybindingCommand) => ChatShortcutHandler | undefined;
 }
 
+function timeTravelActive(input: ChatShortcutsInput) {
+  return (
+    input.enabled &&
+    input.reviewThreadKey != null &&
+    input.reviewThreadKey === useDiffPanelSessionStore.getState().timeTravelThreadKey
+  );
+}
+
 /**
- * The chat's window keyboard shortcuts, plus Escape closing thread find.
+ * The chat's window keyboard shortcuts, plus Escape closing thread find or time travel.
  * Listeners attach once; the effect events read the latest input, so handlers
  * act on the current render without re-registering on every change.
  */
@@ -140,25 +148,12 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       event.stopPropagation();
       return;
     }
-    if (input.threadFindActive && event.key === "Escape") return;
+    if (event.key === "Escape" && (input.threadFindActive || timeTravelActive(input))) return;
     if (isTerminalCloseConfirmPending() && preventTerminalCloseShortcut(event, keybindings)) {
       event.stopPropagation();
       return;
     }
     if (!input.enabled || isCommandPaletteOpen()) return;
-    if (
-      event.key === "Escape" &&
-      !event.isComposing &&
-      !event.defaultPrevented &&
-      input.reviewThreadKey != null &&
-      input.reviewThreadKey === useDiffPanelSessionStore.getState().timeTravelThreadKey &&
-      document.querySelector(OPEN_LAYER) === null
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      setTimeTravelThread(null);
-      return;
-    }
     const inSideChatPane = sideChatOwnerFor(event.target) !== null;
     const terminalFocusOwner = getTerminalFocusOwner();
     if (event.defaultPrevented && terminalFocusOwner === null) return;
@@ -223,10 +218,10 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.preventDefault();
     event.stopPropagation();
   });
-  const dismissFind = useEffectEvent((event: KeyboardEvent, pane: HTMLElement | null) => {
+  const dismissOnEscape = useEffectEvent((event: KeyboardEvent, pane: HTMLElement | null) => {
     if (
       event.key !== "Escape" ||
-      !input.threadFindActive ||
+      (!input.threadFindActive && !timeTravelActive(input)) ||
       event.defaultPrevented ||
       event.isComposing ||
       event.keyCode === 229 ||
@@ -236,10 +231,13 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return;
     const context = input.getShortcutContext(event.target);
     if (context.terminalFocus || context.previewFocus || context.modelPickerOpen) return;
+    if (!input.threadFindActive && (pane?.ownerDocument ?? document).querySelector(OPEN_LAYER))
+      return;
     // The narrow right panel sheet closes on Escape and ignores defaultPrevented.
     event.preventDefault();
     event.stopPropagation();
-    input.closeThreadFind();
+    if (input.threadFindActive) input.closeThreadFind();
+    else setTimeTravelThread(null);
   });
   const handleSideChatShortcut = useEffectEvent((event: KeyboardEvent, pane: HTMLElement) => {
     if (event.defaultPrevented || isCommandPaletteOpen()) return;
@@ -279,7 +277,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     event.preventDefault();
     event.stopPropagation();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble find-dismissal listeners
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches window capture shortcut/popup-owner listeners and pane/window bubble Escape listeners
   useEffect(() => {
     const pane = embedded
       ? (composerElement?.closest<HTMLElement>("[data-side-chat-pane]") ?? null)
@@ -302,7 +300,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     }
     const onKeyDownCapture = (event: KeyboardEvent) =>
       pane ? handleSideChatShortcut(event, pane) : handleShortcut(event);
-    const onKeyDown = (event: KeyboardEvent) => dismissFind(event, pane);
+    const onKeyDown = (event: KeyboardEvent) => dismissOnEscape(event, pane);
     // A pop-out's bare page is outside its pane, so its window hears find's Escape.
     const dismissTarget = pane && paneWindow !== window ? paneWindow : target;
     paneWindow.addEventListener("keydown", onKeyDownCapture, true);
