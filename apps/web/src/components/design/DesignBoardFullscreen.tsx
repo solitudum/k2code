@@ -27,7 +27,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { useDesignBoardExport } from "./DesignBoardActions";
 import { DesignElementActions } from "./DesignElementActions";
-import { gridStep } from "./designCanvas.logic";
+import { type CanvasView, gridStep } from "./designCanvas.logic";
 import { DesignCodeMenu } from "./DesignCodeMenu";
 import type { DesignCodeTarget } from "./designCode.logic";
 import {
@@ -50,6 +50,7 @@ export function DesignBoardFullscreen(props: {
   readonly focusRef: RefObject<(() => void) | null>;
   readonly frame: ReactNode;
   readonly commentBox: ReactNode;
+  readonly renderOverlay: (view: CanvasView) => ReactNode;
   readonly onSelectBoard: (boardId: DesignBoardId) => void;
   readonly onCancelSelection: () => void;
   readonly onSelectParent: () => void;
@@ -348,6 +349,13 @@ export function DesignBoardFullscreen(props: {
                   {props.frame}
                 </div>
               ) : null}
+              {stageSize.width > 0 && stageSize.height > 0
+                ? props.renderOverlay({
+                    x: fit.x - board.x * fit.scale,
+                    y: fit.y - board.y * fit.scale,
+                    zoom: fit.scale,
+                  })
+                : null}
               {activeSelection !== null && selectionLayout !== null ? (
                 <DesignElementActions
                   environmentId={props.environmentId}

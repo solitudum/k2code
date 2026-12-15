@@ -5,6 +5,8 @@ import {
 import {
   type DesignBoard,
   type DesignBoardId,
+  type DesignComment,
+  type DesignCommentId,
   type DesignSelectedElement,
   type DesignStyleChange,
   type EnvironmentId,
@@ -19,6 +21,7 @@ import {
   MaximizeIcon,
   MinusIcon,
   PenToolIcon,
+  PinIcon,
   PlusIcon,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -48,6 +51,15 @@ import { toastManager } from "../ui/toast";
 import { DesignBoardHoverActions } from "./DesignBoardActions";
 import { DesignBoardFullscreen } from "./DesignBoardFullscreen";
 import { DesignCodeMenu } from "./DesignCodeMenu";
+import { DesignCommentPins } from "./DesignCommentPins";
+import { DesignCommentsMenu } from "./DesignCommentsMenu";
+import {
+  commentNumbers,
+  commentsRequest,
+  commentTarget,
+  viewAtComment,
+} from "./designComments.logic";
+import { useDesignComments } from "./useDesignComments";
 import { type DesignCodeTarget, designCodeRequest } from "./designCode.logic";
 import { DesignElementActions } from "./DesignElementActions";
 import { DesignFormatBar } from "./DesignFormatBar";
@@ -126,6 +138,8 @@ function DesignCanvas(props: {
   );
   const [reloads, setReloads] = useState<ReadonlyMap<DesignBoardId, number>>(new Map());
   const [deleting, setDeleting] = useState<DesignBoard | null>(null);
+  const [showPins, setShowPins] = useState(true);
+  const [openCommentId, setOpenCommentId] = useState<DesignCommentId | null>(null);
   const frames = useRef(new Map<Window, DesignFrameEntry>());
   const fullscreenZoom = useRef(1);
   const fullscreenFocusRef = useRef<(() => void) | null>(null);
@@ -145,6 +159,8 @@ function DesignCanvas(props: {
     });
 
   const shown = view ?? fitView(placed, size);
+  const designComments = useDesignComments(threadRef, placed);
+  const commentNumbersById = commentNumbers(designComments.comments);
   const selectedBoard =
     selection === null ? undefined : placed.find((board) => board.id === selection.boardId);
   const fullscreenBoard =
@@ -406,13 +422,14 @@ function DesignCanvas(props: {
     setView(zoomAt(shown, factor, { x: size.width / 2, y: size.height / 2 }));
 
   const attachToComposer = (
-    board: DesignBoard,
+    board: DesignBoard | null,
     comment: string,
     element: DesignSelectedElement | null,
   ) => {
     const now = new Date().toISOString();
-    const pageUrl = `k2-design:board/${board.id}`;
-    const pageTitle = `Design board "${board.title}" (${board.id})`;
+    const pageUrl = board === null ? "k2-design:canvas" : `k2-design:board/${board.id}`;
+    const pageTitle =
+      board === null ? "Design canvas" : `Design board "${board.title}" (${board.id})`;
     const annotation: PreviewAnnotationPayload = {
       id: randomUUID(),
       pageUrl,
@@ -476,6 +493,44 @@ function DesignCanvas(props: {
     });
     if (surface === "fullscreen") setFullscreenSelection(null);
     else setSelection(null);
+  };
+
+  const pinComment = (text: string, surface: DesignSurface) => {
+    const activeSelection = surface === "fullscreen" ? fullscreenSelection : selection;
+    const activeBoard = surface === "fullscreen" ? fullscreenBoard : selectedBoard;
+    if (activeSelection === null || activeBoard === undefined) return;
+    void designComments.addComment({
+      boardId: activeBoard.id,
+      ...commentTarget(activeBoard, activeSelection.element),
+      text,
+    });
+    setShowPins(true);
+    if (surface === "fullscreen") cancelFullscreenSelection();
+    else clearCanvasSelection(activeBoard.id);
+  };
+
+  const commentActions = {
+    canWrite,
+    onStatus: (comment: DesignComment, status: DesignComment["status"]) =>
+      void designComments.setCommentStatus(comment.id, status),
+    onDelete: (comment: DesignComment) => void designComments.removeComment(comment.id),
+    onAddToMessage: (comment: DesignComment) => sendComments([comment]),
+  };
+
+  const sendComments = (comments: ReadonlyArray<DesignComment>) => {
+    const boardIds = new Set(comments.map((comment) => comment.boardId));
+    const board =
+      boardIds.size === 1 ? placed.find((candidate) => boardIds.has(candidate.id)) : undefined;
+    attachToComposer(board ?? null, commentsRequest(comments), null);
+    toastManager.add({ type: "success", title: gt`Comments added to your message` });
+  };
+
+  const focusComment = (comment: DesignComment) => {
+    const board = placed.find((candidate) => candidate.id === comment.boardId);
+    if (board === undefined) return;
+    setView(viewAtComment(shown, size, board, comment));
+    setShowPins(true);
+    setOpenCommentId(comment.id);
   };
 
   const clearCanvasSelection = (boardId: DesignBoardId) => {
@@ -661,6 +716,18 @@ function DesignCanvas(props: {
           </div>
         );
       })}
+      {showPins ? (
+        <DesignCommentPins
+          view={shown}
+          boards={placed}
+          comments={designComments.comments}
+          numbers={commentNumbersById}
+          showResolved={false}
+          openId={openCommentId}
+          onOpenChange={setOpenCommentId}
+          {...commentActions}
+        />
+      ) : null}
       {activeSelection !== null && selectionLayout !== null ? (
         <DesignElementActions
           environmentId={threadRef.environmentId}
@@ -678,6 +745,7 @@ function DesignCanvas(props: {
           left={selectionLayout.comment.left}
           top={selectionLayout.comment.top}
           onSubmit={addComment}
+          onPin={(comment) => pinComment(comment, "canvas")}
           onStyle={(changes) => applyStyle("canvas", changes)}
           onCode={(target) => {
             requestCode(activeSelection.board, target, activeSelection.element);
@@ -690,6 +758,16 @@ function DesignCanvas(props: {
         className="absolute end-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm"
         onPointerDown={(event) => event.stopPropagation()}
       >
+        <DesignCommentsMenu
+          boards={placed}
+          comments={designComments.comments}
+          numbers={commentNumbersById}
+          showPins={showPins}
+          onShowPinsChange={setShowPins}
+          onFocus={focusComment}
+          onSendOpen={sendComments}
+        />
+        <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
         <Button
           size="icon-xs"
           variant="ghost"
@@ -773,6 +851,10 @@ function DesignCanvas(props: {
                   addComment(comment, "fullscreen");
                   fullscreenFocusRef.current?.();
                 }}
+                onPin={(comment) => {
+                  pinComment(comment, "fullscreen");
+                  fullscreenFocusRef.current?.();
+                }}
                 onStyle={(changes) => applyStyle("fullscreen", changes)}
                 onCode={(target) => {
                   requestCode(fullscreenBoard, target, fullscreenSelection.element);
@@ -783,6 +865,20 @@ function DesignCanvas(props: {
                   cancelFullscreenSelection();
                   fullscreenFocusRef.current?.();
                 }}
+              />
+            ) : null
+          }
+          renderOverlay={(view) =>
+            showPins ? (
+              <DesignCommentPins
+                view={view}
+                boards={[fullscreenBoard]}
+                comments={designComments.comments}
+                numbers={commentNumbersById}
+                showResolved={false}
+                openId={openCommentId}
+                onOpenChange={setOpenCommentId}
+                {...commentActions}
               />
             ) : null
           }
@@ -959,6 +1055,7 @@ function DesignCommentBox(props: {
   readonly left: number;
   readonly top: number;
   readonly onSubmit: (comment: string) => void;
+  readonly onPin: (comment: string) => void;
   readonly onStyle: (changes: ReadonlyArray<DesignStyleChange>) => void;
   readonly onCode: (target: DesignCodeTarget) => void;
   readonly onCancel: () => void;
@@ -968,6 +1065,7 @@ function DesignCommentBox(props: {
   const submit = () => {
     if (comment.trim() !== "") props.onSubmit(comment.trim());
   };
+  const pinLabel = gt`Pin to the board`;
   return (
     <div
       className="absolute flex cursor-default flex-col gap-2 rounded-lg border bg-popover p-2 shadow-lg"
@@ -1001,6 +1099,20 @@ function DesignCommentBox(props: {
       <div className="flex items-center gap-1">
         <DesignCodeMenu compact={false} onChoose={props.onCode} />
         <span className="flex-1" />
+        <SharedTooltipTrigger
+          label={pinLabel}
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={pinLabel}
+              disabled={comment.trim() === ""}
+              onClick={() => props.onPin(comment.trim())}
+            />
+          }
+        >
+          <PinIcon />
+        </SharedTooltipTrigger>
         <Button size="xs" variant="ghost" onClick={props.onCancel}>
           {gt`Cancel`}
         </Button>
