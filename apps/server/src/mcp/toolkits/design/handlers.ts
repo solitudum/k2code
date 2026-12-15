@@ -62,10 +62,10 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
         return yield* design.readStyleSet(threadId, input.styleSet).pipe(Effect.mapError(refused));
       }
       if (input.boardId === undefined) {
-        const { boards, sets } = yield* design
+        const { boards, sets, comments } = yield* design
           .describeCanvas(threadId)
           .pipe(Effect.mapError(refused));
-        return { boards: boards.map(summary), sets };
+        return { boards: boards.map(summary), sets, comments };
       }
       const stored = yield* design.read(threadId, input.boardId).pipe(Effect.mapError(refused));
       return { board: summary(stored.board), html: stored.html };

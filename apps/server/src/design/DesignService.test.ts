@@ -60,6 +60,128 @@ describe("DesignService edits", () => {
   );
 });
 
+describe("DesignService comments", () => {
+  const input = { threadId, title: "Inbox", html: "<p>New</p>", width: 390, height: 844 };
+  const pin = {
+    threadId,
+    anchor: { x: 20, y: 10 },
+    elementId: "0",
+    elementTag: "p",
+    elementText: "New",
+    text: "  Show unread messages  ",
+  };
+
+  it.effect(
+    "resolves only the edited board's pins in the same transaction as a successful edit",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const a = yield* design.write(input);
+        const b = yield* design.write({ threadId, title: "Sent", copyOf: a.id });
+        const events = yield* design
+          .subscribeThread({ threadId })
+          .pipe(Stream.toQueue({ capacity: "unbounded" }));
+        expect((yield* Queue.take(events)).type).toBe("snapshot");
+        const first = yield* design.addComment({ ...pin, boardId: a.id });
+        const second = yield* design.addComment({ ...pin, boardId: b.id });
+        expect(first.text).toBe("Show unread messages");
+        const edit = {
+          threadId,
+          boardId: a.id,
+          baseRevision: a.revision,
+          edits: [{ oldText: "New", newText: "Unread" }],
+          resolveComments: [first.id],
+        };
+        const refused = yield* Effect.flip(
+          design.edit({ ...edit, resolveComments: [first.id, second.id] }),
+        );
+        expect(refused.problem).toContain("must belong to this board");
+        expect(yield* design.read(threadId, a.id)).toEqual({ board: a, html: input.html });
+        expect((yield* design.listComments({ threadId })).comments).toEqual([first, second]);
+
+        yield* TestClock.adjust("1 second");
+        const edited = yield* design.edit(edit);
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: edited });
+        expect((yield* design.describeCanvas(threadId)).comments).toEqual([
+          {
+            id: second.id,
+            boardId: b.id,
+            elementId: "0",
+            elementTag: "p",
+            elementText: pin.elementText,
+            text: second.text,
+          },
+        ]);
+        const [resolved] = (yield* design.listComments({ threadId })).comments;
+        expect(resolved).toEqual({
+          ...first,
+          status: "resolved",
+          resolvedBy: "agent",
+          resolvedAt: edited.updatedAt,
+          updatedAt: edited.updatedAt,
+        });
+        const target = { threadId, commentId: first.id };
+        const reopened = yield* design.setCommentStatus({ ...target, status: "open" });
+        expect(reopened).toMatchObject({ status: "open", resolvedAt: null, resolvedBy: null });
+        yield* Effect.flip(design.edit(edit));
+        expect((yield* design.listComments({ threadId })).comments[0]).toEqual(reopened);
+        const replaced = yield* design.write({
+          ...input,
+          boardId: a.id,
+          baseRevision: edited.revision,
+          resolveComments: [first.id],
+        });
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: replaced });
+        expect((yield* design.listComments({ threadId })).comments[0]?.resolvedBy).toBe("agent");
+        const userResolved = yield* design.setCommentStatus({
+          threadId,
+          commentId: second.id,
+          status: "resolved",
+        });
+        expect(userResolved).toMatchObject({
+          status: "resolved",
+          resolvedBy: "user",
+          resolvedAt: userResolved.updatedAt,
+        });
+        expect((yield* design.describeCanvas(threadId)).comments).toEqual([]);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("limits pins per board and deletes them with their board or thread", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const store = yield* DesignStore.DesignStore;
+      const board = yield* design.write(input);
+      const other = yield* design.write({ ...input, threadId: ThreadId.make("other") });
+      const target = {
+        ...pin,
+        boardId: board.id,
+        elementId: null,
+        elementTag: null,
+        elementText: "",
+      };
+      const comment = yield* design.addComment({ ...target, threadId: other.threadId });
+      yield* Effect.flip(
+        design.setCommentStatus({ threadId, commentId: comment.id, status: "resolved" }),
+      );
+      yield* design.removeComment({ threadId, commentId: comment.id });
+      const first = yield* design.addComment(target);
+      for (let i = 1; i < 200; i++) yield* design.addComment(target);
+      expect((yield* Effect.flip(design.addComment(target))).problem).toContain("200 comments");
+      yield* design.removeComment({ threadId, commentId: first.id });
+      yield* design.addComment(target);
+      yield* design.removeBoard({ threadId, boardId: board.id });
+      expect((yield* design.listComments({ threadId })).comments).toEqual([]);
+      yield* Effect.flip(design.addComment(target));
+      expect((yield* design.listComments({ threadId: other.threadId })).comments).toEqual([
+        comment,
+      ]);
+      yield* store.removeThread(other.threadId);
+      expect((yield* design.listComments({ threadId: other.threadId })).comments).toEqual([]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+});
+
 describe("DesignService", () => {
   it.effect("copies the latest board with ordered edits and leaves the original untouched", () =>
     Effect.gen(function* () {
@@ -176,6 +298,7 @@ describe("DesignService", () => {
         baseRevision: 1,
       });
       expect(set.revision).toBe(2);
+      expect((yield* design.listStyleSets({ threadId })).sets).toContainEqual(set);
       expect(updated.map((board) => board.id).toSorted()).toEqual([a.id, b.id]);
       for (const board of updated) {
         expect(board.revision).toBe(2);

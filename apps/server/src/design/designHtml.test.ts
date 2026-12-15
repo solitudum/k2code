@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { replaceElementStyle, replaceElementText, serveBoard } from "./designHtml.ts";
+import {
+  boardContentSecurityPolicy,
+  replaceElementStyle,
+  replaceElementText,
+  serveBoard,
+} from "./designHtml.ts";
 
 const servedId = (served: string, tag: string) =>
   new RegExp(`<${tag}\\b[^>]*\\sdata-k2-id="(\\d+)"`).exec(served)?.[1] ?? "none";
@@ -126,6 +131,9 @@ describe("design board HTML", () => {
     expect(served).not.toContain("http-equiv");
     expect(served).not.toContain('data-k2-id="7"');
     expect(served.startsWith("<!DOCTYPE html>")).toBe(true);
-    expect(served).toContain('<script nonce="abc">');
+    const script = /<script nonce="abc">([\s\S]*?)<\/script>/.exec(served)?.[1];
+    expect(script).toBeDefined();
+    expect(() => new Function(script!)).not.toThrow();
+    expect(boardContentSecurityPolicy("abc")).toContain("script-src 'nonce-abc'");
   });
 });
