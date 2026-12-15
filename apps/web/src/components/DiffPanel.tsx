@@ -22,6 +22,7 @@ import {
   Columns2Icon,
   FlaskConicalOffIcon,
   FolderTreeIcon,
+  HistoryIcon,
   PilcrowIcon,
   Rows3Icon,
   TextWrapIcon,
@@ -56,6 +57,7 @@ import {
   selectThreadBranchBaseRef,
   selectThreadGitRepositoryPath,
   selectThreadDiffPanelSelection,
+  setTimeTravelThread,
   useDiffPanelSessionStore,
   useDiffPanelStore,
 } from "../diffPanelStore";
@@ -95,6 +97,7 @@ import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampForma
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
 import { DiffPanelLoadingState, DiffPanelShell, type DiffPanelMode } from "./DiffPanelShell";
 import { useDiffWorkerPool, useDiffWorkerPoolReady } from "./DiffWorkerPoolProvider";
+import type { TimeTravelTurn } from "./chat/timeTravel.logic";
 import { DiffStatLabel } from "./chat/DiffStatLabel";
 import { AnnotatableCodeView, type AnnotatableCodeViewHandle } from "./diffs/AnnotatableCodeView";
 import { DiffFileTree } from "./diffs/DiffFileTree";
@@ -268,6 +271,8 @@ function useRetainedScopedValue<T>(
 }
 
 interface DiffPanelProps {
+  historicalTurn?: TimeTravelTurn | null;
+  timeTravelOpen?: boolean;
   mode?: DiffPanelMode;
   composerDraftTarget: ScopedThreadRef | DraftId;
   workspaceMutationId: string | null;
@@ -275,6 +280,8 @@ interface DiffPanelProps {
 }
 
 export default function DiffPanel({
+  historicalTurn = null,
+  timeTravelOpen = false,
   mode = "inline",
   composerDraftTarget,
   workspaceMutationId,
@@ -436,11 +443,19 @@ export default function DiffPanel({
   // A plain folder holding tracked repositories has no branch or working tree of its own; every
   // way into the panel lands on its latest turn.
   const turnDiffsOnly = !isGitRepo && hasRepositoryChanges;
-  const diffSelection: DiffPanelSelection =
-    turnDiffsOnly &&
-    latestTurn !== undefined &&
-    storedDiffSelection.kind !== "turn" &&
-    storedDiffSelection.kind !== "tool-call"
+  const [historyRepository, setHistoryRepository] = useState<string | null>(null);
+  const diffSelection: DiffPanelSelection = historicalTurn
+    ? {
+        kind: "turn",
+        turnId: historicalTurn.runId,
+        filePath: null,
+        revealRequestId: 0,
+        ...(historyRepository === null ? {} : { repository: historyRepository }),
+      }
+    : turnDiffsOnly &&
+        latestTurn !== undefined &&
+        storedDiffSelection.kind !== "turn" &&
+        storedDiffSelection.kind !== "tool-call"
       ? { kind: "turn", turnId: latestTurn.runId, filePath: null, revealRequestId: 0 }
       : storedDiffSelection;
   const rememberedBaseRef = useDiffPanelStore((state) =>
@@ -530,7 +545,7 @@ export default function DiffPanel({
     selectedRunId === null
       ? undefined
       : (orderedTurnDiffSummaries.find((summary) => summary.runId === selectedRunId) ??
-        orderedTurnDiffSummaries[0]);
+        (historicalTurn ? undefined : orderedTurnDiffSummaries[0]));
   const selectedCheckpointTurnCount = selectedTurn?.checkpointTurnCount;
   const reviewSectionId = toolCallSelection
     ? `tool-call:${toolCallSelection.threadId}:${toolCallSelection.itemId}`
@@ -695,14 +710,14 @@ export default function DiffPanel({
       : selectedGitScope === "unstaged"
         ? gt`Uncommitted`
         : gt`Changes`;
-  const selectedTurnLabel = gt`Turn ${{ count: selectedCheckpointTurnCount ?? "?" }}`;
+  const selectedTurnLabel = gt`Turn ${{ count: historicalTurn?.number ?? selectedCheckpointTurnCount ?? "?" }}`;
   const selectedScopeLabel = toolCallSelection
     ? gt`Tool call`
     : selectedRunId === null
       ? selectedCommitSha !== null
         ? (selectedCommitSubject ?? gt({ context: "a git commit" })`Commit`)
         : selectedGitScopeLabel
-      : selectedTurn?.runId === latestTurn?.runId
+      : !historicalTurn && selectedTurn?.runId === latestTurn?.runId
         ? gt`Latest turn`
         : selectedTurnLabel;
   const reviewSectionTitle = toolCallSelection
@@ -1255,6 +1270,10 @@ export default function DiffPanel({
         : selectedTurnValue;
   const selectRepository = (key: string) => {
     if (!routeThreadRef || !selectedTurn) return;
+    if (historicalTurn) {
+      setHistoryRepository(key === ALL_REPOSITORIES ? null : key);
+      return;
+    }
     useDiffPanelStore
       .getState()
       .selectTurnRepository(
@@ -1264,6 +1283,7 @@ export default function DiffPanel({
       );
   };
   const selectScopeValue = (value: string) => {
+    if (timeTravelOpen) setTimeTravelThread(null);
     if (value === "unstaged" || value === "branch") {
       selectGitScope(value);
     } else if (value === selectedCommitValue) {
@@ -1286,9 +1306,12 @@ export default function DiffPanel({
     }
   };
 
-  // Two pickers leave no room for these in a phone-width panel, where a split view cannot fit anyway.
   const narrowHeaderHidden =
-    repositorySections.length > 0 ? "@max-[30rem]/diff-header:hidden" : undefined;
+    repositorySections.length > 0
+      ? "@max-[30rem]/diff-header:hidden"
+      : routeThreadRef
+        ? "@max-[25rem]/diff-header:hidden"
+        : undefined;
   const headerRow = (
     <>
       <div className="@container/diff-refs flex min-w-0 flex-1 items-center gap-3 [-webkit-app-region:no-drag]">
@@ -1718,6 +1741,21 @@ export default function DiffPanel({
             />
           </span>
         ) : null}
+        {routeThreadRef && !timeTravelOpen ? (
+          <SharedTooltipTrigger
+            label={gt`Time travel`}
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={gt`Time travel`}
+                onClick={() => setTimeTravelThread(routeThreadRef)}
+              />
+            }
+          >
+            <HistoryIcon className="size-3.5" />
+          </SharedTooltipTrigger>
+        ) : null}
         {canRefreshGitDiff && (
           <SharedTooltipTrigger
             render={
@@ -1864,6 +1902,10 @@ export default function DiffPanel({
       ) : !isGitRepo && !hasRepositoryChanges && !toolCallSelection ? (
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
           <T>Turn diffs are unavailable because this project is not a git repository.</T>
+        </div>
+      ) : historicalTurn && !selectedTurn ? (
+        <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">
+          <T>No diff is available for this turn.</T>
         </div>
       ) : selectedRunId !== null && orderedTurnDiffSummaries.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-5 text-center text-xs text-muted-foreground/70">

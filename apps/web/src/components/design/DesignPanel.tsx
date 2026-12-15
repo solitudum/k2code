@@ -5,6 +5,7 @@ import {
 import {
   type DesignBoard,
   type DesignBoardId,
+  type DesignBoardSnapshot,
   type DesignComment,
   type DesignCommentId,
   type DesignSelectedElement,
@@ -17,6 +18,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import {
   GripVerticalIcon,
+  HistoryIcon,
   LayoutGridIcon,
   MaximizeIcon,
   MinusIcon,
@@ -25,15 +27,18 @@ import {
   PinIcon,
   PlusIcon,
 } from "lucide-react";
+import * as DateTime from "effect/DateTime";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
+import { setTimeTravelThread } from "~/diffPanelStore";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
 import {
   canEditDesignStyleSetsAtom,
+  canViewDesignHistoryAtom,
   canPinDesignCommentsAtom,
   useDesignBoards,
 } from "~/state/design";
@@ -48,6 +53,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import type { TimeTravelTurn } from "../chat/timeTravel.logic";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
@@ -108,9 +114,28 @@ const ownRevisionKey = (surface: DesignSurface, boardId: DesignBoardId) => `${su
 export default function DesignPanel(props: {
   readonly threadRef: ScopedThreadRef;
   readonly composerDraftTarget: ComposerThreadTarget;
+  readonly historicalTurn: TimeTravelTurn | null;
+  readonly timeTravelOpen: boolean;
 }) {
   const gt = useGT();
-  const boards = useDesignBoards(props.threadRef);
+  const { threadRef, historicalTurn } = props;
+  const supported = useAtomValue(canViewDesignHistoryAtom(threadRef.environmentId));
+  const canRead = useAtomValue(
+    serverEnvironment.designBoardsAt.permissionAtom(threadRef.environmentId),
+  );
+  const boards = useDesignBoards(threadRef, !historicalTurn);
+  if (historicalTurn) {
+    if (!supported || !canRead)
+      return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
+    return (
+      <HistoricalDesign
+        key={historicalTurn.runId}
+        threadRef={threadRef}
+        turn={historicalTurn}
+        composerDraftTarget={props.composerDraftTarget}
+      />
+    );
+  }
   if (boards === null) return null;
   if (boards.length === 0) {
     return (
@@ -132,6 +157,47 @@ export default function DesignPanel(props: {
       threadRef={props.threadRef}
       boards={boards}
       composerDraftTarget={props.composerDraftTarget}
+      showTimeTravel={supported && canRead && !props.timeTravelOpen}
+    />
+  );
+}
+
+function HistoricalDesign(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly composerDraftTarget: ComposerThreadTarget;
+  readonly turn: TimeTravelTurn;
+}) {
+  const gt = useGT();
+  const { environmentId, threadId } = props.threadRef;
+  const at = DateTime.toEpochMillis(props.turn.completedAt);
+  const load = useEffectEvent(useAtomCommand(serverEnvironment.designBoardsAt));
+  const [boards, setBoards] = useState<ReadonlyArray<DesignBoardSnapshot> | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancel the server read when the scrubber leaves this turn
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(
+      { environmentId, input: { threadId, at: DateTime.makeUnsafe(at) } },
+      { signal: controller.signal },
+    ).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result._tag === "Success") setBoards(result.value);
+      else setFailed(true);
+    });
+    return () => controller.abort();
+  }, [environmentId, threadId, at]);
+
+  if (failed) return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
+  if (!boards) return <Empty size="compact">{gt`Loading design history…`}</Empty>;
+  if (boards.length === 0)
+    return <Empty size="compact">{gt`No boards available for this turn.`}</Empty>;
+  return (
+    <DesignCanvas
+      threadRef={props.threadRef}
+      boards={boards}
+      snapshotIds={new Map(boards.map((board) => [board.id, board.snapshotId]))}
+      composerDraftTarget={props.composerDraftTarget}
     />
   );
 }
@@ -140,8 +206,11 @@ function DesignCanvas(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly composerDraftTarget: ComposerThreadTarget;
+  readonly snapshotIds?: ReadonlyMap<DesignBoardId, number>;
+  readonly showTimeTravel?: boolean;
 }) {
   const { threadRef, boards } = props;
+  const historical = props.snapshotIds !== undefined;
   const gt = useGT();
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   // Null follows `fitView` until the user pans or zooms, so new boards and resizes stay in view.
@@ -170,9 +239,9 @@ function DesignCanvas(props: {
   const editText = useAtomCommand(serverEnvironment.editDesignText, { reportFailure: false });
   const editStyle = useAtomCommand(serverEnvironment.editDesignStyle, { reportFailure: false });
   const removeBoard = useAtomCommand(serverEnvironment.removeDesignBoard, { reportFailure: false });
-  const canWrite = useAtomValue(
-    serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId),
-  );
+  const canWrite =
+    useAtomValue(serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId)) &&
+    !historical;
   const { placed, guides, draggingBoardId, canTidy, tidying, startMove, tidyBoards } =
     useDesignBoardLayout({
       threadRef,
@@ -183,8 +252,9 @@ function DesignCanvas(props: {
 
   const isPreview = previewWidth !== null;
   const canDrag = canWrite && !isPreview;
-  const canPin = useAtomValue(canPinDesignCommentsAtom(threadRef.environmentId));
-  const canEditStyleSets = useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId));
+  const canPin = useAtomValue(canPinDesignCommentsAtom(threadRef.environmentId)) && !historical;
+  const canEditStyleSets =
+    useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId)) && !historical;
   const designComments = useDesignComments(threadRef, placed, canPin);
   const commentNumbersById = commentNumbers(designComments.comments);
   const selectedBoard =
@@ -341,6 +411,7 @@ function DesignCanvas(props: {
         return;
       }
       case "select":
+        if (historical) return;
         if (entry.surface === "fullscreen") {
           if (fullscreenPreviewWidth !== null) return;
           if (message.element === null) {
@@ -774,7 +845,7 @@ function DesignCanvas(props: {
       <div
         className={cn(
           "absolute top-0 left-0 origin-top-left",
-          (panning || draggingBoardId !== null) && "pointer-events-none",
+          (historical || panning || draggingBoardId !== null) && "pointer-events-none",
         )}
         style={
           {
@@ -788,6 +859,7 @@ function DesignCanvas(props: {
             key={board.id}
             environmentId={threadRef.environmentId}
             board={frame}
+            snapshotId={props.snapshotIds?.get(board.id)}
             selected={selection?.boardId === board.id}
             ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board.id))}
             reload={reloads.get(board.id) ?? 0}
@@ -866,31 +938,33 @@ function DesignCanvas(props: {
                 )
               ) : null}
             </div>
-            <span
-              className={cn(
-                "pointer-events-none absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100",
-                label.actionsInside ? "bottom-0.5" : "bottom-full",
-              )}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <DesignBoardHoverActions
-                environmentId={threadRef.environmentId}
-                board={board}
-                canWrite={canWrite && !isPreview}
-                onFullscreen={() => {
-                  setFullscreenSelection(null);
-                  setFullscreenPreviewWidth(previewWidth);
-                  clearSurfaceSizes("fullscreen");
-                  setFullscreenBoardId(board.id);
-                }}
-                onDelete={() => setDeleting(board)}
-                onCode={(target) => requestCode(board, target, null)}
-              />
-            </span>
+            {!historical && (
+              <span
+                className={cn(
+                  "pointer-events-none absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100",
+                  label.actionsInside ? "bottom-0.5" : "bottom-full",
+                )}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <DesignBoardHoverActions
+                  environmentId={threadRef.environmentId}
+                  board={board}
+                  canWrite={canWrite && !isPreview}
+                  onFullscreen={() => {
+                    setFullscreenSelection(null);
+                    setFullscreenPreviewWidth(previewWidth);
+                    clearSurfaceSizes("fullscreen");
+                    setFullscreenBoardId(board.id);
+                  }}
+                  onDelete={() => setDeleting(board)}
+                  onCode={(target) => requestCode(board, target, null)}
+                />
+              </span>
+            )}
           </div>
         );
       })}
-      {showPins && !isPreview && fullscreenBoard === undefined ? (
+      {canPin && showPins && !isPreview && fullscreenBoard === undefined ? (
         <DesignCommentPins
           view={shown}
           boards={placed}
@@ -932,6 +1006,21 @@ function DesignCanvas(props: {
         className="absolute end-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm"
         onPointerDown={(event) => event.stopPropagation()}
       >
+        {props.showTimeTravel ? (
+          <SharedTooltipTrigger
+            label={gt`Time travel`}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={gt`Time travel`}
+                onClick={() => setTimeTravelThread(threadRef)}
+              />
+            }
+          >
+            <HistoryIcon />
+          </SharedTooltipTrigger>
+        ) : null}
         {canPin ? (
           <DesignCommentsMenu
             boards={placed}
@@ -946,7 +1035,9 @@ function DesignCanvas(props: {
         {canEditStyleSets ? (
           <DesignStylesButton threadRef={threadRef} boards={placed} canWrite={canWrite} />
         ) : null}
-        <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+        {canPin || canEditStyleSets || props.showTimeTravel ? (
+          <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
+        ) : null}
         <Button
           size="icon-xs"
           variant="ghost"
@@ -990,15 +1081,19 @@ function DesignCanvas(props: {
             <LayoutGridIcon />
           </SharedTooltipTrigger>
         ) : null}
-        <Separator orientation="vertical" className="mx-0.5 h-4" />
-        <DesignPreviewSizeMenu
-          width={previewWidth}
-          onWidthChange={changePreviewWidth}
-          scope={effectivePreviewScope}
-          canPreviewSelected={canPreviewSelected}
-          onScopeChange={changePreviewScope}
-          side="top"
-        />
+        {!historical && (
+          <>
+            <Separator orientation="vertical" className="mx-0.5 h-4" />
+            <DesignPreviewSizeMenu
+              width={previewWidth}
+              onWidthChange={changePreviewWidth}
+              scope={effectivePreviewScope}
+              canPreviewSelected={canPreviewSelected}
+              onScopeChange={changePreviewScope}
+              side="top"
+            />
+          </>
+        )}
       </div>
       <DeleteBoardDialog
         board={deleting}
@@ -1146,6 +1241,7 @@ interface FrameDocument {
 function DesignBoardFrame(props: {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
+  readonly snapshotId?: number | undefined;
   readonly selected: boolean;
   readonly ownRevisions: ReadonlySet<number> | undefined;
   readonly reload: number;
@@ -1158,6 +1254,7 @@ function DesignBoardFrame(props: {
     _tag: "design-board",
     threadId: board.threadId,
     boardId: board.id,
+    ...(props.snapshotId === undefined ? {} : { snapshotId: props.snapshotId }),
   });
   const [documents, setDocuments] = useState<{
     readonly revision: number;
@@ -1236,6 +1333,7 @@ function DesignBoardFrame(props: {
             src={document.src}
             onLoad={() => promote(document)}
             title={board.title}
+            inert={props.snapshotId !== undefined}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
             className={cn(

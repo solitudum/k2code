@@ -1,5 +1,6 @@
 import type { KeybindingCommand, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { useEffect, useEffectEvent } from "react";
+import { setTimeTravelThread, useDiffPanelSessionStore } from "../../diffPanelStore";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
 import { isElementOfAnyWindow } from "../../lib/ownerWindow";
@@ -112,6 +113,7 @@ interface ChatShortcutsInput {
     readonly modelPickerOpen: boolean;
   };
   readonly threadFindActive: boolean;
+  readonly reviewThreadKey?: string | null;
   /** Takes type-to-focus keys and the composer and branch toolbar chords. */
   readonly composerRef: ComposerHandleRef;
   readonly branchToolbarRef: { readonly current: BranchToolbarHandle | null };
@@ -144,6 +146,19 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       return;
     }
     if (!input.enabled || isCommandPaletteOpen()) return;
+    if (
+      event.key === "Escape" &&
+      !event.isComposing &&
+      !event.defaultPrevented &&
+      input.reviewThreadKey != null &&
+      input.reviewThreadKey === useDiffPanelSessionStore.getState().timeTravelThreadKey &&
+      document.querySelector(OPEN_LAYER) === null
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      setTimeTravelThread(null);
+      return;
+    }
     const inSideChatPane = sideChatOwnerFor(event.target) !== null;
     const terminalFocusOwner = getTerminalFocusOwner();
     if (event.defaultPrevented && terminalFocusOwner === null) return;

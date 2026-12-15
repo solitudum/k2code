@@ -3282,6 +3282,8 @@ export default function ChatView(props: ChatViewProps) {
     scriptKeybindings,
     getShortcutContext,
     threadFindActive: isThreadFindActive,
+    reviewThreadKey:
+      rightPanelOpen && (diffOpen || activeRightPanelKind === "design") ? activeThreadKey : null,
     composerRef,
     branchToolbarRef,
     closeThreadFind: () => {

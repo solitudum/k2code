@@ -244,6 +244,7 @@ export const useDiffPanelStore = create<DiffPanelStoreState>()(
 );
 
 interface DiffPanelSessionStoreState {
+  timeTravelThreadKey: string | null;
   collapsedFileKeysByScopeKey: Record<string, ReadonlySet<string>>;
   // Every file present at a fold change; a file outside it starts folded as the default says.
   knownFileKeysByScopeKey: Record<string, ReadonlySet<string>>;
@@ -261,6 +262,7 @@ interface DiffPanelSessionStoreState {
 // Session-only so folds and the whitespace toggle survive right-panel switches without
 // changing reload defaults.
 export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((set) => ({
+  timeTravelThreadKey: null,
   collapsedFileKeysByScopeKey: {},
   knownFileKeysByScopeKey: {},
   updateCollapsedFileKeys: (scopeKey, fileKeys, defaults, update) =>
@@ -284,6 +286,16 @@ export const useDiffPanelSessionStore = create<DiffPanelSessionStoreState>()((se
   ignoreWhitespace: null,
   setIgnoreWhitespace: (ignoreWhitespace) => set({ ignoreWhitespace }),
 }));
+
+export function setTimeTravelThread(ref: ScopedThreadRef | null) {
+  if (ref) {
+    const store = useDiffPanelStore.getState();
+    const current = selectThreadDiffPanelSelection(store.byThreadKey, ref);
+    if (current.kind !== "branch" && current.kind !== "unstaged")
+      store.selectGitScope(ref, "branch");
+  }
+  useDiffPanelSessionStore.setState({ timeTravelThreadKey: ref ? scopedThreadKey(ref) : null });
+}
 
 export function selectThreadDiffPanelSelection(
   byThreadKey: Record<string, DiffPanelSelection>,

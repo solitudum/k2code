@@ -6,7 +6,7 @@ import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 
-type DesignCapability = "design" | "designComments" | "designStyleSetEditing";
+type DesignCapability = "design" | "designHistory" | "designComments" | "designStyleSetEditing";
 
 const servesAtom = (capability: DesignCapability) =>
   Atom.family((environmentId: EnvironmentId) =>
@@ -19,6 +19,7 @@ const servesAtom = (capability: DesignCapability) =>
 
 /** Whether `environmentId` keeps design canvases; older servers have none. */
 export const canDesignAtom = servesAtom("design");
+export const canViewDesignHistoryAtom = servesAtom("designHistory");
 export const canPinDesignCommentsAtom = servesAtom("designComments");
 export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
 

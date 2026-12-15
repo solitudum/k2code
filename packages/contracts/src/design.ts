@@ -56,6 +56,18 @@ export const DesignBoard = Schema.Struct({
 });
 export type DesignBoard = typeof DesignBoard.Type;
 
+export const DesignBoardsAtInput = Schema.Struct({
+  threadId: ThreadId,
+  at: Schema.DateTimeUtcFromString,
+});
+export type DesignBoardsAtInput = typeof DesignBoardsAtInput.Type;
+
+export const DesignBoardSnapshot = Schema.Struct({
+  ...DesignBoard.fields,
+  snapshotId: PositiveInt,
+});
+export type DesignBoardSnapshot = typeof DesignBoardSnapshot.Type;
+
 const styleSetContent = {
   name: DesignStyleSetName,
   css: Schema.String.check(Schema.isMaxLength(DESIGN_BOARD_HTML_MAX_CHARS)),
