@@ -23707,5 +23707,17 @@
   "18163ec05e631fe0": "Personalizado…",
   "e6af27366c8d4249": "Todos los tableros",
   "c8b227569157d467": "Tablero seleccionado",
-  "3fe100b99f4c6cef": "Aplicar"
+  "3fe100b99f4c6cef": "Aplicar",
+  "85bc2142d8e04edb": "Viaje en el tiempo",
+  "cd6106c492006349": "No hay diff disponible para este turno.",
+  "bc84286bfe3daca1": ["Turno ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Ahora",
+  "1e6b74c8cfc12cec": "Aún no hay turnos completados.",
+  "c644fe25bcf2de90": "Turno completado",
+  "a9f50960db3b73b2": "Mostrar diff",
+  "5622e4b2bc9f993e": "Volver a ahora",
+  "09104d2759316a49": "Cerrar viaje en el tiempo",
+  "a69363c17cbb8783": "El historial de diseño no está disponible.",
+  "091b608290392f2c": "Cargando historial de diseño…",
+  "dc2159cb594c659b": "No hay tableros disponibles para este turno."
 }

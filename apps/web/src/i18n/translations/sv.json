@@ -23549,5 +23549,17 @@
   "18163ec05e631fe0": "Anpassat…",
   "e6af27366c8d4249": "Alla tavlor",
   "c8b227569157d467": "Markerad tavla",
-  "3fe100b99f4c6cef": "Tillämpa"
+  "3fe100b99f4c6cef": "Tillämpa",
+  "85bc2142d8e04edb": "Tidsresa",
+  "cd6106c492006349": "Ingen diff finns för den här omgången.",
+  "bc84286bfe3daca1": ["Omgång ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Nu",
+  "1e6b74c8cfc12cec": "Inga avslutade omgångar ännu.",
+  "c644fe25bcf2de90": "Avslutad omgång",
+  "a9f50960db3b73b2": "Visa diff",
+  "5622e4b2bc9f993e": "Tillbaka till nu",
+  "09104d2759316a49": "Stäng tidsresa",
+  "a69363c17cbb8783": "Designhistoriken är inte tillgänglig.",
+  "091b608290392f2c": "Läser in designhistorik…",
+  "dc2159cb594c659b": "Inga tavlor finns för den här omgången."
 }
