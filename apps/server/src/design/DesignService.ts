@@ -375,7 +375,11 @@ const make = Effect.gen(function* () {
       const set = { name, css, svg, revision: (current ?? 0) + 1, updatedAt: yield* nowIso };
       const boards = yield* store.saveStyleSet(threadId, set);
       for (const board of boards) yield* PubSub.publish(changes, { type: "upsert", board });
-      return { set: { ...set, boardIds: boards.map((board) => board.id) }, boards };
+      return {
+        set: { ...set, boardIds: boards.map((board) => board.id) },
+        boards,
+        codeSync: yield* store.getCodeSync(threadId),
+      };
     },
     writes.withPermits(1),
   );

@@ -73,7 +73,12 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
         };
       }
       const stored = yield* design.read(threadId, input.boardId).pipe(Effect.mapError(refused));
-      return { board: summary(stored.board), html: stored.html };
+      const codeSync = yield* design.getCodeSync(threadId).pipe(Effect.mapError(refused));
+      return {
+        board: summary(stored.board),
+        html: stored.html,
+        ...(codeSync ? { codeSyncNote: DesignService.DESIGN_CODE_SYNC_NOTE } : {}),
+      };
     }),
   ),
 });

@@ -550,12 +550,9 @@ describe("DesignService", () => {
         const design = yield* DesignService.DesignService;
         const store = yield* DesignStore.DesignStore;
         const otherId = ThreadId.make("thread:design-code-sync-other");
-        yield* design.saveStyleSet({
-          threadId,
-          name: "brand",
-          css: ":root{--brand:#2563eb}",
-          svg: "",
-        });
+        const saveBrand = (css: string, baseRevision?: number) =>
+          design.saveStyleSet({ threadId, name: "brand", css, svg: "", baseRevision });
+        expect((yield* saveBrand(":root{--brand:#2563eb}")).codeSync).toBe(false);
 
         expect(yield* design.getCodeSync(threadId)).toBe(false);
         expect((yield* design.listStyleSets({ threadId })).codeSync).toBe(false);
@@ -571,6 +568,7 @@ describe("DesignService", () => {
         expect((yield* design.readStyleSet(threadId, "brand")).codeSyncNote).toBe(
           DesignService.DESIGN_CODE_SYNC_NOTE,
         );
+        expect((yield* saveBrand(":root{--brand:#16a34a}", 1)).codeSync).toBe(true);
 
         expect(yield* design.getCodeSync(otherId)).toBe(false);
         expect("codeSyncNote" in (yield* design.describeCanvas(otherId))).toBe(false);

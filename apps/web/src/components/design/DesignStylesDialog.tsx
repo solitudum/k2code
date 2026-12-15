@@ -223,7 +223,7 @@ function DesignStyles(props: {
             <Switch
               size="sm"
               checked={codeSync}
-              disabled={!props.canWrite || togglingSync}
+              disabled={!props.canWrite || togglingSync || saving}
               onCheckedChange={(checked) => void toggleCodeSync(checked)}
             />
             <span className="flex min-w-0 flex-col">
@@ -311,7 +311,9 @@ function DesignStyles(props: {
     if (result._tag === "Success") {
       replace(result.value.set);
       discard();
-      if (canCodeSync && codeSync && nextCss !== previousCss) {
+      const syncOn = result.value.codeSync ?? codeSync;
+      setCodeSync(syncOn);
+      if (canCodeSync && syncOn && nextCss !== previousCss) {
         props.onAttachRequest(
           styleSyncCodeRequest({
             name: result.value.set.name,
@@ -445,7 +447,10 @@ function DesignStyles(props: {
           <Button variant="ghost" disabled={!dirty || saving} onClick={discard}>
             {gt`Discard`}
           </Button>
-          <Button disabled={!dirty || stale || saving} onClick={() => void submit()}>
+          <Button
+            disabled={!dirty || stale || saving || togglingSync}
+            onClick={() => void submit()}
+          >
             {saving ? <Spinner /> : null}
             {gt`Save styles`}
           </Button>

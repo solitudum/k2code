@@ -87,6 +87,8 @@ export type DesignListStyleSetsResult = typeof DesignListStyleSetsResult.Type;
 export const DesignSaveStyleSetResult = Schema.Struct({
   set: DesignStyleSet,
   boards: Schema.Array(DesignBoard),
+  /** The thread's code sync setting when the set was saved; absent from older servers. */
+  codeSync: Schema.optional(Schema.Boolean),
 });
 export type DesignSaveStyleSetResult = typeof DesignSaveStyleSetResult.Type;
 
