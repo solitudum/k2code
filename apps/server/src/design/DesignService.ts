@@ -2,14 +2,22 @@
 import {
   DESIGN_BOARD_HTML_MAX_CHARS,
   DESIGN_BOARDS_PER_THREAD,
+  DesignAddCommentInput,
   type DesignBoard,
   DesignBoardId,
+  type DesignComment,
+  type DesignCommentId,
   type DesignEditStyleInput,
   type DesignEditTextInput,
   DesignError,
+  type DesignListCommentsResult,
+  type DesignListStyleSetsResult,
   type DesignMoveBoardInput,
   type DesignRemoveBoardInput,
+  type DesignRemoveCommentInput,
   type DesignSaveStyleSetInput,
+  type DesignSaveStyleSetResult,
+  type DesignSetCommentStatusInput,
   type DesignStyleSet,
   DesignStyleSetName,
   type DesignThreadEvent,
@@ -38,6 +46,9 @@ import {
 } from "./designHtml.ts";
 import * as DesignStore from "./DesignStore.ts";
 
+const COMMENTS_PER_BOARD = 200;
+const decodeCommentInput = Schema.decodeUnknownEffect(DesignAddCommentInput);
+
 type Change =
   | { readonly type: "upsert"; readonly board: DesignBoard }
   | { readonly type: "remove"; readonly threadId: ThreadId; readonly boardId: DesignBoardId };
@@ -55,12 +66,14 @@ export interface DesignWriteInput {
   readonly x?: number | undefined;
   readonly y?: number | undefined;
   readonly baseRevision?: number | undefined;
+  readonly resolveComments?: ReadonlyArray<DesignCommentId> | undefined;
 }
 
 export interface DesignEditInput {
   readonly threadId: ThreadId;
   readonly boardId: DesignBoardId;
   readonly baseRevision: number;
+  readonly resolveComments?: ReadonlyArray<DesignCommentId> | undefined;
   readonly edits: ReadonlyArray<{ readonly oldText: string; readonly newText: string }>;
 }
 
@@ -92,6 +105,7 @@ export interface DesignServiceShape {
     {
       readonly boards: ReadonlyArray<DesignBoard>;
       readonly sets: ReadonlyArray<ReturnType<typeof styleSetSummary>>;
+      readonly comments: ReadonlyArray<DesignStore.OpenComment>;
     },
     DesignError
   >;
@@ -102,12 +116,20 @@ export interface DesignServiceShape {
     { readonly css: string; readonly svg: string; readonly revision: number },
     DesignError
   >;
+  readonly listStyleSets: (
+    input: DesignThreadInput,
+  ) => Effect.Effect<DesignListStyleSetsResult, DesignError>;
   readonly saveStyleSet: (
     input: DesignSaveStyleSetInput,
-  ) => Effect.Effect<
-    { readonly set: DesignStyleSet; readonly boards: ReadonlyArray<DesignBoard> },
-    DesignError
-  >;
+  ) => Effect.Effect<DesignSaveStyleSetResult, DesignError>;
+  readonly listComments: (
+    input: DesignThreadInput,
+  ) => Effect.Effect<DesignListCommentsResult, DesignError>;
+  readonly addComment: (input: DesignAddCommentInput) => Effect.Effect<DesignComment, DesignError>;
+  readonly setCommentStatus: (
+    input: DesignSetCommentStatusInput,
+  ) => Effect.Effect<DesignComment, DesignError>;
+  readonly removeComment: (input: DesignRemoveCommentInput) => Effect.Effect<void, DesignError>;
   /** Creates or copies a board, or replaces one at `baseRevision`. */
   readonly write: (input: DesignWriteInput) => Effect.Effect<DesignBoard, DesignError>;
   /** Replaces snippets of a board's HTML, each found exactly once, at `baseRevision`. */
@@ -214,8 +236,11 @@ const make = Effect.gen(function* () {
     return stored;
   });
 
-  const save = Effect.fn("DesignService.save")(function* (stored: DesignStore.StoredBoard) {
-    yield* store.put(stored);
+  const save = Effect.fn("DesignService.save")(function* (
+    stored: DesignStore.StoredBoard,
+    resolveComments?: ReadonlyArray<DesignCommentId>,
+  ) {
+    yield* store.put(stored, resolveComments);
     yield* PubSub.publish(changes, { type: "upsert", board: stored.board });
     return stored.board;
   });
@@ -224,16 +249,24 @@ const make = Effect.gen(function* () {
     threadId: ThreadId,
     boardId: DesignBoardId,
     change: (stored: DesignStore.StoredBoard) => Effect.Effect<string, DesignError>,
+    resolveComments?: ReadonlyArray<DesignCommentId>,
   ) =>
     writes.withPermits(1)(
       Effect.gen(function* () {
         const stored = yield* load(threadId, boardId);
         const html = yield* change(stored);
         yield* checkSize(html);
-        return yield* save({
-          board: { ...stored.board, revision: stored.board.revision + 1, updatedAt: yield* nowIso },
-          html,
-        });
+        return yield* save(
+          {
+            board: {
+              ...stored.board,
+              revision: stored.board.revision + 1,
+              updatedAt: yield* nowIso,
+            },
+            html,
+          },
+          resolveComments,
+        );
       }),
     );
 
@@ -253,7 +286,15 @@ const make = Effect.gen(function* () {
   const describeCanvas = Effect.fn("DesignService.describeCanvas")(function* (threadId: ThreadId) {
     const boards = yield* store.listThread(threadId);
     const sets = yield* setsWithBoards(threadId, boards);
-    return { boards, sets: sets.map(styleSetSummary) };
+    const comments = yield* store.listOpenComments(threadId);
+    return { boards, sets: sets.map(styleSetSummary), comments };
+  });
+
+  const listStyleSets: DesignServiceShape["listStyleSets"] = Effect.fn(
+    "DesignService.listStyleSets",
+  )(function* ({ threadId }) {
+    const boards = yield* store.listThread(threadId);
+    return { sets: yield* setsWithBoards(threadId, boards) };
   });
 
   const readStyleSet: DesignServiceShape["readStyleSet"] = Effect.fn("DesignService.readStyleSet")(
@@ -296,6 +337,59 @@ const make = Effect.gen(function* () {
     },
     writes.withPermits(1),
   );
+
+  const listComments: DesignServiceShape["listComments"] = Effect.fn("DesignService.listComments")(
+    function* ({ threadId }) {
+      return { comments: yield* store.listComments(threadId) };
+    },
+  );
+
+  const addComment: DesignServiceShape["addComment"] = Effect.fn("DesignService.addComment")(
+    function* (input) {
+      const fields = yield* decodeCommentInput(input).pipe(
+        Effect.mapError(
+          () =>
+            new DesignError({
+              problem: "Invalid design comment. Check its anchor, element and text.",
+            }),
+        ),
+      );
+      const count = yield* store.commentCount(fields.threadId, fields.boardId);
+      if (count === undefined) {
+        return yield* new DesignError({ problem: `This thread has no board "${fields.boardId}".` });
+      }
+      if (count >= COMMENTS_PER_BOARD) {
+        return yield* new DesignError({
+          problem: `A board holds at most ${COMMENTS_PER_BOARD} comments. Remove a comment before adding another.`,
+        });
+      }
+      const now = yield* nowIso;
+      const comment: DesignComment = {
+        ...fields,
+        id: yield* random.uuidV4(),
+        status: "open",
+        createdAt: now,
+        updatedAt: now,
+        resolvedAt: null,
+        resolvedBy: null,
+      };
+      yield* store.addComment(comment);
+      return comment;
+    },
+    writes.withPermits(1),
+  );
+
+  const setCommentStatus: DesignServiceShape["setCommentStatus"] = Effect.fn(
+    "DesignService.setCommentStatus",
+  )(function* (input) {
+    return yield* store.setCommentStatus(input, yield* nowIso);
+  }, writes.withPermits(1));
+
+  const removeComment: DesignServiceShape["removeComment"] = Effect.fn(
+    "DesignService.removeComment",
+  )(function* (input) {
+    yield* store.removeComment(input);
+  }, writes.withPermits(1));
 
   const subscribeThread: DesignServiceShape["subscribeThread"] = (input) =>
     Stream.unwrap(
@@ -373,29 +467,36 @@ const make = Effect.gen(function* () {
       MIN_BOARD_GAP,
     );
     const now = yield* nowIso;
-    return yield* save({
-      board: {
-        id: boardId ?? freeBoardId(input.title, boards),
-        threadId,
-        title: input.title,
-        ...(styleSet === undefined ? {} : { styleSet }),
-        x: position.x,
-        y: position.y,
-        width,
-        height,
-        revision: (existing?.revision ?? 0) + 1,
-        createdAt: existing?.createdAt ?? now,
-        updatedAt: now,
+    return yield* save(
+      {
+        board: {
+          id: boardId ?? freeBoardId(input.title, boards),
+          threadId,
+          title: input.title,
+          ...(styleSet === undefined ? {} : { styleSet }),
+          x: position.x,
+          y: position.y,
+          width,
+          height,
+          revision: (existing?.revision ?? 0) + 1,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        },
+        html,
       },
-      html,
-    });
+      input.resolveComments,
+    );
   }, writes.withPermits(1));
 
   const edit: DesignServiceShape["edit"] = Effect.fn("DesignService.edit")(function* (input) {
-    return yield* revise(input.threadId, input.boardId, ({ board, html }) =>
-      board.revision === input.baseRevision
-        ? applyEdits(html, input.edits)
-        : Effect.fail(staleRevision(board, input.baseRevision)),
+    return yield* revise(
+      input.threadId,
+      input.boardId,
+      ({ board, html }) =>
+        board.revision === input.baseRevision
+          ? applyEdits(html, input.edits)
+          : Effect.fail(staleRevision(board, input.baseRevision)),
+      input.resolveComments,
     );
   });
 
@@ -505,7 +606,12 @@ const make = Effect.gen(function* () {
     read: load,
     describeCanvas,
     readStyleSet,
+    listStyleSets,
     saveStyleSet,
+    listComments,
+    addComment,
+    setCommentStatus,
+    removeComment,
     write,
     edit,
     editText,

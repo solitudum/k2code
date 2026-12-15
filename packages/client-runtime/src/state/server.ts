@@ -2649,6 +2649,30 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:design:edit-style",
       tag: WS_METHODS.designEditStyle,
     }),
+    listDesignStyleSets: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:list-style-sets",
+      tag: WS_METHODS.designListStyleSets,
+    }),
+    saveDesignStyleSet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:save-style-set",
+      tag: WS_METHODS.designSaveStyleSet,
+    }),
+    listDesignComments: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:list-comments",
+      tag: WS_METHODS.designListComments,
+    }),
+    addDesignComment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:add-comment",
+      tag: WS_METHODS.designAddComment,
+    }),
+    setDesignCommentStatus: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:set-comment-status",
+      tag: WS_METHODS.designSetCommentStatus,
+    }),
+    removeDesignComment: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:remove-comment",
+      tag: WS_METHODS.designRemoveComment,
+    }),
     moveDesignBoard: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:move-board",
       tag: WS_METHODS.designMoveBoard,

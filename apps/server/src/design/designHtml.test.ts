@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { replaceElementStyle, replaceElementText, serveBoard } from "./designHtml.ts";
+import {
+  boardContentSecurityPolicy,
+  replaceElementStyle,
+  replaceElementText,
+  serveBoard,
+} from "./designHtml.ts";
 
 const servedId = (served: string, tag: string) =>
   new RegExp(`<${tag}\\b[^>]*\\sdata-k2-id="(\\d+)"`).exec(served)?.[1] ?? "none";
@@ -82,6 +87,19 @@ describe("design board HTML", () => {
     });
   });
 
+  it("drops comments instead of splitting or naming declarations with them", () => {
+    expect(
+      replaceElementStyle('<p style="/* a;b */ color: red">hi</p>', "0", [
+        { property: "color", value: "blue" },
+      ]),
+    ).toEqual({ ok: true, source: '<p style="color: blue">hi</p>' });
+    expect(
+      replaceElementStyle("<p style=\"/* note */ color: red; content: '/* kept */'\">hi</p>", "0", [
+        { property: "color", value: null },
+      ]),
+    ).toEqual({ ok: true, source: "<p style=\"content: '/* kept */'\">hi</p>" });
+  });
+
   it("removes only the attribute when its last declaration is cleared", () => {
     const source = '<p class=x style="color: red" lang=en>Hi</p>';
     expect(replaceElementStyle(source, "0", [{ property: "color", value: null }])).toEqual({
@@ -126,6 +144,9 @@ describe("design board HTML", () => {
     expect(served).not.toContain("http-equiv");
     expect(served).not.toContain('data-k2-id="7"');
     expect(served.startsWith("<!DOCTYPE html>")).toBe(true);
-    expect(served).toContain('<script nonce="abc">');
+    const script = /<script nonce="abc">([\s\S]*?)<\/script>/.exec(served)?.[1];
+    expect(script).toBeDefined();
+    expect(() => new Function(script!)).not.toThrow();
+    expect(boardContentSecurityPolicy("abc")).toContain("script-src 'nonce-abc'");
   });
 });
