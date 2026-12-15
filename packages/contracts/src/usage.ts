@@ -85,6 +85,12 @@ export const ThreadUsageNode = Schema.Struct({
   createdAt: IsoDateTime,
   /** This thread's own turns only. */
   totals: ThreadUsageTotals,
+  /** The same turns split by the model each one ran on; null when unknown or mixed. */
+  byModel: Schema.Array(
+    Schema.Struct({ model: Schema.NullOr(TrimmedNonEmptyString), totals: ThreadUsageTotals }),
+  ),
+  /** Tool calls across all of this thread's turns. */
+  toolCalls: Schema.Array(Schema.Struct({ name: Schema.String, count: PositiveInt })),
 });
 export type ThreadUsageNode = typeof ThreadUsageNode.Type;
 

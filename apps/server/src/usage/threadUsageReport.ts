@@ -4,6 +4,7 @@ import {
   type ProviderDriverKind,
   type ProviderTurnId,
   type ServerSettings,
+  type ThreadId,
   type ThreadUsageNode,
   type ThreadUsageReport,
   ThreadUsageReportError,
@@ -93,6 +94,15 @@ function addTurn(totals: MutableTotals, turn: ThreadUsageTurn) {
       outputTokens: (totals.otherUsage?.outputTokens ?? 0) + turn.otherUsage.outputTokens,
     };
   }
+}
+
+function countTools(tools: ReadonlyArray<{ readonly name: string; readonly count: number }>) {
+  const counts = new Map<string, number>();
+  for (const tool of tools) {
+    const name = resolveT3McpToolId(tool.name) ?? tool.name;
+    counts.set(name, (counts.get(name) ?? 0) + tool.count);
+  }
+  return Array.from(counts, ([name, count]) => ({ name, count }));
 }
 
 const unpriced = { costUsd: null, costSource: "unpriced" } as const;
@@ -198,7 +208,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
       if (threads.length > MAX_NODES)
         return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
 
-      const nodes: Omit<ThreadUsageNode, "models" | "totals">[] = [];
+      const nodes: Omit<ThreadUsageNode, "models" | "totals" | "byModel" | "toolCalls">[] = [];
       const loops = new Map<string, CrossReviewLoop | null>();
       for (const { relationship, native, ...node } of threads) {
         const main = node.threadId === threadId;
@@ -249,9 +259,20 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         GROUP BY provider_turn_id, name
         LIMIT ${MAX_TOOL_GROUPS + 1}
       `;
-      if (tools.length > MAX_TOOL_GROUPS)
+      const threadTools = yield* sql<{ threadId: ThreadId; name: string; count: number }>`
+        SELECT thread_id AS threadId,
+          CASE WHEN type = 'dynamic_tool'
+            THEN COALESCE(substr(json_extract(payload_json, '$.toolName'), 1, 256), type)
+            ELSE type END AS name, COUNT(*) AS count
+        FROM orchestration_v2_projection_turn_items
+        WHERE thread_id IN (SELECT value FROM json_each(${encodeIds(threads.map((t) => t.threadId))}))
+          AND type IN ('dynamic_tool', 'command_execution', 'file_change', 'file_search', 'web_search')
+        GROUP BY thread_id, name
+        LIMIT ${MAX_TOOL_GROUPS + 1}
+      `;
+      if (tools.length > MAX_TOOL_GROUPS || threadTools.length > MAX_TOOL_GROUPS)
         return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
-      return { nodes, rows, tools };
+      return { nodes, rows, tools, threadTools };
     },
     sql.withTransaction,
     NodeSqliteClient.readOnly,
@@ -263,7 +284,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
     rates: RateTable,
   ): Effect.fn.Return<ThreadUsageReport, ThreadUsageReportError> {
     const { threadId, turnOffset = 0 } = input;
-    const { nodes, rows, tools } = yield* readRows(input).pipe(
+    const { nodes, rows, tools, threadTools } = yield* readRows(input).pipe(
       Effect.mapError((cause) =>
         cause._tag === "ThreadUsageReportError"
           ? cause
@@ -271,12 +292,14 @@ export const makeThreadUsageReader = Effect.gen(function* () {
       ),
     );
     const toolsByTurn = Map.groupBy(tools, (tool) => tool.providerTurnId);
+    const toolsByThread = Map.groupBy(threadTools, (tool) => tool.threadId);
     const byThread = new Map(
       nodes.map((node) => [
         node.threadId,
         {
           totals: emptyTotals(),
           models: new Set<string>(),
+          byModel: new Map<string | null, MutableTotals>(),
         },
       ]),
     );
@@ -298,15 +321,6 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         row.driver ??
         (row.providerInstanceId && settings.providerInstances[row.providerInstanceId]?.driver) ??
         null;
-      const counts = new Map<string, number>();
-      for (const tool of toolsByTurn.get(row.providerTurnId) ?? []) {
-        // Only Bash projects to command_execution in the Claude adapter.
-        const name =
-          driver === "claudeAgent" && tool.name === "command_execution"
-            ? "Bash"
-            : (resolveT3McpToolId(tool.name) ?? tool.name);
-        counts.set(name, (counts.get(name) ?? 0) + tool.count);
-      }
       const turn: ThreadUsageTurn = {
         ...row,
         driver,
@@ -320,9 +334,12 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         reasoningTokens: usage?.reasoningTokens,
         otherUsage: usage?.otherUsage,
         ...price(driver, model, selection, usage),
-        toolCalls: Array.from(counts, ([name, count]) => ({ name, count })),
+        toolCalls: countTools(toolsByTurn.get(row.providerTurnId) ?? []),
       };
       addTurn(node.totals, turn);
+      const modelTotals = node.byModel.get(model) ?? emptyTotals();
+      node.byModel.set(model, modelTotals);
+      addTurn(modelTotals, turn);
       addTurn(totals, turn);
       if (index >= turnOffset && index < turnOffset + PAGE_SIZE) turns.push(turn);
     }
@@ -330,12 +347,15 @@ export const makeThreadUsageReader = Effect.gen(function* () {
       threadId,
       nodes: nodes.map((node) => {
         const data = byThread.get(node.threadId)!;
+        const driver =
+          node.driver ?? settings.providerInstances[node.providerInstanceId]?.driver ?? null;
         return {
           ...node,
-          driver:
-            node.driver ?? settings.providerInstances[node.providerInstanceId]?.driver ?? null,
+          driver,
           models: [...data.models],
           totals: data.totals,
+          byModel: Array.from(data.byModel, ([model, totals]) => ({ model, totals })),
+          toolCalls: countTools(toolsByThread.get(node.threadId) ?? []),
         };
       }),
       turns,

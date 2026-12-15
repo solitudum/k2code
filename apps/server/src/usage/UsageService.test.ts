@@ -584,6 +584,9 @@ describe("UsageService", () => {
             VALUES (${tool}, 'child', 'child', 1, 'dynamic_tool', 'completed', ${at},
               ${encodeUnknownJsonString({ toolName: tool })})`;
           }
+          yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+          (turn_item_id, thread_id, provider_turn_id, ordinal, type, status, updated_at, payload_json)
+          VALUES ('shell', 'child', 'child', 2, 'command_execution', 'completed', ${at}, '{}')`;
           const report = yield* service.threadUsageReport({ threadId: main });
           assert.deepEqual(
             report.nodes.map((n) => [n.threadId, n.parentThreadId, n.role, n.label]),
@@ -603,7 +606,18 @@ describe("UsageService", () => {
             costUsd: null,
           });
           const child = report.turns.find((turn) => turn.threadId === "child")!;
-          assert.deepEqual(child.toolCalls, [{ name: "design_write", count: 2 }]);
+          assert.sameDeepMembers(
+            [...child.toolCalls],
+            [
+              { name: "design_write", count: 2 },
+              { name: "command_execution", count: 1 },
+            ],
+          );
+          assert.sameDeepMembers([...(report.nodes[1]?.toolCalls ?? [])], [...child.toolCalls]);
+          assert.deepEqual(
+            report.nodes[1]?.byModel.map(({ model, totals }) => [model, totals.turnCount]),
+            [[null, 1]],
+          );
           assert.isUndefined(child.inputTokens);
           assert.strictEqual(child.outputTokens, 0);
           const missing = report.turns.find((turn) => turn.threadId === reviewer)!;
@@ -656,6 +670,9 @@ describe("UsageService", () => {
           assert.closeTo(turn.costUsd!, expected, 1e-12);
           assert.strictEqual(report.totals.costUsd, turn.costUsd);
           assert.strictEqual(report.nodes[0]?.totals.costUsd, turn.costUsd);
+          assert.deepEqual(report.nodes[0]?.byModel, [
+            { model: "executed", totals: report.totals },
+          ]);
         }).pipe(
           Effect.provide(
             layerService({
