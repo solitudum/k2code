@@ -46,7 +46,6 @@ export function useDesignComments(
   const refresh = useEffectEvent(
     async (environment: typeof environmentId, thread: typeof threadId) => {
       const id = ++request.current;
-      if (!enabled) return;
       const result = await list({ environmentId: environment, input: { threadId: thread } });
       if (id !== request.current || result._tag !== "Success") return;
       setComments(result.value.comments);
@@ -56,10 +55,11 @@ export function useDesignComments(
   const revisions = boards.map((board) => `${board.id}:${board.revision}`).join(",");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- comments live on the server
   useEffect(() => {
-    void refresh(environmentId, threadId);
+    if (enabled) void refresh(environmentId, threadId);
   }, [
     environmentId,
     threadId,
+    enabled,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new board revision means the agent may have resolved some
     revisions,
   ]);
