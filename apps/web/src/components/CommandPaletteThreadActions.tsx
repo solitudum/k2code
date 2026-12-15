@@ -1,6 +1,7 @@
 import type { ContextMenuItem, KeybindingCommand, ScopedThreadRef } from "@t3tools/contracts";
 import {
   ArchiveIcon,
+  ChartColumnIcon,
   CheckIcon,
   CircleCheckIcon,
   ClockIcon,
@@ -38,6 +39,7 @@ const ICONS: Record<string, LucideIcon> = {
   "list-tree": ListTreeIcon,
   ungroup: UngroupIcon,
   archive: ArchiveIcon,
+  "chart-column": ChartColumnIcon,
   "circle-check": CircleCheckIcon,
   clock: ClockIcon,
   copy: CopyIcon,

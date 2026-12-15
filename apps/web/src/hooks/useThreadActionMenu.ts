@@ -9,6 +9,10 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
+  openThreadUsageDialog,
+  readCanViewThreadUsage,
+} from "../components/usage/threadUsageDialogState";
+import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
   settlePromise,
@@ -179,6 +183,7 @@ export function useThreadActionMenu(input: {
         threadCanStartHandoff(thread.handoff) && readCanMoveThreads(threadRef.environmentId),
       canCrossReview: crossReviewable(thread) && readCanCrossReview(threadRef.environmentId),
       canFullAudit: crossReviewable(thread) && readCanFullAudit(threadRef.environmentId),
+      canViewUsage: readCanViewThreadUsage(threadRef.environmentId),
       canTurnIntoProject: canTurnThreadIntoProject(threadRef),
     });
     const run = async (action: ThreadActionMenuId) => {
@@ -325,6 +330,9 @@ export function useThreadActionMenu(input: {
           return;
         case "share-guest":
           openGuestShareDialog(threadRef);
+          return;
+        case "usage":
+          openThreadUsageDialog(threadRef);
           return;
         case "turn-into-project": {
           const result = await turnThreadIntoProject(threadRef);

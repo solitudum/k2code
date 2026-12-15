@@ -27,6 +27,7 @@ export type ThreadActionMenuId =
   | "mark-unread"
   | "cross-review"
   | "full-audit"
+  | "usage"
   | "share-guest"
   | "move-workspace"
   | "continue-elsewhere"
@@ -142,6 +143,8 @@ export interface ThreadActionMenuState {
   readonly canCrossReview?: boolean;
   /** The thread's machine also runs full audits, cross-reviews of the whole project. */
   readonly canFullAudit?: boolean;
+  /** This client may read the thread's token usage. */
+  readonly canViewUsage?: boolean;
   /** Guest links need their own grant, so the caller checks it instead of `canOperate`. */
   readonly canShareWithGuest?: boolean;
   /** The thread's machine offers links, this client may move threads, and no move is under way. */
@@ -160,6 +163,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "project-settings",
     "mark-unread",
     "share-guest",
+    "usage",
     "copy",
     "copy-path",
     "copy-branch",
@@ -338,6 +342,9 @@ export function buildThreadActionMenuItems(
       : []),
     ...(state.canFullAudit
       ? [{ id: "full-audit" as const, label: resolve(msg("Full audit…")), icon: "shield-check" }]
+      : []),
+    ...(state.canViewUsage
+      ? [{ id: "usage" as const, label: resolve(msg("Thread usage")), icon: "chart-column" }]
       : []),
     ...(state.canShareWithGuest
       ? [{ id: "share-guest" as const, label: resolve(msg("Share with guest")), icon: "user-plus" }]
