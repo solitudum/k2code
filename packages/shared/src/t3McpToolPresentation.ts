@@ -473,6 +473,7 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   design_write: tool(["Draw", "Drawing", "Drew", "a design board"], "design"),
   design_edit: tool(["Edit", "Editing", "Edited", "a design board"], "design"),
   design_read: tool(["Read", "Reading", "Read", "the design canvas"], "design"),
+  design_shared: tool(["Update", "Updating", "Updated", "shared styles and icons"], "design"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
 };
 

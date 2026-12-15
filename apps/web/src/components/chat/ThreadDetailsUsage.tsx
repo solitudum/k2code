@@ -2,6 +2,7 @@ import {
   AuthProvidersManageScope,
   type EnvironmentId,
   type ProviderInstanceId,
+  type ScopedThreadRef,
   type ServerProvider,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
@@ -32,6 +33,7 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
+import { openThreadUsageDialog } from "../usage/threadUsageDialogState";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
@@ -210,8 +212,14 @@ function UsageAccessRow({
   );
 }
 
-/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
-export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
+/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. With a thread whose usage this client may read, the row opens it. */
+export function ThreadDetailsContext({
+  usage,
+  threadRef,
+}: {
+  readonly usage: ContextWindowSnapshot;
+  readonly threadRef: ScopedThreadRef | null;
+}) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -241,6 +249,7 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
           muted
+          onOpen={threadRef ? () => openThreadUsageDialog(threadRef) : undefined}
           value={
             maxTokens !== null
               ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, formattingLocale)}`
@@ -391,7 +400,7 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
   );
 }
 
-/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page. */
+/** One label, hairline, and value row; the whole row opens the details tooltip. With `opensUsage` it links to the usage page; with `onOpen` it is a button. */
 export function UsageRow({
   label,
   fill,
@@ -403,6 +412,7 @@ export function UsageRow({
   tooltip,
   muted = false,
   opensUsage = false,
+  onOpen,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -417,6 +427,7 @@ export function UsageRow({
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  readonly onOpen?: (() => void) | undefined;
 }) {
   const gt = useGT();
   const descriptionId = useId();
@@ -425,8 +436,8 @@ export function UsageRow({
     "aria-describedby": description.length > 0 ? descriptionId : undefined,
     className: cn(
       "col-span-3 grid h-6 grid-cols-subgrid items-center rounded-lg px-2.5 outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-popup-open:bg-black/[0.035] dark:hover:bg-white/[0.08] dark:data-popup-open:bg-white/[0.08]",
-      opensUsage
-        ? "group cursor-pointer active:bg-black/[0.06] dark:active:bg-white/[0.12]"
+      opensUsage || onOpen
+        ? "group cursor-pointer text-start active:bg-black/[0.06] dark:active:bg-white/[0.12]"
         : "cursor-default",
     ),
   };
@@ -434,7 +445,13 @@ export function UsageRow({
     <Tooltip>
       <TooltipTrigger
         render={
-          opensUsage ? <Link to="/usage" {...rowProps} /> : <div tabIndex={0} {...rowProps} />
+          opensUsage ? (
+            <Link to="/usage" {...rowProps} />
+          ) : onOpen ? (
+            <button type="button" onClick={onOpen} {...rowProps} />
+          ) : (
+            <div tabIndex={0} {...rowProps} />
+          )
         }
       >
         <span className="max-w-28 truncate text-muted-foreground group-hover:text-foreground">
@@ -493,6 +510,7 @@ export function UsageRow({
         <div className="flex flex-col gap-0.5">
           {tooltip}
           {opensUsage ? <span className="text-muted-foreground">{gt`Open usage`}</span> : null}
+          {onOpen ? <span className="text-muted-foreground">{gt`Open thread usage`}</span> : null}
         </div>
       </TooltipPopup>
     </Tooltip>

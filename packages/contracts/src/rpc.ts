@@ -438,7 +438,15 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
-import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import {
+  ThreadUsageReport,
+  ThreadUsageReportError,
+  ThreadUsageReportInput,
+  UsagePricing,
+  UsageReadError,
+  UsageSummary,
+  UsageSummaryInput,
+} from "./usage.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -500,11 +508,20 @@ import {
   CrossReviewThreadInput,
 } from "./crossReview.ts";
 import {
+  DesignAddCommentInput,
   DesignBoard,
+  DesignComment,
+  DesignEditStyleInput,
   DesignEditTextInput,
   DesignError,
+  DesignListCommentsResult,
+  DesignListStyleSetsResult,
   DesignMoveBoardInput,
   DesignRemoveBoardInput,
+  DesignRemoveCommentInput,
+  DesignSaveStyleSetInput,
+  DesignSaveStyleSetResult,
+  DesignSetCommentStatusInput,
   DesignThreadEvent,
   DesignThreadInput,
 } from "./design.ts";
@@ -701,6 +718,7 @@ export const WS_METHODS = {
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
+  serverGetThreadUsageReport: "server.getThreadUsageReport",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -724,6 +742,13 @@ export const WS_METHODS = {
 
   designSubscribeThread: "design.subscribeThread",
   designEditText: "design.editText",
+  designEditStyle: "design.editStyle",
+  designListStyleSets: "design.listStyleSets",
+  designSaveStyleSet: "design.saveStyleSet",
+  designListComments: "design.listComments",
+  designAddComment: "design.addComment",
+  designSetCommentStatus: "design.setCommentStatus",
+  designRemoveComment: "design.removeComment",
   designMoveBoard: "design.moveBoard",
   designRemoveBoard: "design.removeBoard",
 
@@ -1350,6 +1375,12 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
   payload: UsageSummaryInput,
   success: UsageSummary,
   error: Schema.Union([EnvironmentAuthorizationError, UsageReadError]),
+});
+
+const WsServerGetThreadUsageReportRpc = Rpc.make(WS_METHODS.serverGetThreadUsageReport, {
+  payload: ThreadUsageReportInput,
+  success: ThreadUsageReport,
+  error: Schema.Union([EnvironmentAuthorizationError, ThreadUsageReportError]),
 });
 
 const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates, {
@@ -2694,6 +2725,48 @@ const WsDesignEditTextRpc = Rpc.make(WS_METHODS.designEditText, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignEditStyleRpc = Rpc.make(WS_METHODS.designEditStyle, {
+  payload: DesignEditStyleInput,
+  success: DesignBoard,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignListStyleSetsRpc = Rpc.make(WS_METHODS.designListStyleSets, {
+  payload: DesignThreadInput,
+  success: DesignListStyleSetsResult,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignSaveStyleSetRpc = Rpc.make(WS_METHODS.designSaveStyleSet, {
+  payload: DesignSaveStyleSetInput,
+  success: DesignSaveStyleSetResult,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignListCommentsRpc = Rpc.make(WS_METHODS.designListComments, {
+  payload: DesignThreadInput,
+  success: DesignListCommentsResult,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignAddCommentRpc = Rpc.make(WS_METHODS.designAddComment, {
+  payload: DesignAddCommentInput,
+  success: DesignComment,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignSetCommentStatusRpc = Rpc.make(WS_METHODS.designSetCommentStatus, {
+  payload: DesignSetCommentStatusInput,
+  success: DesignComment,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignRemoveCommentRpc = Rpc.make(WS_METHODS.designRemoveComment, {
+  payload: DesignRemoveCommentInput,
+  success: Schema.Void,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsDesignMoveBoardRpc = Rpc.make(WS_METHODS.designMoveBoard, {
   payload: DesignMoveBoardInput,
   success: DesignBoard,
@@ -2886,6 +2959,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerListTextGeneratorModelsRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
+  WsServerGetThreadUsageReportRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
@@ -2907,6 +2981,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewTrackRecordRpc,
   WsDesignSubscribeThreadRpc,
   WsDesignEditTextRpc,
+  WsDesignEditStyleRpc,
+  WsDesignListStyleSetsRpc,
+  WsDesignSaveStyleSetRpc,
+  WsDesignListCommentsRpc,
+  WsDesignAddCommentRpc,
+  WsDesignSetCommentStatusRpc,
+  WsDesignRemoveCommentRpc,
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
   WsScheduledTasksSubscribeRpc,

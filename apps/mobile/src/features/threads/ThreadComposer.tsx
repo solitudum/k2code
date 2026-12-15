@@ -64,6 +64,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { ComposerAttachmentButton } from "./ComposerAttachmentButton";
 import {
   ComposerAttachmentStrip,
@@ -85,7 +86,7 @@ import {
   ComposerInlineControl,
   ComposerToolbarRow,
 } from "../../components/ComposerToolbar";
-import { formatTokens } from "@t3tools/shared/usageFormat";
+import { formatPercent, formatTokens } from "@t3tools/shared/usageFormat";
 import { ComposerModelControl } from "../../components/ComposerModelControl";
 import {
   composerStripAttachments,
@@ -140,6 +141,8 @@ export const COMPOSER_COLLAPSED_CHROME = 60;
 export const THREAD_COMPOSER_BOTTOM_GUTTER = COMPOSER_BOTTOM_GUTTER;
 
 const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
+// The one-row draft cedes a little width so the quota chip fits beside the model and Send.
+const INLINE_EDITOR_MIN_WIDTH_BESIDE_QUOTA = "30%";
 
 export interface ThreadComposerProps {
   readonly isDraft?: boolean;
@@ -267,6 +270,7 @@ function SendActionButton(props: {
 export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps) {
   const gt = useGT();
   const messages = useMessages();
+  const formattingLocale = useFormattingLocale();
   const project = useProject(scopeProjectRef(props.environmentId, props.selectedThread.projectId));
   const projects = useProjects();
   const { themeVariables: materialTheme } = useAppearancePreferences();
@@ -891,7 +895,9 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                       stripAttachments.length > 0 ||
                       compactControl !== null
                         ? 0
-                        : INLINE_EDITOR_MIN_WIDTH,
+                        : limitingQuota
+                          ? INLINE_EDITOR_MIN_WIDTH_BESIDE_QUOTA
+                          : INLINE_EDITOR_MIN_WIDTH,
                   },
                   compactEditor.containerStyle,
                   compactEditor.isExpanded ? { flex: 0, width: 0 } : undefined,
@@ -1079,12 +1085,21 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 >
                   {compactControl}
                   {limitingQuota ? (
-                    <ComposerInlineControl
-                      label={limitingQuota.description}
-                      accessibilityLabel={quotaSummary ?? limitingQuota.description}
-                      showChevron={false}
-                      onPress={openUsageLimits}
-                    />
+                    // The chip gives way first, so it never pushes the model or Send off the row.
+                    <View className="min-w-0 shrink overflow-hidden">
+                      <ComposerInlineControl
+                        icon="gauge.with.dots.needle.33percent"
+                        label={
+                          compactEditor.isExpanded
+                            ? limitingQuota.description
+                            : formatPercent(limitingQuota.remaining / 100, 0, formattingLocale)
+                        }
+                        accessibilityLabel={quotaSummary ?? limitingQuota.description}
+                        {...(limitingQuota.remaining <= 15 ? { tone: "warning" as const } : {})}
+                        showChevron={false}
+                        onPress={openUsageLimits}
+                      />
+                    </View>
                   ) : null}
                   {modelControl}
                 </Animated.View>

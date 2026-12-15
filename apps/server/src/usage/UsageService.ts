@@ -9,6 +9,9 @@ import {
   type UsageAccessRequest,
   USAGE_CONTRACT_VERSION,
   type ServerSettings as ServerSettingsValue,
+  type ThreadUsageReport,
+  ThreadUsageReportError,
+  type ThreadUsageReportInput,
   type UsageProviderKind,
   type UsageSource,
   type UsagePricing,
@@ -38,6 +41,8 @@ import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { formatMalformedUsageWarning } from "@t3tools/shared/usageFormat";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
+import { makeThreadUsageReader } from "./threadUsageReport.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -307,6 +312,9 @@ export class UsageService extends Context.Service<
   UsageService,
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
+    readonly threadUsageReport: (
+      input: ThreadUsageReportInput,
+    ) => Effect.Effect<ThreadUsageReport, ThreadUsageReportError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
   }
 >()("t3/usage/UsageService") {}
@@ -2401,7 +2409,21 @@ export const make = Effect.gen(function* () {
     return summary;
   });
 
-  return { readSummary, refreshRates, awaitPersisted } as const;
+  const readThreadUsage = yield* makeThreadUsageReader;
+  const threadUsageReport = Effect.fn("UsageService.threadUsageReport")(function* (
+    input: ThreadUsageReportInput,
+  ) {
+    const settings = yield* settingsService.getSettings.pipe(
+      Effect.mapError(
+        (cause) =>
+          new ThreadUsageReportError({ threadId: input.threadId, reason: "readFailed", cause }),
+      ),
+    );
+    yield* ensureRates(false);
+    return yield* readThreadUsage(input, settings, rates);
+  });
+
+  return { readSummary, threadUsageReport, refreshRates, awaitPersisted } as const;
 });
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -2424,4 +2446,4 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
     .digest("base64url");
 }
 
-export const layer = Layer.effect(UsageService, make);
+export const layer = Layer.effect(UsageService, make).pipe(Layer.provide(CrossReviewStore.layer));
