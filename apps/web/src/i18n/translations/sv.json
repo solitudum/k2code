@@ -23453,6 +23453,21 @@
   "70a42a3f65b6941b": "Välj modeller från valfria konton. Trådens egen modell deltar bara om den är aktiverad nedan och det finns plats.",
   "dee460b3f9cef9b9": "Välj en granskare eller ta med trådens modell nedan.",
   "d0c983c7b74ecb0f": "Egen lista",
+  "869650dfa5798e8f": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Uppdaterade gemensamma stilar och ikoner",
+        "declined": "Avböjde att uppdatera gemensamma stilar och ikoner",
+        "failed": "Kunde inte uppdatera gemensamma stilar och ikoner",
+        "inProgress": "Uppdaterar gemensamma stilar och ikoner",
+        "other": "Uppdaterar gemensamma stilar och ikoner",
+        "stopped": "Slutade uppdatera gemensamma stilar och ikoner"
+      }
+    ]
+  ],
+  "b6c21f71af414c59": "Uppdatera gemensamma stilar och ikoner",
   "b2449d7445c8d12b": "Markera det omgivande elementet",
   "a6513a124bdb069d": "Vänsterjustera",
   "e46157f89322f5c4": "Centrera",

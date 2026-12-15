@@ -21,6 +21,11 @@ export const DesignBoardId = TrimmedNonEmptyString.check(
 ).pipe(Schema.brand("DesignBoardId"));
 export type DesignBoardId = typeof DesignBoardId.Type;
 
+export const DesignStyleSetName = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,39}$/),
+);
+export type DesignStyleSetName = typeof DesignStyleSetName.Type;
+
 /** An element's position among the elements written in a board's source, in document order. */
 export const DesignElementId = Schema.String.check(Schema.isPattern(/^\d{1,6}$/));
 export type DesignElementId = typeof DesignElementId.Type;
@@ -38,6 +43,7 @@ export const DesignBoard = Schema.Struct({
   id: DesignBoardId,
   threadId: ThreadId,
   title: DesignBoardTitle,
+  styleSet: Schema.optional(DesignStyleSetName),
   x: DesignCanvasCoordinate,
   y: DesignCanvasCoordinate,
   width: DesignBoardSize,
@@ -48,6 +54,27 @@ export const DesignBoard = Schema.Struct({
   updatedAt: IsoDateTime,
 });
 export type DesignBoard = typeof DesignBoard.Type;
+
+const styleSetContent = {
+  name: DesignStyleSetName,
+  css: Schema.String.check(Schema.isMaxLength(DESIGN_BOARD_HTML_MAX_CHARS)),
+  svg: Schema.String.check(Schema.isMaxLength(DESIGN_BOARD_HTML_MAX_CHARS)),
+};
+
+export const DesignStyleSet = Schema.Struct({
+  ...styleSetContent,
+  revision: PositiveInt,
+  updatedAt: IsoDateTime,
+  boardIds: Schema.Array(DesignBoardId),
+});
+export type DesignStyleSet = typeof DesignStyleSet.Type;
+
+export const DesignSaveStyleSetInput = Schema.Struct({
+  threadId: ThreadId,
+  ...styleSetContent,
+  baseRevision: Schema.optional(PositiveInt),
+});
+export type DesignSaveStyleSetInput = typeof DesignSaveStyleSetInput.Type;
 
 export const DesignThreadInput = Schema.Struct({ threadId: ThreadId });
 export type DesignThreadInput = typeof DesignThreadInput.Type;

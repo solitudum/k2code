@@ -3,6 +3,8 @@ import {
   type DesignBoardId,
   DesignError,
   DesignBoard as DesignBoardSchema,
+  type DesignStyleSet,
+  type DesignStyleSetName,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -15,6 +17,7 @@ interface BoardRow {
   readonly thread_id: string;
   readonly board_id: string;
   readonly title: string;
+  readonly style_set: string | null;
   readonly x: number;
   readonly y: number;
   readonly width: number;
@@ -40,6 +43,7 @@ const boardOf = (row: BoardRow) =>
     id: row.board_id,
     threadId: row.thread_id,
     title: row.title,
+    ...(row.style_set === null ? {} : { styleSet: row.style_set }),
     x: row.x,
     y: row.y,
     width: row.width,
@@ -54,6 +58,18 @@ export interface StoredBoard {
   readonly html: string;
 }
 
+export interface SharedDesign {
+  readonly css: string;
+  readonly svg: string;
+}
+
+type StoredStyleSet = Omit<DesignStyleSet, "boardIds">;
+
+interface RenderSource extends SharedDesign {
+  readonly html: string;
+  readonly revision: number;
+}
+
 export class DesignStore extends Context.Service<
   DesignStore,
   {
@@ -65,6 +81,25 @@ export class DesignStore extends Context.Service<
       threadId: ThreadId,
       boardId: DesignBoardId,
     ) => Effect.Effect<StoredBoard | null, DesignError>;
+    readonly getForServe: (
+      threadId: ThreadId,
+      boardId: DesignBoardId,
+    ) => Effect.Effect<RenderSource | null, DesignError>;
+    readonly listStyleSets: (
+      threadId: ThreadId,
+    ) => Effect.Effect<ReadonlyArray<StoredStyleSet>, DesignError>;
+    readonly getStyleSet: (
+      threadId: ThreadId,
+      name: DesignStyleSetName,
+    ) => Effect.Effect<StoredStyleSet | null, DesignError>;
+    readonly styleSetRevision: (
+      threadId: ThreadId,
+      name: DesignStyleSetName,
+    ) => Effect.Effect<number | undefined, DesignError>;
+    readonly saveStyleSet: (
+      threadId: ThreadId,
+      set: StoredStyleSet,
+    ) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
     readonly put: (stored: StoredBoard) => Effect.Effect<void, DesignError>;
     readonly remove: (
       threadId: ThreadId,
@@ -82,6 +117,7 @@ const make = Effect.gen(function* () {
     thread_id TEXT NOT NULL,
     board_id TEXT NOT NULL,
     title TEXT NOT NULL,
+    style_set TEXT,
     x INTEGER NOT NULL,
     y INTEGER NOT NULL,
     width INTEGER NOT NULL,
@@ -92,15 +128,29 @@ const make = Effect.gen(function* () {
     updated_at TEXT NOT NULL,
     PRIMARY KEY (thread_id, board_id)
   )`;
+  const columns = yield* sql<{ name: string }>`PRAGMA table_info(k2_design_boards)`;
+  if (!columns.some(({ name }) => name === "style_set")) {
+    yield* sql`ALTER TABLE k2_design_boards ADD COLUMN style_set TEXT`;
+  }
+  yield* sql`CREATE TABLE IF NOT EXISTS k2_design_style_sets (
+    thread_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    css TEXT NOT NULL,
+    svg TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (thread_id, name)
+  )`;
 
   return DesignStore.of({
     listThread: Effect.fn("DesignStore.listThread")(function* (threadId) {
-      const rows = yield* sql<BoardRow>`SELECT thread_id, board_id, title, x, y, width, height,
+      const rows =
+        yield* sql<BoardRow>`SELECT thread_id, board_id, title, style_set, x, y, width, height,
           revision, created_at, updated_at
         FROM k2_design_boards WHERE thread_id = ${threadId}
         ORDER BY created_at, board_id`.pipe(
-        Effect.mapError(storeError("Could not read the thread's design boards")),
-      );
+          Effect.mapError(storeError("Could not read the thread's design boards")),
+        );
       return yield* Effect.forEach(rows, boardOf);
     }),
     get: Effect.fn("DesignStore.get")(function* (threadId, boardId) {
@@ -111,14 +161,63 @@ const make = Effect.gen(function* () {
       const row = rows[0];
       return row === undefined ? null : { board: yield* boardOf(row), html: row.html };
     }),
+    getForServe: Effect.fn("DesignStore.getForServe")(function* (threadId, boardId) {
+      const [source] = yield* sql<RenderSource>`SELECT b.html, b.revision,
+          coalesce(s.css, '') AS css, coalesce(s.svg, '') AS svg
+        FROM k2_design_boards b LEFT JOIN k2_design_style_sets s
+          ON s.thread_id = b.thread_id AND s.name = b.style_set
+        WHERE b.thread_id = ${threadId} AND b.board_id = ${boardId}`.pipe(
+        Effect.mapError(storeError("Could not load the design board")),
+      );
+      return source ?? null;
+    }),
+    listStyleSets: Effect.fn("DesignStore.listStyleSets")(function* (threadId) {
+      return yield* sql<StoredStyleSet>`SELECT name, css, svg, revision, updated_at AS updatedAt
+        FROM k2_design_style_sets WHERE thread_id = ${threadId} ORDER BY name`.pipe(
+        Effect.mapError(storeError("Could not list the design style sets")),
+      );
+    }),
+    getStyleSet: Effect.fn("DesignStore.getStyleSet")(function* (threadId, name) {
+      const [set] =
+        yield* sql<StoredStyleSet>`SELECT name, css, svg, revision, updated_at AS updatedAt
+        FROM k2_design_style_sets WHERE thread_id = ${threadId} AND name = ${name}`.pipe(
+          Effect.mapError(storeError("Could not read the shared styles and icons")),
+        );
+      return set ?? null;
+    }),
+    styleSetRevision: Effect.fn("DesignStore.styleSetRevision")(function* (threadId, name) {
+      const [set] = yield* sql<{ revision: number }>`SELECT revision FROM k2_design_style_sets
+        WHERE thread_id = ${threadId} AND name = ${name}`.pipe(
+        Effect.mapError(storeError("Could not read the design style set revision")),
+      );
+      return set?.revision;
+    }),
+    saveStyleSet: Effect.fn("DesignStore.saveStyleSet")(function* (threadId, set) {
+      const { name, css, svg, revision, updatedAt } = set;
+      const rows = yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`INSERT INTO k2_design_style_sets (thread_id, name, css, svg, revision, updated_at)
+            VALUES (${threadId}, ${name}, ${css}, ${svg}, ${revision}, ${updatedAt})
+            ON CONFLICT (thread_id, name) DO UPDATE SET
+              css = excluded.css, svg = excluded.svg, revision = excluded.revision, updated_at = excluded.updated_at`;
+            return yield* sql<BoardRow>`UPDATE k2_design_boards
+            SET revision = revision + 1, updated_at = ${updatedAt}
+            WHERE thread_id = ${threadId} AND style_set = ${name}
+            RETURNING thread_id, board_id, title, style_set, x, y, width, height, revision, created_at, updated_at`;
+          }),
+        )
+        .pipe(Effect.mapError(storeError("Could not save the shared styles and icons")));
+      return yield* Effect.forEach(rows, boardOf);
+    }),
     put: Effect.fn("DesignStore.put")(function* ({ board, html }) {
       yield* sql`INSERT INTO k2_design_boards
-          (thread_id, board_id, title, x, y, width, height, revision, html, created_at, updated_at)
-        VALUES (${board.threadId}, ${board.id}, ${board.title}, ${board.x}, ${board.y},
+          (thread_id, board_id, title, style_set, x, y, width, height, revision, html, created_at, updated_at)
+        VALUES (${board.threadId}, ${board.id}, ${board.title}, ${board.styleSet ?? null}, ${board.x}, ${board.y},
           ${board.width}, ${board.height}, ${board.revision}, ${html}, ${board.createdAt},
           ${board.updatedAt})
         ON CONFLICT (thread_id, board_id) DO UPDATE SET
-          title = excluded.title, x = excluded.x, y = excluded.y, width = excluded.width,
+          title = excluded.title, style_set = excluded.style_set, x = excluded.x, y = excluded.y, width = excluded.width,
           height = excluded.height, revision = excluded.revision, html = excluded.html,
           updated_at = excluded.updated_at`.pipe(
         Effect.mapError(storeError("Could not save the design board")),
@@ -131,9 +230,14 @@ const make = Effect.gen(function* () {
       );
     }),
     removeThread: Effect.fn("DesignStore.removeThread")(function* (threadId) {
-      yield* sql`DELETE FROM k2_design_boards WHERE thread_id = ${threadId}`.pipe(
-        Effect.mapError(storeError("Could not delete the thread's design boards")),
-      );
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM k2_design_boards WHERE thread_id = ${threadId}`;
+            yield* sql`DELETE FROM k2_design_style_sets WHERE thread_id = ${threadId}`;
+          }),
+        )
+        .pipe(Effect.mapError(storeError("Could not delete the thread's design canvas")));
     }),
   });
 });

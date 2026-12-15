@@ -6,6 +6,28 @@ const servedId = (served: string, tag: string) =>
   new RegExp(`<${tag}\\b[^>]*\\sdata-k2-id="(\\d+)"`).exec(served)?.[1] ?? "none";
 
 describe("design board HTML", () => {
+  it("prepends shared styles and symbols without renumbering the board's own elements", () => {
+    const source = '<style>p{color:red}</style><p>Hello</p><svg><use href="#star"/></svg>';
+    const shared = {
+      css: "p{color:blue}",
+      svg: '<defs><symbol id="star" viewBox="0 0 8 8"><path d="M0 0L8 8"/></symbol></defs>',
+    };
+    const frame = { revision: 2, nonce: "n" };
+    const served = serveBoard(source, frame, shared);
+    const id = servedId(served, "p");
+
+    expect(served).toContain(
+      '<head><style data-k2-shared="">p{color:blue}</style><style data-k2-id="0">',
+    );
+    expect(served).toContain('<body><svg data-k2-shared="" aria-hidden="true"');
+    expect(served).toContain('<defs><symbol id="star" viewBox="0 0 8 8">');
+    expect(id).toBe(servedId(serveBoard(source, frame), "p"));
+    expect(replaceElementText(source, id, "Hi")).toEqual({
+      ok: true,
+      source: source.replace("Hello", "Hi"),
+    });
+  });
+
   it("patches only the edited text, at the id the served copy gave it", () => {
     const source = [
       "<!doctype html>\r\n<html><head><title>☕ Kahve</title></head>",
