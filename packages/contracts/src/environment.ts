@@ -262,6 +262,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   fullAudit: Schema.optionalKey(Schema.Boolean),
   /** Keeps a design canvas per thread, which agents draw on and users edit. Older servers have none. */
   design: Schema.optionalKey(Schema.Boolean),
+  /** Keeps comments pinned to design boards. Older servers can only add a comment to a message. */
+  designComments: Schema.optionalKey(Schema.Boolean),
+  /** Lets users read and save a thread's shared style sets. Older servers leave them to the agent. */
+  designStyleSetEditing: Schema.optionalKey(Schema.Boolean),
   /** Saves a full audit's choices apart from a cross-review's. Older servers share one set. */
   fullAuditSettings: Schema.optionalKey(Schema.Boolean),
   crossReviewLists: Schema.optionalKey(Schema.Boolean),

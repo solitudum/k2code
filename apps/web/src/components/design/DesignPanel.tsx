@@ -32,7 +32,11 @@ import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraf
 import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
-import { useDesignBoards } from "~/state/design";
+import {
+  canEditDesignStyleSetsAtom,
+  canPinDesignCommentsAtom,
+  useDesignBoards,
+} from "~/state/design";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import {
@@ -179,7 +183,9 @@ function DesignCanvas(props: {
 
   const isPreview = previewWidth !== null;
   const canDrag = canWrite && !isPreview;
-  const designComments = useDesignComments(threadRef, placed);
+  const canPin = useAtomValue(canPinDesignCommentsAtom(threadRef.environmentId));
+  const canEditStyleSets = useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId));
+  const designComments = useDesignComments(threadRef, placed, canPin);
   const commentNumbersById = commentNumbers(designComments.comments);
   const selectedBoard =
     selection === null ? undefined : placed.find((board) => board.id === selection.boardId);
@@ -913,7 +919,7 @@ function DesignCanvas(props: {
           left={selectionLayout.comment.left}
           top={selectionLayout.comment.top}
           onSubmit={addComment}
-          onPin={(comment) => pinComment(comment, "canvas")}
+          onPin={canPin ? (comment) => pinComment(comment, "canvas") : undefined}
           onStyle={(changes) => applyStyle("canvas", changes)}
           onCode={(target) => {
             requestCode(activeSelection.board, target, activeSelection.element);
@@ -926,16 +932,20 @@ function DesignCanvas(props: {
         className="absolute end-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <DesignCommentsMenu
-          boards={placed}
-          comments={designComments.comments}
-          numbers={commentNumbersById}
-          showPins={showPins}
-          onShowPinsChange={setShowPins}
-          onFocus={focusComment}
-          onSendOpen={sendComments}
-        />
-        <DesignStylesButton threadRef={threadRef} boards={placed} canWrite={canWrite} />
+        {canPin ? (
+          <DesignCommentsMenu
+            boards={placed}
+            comments={designComments.comments}
+            numbers={commentNumbersById}
+            showPins={showPins}
+            onShowPinsChange={setShowPins}
+            onFocus={focusComment}
+            onSendOpen={sendComments}
+          />
+        ) : null}
+        {canEditStyleSets ? (
+          <DesignStylesButton threadRef={threadRef} boards={placed} canWrite={canWrite} />
+        ) : null}
         <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
         <Button
           size="icon-xs"
@@ -1034,10 +1044,14 @@ function DesignCanvas(props: {
                   addComment(comment, "fullscreen");
                   fullscreenFocusRef.current?.();
                 }}
-                onPin={(comment) => {
-                  pinComment(comment, "fullscreen");
-                  fullscreenFocusRef.current?.();
-                }}
+                onPin={
+                  canPin
+                    ? (comment) => {
+                        pinComment(comment, "fullscreen");
+                        fullscreenFocusRef.current?.();
+                      }
+                    : undefined
+                }
                 onStyle={(changes) => applyStyle("fullscreen", changes)}
                 onCode={(target) => {
                   requestCode(fullscreenBoard, target, fullscreenSelection.element);
@@ -1242,7 +1256,8 @@ function DesignCommentBox(props: {
   readonly left: number;
   readonly top: number;
   readonly onSubmit: (comment: string) => void;
-  readonly onPin: (comment: string) => void;
+  /** Absent where the server can't keep pinned comments. */
+  readonly onPin: ((comment: string) => void) | undefined;
   readonly onStyle: (changes: ReadonlyArray<DesignStyleChange>) => void;
   readonly onCode: (target: DesignCodeTarget) => void;
   readonly onCancel: () => void;
@@ -1253,6 +1268,7 @@ function DesignCommentBox(props: {
     if (comment.trim() !== "") props.onSubmit(comment.trim());
   };
   const pinLabel = gt`Pin to the board`;
+  const { onPin } = props;
   return (
     <div
       className="absolute flex cursor-default flex-col gap-2 rounded-lg border bg-popover p-2 shadow-lg"
@@ -1286,20 +1302,22 @@ function DesignCommentBox(props: {
       <div className="flex items-center gap-1">
         <DesignCodeMenu compact={false} onChoose={props.onCode} />
         <span className="flex-1" />
-        <SharedTooltipTrigger
-          label={pinLabel}
-          render={
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label={pinLabel}
-              disabled={comment.trim() === ""}
-              onClick={() => props.onPin(comment.trim())}
-            />
-          }
-        >
-          <PinIcon />
-        </SharedTooltipTrigger>
+        {onPin === undefined ? null : (
+          <SharedTooltipTrigger
+            label={pinLabel}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={pinLabel}
+                disabled={comment.trim() === ""}
+                onClick={() => onPin(comment.trim())}
+              />
+            }
+          >
+            <PinIcon />
+          </SharedTooltipTrigger>
+        )}
         <Button size="xs" variant="ghost" onClick={props.onCancel}>
           {gt`Cancel`}
         </Button>

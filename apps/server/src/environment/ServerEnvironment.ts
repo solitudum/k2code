@@ -300,6 +300,8 @@ export const make = Effect.gen(function* () {
       crossReview: true,
       fullAudit: true,
       design: true,
+      designComments: true,
+      designStyleSetEditing: true,
       fullAuditSettings: true,
       crossReviewLists: true,
       threadTeam: true,

@@ -24,8 +24,16 @@ export function useDesignBoards(
   ).data;
 }
 
+/** Whether `environmentId` keeps comments pinned to boards; older servers don't. */
+export function useCanPinDesignComments(environmentId: EnvironmentId): boolean {
+  return (
+    useEnvironmentServerConfig(environmentId)?.environment.capabilities.designComments === true
+  );
+}
+
 export function useDesignComments(environmentId: EnvironmentId, board: DesignBoard) {
   const { threadId, id } = board;
+  const available = useCanPinDesignComments(environmentId);
   const query = useMemo(() => {
     const target = { environmentId, input: { threadId } };
     const revision = Atom.map(
@@ -47,5 +55,5 @@ export function useDesignComments(environmentId: EnvironmentId, board: DesignBoa
         );
     });
   }, [environmentId, threadId, id]);
-  return useEnvironmentQuery(query);
+  return useEnvironmentQuery(available ? query : null);
 }

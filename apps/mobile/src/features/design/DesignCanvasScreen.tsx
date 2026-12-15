@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useDesignBoards, useDesignComments } from "../../state/design";
+import { useCanPinDesignComments, useDesignBoards, useDesignComments } from "../../state/design";
 import { serverEnvironment } from "../../state/server";
 import { type DesignBoardHandle, DesignBoardView } from "./DesignBoardView";
 import { DesignCommentSheet, type DesignCommentTarget } from "./DesignCommentSheet";
@@ -74,6 +74,7 @@ function FullScreenBoard(props: {
   const navigation = useNavigation();
   const view = useRef<DesignBoardHandle>(null);
   const comments = useDesignComments(environmentId, board);
+  const canPin = useCanPinDesignComments(environmentId);
   const canOperate = useAtomValue(serverEnvironment.addDesignComment.permissionAtom(environmentId));
   const [target, setTarget] = useState<DesignCommentTarget | null>(null);
   const close = () => {
@@ -86,16 +87,20 @@ function FullScreenBoard(props: {
       <AppBar
         title={board.title}
         onBack={() => navigation.goBack()}
-        actions={[
-          {
-            icon: "bubble.left",
-            accessibilityLabel: gt`Board comments`,
-            onPress: () => {
-              if (!comments.isPending) comments.refresh();
-              setTarget({ type: "comments", commentId: null });
-            },
-          },
-        ]}
+        actions={
+          canPin
+            ? [
+                {
+                  icon: "bubble.left",
+                  accessibilityLabel: gt`Board comments`,
+                  onPress: () => {
+                    if (!comments.isPending) comments.refresh();
+                    setTarget({ type: "comments", commentId: null });
+                  },
+                },
+              ]
+            : undefined
+        }
       />
       <DesignBoardView
         ref={view}
@@ -106,7 +111,7 @@ function FullScreenBoard(props: {
           onMessage: (message) => {
             if (message.type === "pin") {
               setTarget({ type: "comments", commentId: message.commentId });
-            } else if (message.element && canOperate) {
+            } else if (message.element && canPin && canOperate) {
               setTarget({ type: "new", element: message.element, revision: message.revision });
             } else {
               close();

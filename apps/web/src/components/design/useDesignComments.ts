@@ -17,7 +17,11 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { toastManager } from "../ui/toast";
 
 /** A thread's pinned comments, refetched whenever a board changes: the agent resolves them that way. */
-export function useDesignComments(threadRef: ScopedThreadRef, boards: ReadonlyArray<DesignBoard>) {
+export function useDesignComments(
+  threadRef: ScopedThreadRef,
+  boards: ReadonlyArray<DesignBoard>,
+  enabled: boolean,
+) {
   const gt = useGT();
   const list = useAtomCommand(serverEnvironment.listDesignComments, { reportFailure: false });
   const add = useAtomCommand(serverEnvironment.addDesignComment, { reportFailure: false });
@@ -42,6 +46,7 @@ export function useDesignComments(threadRef: ScopedThreadRef, boards: ReadonlyAr
   const refresh = useEffectEvent(
     async (environment: typeof environmentId, thread: typeof threadId) => {
       const id = ++request.current;
+      if (!enabled) return;
       const result = await list({ environmentId: environment, input: { threadId: thread } });
       if (id !== request.current || result._tag !== "Success") return;
       setComments(result.value.comments);
@@ -85,7 +90,7 @@ export function useDesignComments(threadRef: ScopedThreadRef, boards: ReadonlyAr
     } else report(gt`Comment not deleted`, result);
   };
 
-  return { comments, addComment, setCommentStatus, removeComment };
+  return { comments: enabled ? comments : [], addComment, setCommentStatus, removeComment };
 }
 
 export type DesignComments = ReturnType<typeof useDesignComments>;
