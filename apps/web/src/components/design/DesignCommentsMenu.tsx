@@ -50,7 +50,7 @@ export function DesignCommentsMenu(props: {
           <span className="tabular-nums">{openComments.length}</span>
         ) : null}
       </SharedTooltipTrigger>
-      <PopoverPopup side="top" align="end" width="md" padding="none">
+      <PopoverPopup side="top" align="center" width="md" padding="none">
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <span className="me-auto font-medium text-sm">{label}</span>
           <ToggleGroup
