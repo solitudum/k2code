@@ -16,8 +16,10 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
+import { useAtomValue } from "@effect/atom-react";
 import { T } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
+import { canViewThreadUsageAtom } from "../usage/threadUsageDialogState";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
 import { ThreadDetailsMachineLoad } from "./ThreadDetailsMachineLoad";
@@ -112,6 +114,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const serverConfig = useServerConfigs().get(props.environmentId);
+  const canViewUsage = useAtomValue(canViewThreadUsageAtom(props.environmentId));
   const tracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
@@ -326,7 +329,14 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           context:
             visible.context && props.usage.contextWindow ? (
-              <ThreadDetailsContext usage={props.usage.contextWindow} />
+              <ThreadDetailsContext
+                usage={props.usage.contextWindow}
+                threadRef={
+                  canViewUsage && props.isServerThread && !props.draftId
+                    ? { environmentId: props.environmentId, threadId: props.threadId }
+                    : null
+                }
+              />
             ) : null,
           machineLoad: visible.machineLoad ? (
             <ThreadDetailsMachineLoad environmentId={props.environmentId} />

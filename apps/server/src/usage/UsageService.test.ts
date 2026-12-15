@@ -19,6 +19,7 @@ import {
   type ProviderInstanceConfig,
   ProviderInstanceId,
   SecretProviderId,
+  ThreadId,
   UsageDay,
   type UsageSource,
   type UsageSummary,
@@ -43,6 +44,7 @@ import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } fr
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as CodexUsageHistory from "./CodexUsageHistory.ts";
 import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAccountReader";
@@ -255,7 +257,11 @@ const layerService = (input: {
     Layer.provideMerge(AntigravityUsage.layer),
     Layer.provideMerge(MuseUsageHome.layer),
     Layer.provideMerge(ProviderHostLive.layer),
-    Layer.provideMerge(CodexUsageHistory.layer.pipe(Layer.provideMerge(Sqlite.layerMemory))),
+    Layer.provideMerge(
+      Layer.mergeAll(CodexUsageHistory.layer, CrossReviewStore.layer).pipe(
+        Layer.provideMerge(Sqlite.layerMemory),
+      ),
+    ),
     Layer.provideMerge(Layer.mock(BackgroundPolicy.BackgroundPolicy)({})),
     Layer.provideMerge(
       Layer.mock(ServerSecretStore.ServerSecretStore)({
@@ -482,6 +488,215 @@ describe("Codex usage history", () => {
 });
 
 describe("UsageService", () => {
+  it.effect(
+    "counts each descendant once across delegated follow-ups and keeps missing usage unknown",
+    () =>
+      Effect.gen(function* () {
+        const { home, settings } = yield* setup;
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const service = yield* UsageService.make;
+          const at = "2026-08-01T10:00:00Z";
+          const main = ThreadId.make("main");
+          const reviewer = CrossReviewStore.reviewerThreadId("loop", 0);
+          for (const [id, parent, relationship] of [
+            ["root", null, null],
+            [main, "root", "fork"],
+            ["child", main, "subagent"],
+            [reviewer, "child", null],
+            ["sibling", "root", "fork"],
+          ] as const) {
+            yield* sql`INSERT INTO orchestration_v2_projection_threads
+            (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode,
+             created_at, updated_at, archived_at, payload_json)
+            VALUES (${id}, 'project', ${id}, 'codex', 'full-access', 'default', ${at}, ${at},
+              ${id === "child" ? at : null}, ${encodeUnknownJsonString({
+                forkedFrom: id === "child" ? { type: "node", nodeId: "first" } : null,
+                lineage: {
+                  rootThreadId: "root",
+                  parentThreadId: parent,
+                  relationshipToParent: relationship,
+                  sideChat: id === reviewer,
+                },
+              })})`;
+            yield* sql`INSERT INTO orchestration_v2_projection_provider_turns
+            (provider_turn_id, thread_id, provider_thread_id, node_id, ordinal, status, payload_json)
+            VALUES (${id}, ${id}, ${id}, ${id}, 1, 'completed', ${encodeUnknownJsonString({
+              tokenUsage: { usedTokens: 9999, inputTokens: 9999 },
+              turnTokenUsage:
+                id === reviewer
+                  ? undefined
+                  : {
+                      usageScope: "main_agent",
+                      hasSubagents: false,
+                      ...(id === "child"
+                        ? { usageStatus: "partial", outputTokens: 0 }
+                        : { usageStatus: "complete", inputTokens: 10, outputTokens: 4 }),
+                    },
+            })})`;
+          }
+          for (const task of ["first", "followup"]) {
+            yield* sql`INSERT INTO orchestration_v2_projection_subagents
+            (subagent_id, thread_id, parent_node_id, provider, child_thread_id, origin, status, updated_at, payload_json)
+            VALUES (${task}, ${main}, 'node', 'codex', 'child', 'app_owned', 'completed', ${at},
+              ${encodeUnknownJsonString({ title: task })})`;
+          }
+          const selection = { instanceId: "codex", model: "example" };
+          yield* sql`INSERT INTO k2_cross_review_loops VALUES ('loop', 'child', 'finished',
+          ${encodeUnknownJsonString({
+            id: "loop",
+            threadId: "child",
+            projectId: "project",
+            phase: "finished",
+            config: {
+              reviewers: [selection],
+              scope: "project",
+              maxRounds: 1,
+              askEachStep: false,
+              files: "off",
+              folder: "review",
+            },
+            implementer: { modelSelection: selection, label: "Lead" },
+            rounds: [
+              {
+                number: 1,
+                startedAt: at,
+                reviews: [
+                  {
+                    reviewerKey: "one",
+                    label: "Auditor",
+                    findingPrefix: "A",
+                    modelSelection: selection,
+                    threadId: reviewer,
+                    runId: "audit",
+                    status: "completed",
+                    findings: [],
+                  },
+                ],
+              },
+            ],
+            createdAt: at,
+            updatedAt: at,
+          })}, ${at}, ${at})`;
+          for (const tool of ["mcp__t3-code__design_write", "t3-code.design_write"]) {
+            yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+            (turn_item_id, thread_id, provider_turn_id, ordinal, type, status, updated_at, payload_json)
+            VALUES (${tool}, 'child', 'child', 1, 'dynamic_tool', 'completed', ${at},
+              ${encodeUnknownJsonString({ toolName: tool })})`;
+          }
+          yield* sql`INSERT INTO orchestration_v2_projection_turn_items
+          (turn_item_id, thread_id, provider_turn_id, ordinal, type, status, updated_at, payload_json)
+          VALUES ('shell', 'child', 'child', 2, 'command_execution', 'completed', ${at}, '{}')`;
+          const report = yield* service.threadUsageReport({ threadId: main });
+          assert.deepEqual(
+            report.nodes.map((n) => [n.threadId, n.parentThreadId, n.role, n.label]),
+            [
+              [main, null, "main", null],
+              ["child", main, "delegate", "first"],
+              [reviewer, "child", "audit", "Auditor"],
+            ],
+          );
+          assert.deepEqual(report.totals, {
+            turnCount: 3,
+            missingUsageTurns: 1,
+            partialUsageTurns: 1,
+            unpricedTurns: 3,
+            inputTokens: 10,
+            outputTokens: 4,
+            costUsd: null,
+          });
+          const child = report.turns.find((turn) => turn.threadId === "child")!;
+          assert.sameDeepMembers(
+            [...child.toolCalls],
+            [
+              { name: "design_write", count: 2 },
+              { name: "command_execution", count: 1 },
+            ],
+          );
+          assert.sameDeepMembers([...(report.nodes[1]?.toolCalls ?? [])], [...child.toolCalls]);
+          assert.deepEqual(
+            report.nodes[1]?.byModel.map(({ model, totals }) => [model, totals.turnCount]),
+            [[null, 1]],
+          );
+          assert.isUndefined(child.inputTokens);
+          assert.strictEqual(child.outputTokens, 0);
+          const missing = report.turns.find((turn) => turn.threadId === reviewer)!;
+          assert.strictEqual(missing.usageStatus, "unavailable");
+          assert.isUndefined(missing.inputTokens);
+          assert.isUndefined(report.nodes[2]?.totals.outputTokens);
+          assert.isNull(missing.costUsd);
+        }).pipe(Effect.provide(layerService({ prefix: "usage-tree", home, settings })));
+      }),
+  );
+
+  it.effect(
+    "prices the executed model with the mapped override and counts cache and reasoning only once",
+    () =>
+      Effect.gen(function* () {
+        const { home, settings } = yield* setup;
+        yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const service = yield* UsageService.make;
+          const threadId = ThreadId.make("thread-cost");
+          yield* seedCodexHistory({ id: "cost", model: "requested" });
+          yield* sql`INSERT INTO orchestration_v2_projection_threads
+          (thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+          VALUES (${threadId}, 'project', 'Usage', 'claudeAgent', 'full-access', 'default', '2026-08-01', '2026-08-01',
+            ${encodeUnknownJsonString({ lineage: { rootThreadId: threadId, parentThreadId: null } })})`;
+          yield* sql`UPDATE orchestration_v2_projection_provider_turns SET payload_json = json_patch(payload_json,
+          ${encodeUnknownJsonString({
+            model: "executed",
+            turnTokenUsage: {
+              usageScope: "main_agent",
+              usageStatus: "complete",
+              hasSubagents: false,
+              inputTokens: 100,
+              cachedInputTokens: 60,
+              cacheCreationTokens: 10,
+              outputTokens: 20,
+              reasoningTokens: 5,
+              otherUsage: { inputTokens: 7, outputTokens: 2 },
+            },
+          })}) WHERE provider_turn_id = 'turn-cost'`;
+          const report = yield* service.threadUsageReport({ threadId });
+          const turn = report.turns[0]!;
+          assert.strictEqual(turn.model, "executed");
+          assert.strictEqual(turn.driver, "codex");
+          assert.strictEqual(turn.providerInstanceId, "codex");
+          assert.strictEqual(turn.costSource, "override");
+          assert.deepEqual(report.totals.otherUsage, { inputTokens: 7, outputTokens: 2 });
+          assert.strictEqual(report.totals.inputTokens, 100);
+          const expected = (30 * 2 + 60 * 1 + 10 * 3 + 20 * 8) / 1_000_000;
+          assert.closeTo(turn.costUsd!, expected, 1e-12);
+          assert.strictEqual(report.totals.costUsd, turn.costUsd);
+          assert.strictEqual(report.nodes[0]?.totals.costUsd, turn.costUsd);
+          assert.deepEqual(report.nodes[0]?.byModel, [
+            { model: "executed", totals: report.totals },
+          ]);
+        }).pipe(
+          Effect.provide(
+            layerService({
+              prefix: "usage-turn-override",
+              home,
+              ratesDocument: COPY_RATES,
+              settings: {
+                ...settings,
+                usageModelAliases: { executed: "claude-fable-5" },
+                usagePriceOverrides: {
+                  "claude-fable-5": {
+                    inputCostPerMillionTokens: 2,
+                    cacheReadCostPerMillionTokens: 1,
+                    cacheWriteCostPerMillionTokens: 3,
+                    outputCostPerMillionTokens: 8,
+                  },
+                },
+              },
+            }),
+          ),
+        );
+      }),
+  );
+
   it.effect("counts compressed Codex rollouts across refresh, rewrites, and cache restarts", () =>
     Effect.gen(function* () {
       const { home, settings } = yield* setup;

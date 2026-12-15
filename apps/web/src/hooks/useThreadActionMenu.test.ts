@@ -83,6 +83,10 @@ vi.mock("../state/crossReview", () => ({
   openCrossReviewDialog: () => {},
   readCanCrossReview: () => false,
 }));
+vi.mock("../components/usage/threadUsageDialogState", () => ({
+  openThreadUsageDialog: () => {},
+  readCanViewThreadUsage: () => false,
+}));
 vi.mock("../state/environments", () => ({ usePrimaryEnvironmentId: () => "primary" }));
 vi.mock("../state/threads", () => ({ threadEnvironment: { updateMetadata: "metadata" } }));
 vi.mock("../state/use-atom-command", () => ({
