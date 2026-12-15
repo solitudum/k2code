@@ -1,15 +1,18 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { type DesignBoard, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useDesignBoards } from "../../state/design";
-import { DesignBoardView } from "./DesignBoardView";
+import { useDesignBoards, useDesignComments } from "../../state/design";
+import { serverEnvironment } from "../../state/server";
+import { type DesignBoardHandle, DesignBoardView } from "./DesignBoardView";
+import { DesignCommentSheet, type DesignCommentTarget } from "./DesignCommentSheet";
 
 const GUTTER = 16;
 
@@ -29,15 +32,23 @@ export function DesignCanvasScreen({ route }: DesignCanvasScreenProps) {
   const boardId = route.params.boardId ?? null;
   const board = boardId === null ? null : (boards?.find((entry) => entry.id === boardId) ?? null);
 
+  if (board !== null) {
+    return (
+      <FullScreenBoard
+        key={JSON.stringify([environmentId, threadId, board.id])}
+        environmentId={environmentId}
+        board={board}
+      />
+    );
+  }
+
   return (
     <View className="flex-1 bg-sheet">
-      <AppBar title={board?.title ?? gt`Design`} onBack={() => navigation.goBack()} />
+      <AppBar title={gt`Design`} onBack={() => navigation.goBack()} />
       {boards === null ? (
         <View className="flex-1 items-center justify-center">
           <AppActivityIndicator />
         </View>
-      ) : board !== null ? (
-        <DesignBoardView environmentId={environmentId} board={board} zoomable />
       ) : boardId !== null || boards.length === 0 ? (
         <View className="flex-1 items-center justify-center px-8">
           <Text className="text-center text-sm text-foreground-muted">
@@ -50,6 +61,69 @@ export function DesignCanvasScreen({ route }: DesignCanvasScreenProps) {
       ) : (
         <DesignBoardList environmentId={environmentId} threadId={threadId} boards={boards} />
       )}
+    </View>
+  );
+}
+
+function FullScreenBoard(props: {
+  readonly environmentId: EnvironmentId;
+  readonly board: DesignBoard;
+}) {
+  const { environmentId, board } = props;
+  const gt = useGT();
+  const navigation = useNavigation();
+  const view = useRef<DesignBoardHandle>(null);
+  const comments = useDesignComments(environmentId, board);
+  const canOperate = useAtomValue(serverEnvironment.addDesignComment.permissionAtom(environmentId));
+  const [target, setTarget] = useState<DesignCommentTarget | null>(null);
+  const close = () => {
+    view.current?.clearSelection();
+    setTarget(null);
+  };
+
+  return (
+    <View className="flex-1 bg-sheet">
+      <AppBar
+        title={board.title}
+        onBack={() => navigation.goBack()}
+        actions={[
+          {
+            icon: "bubble.left",
+            accessibilityLabel: gt`Board comments`,
+            onPress: () => {
+              if (!comments.isPending) comments.refresh();
+              setTarget({ type: "comments", commentId: null });
+            },
+          },
+        ]}
+      />
+      <DesignBoardView
+        ref={view}
+        environmentId={environmentId}
+        board={board}
+        interaction={{
+          comments: comments.data ?? [],
+          onMessage: (message) => {
+            if (message.type === "pin") {
+              setTarget({ type: "comments", commentId: message.commentId });
+            } else if (message.element && canOperate) {
+              setTarget({ type: "new", element: message.element, revision: message.revision });
+            } else {
+              close();
+            }
+          },
+        }}
+      />
+      {target !== null ? (
+        <DesignCommentSheet
+          environmentId={environmentId}
+          board={board}
+          target={target}
+          comments={comments}
+          canOperate={canOperate}
+          onClose={close}
+        />
+      ) : null}
     </View>
   );
 }
@@ -101,11 +175,7 @@ function DesignBoardList(props: {
                   className="overflow-hidden rounded-lg border border-border bg-white"
                   style={{ height: Math.round((cardWidth * board.height) / board.width) }}
                 >
-                  <DesignBoardView
-                    environmentId={props.environmentId}
-                    board={board}
-                    zoomable={false}
-                  />
+                  <DesignBoardView environmentId={props.environmentId} board={board} />
                 </View>
               </Pressable>
             );

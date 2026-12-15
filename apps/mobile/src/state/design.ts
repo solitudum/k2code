@@ -1,4 +1,7 @@
-import type { DesignBoard, ScopedThreadRef } from "@t3tools/contracts";
+import type { DesignBoard, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import { AsyncResult, Atom } from "effect/reactivity";
+import { useMemo } from "react";
 
 import { useEnvironmentServerConfig } from "./entities";
 import { useEnvironmentQuery } from "./query";
@@ -19,4 +22,30 @@ export function useDesignBoards(
         })
       : null,
   ).data;
+}
+
+export function useDesignComments(environmentId: EnvironmentId, board: DesignBoard) {
+  const { threadId, id } = board;
+  const query = useMemo(() => {
+    const target = { environmentId, input: { threadId } };
+    const revision = Atom.map(
+      serverEnvironment.designBoards(target),
+      (result) =>
+        AsyncResult.getOrElse(result, () => []).find((entry) => entry.id === id)?.revision,
+    );
+    return Atom.make((get) => {
+      // An agent can resolve comments as part of writing a new revision.
+      get(revision);
+      return serverEnvironment.listDesignComments
+        .run(get.registry, target)
+        .pipe(
+          Effect.map(({ comments }) =>
+            comments
+              .filter((comment) => comment.boardId === id)
+              .sort((a, b) => Number(a.status === "resolved") - Number(b.status === "resolved")),
+          ),
+        );
+    });
+  }, [environmentId, threadId, id]);
+  return useEnvironmentQuery(query);
 }
