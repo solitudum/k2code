@@ -25,7 +25,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { type EnvironmentQueryView, formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { commentAnchor } from "./designComments";
+import { commentAnchor, commentNumbers } from "./designComments";
 
 export type DesignCommentTarget =
   | { readonly type: "new"; readonly element: DesignSelectedElement; readonly revision: number }
@@ -148,6 +148,7 @@ export function DesignCommentSheet(props: {
   }
 
   const all = comments.data ?? [];
+  const numbers = commentNumbers(all);
   const rows = target.commentId === null ? all : all.filter((item) => item.id === target.commentId);
   const disabled = busy || comments.isPending;
   const toggle = (comment: DesignComment) => {
@@ -203,13 +204,13 @@ export function DesignCommentSheet(props: {
             </Text>
           )
         }
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <View className="mb-3 gap-3 rounded-2xl bg-grouped-card p-4">
             <View className="flex-row items-center justify-between gap-2">
               {item.status === "open" ? (
                 <View className="size-7 items-center justify-center rounded-full bg-primary">
                   <Text className="font-t3-bold text-xs text-primary-foreground">
-                    {(target.commentId === null ? index : all.indexOf(item)) + 1}
+                    {numbers.get(item.id)}
                   </Text>
                 </View>
               ) : (
