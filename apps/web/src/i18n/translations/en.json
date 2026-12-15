@@ -23404,5 +23404,13 @@
   "18163ec05e631fe0": "Custom…",
   "e6af27366c8d4249": "All boards",
   "c8b227569157d467": "Selected board",
-  "3fe100b99f4c6cef": "Apply"
+  "3fe100b99f4c6cef": "Apply",
+  "e937a8267e350c03": "Turn an attached screenshot into an editable design board",
+  "0025628e04466ca4": "Attach a screenshot to recreate",
+  "a7d7638389919158": "Could not update code sync",
+  "23884f191b64974b": "Import request added to your message",
+  "3d5abed3163b9d76": "Sync with code",
+  "4e9c2c324968c27c": "Keep shared styles and the project's design tokens matching.",
+  "75fc5e52b72b3aa4": "Import from code",
+  "c7138c18f84ed0ba": "Token update added to your message"
 }
