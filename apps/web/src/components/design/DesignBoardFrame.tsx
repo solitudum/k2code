@@ -62,9 +62,9 @@ export function DesignBoardFrame(props: {
   }
 
   const { frames, surface } = props;
-  const register = (frame: HTMLIFrameElement) => {
-    const window = frame.contentWindow;
-    if (window === null || !frames || !surface) return;
+  const register = (frame: HTMLIFrameElement | null) => {
+    const window = frame?.contentWindow;
+    if (!window || !frames || !surface) return;
     frames.current.set(window, { boardId: board.id, surface });
     return () => {
       frames.current.delete(window);
