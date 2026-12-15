@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent } from "react";
 import { setTimeTravelThread, useDiffPanelSessionStore } from "../../diffPanelStore";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
+import { isEditableFocused } from "../../lib/editableFocus";
 import { isElementOfAnyWindow } from "../../lib/ownerWindow";
 import { isBrowserSurfaceFocused } from "../../lib/previewFocus";
 import { isTerminalCloseConfirmPending } from "../../lib/terminalCloseConfirm";
@@ -234,6 +235,7 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     if (context.terminalFocus || context.modelPickerOpen) return;
     // The whole right panel counts as preview focus, so time travel yields Escape only to a browser.
     if (input.threadFindActive ? context.previewFocus : isBrowserSurfaceFocused()) return;
+    if (!input.threadFindActive && isTextEntry(event.target)) return;
     if (!input.threadFindActive && (pane?.ownerDocument ?? document).querySelector(OPEN_LAYER))
       return;
     // The narrow right panel sheet closes on Escape and ignores defaultPrevented.
@@ -321,4 +323,12 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
       }
     };
   }, [composerElement, embedded]);
+}
+
+const NON_TEXT_INPUT_TYPES = new Set(["button", "checkbox", "color", "file", "radio", "range"]);
+
+// Escape in a text field ends the edit; the time-travel scrubber is a range input.
+function isTextEntry(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.has(target.type);
+  return isEditableFocused(target);
 }
