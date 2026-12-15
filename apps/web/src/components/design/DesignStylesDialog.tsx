@@ -50,7 +50,7 @@ interface StyleDraft {
   readonly svg: string;
 }
 
-/** Opens the thread's shared style sets, where their colours, values, icons and code can be edited. */
+/** Opens the thread's shared style sets, where their colors, values, icons and code can be edited. */
 export function DesignStylesButton(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
@@ -153,7 +153,7 @@ function DesignStyles(props: {
           </EmptyMedia>
           <EmptyTitle>{gt`No shared styles yet`}</EmptyTitle>
           <EmptyDescription>
-            {gt`When boards should look alike, ask the agent to share their colours, type and icons. Each set it makes shows up here to edit.`}
+            {gt`When boards should look alike, ask the agent to share their colors, type and icons. Each set it makes shows up here to edit.`}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -216,7 +216,7 @@ function DesignStyles(props: {
       <DialogHeader>
         <DialogTitle>{gt`Shared styles`}</DialogTitle>
         <DialogDescription>
-          {gt`Colours, type and icons that boards share. A change here reaches every board using the set.`}
+          {gt`Colors, type and icons that boards share. A change here reaches every board using the set.`}
         </DialogDescription>
       </DialogHeader>
       <div className="flex min-h-0 flex-1 gap-4 px-6 pb-4 sm:min-h-96 max-sm:flex-col">
@@ -347,7 +347,7 @@ function StyleVariables(props: {
       props.onChange(setCssVariable(props.css, current, value));
     }
   };
-  // Grouped by the saved values, so a colour being retyped keeps its row and focus.
+  // Grouped by the saved values, so a color being retyped keeps its row and focus.
   const savedColors = new Set(
     cssVariables(props.savedCss)
       .filter((variable) => isCssColor(variable.value))
@@ -389,7 +389,7 @@ function StyleVariables(props: {
     <div className="flex flex-col gap-4">
       {colors.length > 0 ? (
         <section className="flex flex-col gap-1.5">
-          <h3 className="font-medium text-muted-foreground text-xs">{gt`Colours`}</h3>
+          <h3 className="font-medium text-muted-foreground text-xs">{gt`Colors`}</h3>
           <ul className="flex flex-col gap-1">{colors.map((entry) => row(entry, true))}</ul>
         </section>
       ) : null}
@@ -414,7 +414,7 @@ function VariableColor(props: {
   const gt = useGT();
   const hex = () => cssColorToHex(props.value) ?? "#000000";
   const [draft, setDraft] = useState<HsvColor>(() => hexToHsv(hex()));
-  // The drag's release reads the colour it last moved to, which may not have rendered yet.
+  // The drag's release reads the color it last moved to, which may not have rendered yet.
   const latest = useRef(draft);
   const move = (next: HsvColor) => {
     latest.current = next;
