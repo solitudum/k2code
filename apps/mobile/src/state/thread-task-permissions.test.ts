@@ -24,6 +24,8 @@ import type { DraftComposerImageAttachment } from "../lib/composerImages";
 import type { QueuedRunEdit } from "./queued-run-edit";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import { sendApprovalFeedback } from "@t3tools/client-runtime/state/thread-requests";
+import { formatRecreateDesignPrompt } from "@t3tools/shared/composerTrigger";
+import { imageMimeType } from "@t3tools/shared/image";
 import { DateTime } from "effect";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -142,9 +144,11 @@ vi.mock("./queued-run-edit", async () => ({
   ...(await import("./queued-edit-draft-key")),
   useQueuedRunEdit: () => null,
   getQueuedRunEdit: () => state.queuedEdit,
-  keptQueuedEditAttachments: () => [],
+  keptQueuedEditAttachments: () => state.queuedEdit?.existingAttachments ?? [],
   startQueuedRunEditSave: () => () => true,
-  resolveQueuedEditPayload: () => ({ attachments: [] }),
+  resolveQueuedEditPayload: () => ({
+    attachments: state.queuedEdit?.existingAttachments ?? [],
+  }),
 }));
 vi.mock("./preferences", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
@@ -234,6 +238,11 @@ vi.mock("./use-composer-drafts", async () => {
   };
 });
 vi.mock("../lib/composerImages", () => ({
+  isComposerImageAttachment: (attachment: {
+    readonly type: string;
+    readonly name: string;
+    readonly mimeType: string;
+  }) => attachment.type === "image" || imageMimeType(attachment) !== null,
   isFileBackedComposerAttachment: (attachment: { readonly fileUri?: string }) =>
     attachment.fileUri !== undefined,
   convertPastedImagesToAttachments: vi.fn(),
@@ -298,6 +307,7 @@ beforeEach(() => {
   state.approve.mockResolvedValue(AsyncResult.success(undefined));
   state.answer.mockResolvedValue(AsyncResult.success(undefined));
   state.feedback.mockResolvedValue(AsyncResult.success({ feedbackId: "feedback" }));
+  state.editQueuedRun.mockResolvedValue(AsyncResult.success(undefined));
 });
 
 describe("mobile task permissions", () => {
@@ -323,6 +333,100 @@ describe("mobile task permissions", () => {
     });
     expect(state.enqueue).not.toHaveBeenCalled();
     expect(state.clearDraft).toHaveBeenCalledOnce();
+  });
+
+  it("validates and expands /recreate before declining non-feedback approvals, but leaves feedback literal", async () => {
+    state.grantedEnvironments.add("secondary");
+    state.serverConfig = {
+      ...state.serverConfig,
+      environment: { capabilities: { design: true } },
+    } as ServerConfig;
+    state.draft = { ...state.draft, text: "/recreate use dark mode", attachments: [] };
+    const beforeDispatch = vi.fn(async () => true as const);
+
+    const composer = useThreadComposerState(NO_SIDE_CHATS);
+    expect(await composer.onSendMessage(undefined, beforeDispatch)).toBeNull();
+    expect(Alert.alert).toHaveBeenCalledWith("Attach a screenshot to recreate");
+    expect(beforeDispatch).not.toHaveBeenCalled();
+    expect(state.enqueue).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    const screenshot: DraftComposerImageAttachment = {
+      type: "image",
+      id: "shot",
+      name: "shot.png",
+      mimeType: "image/png",
+      sizeBytes: 1,
+      previewUri: "file:///shot.png",
+      fileUri: "file:///shot.png",
+    };
+    state.draft = { ...state.draft, attachments: [screenshot] };
+    expect(
+      await useThreadComposerState(NO_SIDE_CHATS).onSendMessage(undefined, beforeDispatch),
+    ).toBe("message");
+    expect(beforeDispatch).toHaveBeenCalledOnce();
+    expect(state.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: formatRecreateDesignPrompt("use dark mode"),
+      }),
+    );
+
+    vi.clearAllMocks();
+    state.pendingRequests = {
+      approvals: [{ ...state.pendingRequests.approvals[0]!, supportsFeedback: true }],
+      userInputs: [],
+    };
+    state.draft = { ...state.draft, text: "/recreate", attachments: [] };
+    const feedbackDispatch = vi.fn(async () => "responded" as const);
+    expect(
+      await useThreadComposerState(NO_SIDE_CHATS).onSendMessage(undefined, feedbackDispatch),
+    ).toBeNull();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(feedbackDispatch).toHaveBeenCalledWith("/recreate", false);
+    expect(state.enqueue).not.toHaveBeenCalled();
+    expect(state.clearDraft).toHaveBeenCalledOnce();
+  });
+
+  it("validates and expands /recreate when saving a queued-message edit", async () => {
+    state.grantedEnvironments.add("secondary");
+    state.serverConfig = {
+      ...state.serverConfig,
+      environment: { capabilities: { design: true } },
+    } as ServerConfig;
+    state.queuedEdit = {
+      runId: RunId.make("queued-run"),
+      messageId: MessageId.make("queued-message"),
+      originalText: "old prompt",
+      existingAttachments: [],
+    };
+    state.draft = { ...state.draft, text: "/recreate compact layout", attachments: [] };
+
+    expect(await useThreadComposerState(NO_SIDE_CHATS).onSendMessage()).toBeNull();
+    expect(Alert.alert).toHaveBeenCalledWith("Attach a screenshot to recreate");
+    expect(state.editQueuedRun).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    state.queuedEdit = {
+      ...state.queuedEdit,
+      existingAttachments: [
+        {
+          type: "image",
+          id: "kept-shot",
+          name: "shot.png",
+          mimeType: "image/png",
+          sizeBytes: 1,
+        },
+      ],
+    };
+    expect(await useThreadComposerState(NO_SIDE_CHATS).onSendMessage()).toBeNull();
+    expect(Alert.alert).not.toHaveBeenCalled();
+    expect(state.editQueuedRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          text: formatRecreateDesignPrompt("compact layout"),
+        }),
+      }),
+    );
   });
 
   it("keeps a connected read-only task's draft instead of queueing it with another environment's grant", async () => {

@@ -561,6 +561,15 @@ export function useThreadComposerState(input: {
       );
       return;
     }
+    const recreateCommand =
+      selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.design === true
+        ? recreateCommandPrompt(text, [...keptAttachments, ...draft.attachments])
+        : null;
+    if (recreateCommand !== null && !recreateCommand.ok) {
+      Dialog.alert(m(msg("Attach a screenshot to recreate")));
+      return;
+    }
+    const editedText = recreateCommand?.ok ? recreateCommand.prompt : text;
     const finishSave = startQueuedRunEditSave(threadKey);
     if (finishSave === null) return;
     savingQueuedEditRef.current = true;
@@ -605,7 +614,7 @@ export function useThreadComposerState(input: {
       input: {
         threadId: thread.id,
         runId: edit.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(text, payload.attachments.length > 0),
+        text: restoreAttachmentOnlyBootstrapPrompt(editedText, payload.attachments.length > 0),
         ...(!edit.followsThreadSelection || draft.modelSelection
           ? { modelSelection: draft.modelSelection ?? thread.modelSelection }
           : {}),
@@ -672,9 +681,19 @@ export function useThreadComposerState(input: {
     if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
     const thread = selectedThreadShell;
     const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    // A redirect's text answers its approval, so `/design` or `/recreate` there is that text, not the command.
+    const pendingRequests = appAtomRegistry.get(
+      environmentThreadDetails.pendingRequestsAtom({
+        environmentId: thread.environmentId,
+        threadId: thread.id,
+      }),
+    );
+    // Only approval feedback and questions consume the text; other redirects send a normal message.
+    const answeringPendingRequest =
+      beforeDispatch !== undefined &&
+      ((pendingRequests?.userInputs.length ?? 0) > 0 ||
+        pendingRequests?.approvals[0]?.supportsFeedback === true);
     const canDesign =
-      beforeDispatch === undefined && serverConfig?.environment.capabilities.design === true;
+      !answeringPendingRequest && serverConfig?.environment.capabilities.design === true;
     const trimmedDraft = trimMessageText(draft.text);
     const designCommand = canDesign ? designCommandPrompt(trimmedDraft) : null;
     const recreateCommand =
@@ -884,7 +903,7 @@ export function useThreadComposerState(input: {
 
     if (beforeDispatch !== undefined) {
       const response = await beforeDispatch(
-        text,
+        trimmedDraft,
         attachments.length > 0 || draft.context !== undefined,
       );
       if (!response) return null;

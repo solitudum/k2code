@@ -1,8 +1,10 @@
+import type { ChatAttachment } from "@t3tools/contracts";
 import {
   formatRecreateDesignPrompt,
   parseDesignCommand,
   parseRecreateCommand,
 } from "@t3tools/shared/composerTrigger";
+import { imageMimeType } from "@t3tools/shared/image";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
@@ -24,14 +26,20 @@ export function designCommandPrompt(
   };
 }
 
+function isRecreateImageAttachment(attachment: DraftComposerAttachment | ChatAttachment): boolean {
+  if (attachment.type === "image") return true;
+  if ("fileUri" in attachment) return isComposerImageAttachment(attachment);
+  return imageMimeType(attachment) !== null;
+}
+
 /** The message a `/recreate [note]` sends, or null when `text` is not one. */
 export function recreateCommandPrompt(
   text: string,
-  attachments: ReadonlyArray<DraftComposerAttachment>,
+  attachments: ReadonlyArray<DraftComposerAttachment | ChatAttachment>,
 ): { readonly ok: true; readonly prompt: string } | { readonly ok: false } | null {
   const command = parseRecreateCommand(text);
   if (command === null) return null;
-  if (!attachments.some(isComposerImageAttachment)) return { ok: false };
+  if (!attachments.some(isRecreateImageAttachment)) return { ok: false };
   return { ok: true, prompt: formatRecreateDesignPrompt(command.note) };
 }
 
