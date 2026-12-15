@@ -301,10 +301,31 @@ const bridgeScript = (revision: number) => `(() => {
   const SAFE_VALUE = /^[\\w\\s#(),.%+-]{1,64}$/;
   const STYLE_KEYS = ["fontWeight", "fontStyle", "textDecorationLine", "textAlign", "fontSize", "color", "backgroundColor"];
   let revision = ${revision};
-  const locked = new URLSearchParams(location.search).has("ro");
+  const params = new URLSearchParams(location.search);
+  const locked = params.has("ro");
+  const touch = params.has("touch");
   let hovered = null, selected = null, editing = null, original = "";
   const undos = [], redos = [];
   const post = (message) => parent.postMessage({ [TAG]: 1, revision, ...message }, "*");
+  let sizePending = false, lastWidth, lastHeight;
+  const queueSize = () => {
+    if (sizePending) return;
+    sizePending = true;
+    requestAnimationFrame(() => {
+      sizePending = false;
+      const { scrollWidth: width, scrollHeight: height } = document.documentElement;
+      if (width === lastWidth && height === lastHeight) return;
+      lastWidth = width;
+      lastHeight = height;
+      post({ type: "size", width, height });
+    });
+  };
+  addEventListener("load", () => {
+    const observer = new ResizeObserver(queueSize);
+    observer.observe(document.documentElement);
+    observer.observe(document.body);
+    queueSize();
+  });
   const style = document.createElement("style");
   style.textContent = "[data-k2-hover],[data-k2-selected],[data-k2-editing]{--k2-px:calc(1px / var(--k2-zoom, 1));outline-offset:var(--k2-px)}[data-k2-hover]{outline:var(--k2-px) solid #3b82f6!important}[data-k2-selected]{outline:calc(2 * var(--k2-px)) solid #3b82f6!important}[data-k2-editing]{outline:calc(2 * var(--k2-px)) solid #f59e0b!important;cursor:text}html{overflow:hidden!important}";
   (document.head || document.documentElement).appendChild(style);
@@ -334,11 +355,12 @@ const bridgeScript = (revision: number) => `(() => {
       rect: { x: box.left, y: box.top, width: box.width, height: box.height },
     };
   };
+  const postSelection = (element) => post({ type: "select", element: element ? describe(element) : null, editing: element !== null && element === editing });
   const select = (element, notify) => {
     mark(selected, "data-k2-selected", false);
     selected = element;
     mark(selected, "data-k2-selected", true);
-    if (notify) post({ type: "select", element: element ? describe(element) : null, editing: element !== null && element === editing });
+    if (notify) postSelection(element);
   };
   // Each element under the pointer once, topmost first, so a repeated Alt-click walks down the stack.
   const beneath = (x, y) => {
@@ -367,6 +389,7 @@ const bridgeScript = (revision: number) => `(() => {
       else element.style.setProperty(property, value);
     }
     if (element.getAttribute("style") === "") element.removeAttribute("style");
+    queueSize();
   };
   const restyle = (element, changes) => {
     const before = inlineStyle(element, changes);
@@ -379,6 +402,7 @@ const bridgeScript = (revision: number) => `(() => {
   };
   const retext = (element, text) => {
     element.textContent = text;
+    queueSize();
     post({ type: "edit", elementId: idOf(element), text });
   };
   const replay = (entry, undo) => {
@@ -447,8 +471,8 @@ const bridgeScript = (revision: number) => `(() => {
     mark(hovered, "data-k2-hover", false);
     hovered = null;
   });
-  // Selects on pointerdown: a disabled control never receives a click.
-  document.addEventListener("pointerdown", (event) => {
+  // Disabled controls need pointerdown on desktop. Touch gestures only select on a completed tap.
+  document.addEventListener(touch ? "click" : "pointerdown", (event) => {
     if (event.button !== 0 || (editing && editing.contains(event.target))) return;
     commit();
     select(event.altKey ? beneath(event.clientX, event.clientY) : target(event.target), true);
@@ -494,7 +518,8 @@ const bridgeScript = (revision: number) => `(() => {
     if (data.type === "zoom" && data.zoom > 0) document.documentElement.style.setProperty("--k2-zoom", String(data.zoom));
     if (data.type === "select") {
       const element = typeof data.elementId === "string" ? byId(data.elementId) : null;
-      if (!editing) select(element, false);
+      if (!editing) select(element, data.notify === true);
+      else if (data.notify === true) postSelection(element);
     }
     if (editing) return;
     if (data.type === "parent" && selected) select(parentOf(selected) || selected, true);

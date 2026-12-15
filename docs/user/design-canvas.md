@@ -26,7 +26,7 @@ If the agent changes a board while you retype or format it, your edit is refused
 
 ## Limits
 
-- Boards use static HTML, CSS and SVG. Changes to shared styles and icons apply to every board on the canvas. Scripts do not run, and images must be `https` or `data:` URLs.
+- Boards use static HTML, CSS and SVG. Ask the agent to group related boards under a named style set. Changes to its styles and icons apply only to boards that use that set. Copies inherit the original board’s set unless you ask for another one. Scripts do not run, and images must be `https` or `data:` URLs.
 - Exported PNG images render with system fonts and inline remote images when the host allows cross-origin access; remote images that block cross-origin loading can be missing from an exported image on the web.
 - Each thread has its own canvas. Forking a thread, rolling it back or moving it to another environment leaves the canvas where it was. Deleting the thread deletes its canvas.
 - On mobile, `/design` also asks the agent to draw on the canvas, and the paintbrush button in a thread's header opens its boards once it has some. Tap a board to see it alone and pinch to zoom. Moving, retyping, formatting, commenting and copying an element's image are only on web and desktop.
