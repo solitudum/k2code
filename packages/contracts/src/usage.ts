@@ -65,6 +65,8 @@ const threadUsageFields = {
 
 export const ThreadUsageTotals = Schema.Struct({
   ...threadUsageFields,
+  /** Input of the turns that report cache reads, so a provider without cache counts doesn't lower the hit rate. */
+  cacheReportedInputTokens: Schema.optional(NonNegativeInt),
   turnCount: NonNegativeInt,
   missingUsageTurns: NonNegativeInt,
   partialUsageTurns: NonNegativeInt,

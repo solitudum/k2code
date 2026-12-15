@@ -88,6 +88,9 @@ function addTurn(totals: MutableTotals, turn: ThreadUsageTurn) {
     }
   }
   if (!reported) totals.missingUsageTurns++;
+  if (turn.inputTokens !== undefined && turn.cachedInputTokens !== undefined) {
+    totals.cacheReportedInputTokens = (totals.cacheReportedInputTokens ?? 0) + turn.inputTokens;
+  }
   if (turn.otherUsage) {
     totals.otherUsage = {
       inputTokens: (totals.otherUsage?.inputTokens ?? 0) + turn.otherUsage.inputTokens,

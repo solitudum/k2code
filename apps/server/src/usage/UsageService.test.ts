@@ -666,6 +666,7 @@ describe("UsageService", () => {
           assert.strictEqual(turn.costSource, "override");
           assert.deepEqual(report.totals.otherUsage, { inputTokens: 7, outputTokens: 2 });
           assert.strictEqual(report.totals.inputTokens, 100);
+          assert.strictEqual(report.totals.cacheReportedInputTokens, 100);
           const expected = (30 * 2 + 60 * 1 + 10 * 3 + 20 * 8) / 1_000_000;
           assert.closeTo(turn.costUsd!, expected, 1e-12);
           assert.strictEqual(report.totals.costUsd, turn.costUsd);

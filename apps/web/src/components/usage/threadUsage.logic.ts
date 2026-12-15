@@ -1,5 +1,6 @@
 import type {
   ProviderDriverKind,
+  ProviderTurnId,
   ThreadId,
   ThreadUsageNode,
   ThreadUsageReport,
@@ -7,6 +8,13 @@ import type {
   ThreadUsageTurn,
   UsageTokenTotals,
 } from "@t3tools/contracts";
+import { cacheHitRate } from "@t3tools/shared/usageMerge";
+
+export { cacheHitRate };
+
+export const CACHE_MISS_MIN_INPUT_TOKENS = 20_000;
+export const CACHE_MISS_MAX_HIT_RATE = 0.3;
+export const CACHE_MISS_PREVIOUS_MIN_HIT_RATE = 0.6;
 
 export type ThreadUsageRole = ThreadUsageNode["role"];
 export type ThreadUsageMetric = "tokens" | "cost";
@@ -37,6 +45,7 @@ type MutableTotals = { -readonly [K in keyof ThreadUsageTotals]: ThreadUsageTota
 const TOKEN_FIELDS = [
   "inputTokens",
   "cachedInputTokens",
+  "cacheReportedInputTokens",
   "cacheCreationTokens",
   "outputTokens",
   "reasoningTokens",
@@ -116,12 +125,95 @@ export function tokenTypes(totals: ThreadUsageTotals): Omit<UsageTokenTotals, "r
   };
 }
 
-/** Share of input read from cache; null without input or without a reported cache count. */
-export function cacheHitRate(totals: ThreadUsageTotals) {
-  const input = totals.inputTokens ?? 0;
-  return input > 0 && totals.cachedInputTokens !== undefined
-    ? totals.cachedInputTokens / input
-    : null;
+export interface TurnCacheMiss {
+  readonly providerTurnId: ProviderTurnId;
+  readonly hitRate: number;
+  readonly previousHitRate: number;
+  readonly uncachedTokens: number;
+}
+
+export interface CacheMissSummary {
+  readonly count: number;
+  readonly uncachedTokens: number;
+}
+
+function isSameProviderThread(previous: ThreadUsageTurn, current: ThreadUsageTurn) {
+  return (
+    current.ordinal > 1 &&
+    current.ordinal > previous.ordinal &&
+    current.providerInstanceId === previous.providerInstanceId &&
+    current.driver === previous.driver
+  );
+}
+
+/** Walks chronological turns per thread and flags sudden cache drops within one provider thread and model. */
+export function detectCacheMisses(
+  turns: readonly ThreadUsageTurn[],
+): ReadonlyMap<ProviderTurnId, TurnCacheMiss> {
+  const misses = new Map<ProviderTurnId, TurnCacheMiss>();
+  const previousByThread = new Map<ThreadId, ThreadUsageTurn>();
+  for (const turn of turns) {
+    if (turn.completedAt === null || turn.usageStatus !== "complete") continue;
+    const previous = previousByThread.get(turn.threadId);
+    previousByThread.set(turn.threadId, turn);
+    if (
+      previous === undefined ||
+      !isSameProviderThread(previous, turn) ||
+      turn.model === null ||
+      previous.model !== turn.model ||
+      turn.inputTokens === undefined ||
+      turn.inputTokens < CACHE_MISS_MIN_INPUT_TOKENS
+    ) {
+      continue;
+    }
+    const hitRate = cacheHitRate(turn);
+    const previousHitRate = cacheHitRate(previous);
+    if (
+      hitRate === null ||
+      previousHitRate === null ||
+      hitRate >= CACHE_MISS_MAX_HIT_RATE ||
+      previousHitRate < CACHE_MISS_PREVIOUS_MIN_HIT_RATE
+    ) {
+      continue;
+    }
+    const uncachedTokens = Math.max(0, turn.inputTokens - (turn.cachedInputTokens ?? 0));
+    misses.set(turn.providerTurnId, {
+      providerTurnId: turn.providerTurnId,
+      hitRate,
+      previousHitRate,
+      uncachedTokens,
+    });
+  }
+  return misses;
+}
+
+export function summarizeCacheMisses(
+  turns: readonly ThreadUsageTurn[],
+  misses: ReadonlyMap<ProviderTurnId, TurnCacheMiss>,
+): CacheMissSummary {
+  let count = 0;
+  let uncachedTokens = 0;
+  for (const turn of turns) {
+    const miss = misses.get(turn.providerTurnId);
+    if (miss === undefined) continue;
+    count += 1;
+    uncachedTokens += miss.uncachedTokens;
+  }
+  return { count, uncachedTokens };
+}
+
+export function rankTurnsByCacheMiss(
+  turns: readonly ThreadUsageTurn[],
+  misses: ReadonlyMap<ProviderTurnId, TurnCacheMiss>,
+) {
+  return turns.toSorted((left, right) => {
+    const leftMiss = misses.get(left.providerTurnId);
+    const rightMiss = misses.get(right.providerTurnId);
+    if (leftMiss && rightMiss) return rightMiss.uncachedTokens - leftMiss.uncachedTokens;
+    if (leftMiss) return -1;
+    if (rightMiss) return 1;
+    return 0;
+  });
 }
 
 function nodeMatches(node: ThreadUsageNode, filter: ThreadUsageFilter, ignore?: "role" | "agent") {
