@@ -20,6 +20,7 @@ import {
   LayoutGridIcon,
   MaximizeIcon,
   MinusIcon,
+  MoveHorizontalIcon,
   PenToolIcon,
   PinIcon,
   PlusIcon,
@@ -96,6 +97,8 @@ import { DesignSnapGuides } from "./DesignSnapGuides";
 import { DesignStylesButton } from "./DesignStylesDialog";
 import { useDesignBoardLayout } from "./useDesignBoardLayout";
 
+// Narrower labels would let the badge squeeze the board's title out.
+const FIXED_WIDTH_BADGE_MIN_WIDTH = 320;
 const ownRevisionKey = (surface: DesignSurface, boardId: DesignBoardId) => `${surface}:${boardId}`;
 
 export default function DesignPanel(props: {
@@ -841,9 +844,20 @@ function DesignCanvas(props: {
                 </span>
               ) : null}
               {label.showTitle && fixedWidth ? (
-                <Badge size="sm" variant="secondary">
-                  {fixedWidthLabel}
-                </Badge>
+                label.width >= FIXED_WIDTH_BADGE_MIN_WIDTH ? (
+                  <Badge size="sm" variant="secondary">
+                    {fixedWidthLabel}
+                  </Badge>
+                ) : (
+                  <SharedTooltipTrigger
+                    render={
+                      <span role="img" aria-label={fixedWidthLabel} className="flex shrink-0" />
+                    }
+                    label={fixedWidthLabel}
+                  >
+                    <MoveHorizontalIcon className="size-3.5" />
+                  </SharedTooltipTrigger>
+                )
               ) : null}
             </div>
             <span
