@@ -4,6 +4,7 @@ import { setTimeTravelThread, useDiffPanelSessionStore } from "../../diffPanelSt
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveChatShortcutCommand, type ShortcutMatchContext } from "../../keybindings";
 import { isElementOfAnyWindow } from "../../lib/ownerWindow";
+import { isBrowserSurfaceFocused } from "../../lib/previewFocus";
 import { isTerminalCloseConfirmPending } from "../../lib/terminalCloseConfirm";
 import {
   preventRepeatedTerminalCloseShortcut,
@@ -230,7 +231,9 @@ export function useChatShortcuts(input: ChatShortcutsInput) {
     )
       return;
     const context = input.getShortcutContext(event.target);
-    if (context.terminalFocus || context.previewFocus || context.modelPickerOpen) return;
+    if (context.terminalFocus || context.modelPickerOpen) return;
+    // The whole right panel counts as preview focus, so time travel yields Escape only to a browser.
+    if (input.threadFindActive ? context.previewFocus : isBrowserSurfaceFocused()) return;
     if (!input.threadFindActive && (pane?.ownerDocument ?? document).querySelector(OPEN_LAYER))
       return;
     // The narrow right panel sheet closes on Escape and ignores defaultPrevented.
