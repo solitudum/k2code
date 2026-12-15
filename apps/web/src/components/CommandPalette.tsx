@@ -76,6 +76,7 @@ import {
   FolderGit2Icon,
   FolderIcon,
   FolderPlusIcon,
+  HeadphonesIcon,
   HistoryIcon,
   MessageSquareDashedIcon,
   LinkIcon,
@@ -563,6 +564,14 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
+  const composerHandleRef = useComposerHandleContext();
+  const toggleHandsFree = useStableCallback(async () => {
+    composerHandleRef?.current?.toggleHandsFree();
+  });
+  const canUseHandsFree = useEnvironmentScope(
+    activeThread?.environmentId ?? null,
+    AuthOrchestrationOperateScope,
+  );
   const projects = useProjects();
   const referenceThreadRef =
     pathname === "/pull-requests"
@@ -1686,6 +1695,17 @@ function OpenCommandPaletteDialog(props: {
     }
   }
 
+  if (activeThread && canUseHandsFree && paletteRouteTarget?.kind === "server") {
+    actionItems.push({
+      kind: "action",
+      value: "action:hands-free",
+      searchTerms: ["hands-free", "voice", "microphone"],
+      title: gt`Toggle hands-free mode`,
+      icon: <HeadphonesIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "composer.handsFree",
+      run: toggleHandsFree,
+    });
+  }
   if (activeThreadReferenceCopyTarget !== null) {
     actionItems.push({
       kind: "action",

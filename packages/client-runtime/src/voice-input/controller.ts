@@ -225,6 +225,10 @@ type VoiceInputSession = {
 let activeSession: VoiceInputSession | null = null;
 let activeTranscriptionOperation: Promise<unknown> | null = null;
 
+export function pendingVoiceInputRelease() {
+  return activeSession?.abandoned ? activeSession.released : undefined;
+}
+
 function acquireSession(): VoiceInputSession | null {
   if (activeSession) return null;
   let release!: () => void;
@@ -355,11 +359,11 @@ export class VoiceInputController {
 
     try {
       for (
-        let previousSession = activeSession;
-        previousSession?.abandoned;
-        previousSession = activeSession
+        let releasing = pendingVoiceInputRelease();
+        releasing;
+        releasing = pendingVoiceInputRelease()
       ) {
-        await previousSession.released;
+        await releasing;
         if (!this.isCurrent(operationToken)) return;
       }
       sessionToken = acquireSession();

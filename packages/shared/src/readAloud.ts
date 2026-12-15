@@ -139,6 +139,7 @@ export type SpeakEmoji = (emoji: string) => string | undefined;
 
 /** Words for what a reply shows as something other than text. */
 export interface ReadAloudWords {
+  readonly skipInlineCode?: boolean;
   readonly math?: SpeakMath | undefined;
   readonly emoji?: SpeakEmoji | undefined;
 }
@@ -388,6 +389,7 @@ export function readAloudSpeech(
     if (node.type === "inlineMath") return padded(spread(formula(node.value, node), node));
     // Files show as chips and bare addresses in full; both are read the way a person would say them.
     if (node.type === "inlineCode") {
+      if (words.skipInlineCode) return added(" ");
       const path = inlineCodeFilePathCandidate(node.value);
       const file = path ? spokenFile(path) : undefined;
       if (file) return sayFile(file, node);

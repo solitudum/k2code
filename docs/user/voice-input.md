@@ -1,6 +1,6 @@
 # Voice input
 
-Dictate into the composer, citation comments, diff/file annotations, PR comments, and desktop browser annotations. Transcripts land in your draft for review—nothing is sent to an agent until you submit.
+Dictate into the composer, citation comments, diff/file annotations, PR comments, and desktop browser annotations. Ordinary dictation adds text to your draft for review. Only hands-free mode sends spoken messages automatically.
 
 ## Choose where audio goes
 
@@ -22,6 +22,18 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 - Press the microphone button or `mod+shift+d` to start/stop (`Esc` discards; max recording length: **5 minutes**).
 - Configure tap vs. hold behavior in **Settings → Voice → Dictation shortcut** (**Auto**, **Hold**, or **Toggle**), or remap the chord in [Keybindings](./keybindings.md).
 - Pressing **Send** (or Save/Comment/Submit) while recording finishes transcription and submits automatically.
+
+## Work hands-free
+
+Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone. On web and desktop, you can also use **Toggle hands-free mode** in the command palette or press `mod+alt+v`.
+
+Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
+
+Use **Pause** to discard the current recording or cut playback short. Select **Resume** to continue. To end the session, use **Stop**, repeat the shortcut, or say “Stop hands-free mode” while listening. Stopping leaves submitted work running.
+
+Requests pause the conversation for on-screen review. **Voice approval** is off by default. When enabled, it covers only simple commands such as `git status`. Say “approve” or “decline”, wait for the next prompt, then say “confirm approval” or “confirm decline”. Questions, warnings, and sensitive requests still need on-screen review.
+
+Keep the thread in the foreground. Background and locked-screen use, talking over a reply, and the Nitro mobile client are not supported yet.
 
 ## Improve recognition and cleanup
 

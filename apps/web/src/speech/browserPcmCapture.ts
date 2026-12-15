@@ -21,6 +21,7 @@ type PreparedBrowserTranscription = PreparedVoiceTranscription & {
 export function createBrowserPcmCapture(
   input: {
     readonly getMicrophoneId: () => string | Promise<string>;
+    readonly rawLevels?: () => boolean;
     readonly onLevel: (level: number) => void;
     readonly onDurationLimit: () => void;
     readonly onError: (message: string, code?: VoiceInputErrorCode) => void;
@@ -101,7 +102,10 @@ export function createBrowserPcmCapture(
         audioContext = context;
         await context.audioWorklet.addModule(workletUrl);
         captureSignal.throwIfAborted();
-        const node = new AudioWorkletNode(context, "t3-pcm-capture", { channelCount: 1 });
+        const node = new AudioWorkletNode(context, "t3-pcm-capture", {
+          channelCount: 1,
+          processorOptions: { rawLevels: input.rawLevels?.() },
+        });
         worklet = node;
         node.port.onmessage = ({
           data,

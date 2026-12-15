@@ -128,6 +128,8 @@ import {
   ComposerDictationToolbar,
   useDictationAccessibilityFocus,
 } from "../voice-input/ComposerDictationControl";
+import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
+import type { useHandsFree } from "../voice-input/HandsFree";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
@@ -145,6 +147,7 @@ const NO_MACHINES: ReadonlyArray<ComposerEnvironmentCandidate> = [];
 const INLINE_EDITOR_MIN_WIDTH_BESIDE_QUOTA = "30%";
 
 export interface ThreadComposerProps {
+  readonly handsFree?: ReturnType<typeof useHandsFree>;
   readonly isDraft?: boolean;
   readonly canOperateThread: boolean;
   readonly placeholder: string;
@@ -1103,11 +1106,19 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   ) : null}
                   {modelControl}
                 </Animated.View>
+                {props.handsFree?.start && voiceInput.isAvailable && !isSubmissionLocked ? (
+                  <ComposerActionButton
+                    size={usesLargeControls ? "large" : "regular"}
+                    accessibilityLabel={messages(handsFreeCopy.start)}
+                    icon="headphones"
+                    onPress={props.handsFree.start}
+                  />
+                ) : null}
                 <ComposerDictationStartAction
                   ref={dictationStartRef}
                   size={usesLargeControls ? "large" : "regular"}
                   state={voiceInput.state}
-                  isAvailable={voiceInput.isAvailable}
+                  isAvailable={!props.handsFree?.phase && voiceInput.isAvailable}
                   disabled={isSubmissionLocked}
                   onStart={voiceInput.start}
                   onCancel={voiceInput.cancel}

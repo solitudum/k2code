@@ -1,6 +1,10 @@
 package expo.modules.t3voicetranscription
 
+import android.app.KeyguardManager
 import android.content.res.Resources
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.os.Build
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Coroutine
@@ -26,9 +30,15 @@ class T3VoiceTranscriptionModule : Module() {
   private var operation: Pair<Int, Job>? = null
   private val recorders = ConcurrentHashMap<String, LiveVoiceRecorder>()
 
+  private val audioDevices = object : AudioDeviceCallback() {
+    override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+      if (removedDevices.isNotEmpty()) sendEvent("onAudioRouteLost")
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("T3VoiceTranscription")
-
+    defineAudioRoute()
     defineDecodeRecording()
 
     AsyncFunction("checkAvailability").Coroutine<Boolean> {
@@ -101,8 +111,28 @@ class T3VoiceTranscriptionModule : Module() {
     }
 
     OnDestroy {
+      appContext.reactContext?.getSystemService(AudioManager::class.java)
+        ?.unregisterAudioDeviceCallback(audioDevices)
       recorders.values.toList().forEach { it.sharedObjectDidRelease() }
       scope.cancel()
+    }
+  }
+
+  private fun ModuleDefinitionBuilder.defineAudioRoute() {
+    Events("onAudioRouteLost")
+
+    Function("isDeviceUnlocked") {
+      appContext.reactContext?.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
+    }
+
+    OnStartObserving {
+      appContext.reactContext?.getSystemService(AudioManager::class.java)
+        ?.registerAudioDeviceCallback(audioDevices, null)
+    }
+
+    OnStopObserving {
+      appContext.reactContext?.getSystemService(AudioManager::class.java)
+        ?.unregisterAudioDeviceCallback(audioDevices)
     }
   }
 

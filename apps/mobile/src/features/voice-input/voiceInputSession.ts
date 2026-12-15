@@ -1,6 +1,7 @@
 import {
   VOICE_RECORDING_LIMIT_SECONDS,
   VoiceInputController,
+  type HandsFreeCapture,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,
   type VoiceInputControllerDependencies,
@@ -16,6 +17,7 @@ const IDLE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: n
 const SILENT_LEVELS: ReadonlyArray<number> = Array<number>(VOICE_WAVEFORM_SAMPLE_COUNT).fill(0);
 
 export type VoiceInputTarget = {
+  readonly handsFree?: HandsFreeCapture;
   readonly ownerKey: string;
   readonly label?: string;
   readonly readDraft: () => VoiceDraftSnapshot | null;
@@ -82,6 +84,7 @@ export class VoiceInputSession {
   private readonly listeners = new Set<() => void>();
   private audioLevels = SILENT_LEVELS;
   private releaseKeepAwake: (() => void) | null = null;
+  private receivedAudio = false;
   private meteringInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor(dependencies: VoiceInputSessionDependencies) {
@@ -160,12 +163,14 @@ export class VoiceInputSession {
       label: this.label,
       elapsedSeconds,
     });
+    this.target?.handsFree?.onState(state);
     if (state.phase === "recording" && previousPhase !== "recording") {
       this.startRecordingActivity();
     }
   }
 
   private startRecordingActivity(): void {
+    this.receivedAudio = false;
     this.releaseKeepAwake = this.dependencies.keepAwake();
     this.sampleRecording();
     this.meteringInterval = setInterval(() => this.sampleRecording(), VOICE_METERING_INTERVAL_MS);
@@ -181,6 +186,17 @@ export class VoiceInputSession {
   private sampleRecording(): void {
     if (this.controller.currentState.phase !== "recording") return;
     const sample = this.dependencies.sampleRecording();
+    if (this.target?.handsFree) {
+      if (!sample) {
+        if (this.receivedAudio) void this.controller.interruptRecording();
+        return;
+      }
+      this.receivedAudio = true;
+      const db = sample.metering;
+      if (db !== undefined && db <= 0)
+        this.target.handsFree.onLevel(Math.min(1, 4 * 10 ** (db / 20)));
+      return;
+    }
     if (!sample) return;
 
     const level = normalizeVoiceInputDecibels(sample.metering);

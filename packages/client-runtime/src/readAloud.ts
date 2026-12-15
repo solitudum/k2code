@@ -474,12 +474,14 @@ export function createReadAloudController(
     from?: number,
     fromWord = false,
     keepPaused = false,
+    handsFree = false,
   ) => {
     const request = ++requests;
     // Only replies with formulas or emoji wait for their words, so others start in the same turn.
     const pendingMath = prepareMath(markdown);
     const pendingEmoji = prepareReadAloudEmoji(markdown);
     const words: ReadAloudWords = {
+      skipInlineCode: handsFree,
       math: pendingMath instanceof Promise ? await pendingMath.catch(() => undefined) : pendingMath,
       emoji: pendingEmoji && (await pendingEmoji.catch(() => undefined)),
     };
@@ -509,7 +511,10 @@ export function createReadAloudController(
       speech.text.slice(leadIn),
       settings.provider === "system" ? undefined : SPEECH_SYNTHESIS_MAX_TEXT,
     ).map((chunk) => ({ ...chunk, start: leadIn + chunk.start }));
-    if (!chunks.length) return;
+    if (!chunks.length) {
+      reading = null;
+      return true;
+    }
     paused = startPaused;
     const owner = new AbortController();
     active = owner;
@@ -545,7 +550,7 @@ export function createReadAloudController(
         void next.finished.catch(() => {});
         await waitForResume();
         if (active !== owner) return;
-        do {
+        for (;;) {
           starting = true;
           await next.play();
           if (active !== owner) return;
@@ -555,7 +560,7 @@ export function createReadAloudController(
             await waitForResume();
             if (active !== owner) return;
           } else break;
-        } while (active === owner);
+        }
         publish({ id, status: "playing" });
         await next.finished;
         if (active !== owner) return;
@@ -563,7 +568,10 @@ export function createReadAloudController(
         dispose(next);
         playback = null;
       }
-      if (active === owner) release();
+      if (active === owner) {
+        release();
+        return true;
+      }
     } catch (error) {
       if (active !== owner) return;
       release();
@@ -633,7 +641,22 @@ export function createReadAloudController(
         }
       }
     },
-    start,
+    start: async (...args: Parameters<typeof start>) => {
+      await start(...args);
+    },
+    async readToEnd(id: string, markdown: string, settings: ReadAloudSettings) {
+      return (
+        (await start(
+          id,
+          markdown,
+          { ...settings, skipCodeBlocks: true, backgroundPlayback: false },
+          undefined,
+          false,
+          false,
+          true,
+        )) === true
+      );
+    },
     /** What message `id`'s read-aloud button does; see `readAloudButtonAction`. */
     async toggle(id: string, markdown: string, settings: ReadAloudSettings) {
       const action = readAloudButtonAction(state, id);

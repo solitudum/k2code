@@ -1,3 +1,5 @@
+export { HandsFreeController, handsFreeCopy, type HandsFreeCapture } from "./handsFree.ts";
+export { handsFreePermissionAtom, handsFreeThread } from "./handsFreeThread.ts";
 export {
   VoiceInputController,
   VOICE_RECORDING_LIMIT_SECONDS,
