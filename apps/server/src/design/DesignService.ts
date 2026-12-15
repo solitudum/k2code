@@ -99,6 +99,7 @@ export interface DesignServiceShape {
   readonly listThread: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
+  readonly boardsAt: DesignStore.DesignStore["Service"]["boardsAt"];
   readonly subscribeThread: (
     input: DesignThreadInput,
   ) => Stream.Stream<DesignThreadEvent, DesignError>;
@@ -158,6 +159,7 @@ export interface DesignServiceShape {
     threadId: ThreadId,
     boardId: DesignBoardId,
     as: "frame" | "source",
+    snapshotId?: number,
   ) => Effect.Effect<ServedBoard | null, DesignError>;
 }
 
@@ -362,7 +364,8 @@ const make = Effect.gen(function* () {
       }
       const problem = sharedDesignProblem({ css, svg });
       if (problem) return yield* new DesignError({ problem });
-      const current = yield* store.styleSetRevision(threadId, name);
+      const previous = yield* store.getStyleSet(threadId, name);
+      const current = previous?.revision;
       if (current !== baseRevision) {
         if (current === undefined) return yield* missingStyleSet(name);
         return yield* new DesignError({
@@ -371,6 +374,12 @@ const make = Effect.gen(function* () {
               ? `Style set "${name}" already exists at revision ${current}. Pass baseRevision to replace it, or use a new name.`
               : `Style set "${name}" is at revision ${current}, not ${baseRevision}. Read it again with design_read, then retry.`,
         });
+      }
+      if (previous?.css === css && previous.svg === svg) {
+        const boards = (yield* store.listThread(threadId)).filter(
+          (board) => board.styleSet === name,
+        );
+        return { set: { ...previous, boardIds: boards.map((board) => board.id) }, boards };
       }
       const set = { name, css, svg, revision: (current ?? 0) + 1, updatedAt: yield* nowIso };
       const boards = yield* store.saveStyleSet(threadId, set);
@@ -613,8 +622,8 @@ const make = Effect.gen(function* () {
   );
 
   const serve: DesignServiceShape["serve"] = Effect.fn("DesignService.serve")(
-    function* (threadId, boardId, as) {
-      const stored = yield* store.getForServe(threadId, boardId);
+    function* (threadId, boardId, as, snapshotId) {
+      const stored = yield* store.getForServe(threadId, boardId, snapshotId);
       if (stored === null) return null;
       const frame =
         as === "frame"
@@ -648,6 +657,7 @@ const make = Effect.gen(function* () {
 
   return DesignService.of({
     listThread,
+    boardsAt: store.boardsAt,
     subscribeThread,
     read: load,
     describeCanvas,

@@ -15,7 +15,11 @@ import { useGT, useLocale, useMessages } from "gt-react";
 import { ScanSearchIcon, ShieldCheckIcon } from "lucide-react";
 
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { canCrossReviewAtom, openCrossReviewDialog } from "~/state/crossReview";
+import {
+  hasCrossReviewAtom,
+  hasCrossReviewRulingsAtom,
+  openCrossReviewDialog,
+} from "~/state/crossReview";
 import { useEnvironmentQuery } from "~/state/query";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -38,9 +42,7 @@ const DismissedLoops = Schema.Array(Schema.String);
 export function useCrossReviewLoops(
   threadRef: ScopedThreadRef | null,
 ): ReadonlyArray<CrossReviewLoop> | null {
-  const available = useAtomValue(
-    canCrossReviewAtom(threadRef?.environmentId ?? ("" as ScopedThreadRef["environmentId"])),
-  );
+  const available = useAtomValue(hasCrossReviewAtom(threadRef?.environmentId ?? null));
   return useEnvironmentQuery(
     threadRef !== null && available
       ? serverEnvironment.crossReviewLoops({
@@ -59,6 +61,7 @@ export function useCrossReviewBannerItem(
   const m = useMessages();
   const locale = useLocale();
   const loop = latestCrossReviewLoop(useCrossReviewLoops(threadRef));
+  const supportsRulings = useAtomValue(hasCrossReviewRulingsAtom(threadRef?.environmentId ?? null));
   const canOperate = useAtomValue(
     serverEnvironment.respondToCrossReview.permissionAtom(threadRef?.environmentId ?? null),
   );
@@ -75,6 +78,7 @@ export function useCrossReviewBannerItem(
   if (loop.phase === "finished" && dismissed.includes(loop.id)) return null;
 
   const status = crossReviewStatus(loop, locale, m);
+  const pending = supportsRulings && !!loop.pendingRulings?.length;
   const round = loop.rounds.at(-1)?.number ?? 1;
   const reportFailure = (title: string) => (result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag !== "Failure" || isAtomCommandInterrupted(result)) return;
@@ -122,7 +126,11 @@ export function useCrossReviewBannerItem(
             ];
   const actions = [
     action(
-      canOperate && loop.phase === "awaiting_send" ? gt`Choose findings` : gt`Details`,
+      pending
+        ? gt`Review rulings`
+        : canOperate && loop.phase === "awaiting_send"
+          ? gt`Choose findings`
+          : gt`Details`,
       details,
     ),
     ...operate,
@@ -130,7 +138,7 @@ export function useCrossReviewBannerItem(
 
   return {
     id: `cross-review:${loop.id}:${loop.phase}`,
-    variant: VARIANTS[status.tone],
+    variant: pending && loop.phase === "finished" ? "info" : VARIANTS[status.tone],
     icon: loop.config.scope === "project" ? <ShieldCheckIcon /> : <ScanSearchIcon />,
     title: status.title,
     ...(status.detail === null ? {} : { description: status.detail }),

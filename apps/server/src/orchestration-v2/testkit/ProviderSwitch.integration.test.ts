@@ -5734,20 +5734,23 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  it.live.each(["advance", "failed", "manual", "stop", "queued"] as const)(
+  it.live.each(["advance", "failed", "manual", "stop", "queued", "ruling", "retry"] as const)(
     "recovers a saved audit at the usage limit (%s)",
     (mode) =>
       Effect.gen(function* () {
         const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
         const holding = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        const used = mode === "advance" ? 95 : 80;
-        const enabled = mode === "advance" || mode === "failed";
+        const ruling = mode === "ruling" || mode === "retry";
+        const decision = mode === "retry" ? "deferred" : "rejected";
+        const advance = mode === "advance" || mode === "ruling";
+        const used = advance ? 95 : 80;
+        const enabled = advance || mode === "failed";
         const cwd = yield* checkpointWorkspace("audit-switch");
-        const registry = leadRegistry(capturedTurns, used, 12, mode !== "advance", {
+        const registry = leadRegistry(capturedTurns, used, 12, !advance, {
           holdFirstTurn: holding,
           releaseFirstTurn: release,
-          holdRunOrdinal: mode === "advance" || mode === "queued" ? 1 : 2,
+          holdRunOrdinal: advance || mode === "queued" ? 1 : 2,
         });
         const layer = Layer.mergeAll(
           ProviderReplayHarness.layerWithRegistry({ name: "audit-switch" }, registry, {
@@ -5810,7 +5813,7 @@ describe("orchestration v2 provider switching", () => {
             threadId,
             createdAt,
             updatedAt: createdAt,
-            phase: "applying",
+            phase: ruling ? "finished" : "applying",
             implementer: { modelSelection: CODEX_MODEL_SELECTION, label: "Codex" },
             config: {
               reviewers: [CLAUDE_MODEL_SELECTION],
@@ -5852,12 +5855,20 @@ describe("orchestration v2 provider switching", () => {
                   },
                 ],
                 apply: {
-                  status: "starting",
+                  status: ruling ? "completed" : "starting",
                   runId: null,
                   messageId,
                   excludedFindingIds: ["C2"],
                   note: "Keep this note",
-                  decisions: [],
+                  decisions: ruling
+                    ? [
+                        {
+                          findingId: "C1",
+                          decision,
+                          reason: mode === "retry" ? "Out of scope" : "Already covered",
+                        },
+                      ]
+                    : [],
                 },
               },
             ],
@@ -5872,11 +5883,70 @@ describe("orchestration v2 provider switching", () => {
                 Stream.filter(
                   (loop) =>
                     loop.phase === "finished" ||
-                    (phase === "waiting" && !!loop.rounds[0]?.apply?.waitingForLimit),
+                    (phase === "waiting" && !!loop.rounds.at(-1)?.apply?.waitingForLimit),
                 ),
                 Stream.runHead,
                 Effect.flatMap(Effect.fromOption),
               );
+            if (ruling) {
+              const source = { loopId: id, findingId: "C1" };
+              if (mode === "retry") {
+                yield* Effect.flip(service.rule({ ...source, action: "false_alarm" }));
+                assert.isEmpty(yield* store.falseAlarms(projectId));
+              } else {
+                yield* service.rule({
+                  ...source,
+                  action: "false_alarm",
+                  note: "Checked separately",
+                });
+                const alarms = yield* service
+                  .subscribeFalseAlarms({ projectId })
+                  .pipe(Stream.runHead, Effect.flatMap(Effect.fromOption));
+                assert.equal(alarms[0]?.title, "Saved finding");
+                assert.equal(alarms[0]?.note, "Checked separately");
+                assert.isEmpty(yield* store.falseAlarms(ProjectId.make("other")));
+                assert.equal((yield* service.trackRecord({ projectId }))[0]?.falseAlarms, 1);
+                yield* service.rule({ ...source, action: "remove_false_alarm" });
+                assert.equal((yield* service.trackRecord({ projectId }))[0]?.rejected, 1);
+                yield* service.rule({ ...source, action: "require_fix" });
+                yield* service.rule({ ...source, action: "undo_fix" });
+                assert.isEmpty((yield* store.get(id))!.pendingRulings!);
+              }
+              yield* service.rule({
+                ...source,
+                action: "require_fix",
+                note: "Fix before shipping",
+              });
+              const followUp = yield* service.respond({
+                loopId: id,
+                round: 1,
+                action: "send_rulings",
+              });
+              assert.isUndefined(followUp.pendingRulings);
+              assert.equal(followUp.rounds[0]?.apply?.decisions[0]?.decision, decision);
+              if (mode === "retry") {
+                const waiting = yield* until("waiting");
+                assert.isOk(waiting.rounds.at(-1)?.apply?.runId);
+                const stopped = yield* service.stop({ loopId: id });
+                const expected = [{ findingId: "C1", note: "Fix before shipping" }];
+                assert.deepEqual(stopped.pendingRulings, expected);
+                assert.isUndefined(stopped.rounds.at(-1)?.apply?.rulings);
+                const retry = yield* service.respond({
+                  loopId: id,
+                  round: 2,
+                  action: "send_rulings",
+                });
+                assert.deepEqual(retry.rounds.at(-1)?.apply?.rulings, expected);
+                yield* Deferred.await(holding);
+                yield* Deferred.succeed(release, undefined);
+                const unanswered = yield* until("finished");
+                assert.equal(unanswered.endReason, "failed");
+                assert.deepEqual(unanswered.pendingRulings, expected);
+                yield* service.rule({ ...source, action: "undo_fix" });
+                yield* service.rule({ ...source, action: "require_fix" });
+                return;
+              }
+            }
             if (mode === "queued") {
               yield* Deferred.await(holding);
               // The limited provider holds the queue until the user starts the other model.
@@ -5948,19 +6018,31 @@ describe("orchestration v2 provider switching", () => {
             });
             yield* Deferred.succeed(release, undefined);
             const loop = yield* until("finished");
-            assert.equal(loop.endReason, "nothing_accepted", loop.endDetail);
+            assert.equal(
+              loop.endReason,
+              mode === "ruling" ? "finished_by_user" : "nothing_accepted",
+              loop.endDetail,
+            );
             assert.equal(
               loop.implementer.modelSelection.instanceId,
               CLAUDE_MODEL_SELECTION.instanceId,
             );
-            assert.equal(loop.rounds.length, 1);
-            assert.equal(loop.rounds[0]?.apply?.decisions.length, 1);
-            assert.equal(loop.rounds[0]?.apply?.runId, resumed.id);
+            assert.equal(loop.rounds.length, mode === "ruling" ? 2 : 1);
+            assert.equal(loop.rounds.at(-1)?.apply?.decisions.length, 1);
+            assert.equal(loop.rounds.at(-1)?.apply?.runId, resumed.id);
             const turns = yield* Ref.get(capturedTurns);
-            assert.lengthOf(turns, mode === "advance" ? 1 : 2);
+            assert.lengthOf(turns, advance ? 1 : 2);
             const text = turns.at(-1)!.text;
             assert.include(text, "Saved finding");
-            assert.include(text, "Keep this note");
+            if (mode === "ruling") {
+              yield* Effect.flip(
+                service.rule({ loopId: id, findingId: "C1", action: "require_fix" }),
+              );
+              assert.include(text, "Fix before shipping");
+              assert.include(text, "You must fix");
+              assert.notInclude(text, "Reject the ones");
+              assert.notInclude(text, "Keep this note");
+            } else assert.include(text, "Keep this note");
             assert.notInclude(text, "Excluded finding");
           }).pipe(Effect.provide(CrossReview.layer));
         }).pipe(Effect.provide(services));

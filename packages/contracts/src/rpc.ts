@@ -438,7 +438,15 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
-import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
+import {
+  ThreadUsageReport,
+  ThreadUsageReportError,
+  ThreadUsageReportInput,
+  UsagePricing,
+  UsageReadError,
+  UsageSummary,
+  UsageSummaryInput,
+} from "./usage.ts";
 import {
   StorageCleanupReport,
   DatabaseReclaimError,
@@ -489,6 +497,10 @@ import {
 import {
   CrossReviewError,
   CrossReviewLoop,
+  CrossReviewFalseAlarm,
+  CrossReviewProjectInput,
+  CrossReviewRuleInput,
+  CrossReviewTrackRecord,
   CrossReviewRespondInput,
   CrossReviewStartInput,
   CrossReviewStopInput,
@@ -498,6 +510,8 @@ import {
 import {
   DesignAddCommentInput,
   DesignBoard,
+  DesignBoardsAtInput,
+  DesignBoardSnapshot,
   DesignComment,
   DesignEditStyleInput,
   DesignEditTextInput,
@@ -708,6 +722,7 @@ export const WS_METHODS = {
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
+  serverGetThreadUsageReport: "server.getThreadUsageReport",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -725,7 +740,11 @@ export const WS_METHODS = {
   crossReviewStart: "crossReview.start",
   crossReviewStop: "crossReview.stop",
   crossReviewRespond: "crossReview.respond",
+  crossReviewRule: "crossReview.rule",
+  crossReviewSubscribeFalseAlarms: "crossReview.subscribeFalseAlarms",
+  crossReviewTrackRecord: "crossReview.trackRecord",
 
+  designBoardsAt: "design.boardsAt",
   designSubscribeThread: "design.subscribeThread",
   designEditText: "design.editText",
   designEditStyle: "design.editStyle",
@@ -1362,6 +1381,12 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
   payload: UsageSummaryInput,
   success: UsageSummary,
   error: Schema.Union([EnvironmentAuthorizationError, UsageReadError]),
+});
+
+const WsServerGetThreadUsageReportRpc = Rpc.make(WS_METHODS.serverGetThreadUsageReport, {
+  payload: ThreadUsageReportInput,
+  success: ThreadUsageReport,
+  error: Schema.Union([EnvironmentAuthorizationError, ThreadUsageReportError]),
 });
 
 const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates, {
@@ -2668,10 +2693,35 @@ const WsCrossReviewStopRpc = Rpc.make(WS_METHODS.crossReviewStop, {
   error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
 });
 
+const WsCrossReviewRuleRpc = Rpc.make(WS_METHODS.crossReviewRule, {
+  payload: CrossReviewRuleInput,
+  success: Schema.Void,
+  error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
+});
+
+const WsCrossReviewSubscribeFalseAlarmsRpc = Rpc.make(WS_METHODS.crossReviewSubscribeFalseAlarms, {
+  payload: CrossReviewProjectInput,
+  success: Schema.Array(CrossReviewFalseAlarm),
+  error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsCrossReviewTrackRecordRpc = Rpc.make(WS_METHODS.crossReviewTrackRecord, {
+  payload: CrossReviewProjectInput,
+  success: Schema.Array(CrossReviewTrackRecord),
+  error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
+});
+
 const WsCrossReviewRespondRpc = Rpc.make(WS_METHODS.crossReviewRespond, {
   payload: CrossReviewRespondInput,
   success: CrossReviewLoop,
   error: Schema.Union([CrossReviewError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignBoardsAtRpc = Rpc.make(WS_METHODS.designBoardsAt, {
+  payload: DesignBoardsAtInput,
+  success: Schema.Array(DesignBoardSnapshot),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
 const WsDesignSubscribeThreadRpc = Rpc.make(WS_METHODS.designSubscribeThread, {
@@ -2927,6 +2977,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerListTextGeneratorModelsRpc,
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
+  WsServerGetThreadUsageReportRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
@@ -2943,6 +2994,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewStartRpc,
   WsCrossReviewStopRpc,
   WsCrossReviewRespondRpc,
+  WsCrossReviewRuleRpc,
+  WsCrossReviewSubscribeFalseAlarmsRpc,
+  WsCrossReviewTrackRecordRpc,
+  WsDesignBoardsAtRpc,
   WsDesignSubscribeThreadRpc,
   WsDesignEditTextRpc,
   WsDesignEditStyleRpc,

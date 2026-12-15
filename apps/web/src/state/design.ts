@@ -1,12 +1,23 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { DesignBoard, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import { revalidateOnMount } from "@t3tools/client-runtime/state/runtime";
+import type {
+  DesignBoard,
+  DesignBoardsAtInput,
+  EnvironmentId,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 
-type DesignCapability = "design" | "designComments" | "designStyleSetEditing" | "designCodeSync";
+type DesignCapability =
+  | "design"
+  | "designHistory"
+  | "designComments"
+  | "designStyleSetEditing"
+  | "designCodeSync";
 
 const servesAtom = (capability: DesignCapability) =>
   Atom.family((environmentId: EnvironmentId) =>
@@ -19,9 +30,20 @@ const servesAtom = (capability: DesignCapability) =>
 
 /** Whether `environmentId` keeps design canvases; older servers have none. */
 export const canDesignAtom = servesAtom("design");
+export const canViewDesignHistoryAtom = servesAtom("designHistory");
 export const canPinDesignCommentsAtom = servesAtom("designComments");
 export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
 export const canDesignCodeSyncAtom = servesAtom("designCodeSync");
+
+export const designBoardsAtAtom = Atom.family(
+  ({ environmentId, threadId, at }: ScopedThreadRef & DesignBoardsAtInput) =>
+    Atom.make((get) =>
+      serverEnvironment.designBoardsAt.run(get.registry, {
+        environmentId,
+        input: { threadId, at },
+      }),
+    ).pipe(Atom.setIdleTTL(5 * 60_000), revalidateOnMount(5 * 60_000)),
+);
 
 /** The thread's design boards, oldest first, or null while they load or where there are none to load. */
 export function useDesignBoards(

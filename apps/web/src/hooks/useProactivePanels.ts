@@ -1,7 +1,7 @@
 import type { RunId, ScopedThreadRef, ThreadLinkedPullRequest } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { useEffect, useRef } from "react";
-import { useDiffPanelStore } from "../diffPanelStore";
+import { useDiffPanelSessionStore, useDiffPanelStore } from "../diffPanelStore";
 import {
   selectActiveRightPanelSurface,
   pullRequestSurface,
@@ -230,6 +230,13 @@ export function useProactivePanels(input: {
           : activeRunningTurnId,
     };
     if (diffAction !== "open" || newlyCompletedTurnId === null) return;
+    // The diff panel already refuses a proactive open; on the canvas it would close time travel.
+    if (
+      useDiffPanelSessionStore.getState().timeTravelThreadKey === scopedThreadKey(threadRef) &&
+      selectActiveRightPanelSurface(panels.byThreadKey, threadRef)?.kind === "design"
+    ) {
+      return;
+    }
     if (
       !panels.openProactive(
         threadRef,

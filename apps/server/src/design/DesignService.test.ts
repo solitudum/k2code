@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { DesignBoardId, ThreadId } from "@t3tools/contracts";
 import { MIN_BOARD_GAP, rectsCollide } from "@t3tools/shared/designLayout";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -28,8 +29,168 @@ const makeTestLayer = () => {
     ),
     Layer.provide(SecureRandom.layerWebCrypto),
   );
-  return Layer.merge(storeLayer, serviceLayer);
+  return Layer.mergeAll(storeLayer, serviceLayer, sqlite);
 };
+
+describe("Design history", () => {
+  const input = { threadId, title: "Inbox", html: "<p>Unread</p>", width: 390, height: 844 };
+  const style = { threadId, name: "mail", css: "p{color:red}", svg: '<symbol id="star"></symbol>' };
+
+  it.effect(
+    "captures layouts, edits and the exact style revision, with metadata only on the wire",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const before = yield* DateTime.now;
+        yield* TestClock.adjust("1 second");
+        yield* design.saveStyleSet(style);
+        const board = yield* design.write({ ...input, styleSet: style.name });
+        const first = yield* DateTime.now;
+        const target = { threadId, boardId: board.id };
+        yield* TestClock.adjust("1 second");
+        const moved = yield* design.moveBoard({ ...target, x: 45, y: 30 });
+        const between = yield* DateTime.now;
+        yield* TestClock.adjust("1 second");
+        const edited = yield* design.editText({
+          ...target,
+          revision: board.revision,
+          elementId: "0",
+          text: "Read",
+        });
+        const resized = yield* design.write({
+          ...input,
+          ...target,
+          title: "Mail",
+          width: 800,
+          baseRevision: edited.revision,
+          html: "<p>Read</p>",
+        });
+        const restyled = yield* design.saveStyleSet({
+          ...style,
+          baseRevision: 1,
+          css: "p{color:blue}",
+          svg: "",
+        });
+        expect(yield* design.boardsAt({ threadId, at: before })).toEqual([]);
+        const [snapshot] = yield* design.boardsAt({ threadId, at: first });
+        expect(snapshot).toEqual({ ...board, snapshotId: expect.any(Number) });
+        const [layout] = yield* design.boardsAt({ threadId, at: between });
+        expect(layout).toEqual({ ...moved, snapshotId: expect.any(Number) });
+        expect(layout!.snapshotId).not.toBe(snapshot!.snapshotId);
+        const [latest] = yield* design.boardsAt({ threadId, at: yield* DateTime.now });
+        expect(latest).toEqual({ ...restyled.boards[0], snapshotId: expect.any(Number) });
+        expect(latest).toMatchObject({ title: resized.title, width: 800, x: 45, y: 30 });
+        const frame = yield* design.serve(threadId, board.id, "frame", snapshot!.snapshotId);
+        expect(frame?.html).toContain("Unread");
+        expect(frame?.html).toContain(style.css);
+        expect(frame?.html).toContain('id="star"');
+        const nonce = frame?.html.match(/<script nonce="([^"]+)"/)?.[1];
+        expect(nonce).toBeTruthy();
+        expect(frame?.contentSecurityPolicy).toContain(`script-src 'nonce-${nonce}'`);
+        const latestSource = yield* design.serve(threadId, board.id, "source", latest!.snapshotId);
+        expect(latestSource?.html).toContain("p{color:blue}");
+        expect(latestSource?.html).toContain("<p>Read</p>");
+        expect(latestSource?.html).not.toContain("<script");
+        expect(
+          yield* design.serve(ThreadId.make("other"), board.id, "frame", snapshot!.snapshotId),
+        ).toBeNull();
+        const copy = yield* design.write({ threadId, title: "Copy", copyOf: board.id });
+        expect(yield* design.serve(threadId, copy.id, "frame", snapshot!.snapshotId)).toBeNull();
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "keeps 50 snapshots per board with their sources and styles, flagging trimmed history",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const sql = yield* SqlClient.SqlClient;
+        yield* design.saveStyleSet(style);
+        const board = yield* design.write({ ...input, styleSet: style.name });
+        const other = yield* design.write({ ...input, title: "Unstyled" });
+        const switched = yield* design.write({ threadId, title: "Work", copyOf: board.id });
+        const first = yield* DateTime.now;
+        const [old] = yield* design.boardsAt({ threadId, at: first });
+        yield* TestClock.adjust("1 second");
+        yield* design.saveStyleSet({ ...style, name: "new" });
+        yield* design.write({ ...input, boardId: switched.id, baseRevision: 1, styleSet: "new" });
+        const second = yield* DateTime.now;
+        for (let revision = 1; revision <= 50; revision++) {
+          yield* design.saveStyleSet({
+            ...style,
+            baseRevision: revision,
+            css: `p{width:${revision}px}`,
+          });
+          yield* TestClock.adjust("1 second");
+        }
+        yield* design.saveStyleSet({ ...style, baseRevision: 51, css: "p{width:50px}" });
+        yield* design.moveBoard({ threadId, boardId: board.id, x: board.x, y: board.y });
+        yield* design.write({ ...input, boardId: board.id, baseRevision: 51 });
+        expect(yield* design.serve(threadId, board.id, "frame", old!.snapshotId)).toBeNull();
+        const [kept, , changed] = yield* design.boardsAt({ threadId, at: second });
+        expect(changed).toMatchObject({ id: switched.id, styleSet: "new" });
+        expect(kept).toMatchObject({ id: board.id, revision: 2 });
+        const earlier = yield* design.boardsAt({ threadId, at: first });
+        expect(earlier).toEqual([
+          { ...kept, historyTrimmed: true },
+          { ...other, snapshotId: expect.any(Number) },
+          { ...switched, snapshotId: expect.any(Number) },
+        ]);
+        expect(
+          (yield* design.serve(threadId, switched.id, "source", earlier[2]!.snapshotId))?.html,
+        ).toContain(style.css);
+        expect(
+          (yield* design.serve(threadId, board.id, "source", kept!.snapshotId))?.html,
+        ).toContain("p{width:1px}");
+        expect(
+          yield* sql`SELECT name, count(*) AS n FROM k2_design_style_revisions
+          GROUP BY name ORDER BY name`,
+        ).toEqual([
+          { name: "mail", n: 51 },
+          { name: "new", n: 1 },
+        ]);
+        expect(yield* sql`SELECT count(*) AS n FROM k2_design_board_sources`).toEqual([{ n: 3 }]);
+        yield* TestClock.setTime(DateTime.toEpochMillis(first));
+        const moved = yield* design.moveBoard({ threadId, boardId: board.id, x: -50, y: 0 });
+        expect((yield* design.boardsAt({ threadId, at: first }))[0]).toEqual({
+          ...moved,
+          snapshotId: expect.any(Number),
+        });
+        expect(
+          yield* sql`SELECT 1 FROM k2_design_style_revisions
+          WHERE name = 'mail' AND revision = 2`,
+        ).toEqual([]);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "purges a board's snapshots on deletion, even after slug reuse, and all history with its thread",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const store = yield* DesignStore.DesignStore;
+        const sql = yield* SqlClient.SqlClient;
+        yield* design.saveStyleSet(style);
+        const board = yield* design.write({ ...input, styleSet: style.name });
+        const at = yield* DateTime.now;
+        const [old] = yield* design.boardsAt({ threadId, at });
+        yield* TestClock.adjust("1 second");
+        yield* design.removeBoard({ threadId, boardId: board.id });
+        expect(yield* design.boardsAt({ threadId, at: yield* DateTime.now })).toEqual([]);
+        expect(yield* sql`SELECT 1 FROM k2_design_board_revisions`).toEqual([]);
+        expect(yield* sql`SELECT 1 FROM k2_design_board_sources`).toEqual([]);
+        yield* TestClock.adjust("1 second");
+        const replacement = yield* design.write({ ...input, html: "<p>Recreated</p>" });
+        expect(replacement.id).toBe(board.id);
+        expect(yield* design.boardsAt({ threadId, at })).toEqual([]);
+        expect(yield* design.serve(threadId, board.id, "frame", old!.snapshotId)).toBeNull();
+        yield* store.removeThread(threadId);
+        expect(yield* sql`SELECT 1 FROM k2_design_board_revisions`).toEqual([]);
+        expect(yield* sql`SELECT 1 FROM k2_design_board_sources`).toEqual([]);
+        expect(yield* sql`SELECT 1 FROM k2_design_style_revisions`).toEqual([]);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+});
 
 describe("DesignService edits", () => {
   it.effect(
@@ -260,9 +421,22 @@ describe("DesignService", () => {
         (${threadId}, 'old', 'Old', 0, 0, 400, 300, 3, '<p>Old</p>', ${now}, ${now})`;
       const boardId = DesignBoardId.make("old");
       const stored = yield* DesignStore.DesignStore.use((store) =>
-        store.getForServe(threadId, boardId),
+        Effect.gen(function* () {
+          const [snapshot] = yield* store.boardsAt({ threadId, at: DateTime.makeUnsafe(now) });
+          const live = yield* store.getForServe(threadId, boardId);
+          expect(yield* store.getForServe(threadId, boardId, snapshot!.snapshotId)).toEqual(live);
+          return live;
+        }),
       ).pipe(Effect.provide(DesignStore.layer));
       expect(stored).toEqual({ html: "<p>Old</p>", revision: 3, css: "", svg: "" });
+      yield* sql`DROP TRIGGER k2_design_board_changed`;
+      yield* sql`CREATE TRIGGER k2_design_board_changed AFTER UPDATE ON k2_design_boards BEGIN SELECT 1; END`;
+      yield* DesignStore.DesignStore.pipe(Effect.provide(DesignStore.layer));
+      yield* sql`UPDATE k2_design_boards SET x = 42`;
+      expect(yield* sql`SELECT x FROM k2_design_board_revisions ORDER BY snapshot_id`).toEqual([
+        { x: 0 },
+        { x: 42 },
+      ]);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 

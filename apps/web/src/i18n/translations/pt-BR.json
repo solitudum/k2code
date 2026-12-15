@@ -23724,5 +23724,211 @@
   "3d5abed3163b9d76": "Sincronizar com o código",
   "4e9c2c324968c27c": "Mantém os estilos compartilhados e os tokens de design do projeto iguais.",
   "75fc5e52b72b3aa4": "Importar do código",
-  "c7138c18f84ed0ba": "Atualização de tokens adicionada à sua mensagem"
+  "c7138c18f84ed0ba": "Atualização de tokens adicionada à sua mensagem",
+  "54692e4f7a640dde": "Decisões da revisão",
+  "457aac5651da687e": ["Decisões pendentes · ", ["findings"]],
+  "05d19aff8fd51e14": "Todos os apontamentos",
+  "7f4798993226cce3": ["Divergências (", ["count"], ")"],
+  "86e119d62bc97ac9": "Envie as decisões para iniciar um turno de acompanhamento sem outra revisão.",
+  "824ba6ad670c5054": "O agente precisa corrigir estes apontamentos na próxima passada.",
+  "e552f6f624380f41": "Enviar apontamentos e decisões",
+  "26555f065a151e77": "Decisões do usuário",
+  "14a8bc2dd3366749": ["Correções obrigatórias · ", ["findings"]],
+  "e09940e112f689d6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " falso alarme conhecido oculto"],
+        "other": [["count"], " falsos alarmes conhecidos ocultos"]
+      }
+    ]
+  ],
+  "2990ce74cf936851": ["Correção obrigatória na rodada ", ["round"]],
+  "c5c96d1b7936fcaa": "Falso alarme",
+  "8b37fddf8e4005e2": "Correção obrigatória",
+  "ad803ebd9ea19a41": "Nota opcional",
+  "fbbc066c2d542174": "Dar razão ao agente",
+  "450565c8cac81414": "Marcar como falso alarme",
+  "5afeaef239aef9db": "Enviar decisões",
+  "fff32c5914169f7b": "Os revisores discordam",
+  "40b01f28134fedf7": "Divergência",
+  "6b045039bc649d09": "Ainda sem decisão.",
+  "bd16c3cd756bf47f": "Nenhum motivo informado.",
+  "f510356291976f4f": "Desfazer",
+  "9ad23d92d2f3150a": "Dar razão ao revisor",
+  "63bc305010c49b4e": "Dar razão ao agente marca isto como falso alarme no projeto.",
+  "c82a96714ae64d75": ["Precisão ", ["rate"]],
+  "da5cafd943534474": [
+    "Bloqueador ",
+    ["blocker"],
+    " · Maior ",
+    ["major"],
+    " · Menor ",
+    ["minor"],
+    " · Detalhe ",
+    ["nit"]
+  ],
+  "6c8dfda9f81f0482": [
+    "Aceitos ",
+    ["accepted"],
+    " · Rejeitados ",
+    ["rejected"],
+    " · Adiados ",
+    ["deferred"],
+    " · Falsos alarmes ",
+    ["alarms"]
+  ],
+  "ad87bab0e30a8811": "Falsos alarmes do projeto",
+  "e0e9f5307f0978a4": "Nenhum falso alarme neste projeto.",
+  "eb9e39f79d861f0b": "As próximas revisões e auditorias ocultam apontamentos com o mesmo arquivo e título.",
+  "ca952590a8d0794a": "Histórico",
+  "966180261b0d506a": "Ainda não há revisões neste projeto.",
+  "109a6d6697e850d7": "A precisão é a parcela de apontamentos aceitos por você ou pelo agente nas últimas 200 revisões e auditorias deste projeto. Apontamentos adiados ou sem decisão ficam de fora.",
+  "46112fd002da2ab2": "Uso da thread",
+  "5f7d87dc3bcc66c8": "Abrir o uso da thread",
+  "6b5c60f82205f9de": "Tokens e custo desta thread e de todos os agentes que ela iniciou.",
+  "c5af00824a000878": "Não foi possível carregar o uso",
+  "936306390e479f0c": "Os números são os informados por cada provedor. Leituras e gravações de cache fazem parte da entrada; o raciocínio faz parte da saída.",
+  "a8ec4f2f95ff817e": "Todo o uso",
+  "78f383cadb87f83c": "Nenhum turno ainda",
+  "e3a1b81697950b4c": "O uso aparece aqui quando o agente termina um turno.",
+  "d87f14c8d9a1e099": "Visão geral",
+  "50a2f436f8ecece3": "Agentes",
+  "0a5c2d1a03876bbb": "Turnos",
+  "ea16491818ddb535": "Modelo desconhecido",
+  "a1092f0a29a8c941": "Filtrar por função",
+  "3d88ce70032be90c": "Todas as funções",
+  "4ba0ca78c7902547": "Filtrar por agente",
+  "ebc91ff0756f0e11": "Todos os agentes",
+  "4b44c376683cf775": "Filtrar por modelo",
+  "3a6cc2ccead5e6d8": "Todos os modelos",
+  "dae2efc15c9112fa": "Ordenar por",
+  "2b16afbfedf72146": "Por tokens",
+  "944e5be516aa157e": "Por custo",
+  "c298f16f40f8eff0": ["Remover o filtro ", ["filter"]],
+  "edbf20fd9c940163": "Limpar filtros",
+  "d6359aaf6acc84fc": ["Não informados: ", ["turns"]],
+  "1ba4f7926b5c8754": ["Parciais: ", ["turns"]],
+  "069bc0abbf87f8fe": "Nenhum turno informou tokens",
+  "85d73d0446c14c1a": [["input"], " de entrada · ", ["output"], " de saída"],
+  "6ed38b42c450d104": ["Turnos sem preço deixados de fora: ", ["turns"]],
+  "c020931296603a97": [["cost"], " por 1 milhão de tokens"],
+  "14c05ab4658d3d5a": "Pelos preços dos modelos",
+  "b278b8d8aabe84d5": "Todos os turnos informaram o uso",
+  "6b3a4e06672d4b1b": [["tokens"], " lidos do cache"],
+  "c2118baa1c571fef": ["A saída inclui ", ["tokens"], " de raciocínio"],
+  "9a17516c4a6c3002": "Por função",
+  "c9fcca1df675cabf": "Principais agentes",
+  "94ac578ff082253d": ["Ver todos os ", ["count"]],
+  "6c9aa89730dc32f3": "Por modelo",
+  "ae30f0809b364851": "As chamadas de ferramenta não são separadas por modelo. Limpe o filtro de modelo para vê-las.",
+  "e3c7758a67ce98f8": "Chamadas, não tokens",
+  "b2d1838b1cd65f87": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tool"], ": ", ["count"], " chamada"],
+        "other": [["tool"], ": ", ["count"], " chamadas"]
+      }
+    ]
+  ],
+  "8d4caef53a380b12": [
+    "Os provedores também informaram ",
+    ["input"],
+    " de entrada e ",
+    ["output"],
+    " de saída que não puderam atribuir a um agente, como a compactação. Eles não estão nos totais acima."
+  ],
+  "6ca33d45ddf60604": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["shown"], " de ", ["total"], " turno"],
+        "other": [["shown"], " de ", ["total"], " turnos"]
+      }
+    ]
+  ],
+  "b9ba3cfdfdf97f4f": "Em ordem",
+  "285dcd81290910e8": "Maiores primeiro",
+  "cedec9a701c4af1b": "Carregar turnos posteriores",
+  "6feb332257fe8084": "Thread principal",
+  "ed2a8951ea9da9d8": "Delegado",
+  "9d644b1aec5d5fec": "Auditoria",
+  "962e471aebf164c4": "Revisão",
+  "526fd1dcfe5f21ab": "Outros",
+  "f413927847f89e5f": "Shell",
+  "ca87360de8c1c633": "Edição de arquivo",
+  "06acce16beceb940": "Tokens: não informados",
+  "759897dc53719df2": ["Tokens: ", ["tokens"]],
+  "0ccdbecac669fea5": ["Leitura de cache: ", ["tokens"]],
+  "b44e2b7e37ce7473": ["Raciocínio: ", ["tokens"]],
+  "5cf732225f268498": "Custo: sem preço",
+  "25aae502d34ab757": ["Custo: ", ["cost"]],
+  "6868269eb4616e11": ["Turnos: ", ["turns"]],
+  "a1bda96147eb3c4e": ["Sem uso: ", ["turns"]],
+  "86eb68e6ad719018": "Agente",
+  "4905a6a9792f67a7": "Função",
+  "9aa3e40f27f169eb": "Participação",
+  "df471e2f4387bdab": ["+", ["rest"]],
+  "da1b4738f5560596": "Início",
+  "22d680d4f85a9ca9": ["Levou ", ["duration"]],
+  "fd0a7c2b18ce228b": "Não iniciado",
+  "6df22c16187266fc": "Parcial",
+  "4dae88ca16e3fd24": "O modelo solicitado. O provedor não informou qual foi executado.",
+  "9141300a476d41c6": "Cache não informado",
+  "c0bdd7e7a085c8b8": [["rate"], " de acertos"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["count"], " falha de cache"],
+        "other": [["count"], " falhas de cache"]
+      }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token sem cache lido pelo preço cheio"],
+        "other": [["tokens"], " tokens sem cache lidos pelo preço cheio"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Ver turnos",
+  "860798f402197f67": "Falhas de cache",
+  "19505e71b0a1d025": "Acertos de cache: não informado",
+  "acea8b9b23f1eba6": ["Acertos de cache: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Falha de cache: ", ["tokens"], " token lido pelo preço cheio"],
+        "other": ["Falha de cache: ", ["tokens"], " tokens lidos pelo preço cheio"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Falha de cache",
+  "726c7d628a58fd9f": "Acertos de cache não informados",
+  "19d90e766fec0f20": [["rate"], " de acertos de cache"],
+  "d816bc7b833146bd": "Acertos de cache",
+  "85bc2142d8e04edb": "Viagem no tempo",
+  "cd6106c492006349": "Nenhum diff disponível para este turno.",
+  "bc84286bfe3daca1": ["Turno ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Agora",
+  "1e6b74c8cfc12cec": "Ainda não há turnos concluídos.",
+  "c644fe25bcf2de90": "Turno concluído",
+  "a9f50960db3b73b2": "Mostrar diff",
+  "5622e4b2bc9f993e": "Voltar para agora",
+  "09104d2759316a49": "Fechar viagem no tempo",
+  "a69363c17cbb8783": "O histórico de design não está disponível.",
+  "091b608290392f2c": "Carregando histórico de design…",
+  "dc2159cb594c659b": "Nenhum quadro disponível para este turno.",
+  "2501be5dcbcbf1bb": "Histórico anterior reduzido"
 }

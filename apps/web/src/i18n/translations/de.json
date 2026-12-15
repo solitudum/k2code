@@ -23789,5 +23789,211 @@
   "3d5abed3163b9d76": "Mit Code abgleichen",
   "4e9c2c324968c27c": "Hält gemeinsame Stile und die Design-Tokens des Projekts gleich.",
   "75fc5e52b72b3aa4": "Aus Code importieren",
-  "c7138c18f84ed0ba": "Token-Update zu deiner Nachricht hinzugefügt"
+  "c7138c18f84ed0ba": "Token-Update zu deiner Nachricht hinzugefügt",
+  "54692e4f7a640dde": "Review-Entscheidungen",
+  "457aac5651da687e": ["Offene Entscheidungen · ", ["findings"]],
+  "05d19aff8fd51e14": "Alle Befunde",
+  "7f4798993226cce3": ["Meinungsverschiedenheiten (", ["count"], ")"],
+  "86e119d62bc97ac9": "Sende die Entscheidungen, um einen Folge-Turn ohne weiteres Review zu starten.",
+  "824ba6ad670c5054": "Der Agent muss diese Befunde im nächsten Durchgang beheben.",
+  "e552f6f624380f41": "Befunde und Entscheidungen senden",
+  "26555f065a151e77": "Entscheidungen des Nutzers",
+  "14a8bc2dd3366749": ["Erforderliche Korrekturen · ", ["findings"]],
+  "e09940e112f689d6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bekannter Fehlalarm ausgeblendet"],
+        "other": [["count"], " bekannte Fehlalarme ausgeblendet"]
+      }
+    ]
+  ],
+  "2990ce74cf936851": ["Erforderliche Korrektur in Runde ", ["round"]],
+  "c5c96d1b7936fcaa": "Fehlalarm",
+  "8b37fddf8e4005e2": "Korrektur erforderlich",
+  "ad803ebd9ea19a41": "Optionale Notiz",
+  "fbbc066c2d542174": "Dem Implementierer zustimmen",
+  "450565c8cac81414": "Als Fehlalarm markieren",
+  "5afeaef239aef9db": "Entscheidungen senden",
+  "fff32c5914169f7b": "Reviewer sind sich uneinig",
+  "40b01f28134fedf7": "Meinungsverschiedenheit",
+  "6b045039bc649d09": "Noch keine Entscheidung.",
+  "bd16c3cd756bf47f": "Kein Grund angegeben.",
+  "f510356291976f4f": "Rückgängig",
+  "9ad23d92d2f3150a": "Dem Reviewer zustimmen",
+  "63bc305010c49b4e": "Wer dem Implementierer zustimmt, markiert dies als Fehlalarm für das Projekt.",
+  "c82a96714ae64d75": ["Trefferquote ", ["rate"]],
+  "da5cafd943534474": [
+    "Blocker ",
+    ["blocker"],
+    " · Schwerwiegend ",
+    ["major"],
+    " · Gering ",
+    ["minor"],
+    " · Kleinigkeit ",
+    ["nit"]
+  ],
+  "6c8dfda9f81f0482": [
+    "Angenommen ",
+    ["accepted"],
+    " · Abgelehnt ",
+    ["rejected"],
+    " · Zurückgestellt ",
+    ["deferred"],
+    " · Fehlalarme ",
+    ["alarms"]
+  ],
+  "ad87bab0e30a8811": "Fehlalarme im Projekt",
+  "e0e9f5307f0978a4": "Keine Fehlalarme in diesem Projekt.",
+  "eb9e39f79d861f0b": "Künftige Reviews und Audits blenden Befunde mit derselben Datei und demselben Titel aus.",
+  "ca952590a8d0794a": "Bilanz",
+  "966180261b0d506a": "Noch keine Reviews in diesem Projekt.",
+  "109a6d6697e850d7": "Die Trefferquote zeigt, welcher Anteil der Befunde in den letzten 200 Reviews und Audits dieses Projekts von dir oder vom Agenten angenommen wurde. Zurückgestellte und noch nicht entschiedene Befunde zählen nicht mit.",
+  "46112fd002da2ab2": "Thread-Nutzung",
+  "5f7d87dc3bcc66c8": "Thread-Nutzung öffnen",
+  "6b5c60f82205f9de": "Tokens und Kosten dieses Threads und aller Agenten, die er gestartet hat.",
+  "c5af00824a000878": "Nutzung konnte nicht geladen werden",
+  "936306390e479f0c": "Die Zahlen stammen von den jeweiligen Anbietern. Cache-Lese- und -Schreibvorgänge zählen zur Eingabe, Reasoning zur Ausgabe.",
+  "a8ec4f2f95ff817e": "Gesamte Nutzung",
+  "78f383cadb87f83c": "Noch keine Runden",
+  "e3a1b81697950b4c": "Die Nutzung erscheint hier, sobald der Agent eine Runde beendet.",
+  "d87f14c8d9a1e099": "Übersicht",
+  "50a2f436f8ecece3": "Agenten",
+  "0a5c2d1a03876bbb": "Runden",
+  "ea16491818ddb535": "Unbekanntes Modell",
+  "a1092f0a29a8c941": "Nach Rolle filtern",
+  "3d88ce70032be90c": "Alle Rollen",
+  "4ba0ca78c7902547": "Nach Agent filtern",
+  "ebc91ff0756f0e11": "Alle Agenten",
+  "4b44c376683cf775": "Nach Modell filtern",
+  "3a6cc2ccead5e6d8": "Alle Modelle",
+  "dae2efc15c9112fa": "Sortieren nach",
+  "2b16afbfedf72146": "Nach Tokens",
+  "944e5be516aa157e": "Nach Kosten",
+  "c298f16f40f8eff0": ["Filter ", ["filter"], " entfernen"],
+  "edbf20fd9c940163": "Filter zurücksetzen",
+  "d6359aaf6acc84fc": ["Nicht gemeldet: ", ["turns"]],
+  "1ba4f7926b5c8754": ["Unvollständig: ", ["turns"]],
+  "069bc0abbf87f8fe": "Keine Runde hat Tokens gemeldet",
+  "85d73d0446c14c1a": [["input"], " ein · ", ["output"], " aus"],
+  "6ed38b42c450d104": ["Runden ohne Preis nicht enthalten: ", ["turns"]],
+  "c020931296603a97": [["cost"], " pro 1 Mio. Tokens"],
+  "14c05ab4658d3d5a": "Aus Modellpreisen",
+  "b278b8d8aabe84d5": "Jede Runde hat ihre Nutzung gemeldet",
+  "6b3a4e06672d4b1b": [["tokens"], " aus dem Cache gelesen"],
+  "c2118baa1c571fef": ["Ausgabe enthält ", ["tokens"], " Reasoning"],
+  "9a17516c4a6c3002": "Nach Rolle",
+  "c9fcca1df675cabf": "Top-Agenten",
+  "94ac578ff082253d": ["Alle ", ["count"], " anzeigen"],
+  "6c9aa89730dc32f3": "Nach Modell",
+  "ae30f0809b364851": "Tool-Aufrufe werden nicht nach Modell aufgeteilt. Entferne den Modellfilter, um sie zu sehen.",
+  "e3c7758a67ce98f8": "Aufrufe, keine Tokens",
+  "b2d1838b1cd65f87": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tool"], ": ", ["count"], " Aufruf"],
+        "other": [["tool"], ": ", ["count"], " Aufrufe"]
+      }
+    ]
+  ],
+  "8d4caef53a380b12": [
+    "Anbieter haben außerdem ",
+    ["input"],
+    " Eingabe und ",
+    ["output"],
+    " Ausgabe gemeldet, die sie keinem Agenten zuordnen konnten, etwa durch Komprimierung. Sie sind in den Summen oben nicht enthalten."
+  ],
+  "6ca33d45ddf60604": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["shown"], " von ", ["total"], " Runde"],
+        "other": [["shown"], " von ", ["total"], " Runden"]
+      }
+    ]
+  ],
+  "b9ba3cfdfdf97f4f": "Chronologisch",
+  "285dcd81290910e8": "Größte zuerst",
+  "cedec9a701c4af1b": "Spätere Runden laden",
+  "6feb332257fe8084": "Haupt-Thread",
+  "ed2a8951ea9da9d8": "Delegiert",
+  "9d644b1aec5d5fec": "Audit",
+  "962e471aebf164c4": "Review",
+  "526fd1dcfe5f21ab": "Sonstiges",
+  "f413927847f89e5f": "Shell",
+  "ca87360de8c1c633": "Dateibearbeitung",
+  "06acce16beceb940": "Tokens: nicht gemeldet",
+  "759897dc53719df2": ["Tokens: ", ["tokens"]],
+  "0ccdbecac669fea5": ["Cache-Lesen: ", ["tokens"]],
+  "b44e2b7e37ce7473": ["Reasoning: ", ["tokens"]],
+  "5cf732225f268498": "Kosten: ohne Preis",
+  "25aae502d34ab757": ["Kosten: ", ["cost"]],
+  "6868269eb4616e11": ["Runden: ", ["turns"]],
+  "a1bda96147eb3c4e": ["Ohne Nutzung: ", ["turns"]],
+  "86eb68e6ad719018": "Agent",
+  "4905a6a9792f67a7": "Rolle",
+  "9aa3e40f27f169eb": "Anteil",
+  "df471e2f4387bdab": ["+", ["rest"]],
+  "da1b4738f5560596": "Gestartet",
+  "22d680d4f85a9ca9": ["Dauer: ", ["duration"]],
+  "fd0a7c2b18ce228b": "Nicht gestartet",
+  "6df22c16187266fc": "Unvollständig",
+  "4dae88ca16e3fd24": "Das angeforderte Modell. Der Anbieter hat nicht gemeldet, welches tatsächlich lief.",
+  "9141300a476d41c6": "Cache nicht gemeldet",
+  "c0bdd7e7a085c8b8": [["rate"], " Treffer"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["count"], " Cache-Fehltreffer"],
+        "other": [["count"], " Cache-Fehltreffer"]
+      }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " nicht gecachtes Token zum vollen Preis gelesen"],
+        "other": [["tokens"], " nicht gecachte Tokens zum vollen Preis gelesen"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Turns anzeigen",
+  "860798f402197f67": "Cache-Fehltreffer",
+  "19505e71b0a1d025": "Cache-Trefferquote: nicht gemeldet",
+  "acea8b9b23f1eba6": ["Cache-Trefferquote: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Cache verfehlt: ", ["tokens"], " Token zum vollen Preis gelesen"],
+        "other": ["Cache verfehlt: ", ["tokens"], " Tokens zum vollen Preis gelesen"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Cache-Fehltreffer",
+  "726c7d628a58fd9f": "Cache-Trefferquote nicht gemeldet",
+  "19d90e766fec0f20": [["rate"], " Cache-Treffer"],
+  "d816bc7b833146bd": "Cache-Treffer",
+  "85bc2142d8e04edb": "Zeitreise",
+  "cd6106c492006349": "Für diese Runde ist kein Diff verfügbar.",
+  "bc84286bfe3daca1": ["Runde ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Jetzt",
+  "1e6b74c8cfc12cec": "Noch keine abgeschlossenen Runden.",
+  "c644fe25bcf2de90": "Abgeschlossene Runde",
+  "a9f50960db3b73b2": "Diff anzeigen",
+  "5622e4b2bc9f993e": "Zurück zu jetzt",
+  "09104d2759316a49": "Zeitreise schließen",
+  "a69363c17cbb8783": "Der Design-Verlauf ist nicht verfügbar.",
+  "091b608290392f2c": "Design-Verlauf wird geladen…",
+  "dc2159cb594c659b": "Für diese Runde sind keine Boards verfügbar.",
+  "2501be5dcbcbf1bb": "Älterer Verlauf gekürzt"
 }

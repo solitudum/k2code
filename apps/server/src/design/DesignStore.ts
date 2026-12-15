@@ -1,6 +1,8 @@
 import {
   type DesignBoard,
   type DesignBoardId,
+  type DesignBoardsAtInput,
+  type DesignBoardSnapshot,
   DesignComment,
   type DesignCommentId,
   type DesignRemoveCommentInput,
@@ -12,10 +14,12 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 
 interface BoardRow {
   readonly thread_id: string;
@@ -121,6 +125,9 @@ export class DesignStore extends Context.Service<
     readonly listThread: (
       threadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
+    readonly boardsAt: (
+      input: DesignBoardsAtInput,
+    ) => Effect.Effect<ReadonlyArray<DesignBoardSnapshot>, DesignError>;
     readonly get: (
       threadId: ThreadId,
       boardId: DesignBoardId,
@@ -128,6 +135,7 @@ export class DesignStore extends Context.Service<
     readonly getForServe: (
       threadId: ThreadId,
       boardId: DesignBoardId,
+      snapshotId?: number,
     ) => Effect.Effect<RenderSource | null, DesignError>;
     readonly listStyleSets: (
       threadId: ThreadId,
@@ -237,7 +245,130 @@ const make = Effect.gen(function* () {
   yield* sql`CREATE INDEX IF NOT EXISTS k2_design_comments_board
     ON k2_design_comments(thread_id, board_id)`;
 
+  // A move keeps the live HTML revision. Snapshot ids distinguish layouts and must never
+  // be reused by a later board with the same slug, even after the original is purged.
+  const snapshotBoards = (where: Statement.Fragment) => sql`INSERT INTO k2_design_board_revisions
+    (thread_id, board_id, title, style_set, style_revision, x, y, width, height, revision,
+      source_revision, created_at, updated_at)
+    SELECT b.thread_id, b.board_id, b.title, b.style_set, s.revision, b.x, b.y, b.width, b.height,
+      b.revision, (SELECT MAX(revision) FROM k2_design_board_sources
+        WHERE thread_id = b.thread_id AND board_id = b.board_id), b.created_at, b.updated_at
+    FROM k2_design_boards b LEFT JOIN k2_design_style_sets s
+      ON s.thread_id = b.thread_id AND s.name = b.style_set
+    WHERE ${where}`;
+
+  yield* sql.withTransaction(
+    Effect.gen(function* () {
+      const installed = yield* sql`SELECT 1 FROM sqlite_master
+        WHERE type = 'table' AND name = 'k2_design_board_revisions'`;
+      yield* sql`CREATE TABLE IF NOT EXISTS k2_design_style_revisions (
+        thread_id TEXT NOT NULL, name TEXT NOT NULL, revision INTEGER NOT NULL,
+        css TEXT NOT NULL, svg TEXT NOT NULL, updated_at TEXT NOT NULL,
+        PRIMARY KEY (thread_id, name, revision),
+        FOREIGN KEY (thread_id, name) REFERENCES k2_design_style_sets(thread_id, name) ON DELETE CASCADE
+      )`;
+      yield* sql`CREATE TABLE IF NOT EXISTS k2_design_board_sources (
+        thread_id TEXT NOT NULL, board_id TEXT NOT NULL, revision INTEGER NOT NULL, html TEXT NOT NULL,
+        PRIMARY KEY (thread_id, board_id, revision),
+        FOREIGN KEY (thread_id, board_id) REFERENCES k2_design_boards(thread_id, board_id) ON DELETE CASCADE
+      )`;
+      yield* sql`CREATE TABLE IF NOT EXISTS k2_design_board_revisions (
+        snapshot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        thread_id TEXT NOT NULL, board_id TEXT NOT NULL, revision INTEGER NOT NULL,
+        title TEXT NOT NULL, style_set TEXT, style_revision INTEGER, source_revision INTEGER NOT NULL,
+        x INTEGER NOT NULL, y INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      )`;
+      yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_time ON k2_design_board_revisions
+        (thread_id, board_id, updated_at DESC, snapshot_id DESC)`;
+      yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_snapshots ON k2_design_board_revisions
+        (thread_id, board_id, snapshot_id)`;
+      yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_styles ON k2_design_board_revisions
+        (thread_id, style_set, style_revision)`;
+      yield* sql`DROP TRIGGER IF EXISTS k2_design_board_history_limit`;
+      yield* sql`CREATE TRIGGER k2_design_board_history_limit
+        AFTER INSERT ON k2_design_board_revisions BEGIN
+          INSERT INTO k2_design_style_revisions (thread_id, name, revision, css, svg, updated_at)
+            SELECT thread_id, name, revision, css, svg, updated_at FROM k2_design_style_sets
+            WHERE thread_id = NEW.thread_id AND name = NEW.style_set AND revision = NEW.style_revision
+              AND NOT EXISTS (
+                SELECT 1 FROM k2_design_style_revisions
+                WHERE thread_id = NEW.thread_id AND name = NEW.style_set AND revision = NEW.style_revision
+              );
+          DELETE FROM k2_design_board_revisions WHERE snapshot_id IN (
+            SELECT snapshot_id FROM k2_design_board_revisions
+            WHERE thread_id = NEW.thread_id AND board_id = NEW.board_id
+            ORDER BY snapshot_id DESC LIMIT -1 OFFSET 50
+          );
+        END`;
+      yield* sql`DROP TRIGGER IF EXISTS k2_design_board_history_prune`;
+      yield* sql`CREATE TRIGGER k2_design_board_history_prune
+        AFTER DELETE ON k2_design_board_revisions BEGIN
+          DELETE FROM k2_design_board_sources
+            WHERE thread_id = OLD.thread_id AND board_id = OLD.board_id AND revision = OLD.source_revision
+              AND NOT EXISTS (
+                SELECT 1 FROM k2_design_board_revisions
+                WHERE thread_id = OLD.thread_id AND board_id = OLD.board_id AND source_revision = OLD.source_revision
+              );
+          DELETE FROM k2_design_style_revisions
+            WHERE thread_id = OLD.thread_id AND name = OLD.style_set AND revision = OLD.style_revision
+              AND NOT EXISTS (
+                SELECT 1 FROM k2_design_board_revisions
+                WHERE thread_id = OLD.thread_id AND style_set = OLD.style_set AND style_revision = OLD.style_revision
+              );
+        END`;
+      const snapshot = snapshotBoards(
+        sql`b.thread_id = NEW.thread_id AND b.board_id = NEW.board_id`,
+      );
+      const saveSource = sql`INSERT INTO k2_design_board_sources (thread_id, board_id, revision, html)
+        SELECT NEW.thread_id, NEW.board_id, NEW.revision, NEW.html`;
+      yield* sql`DROP TRIGGER IF EXISTS k2_design_board_created`;
+      yield* sql`CREATE TRIGGER k2_design_board_created AFTER INSERT ON k2_design_boards BEGIN
+          ${saveSource};
+          ${snapshot};
+        END`;
+      yield* sql`DROP TRIGGER IF EXISTS k2_design_board_changed`;
+      yield* sql`CREATE TRIGGER k2_design_board_changed
+        AFTER UPDATE OF title, style_set, x, y, width, height, html ON k2_design_boards
+        WHEN OLD.title IS NOT NEW.title OR OLD.style_set IS NOT NEW.style_set
+          OR OLD.x != NEW.x OR OLD.y != NEW.y OR OLD.width != NEW.width OR OLD.height != NEW.height
+          OR OLD.html != NEW.html
+        BEGIN
+          ${saveSource} WHERE OLD.html != NEW.html;
+          ${snapshot};
+        END`;
+      if (installed.length > 0) return;
+      yield* sql`INSERT INTO k2_design_board_sources
+        SELECT thread_id, board_id, revision, html FROM k2_design_boards`;
+      yield* snapshotBoards(sql`1`);
+    }),
+  );
+
   return DesignStore.of({
+    boardsAt: Effect.fn("DesignStore.boardsAt")(function* ({ threadId, at }) {
+      const timestamp = DateTime.formatIso(at);
+      const rows = yield* sql<BoardRow & { snapshot_id: number }>`SELECT h.*
+        FROM k2_design_boards b JOIN k2_design_board_revisions h ON h.snapshot_id = coalesce(
+          (SELECT snapshot_id FROM k2_design_board_revisions
+           WHERE thread_id = b.thread_id AND board_id = b.board_id AND updated_at <= ${timestamp}
+           ORDER BY updated_at DESC, snapshot_id DESC LIMIT 1),
+          (SELECT min(snapshot_id) FROM k2_design_board_revisions
+           WHERE thread_id = b.thread_id AND board_id = b.board_id)
+        )
+        WHERE b.thread_id = ${threadId} AND b.created_at <= ${timestamp}
+        ORDER BY h.created_at, h.board_id`.pipe(
+        Effect.mapError(storeError("Could not read design history")),
+      );
+      return yield* Effect.forEach(rows, (row) =>
+        boardOf(row).pipe(
+          Effect.map((board) => ({
+            ...board,
+            snapshotId: row.snapshot_id,
+            ...(row.updated_at > timestamp ? { historyTrimmed: true as const } : {}),
+          })),
+        ),
+      );
+    }),
     listThread: Effect.fn("DesignStore.listThread")(function* (threadId) {
       const rows =
         yield* sql<BoardRow>`SELECT thread_id, board_id, title, style_set, x, y, width, height,
@@ -256,7 +387,20 @@ const make = Effect.gen(function* () {
       const row = rows[0];
       return row === undefined ? null : { board: yield* boardOf(row), html: row.html };
     }),
-    getForServe: Effect.fn("DesignStore.getForServe")(function* (threadId, boardId) {
+    getForServe: Effect.fn("DesignStore.getForServe")(function* (threadId, boardId, snapshotId) {
+      if (snapshotId !== undefined) {
+        const [snapshot] = yield* sql<RenderSource>`SELECT src.html, h.revision,
+            coalesce(s.css, '') AS css, coalesce(s.svg, '') AS svg
+          FROM k2_design_board_revisions h
+          JOIN k2_design_board_sources src ON src.thread_id = h.thread_id
+            AND src.board_id = h.board_id AND src.revision = h.source_revision
+          LEFT JOIN k2_design_style_revisions s ON s.thread_id = h.thread_id
+            AND s.name = h.style_set AND s.revision = h.style_revision
+          WHERE h.thread_id = ${threadId} AND h.board_id = ${boardId} AND h.snapshot_id = ${snapshotId}`.pipe(
+          Effect.mapError(storeError("Could not load the historical design board")),
+        );
+        return snapshot ?? null;
+      }
       const [source] = yield* sql<RenderSource>`SELECT b.html, b.revision,
           coalesce(s.css, '') AS css, coalesce(s.svg, '') AS svg
         FROM k2_design_boards b LEFT JOIN k2_design_style_sets s
@@ -296,10 +440,12 @@ const make = Effect.gen(function* () {
             VALUES (${threadId}, ${name}, ${css}, ${svg}, ${revision}, ${updatedAt})
             ON CONFLICT (thread_id, name) DO UPDATE SET
               css = excluded.css, svg = excluded.svg, revision = excluded.revision, updated_at = excluded.updated_at`;
-            return yield* sql<BoardRow>`UPDATE k2_design_boards
+            const changed = yield* sql<BoardRow>`UPDATE k2_design_boards
             SET revision = revision + 1, updated_at = ${updatedAt}
             WHERE thread_id = ${threadId} AND style_set = ${name}
             RETURNING thread_id, board_id, title, style_set, x, y, width, height, revision, created_at, updated_at`;
+            yield* snapshotBoards(sql`b.thread_id = ${threadId} AND b.style_set = ${name}`);
+            return changed;
           }),
         )
         .pipe(Effect.mapError(storeError("Could not save the shared styles and icons")));
@@ -418,15 +564,21 @@ const make = Effect.gen(function* () {
         );
     }),
     remove: Effect.fn("DesignStore.remove")(function* (threadId, boardId) {
-      yield* sql`DELETE FROM k2_design_boards
-        WHERE thread_id = ${threadId} AND board_id = ${boardId}`.pipe(
-        Effect.mapError(storeError("Could not delete the design board")),
-      );
+      const target = sql`thread_id = ${threadId} AND board_id = ${boardId}`;
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM k2_design_board_revisions WHERE ${target}`;
+            yield* sql`DELETE FROM k2_design_boards WHERE ${target}`;
+          }),
+        )
+        .pipe(Effect.mapError(storeError("Could not delete the design board")));
     }),
     removeThread: Effect.fn("DesignStore.removeThread")(function* (threadId) {
       yield* sql
         .withTransaction(
           Effect.gen(function* () {
+            yield* sql`DELETE FROM k2_design_board_revisions WHERE thread_id = ${threadId}`;
             yield* sql`DELETE FROM k2_design_boards WHERE thread_id = ${threadId}`;
             yield* sql`DELETE FROM k2_design_style_sets WHERE thread_id = ${threadId}`;
             yield* sql`DELETE FROM k2_design_settings WHERE thread_id = ${threadId}`;

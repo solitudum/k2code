@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-import { NonNegativeInt, ThreadId, TrimmedNonEmptyString, TurnItemId } from "./baseSchemas.ts";
+import {
+  NonNegativeInt,
+  PositiveInt,
+  ThreadId,
+  TrimmedNonEmptyString,
+  TurnItemId,
+} from "./baseSchemas.ts";
 import { DesignBoardId } from "./design.ts";
 import {
   PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
@@ -67,10 +73,11 @@ export const AssetResource = Schema.Union([
   Schema.TaggedStruct("native-app-icon", {
     app: NativeAppIconReference,
   }),
-  /** A design board's current HTML, served with only the canvas bridge allowed to run. */
+  /** A design board's live or historical HTML, served with only the canvas bridge allowed to run. */
   Schema.TaggedStruct("design-board", {
     threadId: ThreadId,
     boardId: DesignBoardId,
+    snapshotId: Schema.optionalKey(PositiveInt),
   }),
   // Media a change request body points at on its host. A private repository serves these only
   // to a request that carries a credential, which the client has none of, so the server fetches

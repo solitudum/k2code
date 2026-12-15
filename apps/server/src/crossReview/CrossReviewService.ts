@@ -7,6 +7,10 @@ import {
   CrossReviewError,
   type CrossReviewEndReason,
   type CrossReviewChoices,
+  type CrossReviewFalseAlarm,
+  type CrossReviewProjectInput,
+  type CrossReviewRuleInput,
+  type CrossReviewTrackRecord,
   type CrossReviewLoop,
   CrossReviewLoopId,
   type CrossReviewRespondInput,
@@ -25,6 +29,7 @@ import {
   type ProjectId,
   type RunId,
   crossReviewChoices,
+  crossReviewDisagreementIds,
   crossReviewersFor,
   isCrossReviewProviderReady,
   isListedThreadLineage,
@@ -75,10 +80,12 @@ import {
   afterReviews,
   assignFindingIds,
   clip,
+  filterFalseAlarms,
   findingPrefixes,
   MAX_FINDINGS_PER_REVIEW,
   normalizeDecisions,
   reviewerKeys,
+  reviewerTrackRecords,
   sentFindings,
 } from "./crossReviewLogic.ts";
 import {
@@ -99,7 +106,7 @@ const WAIT_SLICE_MS = Duration.toMillis(Duration.minutes(10));
 const CORRECTIONS = 2;
 const INCOMPLETE_RESULT =
   "The submitted result was incomplete or did not match the requested format.";
-// Clients get a thread's newest loops; older ones stay stored but are not sent.
+// A pending ruling must stay reachable for undo even after newer reviews fill the history window.
 const LOOPS_SENT_PER_THREAD = 10;
 
 interface ExpectedResult<A> {
@@ -130,9 +137,10 @@ const reviewMessageId = (loopId: string, round: number, index: number, correctio
 
 const currentRound = (loop: CrossReviewLoop): CrossReviewRound | undefined => loop.rounds.at(-1);
 const completedReviewers = (loop: CrossReviewLoop) =>
-  currentRound(loop)?.reviews.flatMap((review) =>
-    review.status === "completed" ? [review.modelSelection] : [],
-  ) ?? [];
+  loop.rounds
+    .findLast((round) => round.reviews.length > 0)
+    ?.reviews.flatMap((review) => (review.status === "completed" ? [review.modelSelection] : [])) ??
+  [];
 const continuationOf = (runs: ReadonlyArray<OrchestrationV2Run>, runId: RunId) =>
   runs.find(
     (run) => run.manualContinuationOfRunId === runId || run.usageLimitContinuationOfRunId === runId,
@@ -161,20 +169,29 @@ const withReview = (
 const isRunning = (status: CrossReviewStepStatus) => status === "starting" || status === "running";
 
 /** Ends whatever step was still under way, as the loop's ending says. */
-const settleSteps = (loop: CrossReviewLoop, status: "stopped" | "failed") =>
-  withRound(loop, (round) => ({
+const settleSteps = (loop: CrossReviewLoop, status: "stopped" | "failed") => {
+  const apply = currentRound(loop)?.apply;
+  const retry = apply && isRunning(apply.status) ? apply.rulings : undefined;
+  const settled = withRound(loop, (round) => ({
     ...round,
     reviews: round.reviews.map((review) =>
       isRunning(review.status) ? { ...review, status } : review,
     ),
-    ...(round.apply === undefined
-      ? {}
-      : {
-          apply: isRunning(round.apply.status)
-            ? { ...round.apply, status, waitingForLimit: undefined }
-            : round.apply,
-        }),
+    ...(apply && isRunning(apply.status)
+      ? {
+          apply: {
+            ...apply,
+            status,
+            waitingForLimit: undefined,
+            rulings: undefined,
+          },
+        }
+      : {}),
   }));
+  return retry
+    ? { ...settled, pendingRulings: [...retry, ...(loop.pendingRulings ?? [])] }
+    : settled;
+};
 
 const providerLabel = (providers: ReadonlyArray<ServerProvider>, selection: ModelSelection) => {
   const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
@@ -218,6 +235,13 @@ export interface CrossReviewServiceShape {
   readonly respond: (
     input: CrossReviewRespondInput,
   ) => Effect.Effect<CrossReviewLoop, CrossReviewError>;
+  readonly rule: (input: CrossReviewRuleInput) => Effect.Effect<void, CrossReviewError>;
+  readonly trackRecord: (
+    input: CrossReviewProjectInput,
+  ) => Effect.Effect<ReadonlyArray<CrossReviewTrackRecord>, CrossReviewError>;
+  readonly subscribeFalseAlarms: (
+    input: CrossReviewProjectInput,
+  ) => Stream.Stream<ReadonlyArray<CrossReviewFalseAlarm>, CrossReviewError>;
   readonly listThread: (
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<CrossReviewLoop>, CrossReviewError>;
@@ -244,6 +268,7 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const workspace = yield* CrossReviewWorkspace.make;
   const changes = yield* PubSub.unbounded<CrossReviewLoop>();
+  const alarmChanges = yield* PubSub.unbounded<ProjectId>();
   const writes = yield* Semaphore.make(1);
   const runners = yield* FiberMap.make<CrossReviewLoopId>();
 
@@ -260,15 +285,15 @@ const make = Effect.gen(function* () {
   const save = (loop: CrossReviewLoop) =>
     store.put(loop).pipe(Effect.andThen(PubSub.publish(changes, loop)), Effect.as(loop));
 
-  /** The one way a stored loop changes. A finished loop stays as it ended. */
   const mutate = (
     loopId: CrossReviewLoopId,
     change: (loop: CrossReviewLoop) => Effect.Effect<CrossReviewLoop, CrossReviewError>,
+    allowFinished = false,
   ) =>
     writes.withPermits(1)(
       Effect.gen(function* () {
         const loop = yield* load(loopId);
-        if (loop.phase === "finished") return loop;
+        if (!allowFinished && loop.phase === "finished") return loop;
         const next = yield* change(loop);
         if (next === loop) return loop;
         return yield* save({ ...next, updatedAt: yield* nowIso });
@@ -787,6 +812,7 @@ const make = Effect.gen(function* () {
     /** Null in a full audit's first round, which reads the whole project rather than a change. */
     readonly scope: ReviewScope | null;
     readonly taskContext: Effect.Effect<string, CrossReviewError>;
+    readonly falseAlarms: ReadonlyArray<CrossReviewFalseAlarm>;
   }) {
     const { loop, round, index, implementer, scope } = input;
     const review = round.reviews[index]!;
@@ -801,6 +827,7 @@ const make = Effect.gen(function* () {
               reviewerCount: loop.config.reviewers.length,
               focus: loop.config.focus,
               reviewFolder: folder,
+              falseAlarms: input.falseAlarms,
               maxFindings: MAX_FINDINGS_PER_REVIEW,
             }),
           )
@@ -811,6 +838,7 @@ const make = Effect.gen(function* () {
               taskContext: context,
               scope,
               reviewFolder: folder,
+              falseAlarms: input.falseAlarms,
             }),
           );
     const shell = yield* threads
@@ -886,6 +914,7 @@ const make = Effect.gen(function* () {
               ) === true,
             scope,
             reviewFolder: folder,
+            falseAlarms: input.falseAlarms,
           });
     const runId = yield* send({
       projectId: loop.projectId,
@@ -905,6 +934,7 @@ const make = Effect.gen(function* () {
     readonly checkout: CrossReviewWorkspace.ThreadCheckout;
     readonly scope: ReviewScope | null;
     readonly taskContext: Effect.Effect<string, CrossReviewError>;
+    readonly falseAlarms: ReadonlyArray<CrossReviewFalseAlarm>;
   }) {
     const { loop, round, index } = input;
     let review = round.reviews[index]!;
@@ -976,7 +1006,15 @@ const make = Effect.gen(function* () {
         : "";
     yield* mutate(loop.id, (current) =>
       Effect.gen(function* () {
-        const findings = assignFindingIds(current, review, report);
+        const {
+          report: filtered,
+          hidden,
+          hiddenTitles,
+        } = filterFalseAlarms(report, yield* store.falseAlarms(current.projectId));
+        const findings = assignFindingIds(current, review, filtered);
+        const allHidden = hidden > 0 && findings.length === 0;
+        const verdict = allHidden ? "approve" : report.verdict;
+        const summary = allHidden ? "" : clip(report.summary, 2_000);
         const file =
           folder === null
             ? undefined
@@ -994,9 +1032,9 @@ const make = Effect.gen(function* () {
                     audit: current.config.scope === "project",
                     threadTitle: input.implementer.title,
                     round: round.number,
-                    review: { ...review, verdict: report.verdict, summary: report.summary },
+                    review: { ...review, verdict, summary },
                     findings,
-                    reply,
+                    reply: allHidden ? "" : reply,
                     reviewedAt: yield* nowIso,
                   }),
                 })
@@ -1010,14 +1048,45 @@ const make = Effect.gen(function* () {
           ...entry,
           ...actual,
           status: "completed",
-          verdict: report.verdict,
-          summary: clip(report.summary, 2_000),
+          verdict,
+          summary,
+          ...(hidden > 0
+            ? { hiddenFalseAlarms: hidden, hiddenFalseAlarmTitles: hiddenTitles }
+            : {}),
           findings,
           ...(file === undefined ? {} : { file }),
           ...(changedWorkspace ? { changedWorkspace: true } : {}),
         }));
       }),
     );
+  });
+
+  const prepareApply = Effect.fn("CrossReviewService.prepareApply")(function* (
+    loop: CrossReviewLoop,
+    excluded: ReadonlyArray<string> = [],
+    note?: string,
+  ) {
+    const round = currentRound(loop)!;
+    const required = new Set(loop.pendingRulings?.map((entry) => entry.findingId));
+    const held = new Set(excluded);
+    for (const alarm of yield* store.falseAlarms(loop.projectId)) {
+      if (alarm.loopId === loop.id) held.add(alarm.findingId);
+    }
+    const excludedFindingIds = round.reviews.flatMap((review) =>
+      review.findings.flatMap(({ id }) => (held.has(id) && !required.has(id) ? [id] : [])),
+    );
+    return withRound({ ...loop, phase: "applying", pendingRulings: undefined }, (entry) => ({
+      ...entry,
+      apply: {
+        messageId: crossReviewApplyMessageId(loop.id, entry.number),
+        runId: null,
+        status: "starting",
+        excludedFindingIds,
+        ...(required.size ? { rulings: loop.pendingRulings } : {}),
+        ...(note ? { note } : {}),
+        decisions: [],
+      },
+    }));
   });
 
   const runReviews = Effect.fn("CrossReviewService.runReviews")(function* (loop: CrossReviewLoop) {
@@ -1050,10 +1119,20 @@ const make = Effect.gen(function* () {
               : {}),
           });
     const context = yield* Effect.cached(taskContext(loop.threadId));
+    const falseAlarms = yield* store.falseAlarms(loop.projectId, 50);
     yield* Effect.forEach(
       round.reviews,
       (_, index) =>
-        runReview({ loop, round, index, implementer, checkout, scope, taskContext: context }).pipe(
+        runReview({
+          loop,
+          round,
+          index,
+          implementer,
+          checkout,
+          scope,
+          taskContext: context,
+          falseAlarms,
+        }).pipe(
           Effect.catch((error) =>
             update(loop.id, (current) =>
               withReview(current, index, (entry) => ({
@@ -1070,7 +1149,7 @@ const make = Effect.gen(function* () {
     const done = currentRound(reviewed);
     if (reviewed.phase !== "reviewing" || done === undefined) return;
     const { end } = afterReviews(done);
-    if (end !== null) {
+    if (end !== null && !reviewed.pendingRulings?.length) {
       const failures = done.reviews.flatMap((review) =>
         review.failure === undefined ? [] : [`${review.label}: ${review.failure}`],
       );
@@ -1080,19 +1159,10 @@ const make = Effect.gen(function* () {
         end === "reviewers_failed" ? failures.join("\n") : undefined,
       );
     }
-    yield* update(loop.id, (current) =>
+    yield* mutate(loop.id, (current) =>
       current.config.askEachStep
-        ? { ...current, phase: "awaiting_send" }
-        : withRound({ ...current, phase: "applying" }, (entry) => ({
-            ...entry,
-            apply: {
-              messageId: crossReviewApplyMessageId(current.id, entry.number),
-              runId: null,
-              status: "starting",
-              excludedFindingIds: [],
-              decisions: [],
-            },
-          })),
+        ? Effect.succeed({ ...current, phase: "awaiting_send" as const })
+        : prepareApply(current),
     );
   });
 
@@ -1102,7 +1172,7 @@ const make = Effect.gen(function* () {
     if (round === undefined || apply === undefined) {
       return yield* finish(loop.id, "failed", "The round had nothing to send.");
     }
-    const sent = sentFindings(round);
+    const sent = sentFindings(loop, round);
     if (sent.length === 0) return yield* finish(loop.id, "finished_by_user");
     const shell = yield* liveShell(loop.threadId);
     const checkout = yield* checkoutOf(loop, shell);
@@ -1130,6 +1200,7 @@ const make = Effect.gen(function* () {
               .map((review) => review.label),
             findings: sent,
             note: apply.note,
+            rulings: apply.rulings,
           }),
           outputSchema: applyOutput.schema,
         });
@@ -1182,7 +1253,7 @@ const make = Effect.gen(function* () {
       summary: clip(response.summary, 2_000),
       ...(changed ? {} : { unchanged: true }),
     };
-    const end = afterApply(loop, round, answered);
+    const end = round.reviews.length === 0 ? "finished_by_user" : afterApply(loop, round, answered);
     if (end !== null) {
       yield* update(loop.id, (current) =>
         withRound(current, (entry) => ({ ...entry, apply: answered })),
@@ -1412,53 +1483,188 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const respond: CrossReviewServiceShape["respond"] = Effect.fn("CrossReviewService.respond")(
-    function* (input) {
-      const answered = yield* mutate(input.loopId, (loop) =>
+  const rule: CrossReviewServiceShape["rule"] = Effect.fn("CrossReviewService.rule")(function* ({
+    loopId,
+    findingId,
+    action,
+    note,
+  }) {
+    yield* mutate(
+      loopId,
+      (loop) =>
         Effect.gen(function* () {
-          const round = currentRound(loop);
-          const waiting =
-            (input.action === "send" && loop.phase === "awaiting_send") ||
-            (input.action === "next_round" && loop.phase === "awaiting_next_round") ||
-            (input.action === "finish" &&
-              (loop.phase === "awaiting_send" || loop.phase === "awaiting_next_round"));
-          if (!waiting || round === undefined || round.number !== input.round) {
-            return yield* new CrossReviewError({ problem: "This step was already answered." });
-          }
-          if (input.action === "finish") {
-            const finished: CrossReviewLoop = {
+          const finding = loop.rounds
+            .flatMap((round) => round.reviews)
+            .flatMap((review) => review.findings)
+            .find((entry) => entry.id === findingId);
+          if (!finding)
+            return yield* new CrossReviewError({ problem: "This finding no longer exists." });
+          const pending = loop.pendingRulings ?? [];
+          if (action === "undo_fix") {
+            if (!pending.some((entry) => entry.findingId === findingId)) {
+              return yield* new CrossReviewError({ problem: "This ruling is no longer pending." });
+            }
+            return {
               ...loop,
-              phase: "finished",
-              endReason: "finished_by_user",
+              pendingRulings: pending.filter((entry) => entry.findingId !== findingId),
             };
-            return finished;
           }
-          if (input.action === "next_round") {
-            const next: CrossReviewLoop = { ...loop, phase: "waiting_for_thread" };
-            return next;
-          }
-          const ids = new Set(
-            round.reviews.flatMap((review) => review.findings.map((finding) => finding.id)),
-          );
-          const excluded = (input.excludedFindingIds ?? []).filter((id) => ids.has(id));
-          if (excluded.length >= ids.size) {
-            return yield* new CrossReviewError({
-              problem: "Send at least one finding, or finish the cross-review.",
+          if (action === "remove_false_alarm") {
+            yield* store.removeFalseAlarm(loopId, findingId);
+          } else {
+            if (pending.some((entry) => entry.findingId === findingId)) {
+              return yield* new CrossReviewError({ problem: "Undo the pending ruling first." });
+            }
+            const current = currentRound(loop);
+            if (
+              current?.apply &&
+              isRunning(current.apply.status) &&
+              sentFindings(loop, current).some((entry) => entry.finding.id === findingId)
+            ) {
+              return yield* new CrossReviewError({
+                problem: "The agent is working on this finding.",
+              });
+            }
+            if (action === "require_fix") {
+              if (
+                !loop.rounds.some((round) => crossReviewDisagreementIds(round).includes(findingId))
+              ) {
+                return yield* new CrossReviewError({ problem: "This finding is not disputed." });
+              }
+              if (
+                loop.rounds.some(
+                  (round) =>
+                    round.apply?.status === "completed" &&
+                    round.apply.rulings?.some((entry) => entry.findingId === findingId),
+                )
+              ) {
+                return yield* new CrossReviewError({ problem: "This ruling was already sent." });
+              }
+              const alarms = yield* store.falseAlarms(loop.projectId);
+              if (
+                alarms.some((entry) => entry.loopId === loopId && entry.findingId === findingId)
+              ) {
+                return yield* new CrossReviewError({ problem: "Remove the false alarm first." });
+              }
+              return {
+                ...loop,
+                pendingRulings: [...pending, { findingId, note: note?.trim() || undefined }],
+              };
+            }
+            if (
+              loop.rounds.some(({ apply }) =>
+                apply?.decisions.some(
+                  (entry) => entry.findingId === findingId && entry.decision !== "rejected",
+                ),
+              )
+            ) {
+              return yield* new CrossReviewError({
+                problem: "An accepted or deferred finding cannot be marked as a false alarm.",
+              });
+            }
+            yield* store.markFalseAlarm({
+              projectId: loop.projectId,
+              loopId,
+              findingId,
+              file: finding.file ?? null,
+              line: finding.line ?? null,
+              severity: finding.severity,
+              title: finding.title,
+              note: note?.trim() || null,
+              createdAt: yield* nowIso,
             });
           }
-          const note = input.note?.trim() ?? "";
-          return withRound({ ...loop, phase: "applying" }, (entry) => ({
-            ...entry,
-            apply: {
-              messageId: crossReviewApplyMessageId(loop.id, entry.number),
-              runId: null,
-              status: "starting",
-              excludedFindingIds: excluded,
-              ...(note === "" ? {} : { note }),
-              decisions: [],
-            },
-          }));
+          yield* PubSub.publish(alarmChanges, loop.projectId);
+          return loop;
         }),
+      true,
+    );
+  });
+
+  const subscribeFalseAlarms: CrossReviewServiceShape["subscribeFalseAlarms"] = ({ projectId }) =>
+    Stream.unwrap(
+      Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(alarmChanges);
+        return Stream.concat(Stream.make(projectId), Stream.fromSubscription(subscription)).pipe(
+          Stream.filter((id) => id === projectId),
+          Stream.mapEffect((id) => store.falseAlarms(id)),
+        );
+      }),
+    );
+
+  const trackRecord: CrossReviewServiceShape["trackRecord"] = Effect.fn(
+    "CrossReviewService.trackRecord",
+  )(function* ({ projectId }) {
+    return reviewerTrackRecords(
+      yield* store.recentProjectLoops(projectId),
+      yield* store.falseAlarms(projectId),
+    );
+  });
+
+  const respond: CrossReviewServiceShape["respond"] = Effect.fn("CrossReviewService.respond")(
+    function* (input) {
+      const answered = yield* mutate(
+        input.loopId,
+        (loop) =>
+          Effect.gen(function* () {
+            const round = currentRound(loop);
+            if (input.action === "send_rulings") {
+              if (
+                loop.phase !== "finished" ||
+                round?.number !== input.round ||
+                !loop.pendingRulings?.length
+              ) {
+                return yield* new CrossReviewError({
+                  problem: "There are no pending rulings to send for this step.",
+                });
+              }
+              if (
+                (yield* store.listThread(loop.threadId)).some((entry) => entry.phase !== "finished")
+              ) {
+                return yield* new CrossReviewError({
+                  problem: "A cross-review is already running in this thread.",
+                });
+              }
+              yield* liveShell(loop.threadId);
+              return yield* prepareApply({
+                ...loop,
+                endReason: undefined,
+                endDetail: undefined,
+                rounds: [
+                  ...loop.rounds,
+                  { number: round.number + 1, startedAt: yield* nowIso, reviews: [] },
+                ],
+              });
+            }
+            const waiting =
+              (input.action === "send" && loop.phase === "awaiting_send") ||
+              (input.action === "next_round" && loop.phase === "awaiting_next_round") ||
+              (input.action === "finish" &&
+                (loop.phase === "awaiting_send" || loop.phase === "awaiting_next_round"));
+            if (!waiting || round === undefined || round.number !== input.round) {
+              return yield* new CrossReviewError({ problem: "This step was already answered." });
+            }
+            if (input.action === "finish") {
+              const finished: CrossReviewLoop = {
+                ...loop,
+                phase: "finished",
+                endReason: "finished_by_user",
+              };
+              return finished;
+            }
+            if (input.action === "next_round") {
+              const next: CrossReviewLoop = { ...loop, phase: "waiting_for_thread" };
+              return next;
+            }
+            const next = yield* prepareApply(loop, input.excludedFindingIds, input.note?.trim());
+            if (!sentFindings(next, currentRound(next)!).length) {
+              return yield* new CrossReviewError({
+                problem: "Send at least one finding, or finish the cross-review.",
+              });
+            }
+            return next;
+          }),
+        input.action === "send_rulings",
       );
       if (answered.phase === "finished") yield* removeSnapshots(answered);
       else yield* run(answered.id);
@@ -1467,7 +1673,18 @@ const make = Effect.gen(function* () {
   );
 
   const listThread: CrossReviewServiceShape["listThread"] = (threadId) =>
-    store.listThread(threadId).pipe(Effect.map((loops) => loops.slice(-LOOPS_SENT_PER_THREAD)));
+    store
+      .listThread(threadId)
+      .pipe(
+        Effect.map((loops) =>
+          loops.filter(
+            (loop, index) =>
+              index >= loops.length - LOOPS_SENT_PER_THREAD ||
+              loop.phase !== "finished" ||
+              !!loop.pendingRulings?.length,
+          ),
+        ),
+      );
 
   const subscribeThread: CrossReviewServiceShape["subscribeThread"] = (input) =>
     Stream.unwrap(
@@ -1500,7 +1717,16 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   );
 
-  return CrossReviewService.of({ start, stop, respond, listThread, subscribeThread });
+  return CrossReviewService.of({
+    start,
+    stop,
+    respond,
+    rule,
+    subscribeFalseAlarms,
+    trackRecord,
+    listThread,
+    subscribeThread,
+  });
 });
 
 export const layer = Layer.effect(CrossReviewService, make).pipe(

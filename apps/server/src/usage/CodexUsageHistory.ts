@@ -121,7 +121,7 @@ const make = Effect.gen(function* () {
   return CodexUsageHistory.of({ resolve });
 });
 
-function readSelectionSpeed(selection: ModelSelection): UsageSpeed | undefined {
+export function readSelectionSpeed(selection: ModelSelection): UsageSpeed | undefined {
   if (
     selection.options?.some(
       (option) => option.id === "serviceTier" && typeof option.value !== "string",

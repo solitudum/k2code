@@ -2,8 +2,12 @@ import * as Schema from "effect/Schema";
 
 import {
   ForwardCompatibleArray,
+  IsoDateTime,
   NonBlankString,
   NonNegativeInt,
+  PositiveInt,
+  ProviderTurnId,
+  ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
@@ -37,6 +41,108 @@ export type UsageResolution = typeof UsageResolution.Type;
 
 export const UsageCostSource = Schema.Literals(["providerReported", "modelPriced", "unpriced"]);
 export type UsageCostSource = typeof UsageCostSource.Type;
+
+export const ThreadUsageReportInput = Schema.Struct({
+  threadId: ThreadId,
+  turnOffset: Schema.optionalKey(NonNegativeInt),
+});
+export type ThreadUsageReportInput = typeof ThreadUsageReportInput.Type;
+
+// Cache reads and writes are part of input, and reasoning is part of output.
+// An absent counter was never reported, including when summing a whole thread.
+const threadUsageFields = {
+  inputTokens: Schema.optional(NonNegativeInt),
+  cachedInputTokens: Schema.optional(NonNegativeInt),
+  cacheCreationTokens: Schema.optional(NonNegativeInt),
+  outputTokens: Schema.optional(NonNegativeInt),
+  reasoningTokens: Schema.optional(NonNegativeInt),
+  /** Unsplittable provider work (e.g. compaction or native agents). Separate from attributed totals. */
+  otherUsage: Schema.optional(
+    Schema.Struct({ inputTokens: NonNegativeInt, outputTokens: NonNegativeInt }),
+  ),
+  costUsd: Schema.NullOr(Schema.Finite),
+};
+
+export const ThreadUsageTotals = Schema.Struct({
+  ...threadUsageFields,
+  /** Input of the turns that report cache reads, so a provider without cache counts doesn't lower the hit rate. */
+  cacheReportedInputTokens: Schema.optional(NonNegativeInt),
+  turnCount: NonNegativeInt,
+  missingUsageTurns: NonNegativeInt,
+  partialUsageTurns: NonNegativeInt,
+  /** Includes turns with missing usage. Cost sums priced turns only, or is null if none. */
+  unpricedTurns: NonNegativeInt,
+});
+export type ThreadUsageTotals = typeof ThreadUsageTotals.Type;
+
+export const ThreadUsageNode = Schema.Struct({
+  threadId: ThreadId,
+  parentThreadId: Schema.NullOr(ThreadId),
+  title: Schema.String,
+  role: Schema.Literals(["main", "delegate", "subagent", "audit", "review", "other"]),
+  label: Schema.NullOr(Schema.String),
+  providerInstanceId: ProviderInstanceId,
+  driver: Schema.NullOr(ProviderDriverKind),
+  models: Schema.Array(TrimmedNonEmptyString),
+  createdAt: IsoDateTime,
+  /** This thread's own turns only. */
+  totals: ThreadUsageTotals,
+  /** The same turns split by the model each one ran on; null when unknown or mixed. */
+  byModel: Schema.Array(
+    Schema.Struct({ model: Schema.NullOr(TrimmedNonEmptyString), totals: ThreadUsageTotals }),
+  ),
+  /** Tool calls across all of this thread's turns. */
+  toolCalls: Schema.Array(Schema.Struct({ name: Schema.String, count: PositiveInt })),
+});
+export type ThreadUsageNode = typeof ThreadUsageNode.Type;
+
+export const ThreadUsageTurn = Schema.Struct({
+  ...threadUsageFields,
+  threadId: ThreadId,
+  providerTurnId: ProviderTurnId,
+  /** Ordinals restart when the provider thread changes. Key rows by providerTurnId. */
+  ordinal: PositiveInt,
+  startedAt: Schema.NullOr(IsoDateTime),
+  completedAt: Schema.NullOr(IsoDateTime),
+  model: Schema.NullOr(TrimmedNonEmptyString),
+  modelSource: Schema.Literals(["reported", "requested", "unknown"]),
+  providerInstanceId: Schema.NullOr(ProviderInstanceId),
+  driver: Schema.NullOr(ProviderDriverKind),
+  usageStatus: Schema.Literals(["complete", "partial", "unavailable"]),
+  costSource: Schema.Literals(["override", "modelPriced", "unpriced"]),
+  toolCalls: Schema.Array(Schema.Struct({ name: Schema.String, count: PositiveInt })),
+});
+export type ThreadUsageTurn = typeof ThreadUsageTurn.Type;
+
+export const ThreadUsageReport = Schema.Struct({
+  threadId: ThreadId,
+  nodes: Schema.Array(ThreadUsageNode),
+  /** Oldest first. Nodes and totals cover the full tree on every page. */
+  turns: Schema.Array(ThreadUsageTurn),
+  nextTurnOffset: Schema.NullOr(NonNegativeInt),
+  totals: ThreadUsageTotals,
+});
+export type ThreadUsageReport = typeof ThreadUsageReport.Type;
+
+export class ThreadUsageReportError extends Schema.TaggedError<ThreadUsageReportError>()(
+  "ThreadUsageReportError",
+  {
+    threadId: ThreadId,
+    reason: Schema.Literals(["threadNotFound", "tooLarge", "readFailed"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "threadNotFound":
+        return "The thread could not be found.";
+      case "tooLarge":
+        return "The thread tree is too large to report usage.";
+      case "readFailed":
+        return "Could not read thread usage.";
+    }
+  }
+}
 
 /** Sum uncached input, cache reads, and cache writes for input totals; reasoning is already included in output. */
 export const UsageTokenTotals = Schema.Struct({

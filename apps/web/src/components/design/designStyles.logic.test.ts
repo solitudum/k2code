@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   cssVariables,
   diffCssVariables,
+  isSelfContainedCssValue,
   setCssVariable,
   styleSyncCodeRequest,
   svgSymbolIds,
@@ -32,6 +33,25 @@ describe("cssVariables", () => {
     ],
   ])("preserves whitespace and comments after the value in %s", (css, replacement, expected) => {
     expect(setCssVariable(css, cssVariables(css)[0]!, replacement)).toBe(expected);
+  });
+
+  it("keeps a semicolon inside a quoted data URL as part of the value", () => {
+    const css = `:root{--logo:url("data:image/png;base64,AAAA");--gap:4px}`;
+    const [logo, gap] = cssVariables(css);
+    expect(logo?.value).toBe(`url("data:image/png;base64,AAAA")`);
+    expect(gap?.value).toBe("4px");
+    expect(setCssVariable(css, logo!, "none")).toBe(":root{--logo:none;--gap:4px}");
+  });
+
+  it.each([
+    [`url("a;b")`, true],
+    ["red;", false],
+    ["red } a {", false],
+    [`url("open`, false],
+    ["calc(1px", false],
+    ["", false],
+  ])("treats %j as a self-contained value: %s", (value, expected) => {
+    expect(isSelfContainedCssValue(value)).toBe(expected);
   });
 });
 

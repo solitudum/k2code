@@ -3205,7 +3205,12 @@ export const layerWsRpc = (
             Effect.andThen(crossReview.start(input)),
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
+        [WS_METHODS.crossReviewRule]: (input) => crossReview.rule(input),
+        [WS_METHODS.crossReviewTrackRecord]: (input) => crossReview.trackRecord(input),
+        [WS_METHODS.crossReviewSubscribeFalseAlarms]: (input) =>
+          crossReview.subscribeFalseAlarms(input),
         [WS_METHODS.crossReviewRespond]: (input) => crossReview.respond(input),
+        [WS_METHODS.designBoardsAt]: (input) => design.boardsAt(input),
         [WS_METHODS.designSubscribeThread]: (input) => design.subscribeThread(input),
         [WS_METHODS.designEditText]: (input) => design.editText(input),
         [WS_METHODS.designEditStyle]: (input) => design.editStyle(input),
@@ -3755,6 +3760,7 @@ export const layerWsRpc = (
         [WS_METHODS.serverGetResourceTelemetryHistory]: (input) =>
           resourceTelemetry.readHistory(input),
         [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
+        [WS_METHODS.serverGetThreadUsageReport]: (input) => usage.threadUsageReport(input),
         [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
         [WS_METHODS.serverRetryResourceTelemetry]: (_input) => resourceTelemetry.retry,
         [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),

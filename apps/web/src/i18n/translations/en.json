@@ -23412,5 +23412,211 @@
   "3d5abed3163b9d76": "Sync with code",
   "4e9c2c324968c27c": "Keep shared styles and the project's design tokens matching.",
   "75fc5e52b72b3aa4": "Import from code",
-  "c7138c18f84ed0ba": "Token update added to your message"
+  "c7138c18f84ed0ba": "Token update added to your message",
+  "54692e4f7a640dde": "Review rulings",
+  "457aac5651da687e": ["Pending rulings · ", ["findings"]],
+  "05d19aff8fd51e14": "All findings",
+  "7f4798993226cce3": ["Disagreements (", ["count"], ")"],
+  "86e119d62bc97ac9": "Send rulings to start one follow-up turn without another review.",
+  "824ba6ad670c5054": "The agent must fix these findings on its next pass.",
+  "e552f6f624380f41": "Send findings and rulings",
+  "26555f065a151e77": "User rulings",
+  "14a8bc2dd3366749": ["Required fixes · ", ["findings"]],
+  "e09940e112f689d6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " known false alarm hidden"],
+        "other": [["count"], " known false alarms hidden"]
+      }
+    ]
+  ],
+  "2990ce74cf936851": ["Required fix in round ", ["round"]],
+  "c5c96d1b7936fcaa": "False alarm",
+  "8b37fddf8e4005e2": "Fix required",
+  "ad803ebd9ea19a41": "Optional note",
+  "fbbc066c2d542174": "Side with implementer",
+  "450565c8cac81414": "Mark false alarm",
+  "5afeaef239aef9db": "Send rulings",
+  "fff32c5914169f7b": "Reviewers disagree",
+  "40b01f28134fedf7": "Disagreement",
+  "6b045039bc649d09": "No decision yet.",
+  "bd16c3cd756bf47f": "No reason given.",
+  "f510356291976f4f": "Undo",
+  "9ad23d92d2f3150a": "Side with reviewer",
+  "63bc305010c49b4e": "Siding with the implementer marks this as a false alarm for the project.",
+  "c82a96714ae64d75": ["Signal rate ", ["rate"]],
+  "da5cafd943534474": [
+    "Blocker ",
+    ["blocker"],
+    " · Major ",
+    ["major"],
+    " · Minor ",
+    ["minor"],
+    " · Nit ",
+    ["nit"]
+  ],
+  "6c8dfda9f81f0482": [
+    "Accepted ",
+    ["accepted"],
+    " · Rejected ",
+    ["rejected"],
+    " · Deferred ",
+    ["deferred"],
+    " · False alarms ",
+    ["alarms"]
+  ],
+  "ad87bab0e30a8811": "Project false alarms",
+  "e0e9f5307f0978a4": "No false alarms in this project.",
+  "eb9e39f79d861f0b": "Future reviews and audits hide findings with the same file and title.",
+  "ca952590a8d0794a": "Track record",
+  "966180261b0d506a": "No reviews in this project yet.",
+  "109a6d6697e850d7": "Signal rate is the share of findings you or the agent accepted in this project's last 200 reviews and audits. Deferred and undecided findings are excluded.",
+  "46112fd002da2ab2": "Thread usage",
+  "5f7d87dc3bcc66c8": "Open thread usage",
+  "6b5c60f82205f9de": "Tokens and cost across this thread and every agent it started.",
+  "c5af00824a000878": "Usage could not load",
+  "936306390e479f0c": "Figures are what each provider reported. Cache reads and writes are part of input; reasoning is part of output.",
+  "a8ec4f2f95ff817e": "All usage",
+  "78f383cadb87f83c": "No turns yet",
+  "e3a1b81697950b4c": "Usage shows up here once the agent finishes a turn.",
+  "d87f14c8d9a1e099": "Overview",
+  "50a2f436f8ecece3": "Agents",
+  "0a5c2d1a03876bbb": "Turns",
+  "ea16491818ddb535": "Unknown model",
+  "a1092f0a29a8c941": "Filter by role",
+  "3d88ce70032be90c": "All roles",
+  "4ba0ca78c7902547": "Filter by agent",
+  "ebc91ff0756f0e11": "All agents",
+  "4b44c376683cf775": "Filter by model",
+  "3a6cc2ccead5e6d8": "All models",
+  "dae2efc15c9112fa": "Rank by",
+  "2b16afbfedf72146": "Ranked by tokens",
+  "944e5be516aa157e": "Ranked by cost",
+  "c298f16f40f8eff0": ["Remove filter ", ["filter"]],
+  "edbf20fd9c940163": "Clear filters",
+  "d6359aaf6acc84fc": ["Not reported: ", ["turns"]],
+  "1ba4f7926b5c8754": ["Partial: ", ["turns"]],
+  "069bc0abbf87f8fe": "No turn reported tokens",
+  "85d73d0446c14c1a": [["input"], " in · ", ["output"], " out"],
+  "6ed38b42c450d104": ["Unpriced turns left out: ", ["turns"]],
+  "c020931296603a97": [["cost"], " per 1M tokens"],
+  "14c05ab4658d3d5a": "From model prices",
+  "b278b8d8aabe84d5": "Every turn reported usage",
+  "6b3a4e06672d4b1b": [["tokens"], " read from cache"],
+  "c2118baa1c571fef": ["Output includes ", ["tokens"], " reasoning"],
+  "9a17516c4a6c3002": "By role",
+  "c9fcca1df675cabf": "Top agents",
+  "94ac578ff082253d": ["See all ", ["count"]],
+  "6c9aa89730dc32f3": "By model",
+  "ae30f0809b364851": "Tool calls are not split by model. Clear the model filter to see them.",
+  "e3c7758a67ce98f8": "Calls, not tokens",
+  "b2d1838b1cd65f87": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tool"], ": ", ["count"], " call"],
+        "other": [["tool"], ": ", ["count"], " calls"]
+      }
+    ]
+  ],
+  "8d4caef53a380b12": [
+    "Providers also reported ",
+    ["input"],
+    " input and ",
+    ["output"],
+    " output they could not split by agent, such as compaction. They are not in the totals above."
+  ],
+  "6ca33d45ddf60604": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["shown"], " of ", ["total"], " turn"],
+        "other": [["shown"], " of ", ["total"], " turns"]
+      }
+    ]
+  ],
+  "b9ba3cfdfdf97f4f": "In order",
+  "285dcd81290910e8": "Largest first",
+  "cedec9a701c4af1b": "Load later turns",
+  "6feb332257fe8084": "Main thread",
+  "ed2a8951ea9da9d8": "Delegate",
+  "9d644b1aec5d5fec": "Audit",
+  "962e471aebf164c4": "Review",
+  "526fd1dcfe5f21ab": "Other",
+  "f413927847f89e5f": "Shell",
+  "ca87360de8c1c633": "File edit",
+  "06acce16beceb940": "Tokens: not reported",
+  "759897dc53719df2": ["Tokens: ", ["tokens"]],
+  "0ccdbecac669fea5": ["Cache read: ", ["tokens"]],
+  "b44e2b7e37ce7473": ["Reasoning: ", ["tokens"]],
+  "5cf732225f268498": "Cost: unpriced",
+  "25aae502d34ab757": ["Cost: ", ["cost"]],
+  "6868269eb4616e11": ["Turns: ", ["turns"]],
+  "a1bda96147eb3c4e": ["Without usage: ", ["turns"]],
+  "86eb68e6ad719018": "Agent",
+  "4905a6a9792f67a7": "Role",
+  "9aa3e40f27f169eb": "Share",
+  "df471e2f4387bdab": ["+", ["rest"]],
+  "da1b4738f5560596": "Started",
+  "22d680d4f85a9ca9": ["Took ", ["duration"]],
+  "fd0a7c2b18ce228b": "Not started",
+  "6df22c16187266fc": "Partial",
+  "4dae88ca16e3fd24": "The requested model. The provider did not report which one ran.",
+  "9141300a476d41c6": "Cache not reported",
+  "c0bdd7e7a085c8b8": [["rate"], " hit"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["count"], " cache miss"],
+        "other": [["count"], " cache misses"]
+      }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " uncached token read at full price"],
+        "other": [["tokens"], " uncached tokens read at full price"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "View turns",
+  "860798f402197f67": "Cache misses",
+  "19505e71b0a1d025": "Cache hit: not reported",
+  "acea8b9b23f1eba6": ["Cache hit: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Cache missed: ", ["tokens"], " token read at full price"],
+        "other": ["Cache missed: ", ["tokens"], " tokens read at full price"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Cache miss",
+  "726c7d628a58fd9f": "Cache hit not reported",
+  "19d90e766fec0f20": [["rate"], " cache hit"],
+  "d816bc7b833146bd": "Cache hit",
+  "85bc2142d8e04edb": "Time travel",
+  "cd6106c492006349": "No diff is available for this turn.",
+  "bc84286bfe3daca1": ["Viewing turn ", ["count"], " · ", ["time"]],
+  "22f257d19888e1d5": "Now",
+  "1e6b74c8cfc12cec": "No completed turns yet.",
+  "c644fe25bcf2de90": "Completed turn",
+  "a9f50960db3b73b2": "Show diff",
+  "5622e4b2bc9f993e": "Back to now",
+  "09104d2759316a49": "Close time travel",
+  "a69363c17cbb8783": "Design history is unavailable.",
+  "091b608290392f2c": "Loading design history…",
+  "dc2159cb594c659b": "No boards available for this turn.",
+  "2501be5dcbcbf1bb": "Earlier history trimmed"
 }

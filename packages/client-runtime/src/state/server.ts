@@ -2198,6 +2198,15 @@ export function createServerEnvironmentAtoms<R, E>(
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
     }),
+    crossReviewFalseAlarms: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:cross-review:false-alarms",
+      tag: WS_METHODS.crossReviewSubscribeFalseAlarms,
+    }),
+    crossReviewTrackRecord: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:cross-review:track-record",
+      tag: WS_METHODS.crossReviewTrackRecord,
+      staleTimeMs: 0,
+    }),
     // A thread's cross-review loops, newest last: the list, then each loop as it changes.
     crossReviewLoops: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:cross-review:loops",
@@ -2636,10 +2645,18 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.crossReviewStop,
       concurrency: crossReviewLoopConcurrency,
     }),
+    ruleOnCrossReview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:cross-review:rule",
+      tag: WS_METHODS.crossReviewRule,
+    }),
     respondToCrossReview: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:cross-review:respond",
       tag: WS_METHODS.crossReviewRespond,
       concurrency: crossReviewLoopConcurrency,
+    }),
+    designBoardsAt: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:boards-at",
+      tag: WS_METHODS.designBoardsAt,
     }),
     editDesignText: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:edit-text",
@@ -2725,6 +2742,15 @@ export function createServerEnvironmentAtoms<R, E>(
         mode: "singleFlight",
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
+      },
+    }),
+    threadUsageReport: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-usage-report",
+      tag: WS_METHODS.serverGetThreadUsageReport,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.threadId, input.turnOffset ?? 0]),
       },
     }),
     refreshUsageRates: createEnvironmentRpcCommand(runtime, {
