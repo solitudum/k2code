@@ -30,6 +30,12 @@ A one-off chart or diagram still appears in the reply as a [visual reply](./html
 
 If the agent changes a board while you retype or format it, your edit is refused with **Text not saved** or **Style not saved** and the board reloads with the agent's version.
 
+## Compare and restore revisions
+
+Hover over a board’s title and choose **Compare revisions**, or run **Compare design revisions** in the command palette. On mobile, open the board and tap the clock. Choose any two saved revisions under **Before** and **After**. The previous and current revisions are selected initially. Drag the divider or choose **Side by side** to compare them with their original styles.
+
+With write access, choose **Restore** beside an older revision and confirm. K2 Code adds a new revision, so you can restore the one it replaced. If shared styles have changed, the restored board uses a separate copy to keep other boards unchanged. If someone edits the board while you compare, refresh before restoring.
+
 ## Comment on mobile
 
 Use `/design` to ask the agent for a design, or attach a screenshot and send `/recreate` to turn it into a board. Once the thread has boards, tap the paintbrush in the thread header, then tap a board to open it. Pinch to zoom.

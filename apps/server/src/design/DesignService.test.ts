@@ -129,7 +129,11 @@ describe("Design history", () => {
         expect(yield* design.serve(threadId, board.id, "frame", old!.snapshotId)).toBeNull();
         const [kept, , changed] = yield* design.boardsAt({ threadId, at: second });
         expect(changed).toMatchObject({ id: switched.id, styleSet: "new" });
-        expect(kept).toMatchObject({ id: board.id, revision: 2 });
+        expect(kept).toMatchObject({ id: board.id, revision: 3 });
+        const revisions = yield* design.listRevisions({ threadId, boardId: board.id });
+        expect(revisions).toHaveLength(50);
+        expect(revisions[0]?.revision).toBe(52);
+        expect(revisions.at(-1)?.revision).toBe(3);
         const earlier = yield* design.boardsAt({ threadId, at: first });
         expect(earlier).toEqual([
           { ...kept, historyTrimmed: true },
@@ -141,12 +145,12 @@ describe("Design history", () => {
         ).toContain(style.css);
         expect(
           (yield* design.serve(threadId, board.id, "source", kept!.snapshotId))?.html,
-        ).toContain("p{width:1px}");
+        ).toContain("p{width:2px}");
         expect(
           yield* sql`SELECT name, count(*) AS n FROM k2_design_style_revisions
           GROUP BY name ORDER BY name`,
         ).toEqual([
-          { name: "mail", n: 51 },
+          { name: "mail", n: 50 },
           { name: "new", n: 1 },
         ]);
         expect(yield* sql`SELECT count(*) AS n FROM k2_design_board_sources`).toEqual([{ n: 3 }]);
@@ -158,8 +162,80 @@ describe("Design history", () => {
         });
         expect(
           yield* sql`SELECT 1 FROM k2_design_style_revisions
-          WHERE name = 'mail' AND revision = 2`,
+          WHERE name = 'mail' AND revision = 3`,
         ).toEqual([]);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect(
+    "restores a saved board and its styles without changing its siblings or overwriting a later edit",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        yield* design.saveStyleSet(style);
+        const first = yield* design.write({ ...input, styleSet: style.name, turn: 7 });
+        const target = { threadId, boardId: first.id };
+        const other = yield* design.write({ threadId, title: "Other", copyOf: first.id });
+        yield* TestClock.adjust("1 second");
+        yield* design.moveBoard({ ...target, x: -500, y: 100 });
+        yield* design.write({
+          ...input,
+          ...target,
+          baseRevision: 1,
+          width: 320,
+          title: "Sent",
+          html: "<p>Sent</p>",
+        });
+        yield* design.saveStyleSet(
+          { ...style, baseRevision: 1, css: "p{color:blue}", svg: "" },
+          { author: "agent", turn: 8 },
+        );
+        const history = yield* design.listRevisions(target);
+        expect(history.map(({ revision }) => revision)).toEqual([3, 2, 1]);
+        expect(history[0]?.origin).toEqual({ author: "agent", turn: 8, action: "shared" });
+        expect(history[2]).toMatchObject({
+          updatedAt: first.updatedAt,
+          origin: { author: "agent", turn: 7, action: "write" },
+        });
+        expect(JSON.stringify(history)).not.toMatch(/<p>|color:|<symbol/);
+        const snapshotId = history[2]!.snapshotId;
+        yield* Effect.flip(
+          design.restoreRevision({ threadId, boardId: other.id, baseRevision: 2, snapshotId }),
+        );
+        yield* design.editText({ ...target, revision: 3, elementId: "0", text: "Draft" });
+        yield* Effect.flip(design.restoreRevision({ ...target, baseRevision: 3, snapshotId }));
+        const [replaced] = yield* design.listRevisions(target);
+        expect(replaced?.origin).toEqual({ author: "user", action: "text" });
+        const events = yield* design
+          .subscribeThread({ threadId })
+          .pipe(Stream.toQueue({ capacity: "unbounded" }));
+        yield* Queue.take(events);
+        const restored = yield* design.restoreRevision({ ...target, baseRevision: 4, snapshotId });
+        expect(restored).toMatchObject({
+          revision: 5,
+          width: 390,
+          title: "Inbox",
+          x: -500,
+          y: 100,
+        });
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: restored });
+        const source = (yield* design.serve(threadId, first.id, "source"))!.html;
+        expect(source).toContain(input.html);
+        expect(source).toContain(style.css);
+        expect(source).toContain('id="star"');
+        expect((yield* design.serve(threadId, other.id, "source"))?.html).toContain("color:blue");
+        expect((yield* design.listRevisions(target))[0]?.origin).toEqual({
+          author: "user",
+          action: "restore",
+          restoredFrom: 1,
+        });
+        const undone = yield* design.restoreRevision({
+          ...target,
+          baseRevision: 5,
+          snapshotId: replaced!.snapshotId,
+        });
+        expect(undone).toMatchObject({ revision: 6, styleSet: "mail", width: 320, title: "Sent" });
+        expect((yield* design.read(threadId, first.id)).html).toBe("<p>Draft</p>");
       }).pipe(Effect.provide(makeTestLayer())),
   );
 
@@ -408,36 +484,47 @@ describe("DesignService", () => {
     }).pipe(Effect.provide(makeTestLayer())),
   );
 
-  it.effect("adds nullable style sets to existing boards without rewriting their content", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`CREATE TABLE k2_design_boards (
+  it.effect(
+    "upgrades legacy boards and backfills identical replacements missing from history",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`CREATE TABLE k2_design_boards (
         thread_id TEXT, board_id TEXT, title TEXT, x INTEGER, y INTEGER, width INTEGER,
         height INTEGER, revision INTEGER, html TEXT, created_at TEXT, updated_at TEXT,
         PRIMARY KEY (thread_id, board_id)
       )`;
-      const now = "2026-01-01T00:00:00.000Z";
-      yield* sql`INSERT INTO k2_design_boards VALUES
+        const now = "2026-01-01T00:00:00.000Z";
+        yield* sql`INSERT INTO k2_design_boards VALUES
         (${threadId}, 'old', 'Old', 0, 0, 400, 300, 3, '<p>Old</p>', ${now}, ${now})`;
-      const boardId = DesignBoardId.make("old");
-      const stored = yield* DesignStore.DesignStore.use((store) =>
-        Effect.gen(function* () {
-          const [snapshot] = yield* store.boardsAt({ threadId, at: DateTime.makeUnsafe(now) });
-          const live = yield* store.getForServe(threadId, boardId);
-          expect(yield* store.getForServe(threadId, boardId, snapshot!.snapshotId)).toEqual(live);
-          return live;
-        }),
-      ).pipe(Effect.provide(DesignStore.layer));
-      expect(stored).toEqual({ html: "<p>Old</p>", revision: 3, css: "", svg: "" });
-      yield* sql`DROP TRIGGER k2_design_board_changed`;
-      yield* sql`CREATE TRIGGER k2_design_board_changed AFTER UPDATE ON k2_design_boards BEGIN SELECT 1; END`;
-      yield* DesignStore.DesignStore.pipe(Effect.provide(DesignStore.layer));
-      yield* sql`UPDATE k2_design_boards SET x = 42`;
-      expect(yield* sql`SELECT x FROM k2_design_board_revisions ORDER BY snapshot_id`).toEqual([
-        { x: 0 },
-        { x: 42 },
-      ]);
-    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+        const boardId = DesignBoardId.make("old");
+        const stored = yield* DesignStore.DesignStore.use((store) =>
+          Effect.gen(function* () {
+            const [snapshot] = yield* store.boardsAt({ threadId, at: DateTime.makeUnsafe(now) });
+            const live = yield* store.getForServe(threadId, boardId);
+            expect(yield* store.getForServe(threadId, boardId, snapshot!.snapshotId)).toEqual(live);
+            return live;
+          }),
+        ).pipe(Effect.provide(DesignStore.layer));
+        expect(stored).toEqual({ html: "<p>Old</p>", revision: 3, css: "", svg: "" });
+        yield* sql`DROP TRIGGER k2_design_board_changed`;
+        yield* sql`DROP TRIGGER k2_design_board_created`;
+        yield* sql`ALTER TABLE k2_design_board_revisions DROP COLUMN origin`;
+        yield* sql`UPDATE k2_design_boards SET revision = 4`;
+        const revisions = yield* DesignStore.DesignStore.use((store) =>
+          store.listRevisions({ threadId, boardId }),
+        ).pipe(Effect.provide(DesignStore.layer));
+        expect(revisions.map(({ revision, origin }) => [revision, origin])).toEqual([
+          [4, null],
+          [3, null],
+        ]);
+        yield* sql`UPDATE k2_design_boards SET x = 42`;
+        expect(yield* sql`SELECT x FROM k2_design_board_revisions ORDER BY snapshot_id`).toEqual([
+          { x: 0 },
+          { x: 0 },
+          { x: 42 },
+        ]);
+      }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 
   it.effect("keeps a replaced board's style set unless the write names another", () =>

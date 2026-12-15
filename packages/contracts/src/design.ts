@@ -140,6 +140,30 @@ export const applyDesignThreadEvent = (
 
 const boardTarget = { threadId: ThreadId, boardId: DesignBoardId } as const;
 
+export const DesignListRevisionsInput = Schema.Struct(boardTarget);
+export type DesignListRevisionsInput = typeof DesignListRevisionsInput.Type;
+
+export const DesignRevisionOrigin = Schema.Struct({
+  author: Schema.Literals(["user", "agent"]),
+  turn: Schema.optional(PositiveInt),
+  action: Schema.Literals(["write", "edit", "text", "style", "shared", "restore"]),
+  restoredFrom: Schema.optional(PositiveInt),
+});
+export type DesignRevisionOrigin = typeof DesignRevisionOrigin.Type;
+
+export const DesignBoardRevision = Schema.Struct({
+  ...DesignBoardSnapshot.fields,
+  origin: Schema.NullOr(DesignRevisionOrigin),
+});
+export type DesignBoardRevision = typeof DesignBoardRevision.Type;
+
+export const DesignRestoreRevisionInput = Schema.Struct({
+  ...boardTarget,
+  snapshotId: PositiveInt,
+  baseRevision: PositiveInt,
+});
+export type DesignRestoreRevisionInput = typeof DesignRestoreRevisionInput.Type;
+
 export const DesignCommentId = Schema.String.check(Schema.isUUID());
 export type DesignCommentId = typeof DesignCommentId.Type;
 

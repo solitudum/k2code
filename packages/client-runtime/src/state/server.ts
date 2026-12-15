@@ -26,6 +26,7 @@ import {
   applyDesignThreadEvent,
   type CrossReviewLoop,
   type DesignBoard,
+  type DesignListRevisionsInput,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
   resolveProviderInstanceEnabled,
@@ -1965,6 +1966,10 @@ export function createServerEnvironmentAtoms<R, E>(
     },
   });
 
+  const listDesignRevisions = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:server:design:list-revisions",
+    tag: WS_METHODS.designListRevisions,
+  });
   return {
     configValueAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
@@ -2657,6 +2662,15 @@ export function createServerEnvironmentAtoms<R, E>(
     designBoardsAt: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:boards-at",
       tag: WS_METHODS.designBoardsAt,
+    }),
+    listDesignRevisions,
+    designRevisions: Atom.family(
+      (target: { environmentId: EnvironmentId; input: DesignListRevisionsInput }) =>
+        Atom.make((get) => listDesignRevisions.run(get.registry, target)).pipe(Atom.setIdleTTL(0)),
+    ),
+    restoreDesignRevision: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:restore-revision",
+      tag: WS_METHODS.designRestoreRevision,
     }),
     editDesignText: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:edit-text",

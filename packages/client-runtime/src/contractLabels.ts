@@ -4,6 +4,7 @@
  */
 import {
   type BrowserImportFailureReason,
+  type DesignBoardRevision,
   isRuntimeModeAbove,
   managedCapabilityDenial as contractsManagedCapabilityDenial,
   managedUpdatesDenial as contractsManagedUpdatesDenial,
@@ -260,4 +261,32 @@ const INSTALL_HINTS = [
 export function sourceControlInstallHintText(hint: string, resolve: M = mFallback): string {
   const known = INSTALL_HINTS.find((entry) => mFallback(entry) === hint);
   return known === undefined ? hint : resolve(known);
+}
+
+export function designRevisionLabel(revision: DesignBoardRevision, resolve: M = mFallback) {
+  const origin = revision.origin;
+  if (!origin) return revision.title;
+  switch (origin.action) {
+    case "write":
+      return revision.title;
+    case "edit":
+      return resolve(msg("Edited board"));
+    case "text":
+      return resolve(msg("Edited text"));
+    case "style":
+      return resolve(msg("Formatting"));
+    case "shared":
+      return resolve(msg("Shared styles"));
+    case "restore":
+      return origin.restoredFrom === undefined
+        ? revision.title
+        : resolve(msg`Restored revision ${{ number: origin.restoredFrom }}`);
+  }
+}
+
+export function designRevisionAuthor({ origin }: DesignBoardRevision, resolve: M = mFallback) {
+  if (!origin) return resolve(msg("Unknown author"));
+  if (origin.author === "user") return resolve(msg("User"));
+  if (origin.turn === undefined) return resolve(msg("Agent"));
+  return resolve(msg`Agent · Turn ${{ count: origin.turn }}`);
 }

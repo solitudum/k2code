@@ -14,6 +14,8 @@ import {
   type DesignListStyleSetsResult,
   type DesignMoveBoardInput,
   type DesignRemoveBoardInput,
+  type DesignRestoreRevisionInput,
+  type DesignRevisionOrigin,
   type DesignRemoveCommentInput,
   type DesignSaveStyleSetInput,
   type DesignSaveStyleSetResult,
@@ -55,7 +57,10 @@ type Change =
   | { readonly type: "upsert"; readonly board: DesignBoard }
   | { readonly type: "remove"; readonly threadId: ThreadId; readonly boardId: DesignBoardId };
 
+type Author = Pick<DesignRevisionOrigin, "author" | "turn">;
+
 export interface DesignWriteInput {
+  readonly turn?: number | undefined;
   readonly threadId: ThreadId;
   readonly boardId?: DesignBoardId | undefined;
   readonly title: string;
@@ -72,6 +77,7 @@ export interface DesignWriteInput {
 }
 
 export interface DesignEditInput {
+  readonly turn?: number | undefined;
   readonly threadId: ThreadId;
   readonly boardId: DesignBoardId;
   readonly baseRevision: number;
@@ -100,6 +106,11 @@ export interface DesignServiceShape {
     threadId: ThreadId,
   ) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
   readonly boardsAt: DesignStore.DesignStore["Service"]["boardsAt"];
+  readonly listRevisions: DesignStore.DesignStore["Service"]["listRevisions"];
+  readonly restoreRevision: (
+    input: DesignRestoreRevisionInput,
+    author?: Author,
+  ) => Effect.Effect<DesignBoard, DesignError>;
   readonly subscribeThread: (
     input: DesignThreadInput,
   ) => Stream.Stream<DesignThreadEvent, DesignError>;
@@ -133,6 +144,7 @@ export interface DesignServiceShape {
   ) => Effect.Effect<DesignListStyleSetsResult, DesignError>;
   readonly saveStyleSet: (
     input: DesignSaveStyleSetInput,
+    author?: Author,
   ) => Effect.Effect<DesignSaveStyleSetResult, DesignError>;
   readonly getCodeSync: (threadId: ThreadId) => Effect.Effect<boolean, DesignError>;
   readonly setCodeSync: (
@@ -254,7 +266,7 @@ const make = Effect.gen(function* () {
   });
 
   const save = Effect.fn("DesignService.save")(function* (
-    stored: DesignStore.StoredBoard,
+    stored: DesignStore.BoardChange,
     resolveComments?: ReadonlyArray<DesignCommentId>,
   ) {
     yield* store.put(stored, resolveComments);
@@ -262,30 +274,96 @@ const make = Effect.gen(function* () {
     return stored.board;
   });
 
-  const revise = (
-    threadId: ThreadId,
-    boardId: DesignBoardId,
-    change: (stored: DesignStore.StoredBoard) => Effect.Effect<string, DesignError>,
-    resolveComments?: ReadonlyArray<DesignCommentId>,
-  ) =>
-    writes.withPermits(1)(
+  const revise = Effect.fn("DesignService.revise")(function* (
+    input:
+      | DesignEditInput
+      | DesignEditTextInput
+      | DesignEditStyleInput
+      | DesignRestoreRevisionInput,
+    change: (
+      stored: DesignStore.StoredBoard,
+    ) => Effect.Effect<DesignStore.BoardChange, DesignError>,
+  ) {
+    const stored = yield* load(input.threadId, input.boardId);
+    const expected = "baseRevision" in input ? input.baseRevision : input.revision;
+    if (stored.board.revision !== expected) {
+      return yield* "edits" in input
+        ? staleRevision(stored.board, expected)
+        : new DesignError({ problem: "The board changed before your edit was saved." });
+    }
+    const next = yield* change(stored);
+    yield* checkSize(next.html);
+    return yield* save(
+      {
+        ...next,
+        board: { ...next.board, revision: expected + 1, updatedAt: yield* nowIso },
+      },
+      "resolveComments" in input ? input.resolveComments : undefined,
+    );
+  }, writes.withPermits(1));
+
+  const restoredStyles = Effect.fn("DesignService.restoredStyles")(function* (
+    snapshot: DesignStore.StoredBoard & DesignStore.SharedDesign,
+    snapshotId: number,
+  ): Effect.fn.Return<
+    Pick<DesignStore.BoardChange, "newStyle"> & Pick<DesignBoard, "styleSet">,
+    DesignError
+  > {
+    const {
+      board: { threadId, styleSet },
+      css,
+      svg,
+    } = snapshot;
+    if (!styleSet) return {};
+    const current = yield* store.getStyleSet(threadId, styleSet);
+    if (current?.css === css && current.svg === svg) return { styleSet };
+    // Keep other boards on their live styles. A repeat restore can reuse its unmodified copy.
+    const base = `restored-${snapshotId}`;
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? base : `${base}-${n}`;
+      const set = yield* store.getStyleSet(threadId, name);
+      if (!set) return { styleSet: name, newStyle: { css, svg } };
+      if (set.css === css && set.svg === svg) return { styleSet: name };
+    }
+  });
+
+  const restoreRevision: DesignServiceShape["restoreRevision"] = Effect.fn(
+    "DesignService.restoreRevision",
+  )(function* (input, author = { author: "user" }) {
+    const { threadId, boardId, snapshotId } = input;
+    return yield* revise(input, ({ board }) =>
       Effect.gen(function* () {
-        const stored = yield* load(threadId, boardId);
-        const html = yield* change(stored);
-        yield* checkSize(html);
-        return yield* save(
-          {
-            board: {
-              ...stored.board,
-              revision: stored.board.revision + 1,
-              updatedAt: yield* nowIso,
-            },
-            html,
-          },
-          resolveComments,
+        const snapshot = yield* store.getSnapshot(threadId, boardId, snapshotId);
+        if (!snapshot || snapshot.board.revision >= board.revision) {
+          return yield* new DesignError({
+            problem: "This earlier board revision is no longer available.",
+          });
+        }
+        const { title, width, height, revision } = snapshot.board;
+        const { styleSet, ...styles } = yield* restoredStyles(snapshot, snapshotId);
+        const others = (yield* store.listThread(threadId)).filter((other) => other.id !== boardId);
+        const position = resolveBoardPosition(
+          { x: board.x, y: board.y, width, height },
+          others,
+          MIN_BOARD_GAP,
         );
+        const { styleSet: _previousStyleSet, ...baseBoard } = board;
+        return {
+          board: {
+            ...baseBoard,
+            title,
+            width,
+            height,
+            ...(styleSet === undefined ? {} : { styleSet }),
+            ...position,
+          },
+          html: snapshot.html,
+          origin: { ...author, action: "restore" as const, restoredFrom: revision },
+          ...styles,
+        };
       }),
     );
+  });
 
   const listThread: DesignServiceShape["listThread"] = (threadId) => store.listThread(threadId);
 
@@ -350,7 +428,7 @@ const make = Effect.gen(function* () {
   );
 
   const saveStyleSet: DesignServiceShape["saveStyleSet"] = Effect.fn("DesignService.saveStyleSet")(
-    function* ({ threadId, name, css, svg, baseRevision }) {
+    function* ({ threadId, name, css, svg, baseRevision }, author = { author: "user" }) {
       if (!isStyleSetName(name)) {
         return yield* new DesignError({
           problem:
@@ -382,7 +460,7 @@ const make = Effect.gen(function* () {
         return { set: { ...previous, boardIds: boards.map((board) => board.id) }, boards };
       }
       const set = { name, css, svg, revision: (current ?? 0) + 1, updatedAt: yield* nowIso };
-      const boards = yield* store.saveStyleSet(threadId, set);
+      const boards = yield* store.saveStyleSet(threadId, set, { ...author, action: "shared" });
       for (const board of boards) yield* PubSub.publish(changes, { type: "upsert", board });
       return {
         set: { ...set, boardIds: boards.map((board) => board.id) },
@@ -538,20 +616,21 @@ const make = Effect.gen(function* () {
           updatedAt: now,
         },
         html,
+        origin: { author: "agent", action: "write", turn: input.turn },
       },
       input.resolveComments,
     );
   }, writes.withPermits(1));
 
   const edit: DesignServiceShape["edit"] = Effect.fn("DesignService.edit")(function* (input) {
-    return yield* revise(
-      input.threadId,
-      input.boardId,
-      ({ board, html }) =>
-        board.revision === input.baseRevision
-          ? applyEdits(html, input.edits)
-          : Effect.fail(staleRevision(board, input.baseRevision)),
-      input.resolveComments,
+    return yield* revise(input, ({ board, html }) =>
+      applyEdits(html, input.edits).pipe(
+        Effect.map((source) => ({
+          board,
+          html: source,
+          origin: { author: "agent" as const, action: "edit" as const, turn: input.turn },
+        })),
+      ),
     );
   });
 
@@ -559,16 +638,14 @@ const make = Effect.gen(function* () {
     input: DesignEditTextInput | DesignEditStyleInput,
     replace: (html: string) => TextEditResult,
   ) =>
-    revise(input.threadId, input.boardId, ({ board, html }) => {
-      if (board.revision !== input.revision) {
-        return Effect.fail(
-          new DesignError({ problem: "The board changed before your edit was saved." }),
-        );
-      }
+    revise(input, ({ board, html }) => {
       const result = replace(html);
-      return result.ok
-        ? Effect.succeed(result.source)
-        : Effect.fail(new DesignError({ problem: result.problem }));
+      if (!result.ok) return Effect.fail(new DesignError({ problem: result.problem }));
+      const origin: DesignRevisionOrigin = {
+        author: "user",
+        action: "text" in input ? "text" : "style",
+      };
+      return Effect.succeed({ board, html: result.source, origin });
     });
 
   const editText: DesignServiceShape["editText"] = Effect.fn("DesignService.editText")(
@@ -658,6 +735,8 @@ const make = Effect.gen(function* () {
   return DesignService.of({
     listThread,
     boardsAt: store.boardsAt,
+    listRevisions: store.listRevisions,
+    restoreRevision,
     subscribeThread,
     read: load,
     describeCanvas,
