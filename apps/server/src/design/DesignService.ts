@@ -9,6 +9,9 @@ import {
   DesignError,
   type DesignMoveBoardInput,
   type DesignRemoveBoardInput,
+  type DesignSaveStyleSetInput,
+  type DesignStyleSet,
+  DesignStyleSetName,
   type DesignThreadEvent,
   type DesignThreadInput,
   type ThreadId,
@@ -20,6 +23,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -43,6 +47,7 @@ export interface DesignWriteInput {
   readonly boardId?: DesignBoardId | undefined;
   readonly title: string;
   readonly html?: string | undefined;
+  readonly styleSet?: DesignStyleSetName | undefined;
   readonly copyOf?: DesignBoardId | undefined;
   readonly edits?: DesignEditInput["edits"] | undefined;
   readonly width?: number | undefined;
@@ -64,6 +69,14 @@ export interface ServedBoard {
   readonly contentSecurityPolicy: string;
 }
 
+export const styleSetSummary = ({ name, revision, css, svg, boardIds }: DesignStyleSet) => ({
+  name,
+  revision,
+  cssChars: css.length,
+  svgChars: svg.length,
+  boardIds,
+});
+
 export interface DesignServiceShape {
   readonly listThread: (
     threadId: ThreadId,
@@ -78,16 +91,23 @@ export interface DesignServiceShape {
   readonly describeCanvas: (threadId: ThreadId) => Effect.Effect<
     {
       readonly boards: ReadonlyArray<DesignBoard>;
-      readonly shared: { readonly cssChars: number; readonly svgChars: number };
+      readonly sets: ReadonlyArray<ReturnType<typeof styleSetSummary>>;
     },
     DesignError
   >;
-  readonly readShared: (threadId: ThreadId) => Effect.Effect<DesignStore.SharedDesign, DesignError>;
-  readonly setShared: (input: {
-    readonly threadId: ThreadId;
-    readonly css: string;
-    readonly svg?: string | undefined;
-  }) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
+  readonly readStyleSet: (
+    threadId: ThreadId,
+    name: DesignStyleSetName,
+  ) => Effect.Effect<
+    { readonly css: string; readonly svg: string; readonly revision: number },
+    DesignError
+  >;
+  readonly saveStyleSet: (
+    input: DesignSaveStyleSetInput,
+  ) => Effect.Effect<
+    { readonly set: DesignStyleSet; readonly boards: ReadonlyArray<DesignBoard> },
+    DesignError
+  >;
   /** Creates or copies a board, or replaces one at `baseRevision`. */
   readonly write: (input: DesignWriteInput) => Effect.Effect<DesignBoard, DesignError>;
   /** Replaces snippets of a board's HTML, each found exactly once, at `baseRevision`. */
@@ -139,6 +159,13 @@ const staleRevision = (board: DesignBoard, baseRevision: number | undefined) =>
       baseRevision === undefined
         ? `Board "${board.id}" already exists at revision ${board.revision}. Pass baseRevision to replace it, or omit boardId to add a new board.`
         : `Board "${board.id}" is at revision ${board.revision}, not ${baseRevision}; the user may have edited it. Read it again with design_read, then retry.`,
+  });
+
+const isStyleSetName = Schema.is(DesignStyleSetName);
+
+const missingStyleSet = (name: DesignStyleSetName) =>
+  new DesignError({
+    problem: `This thread has no style set "${name}". Create it with design_shared first.`,
   });
 
 const checkSize = (html: string) =>
@@ -212,14 +239,39 @@ const make = Effect.gen(function* () {
 
   const listThread: DesignServiceShape["listThread"] = (threadId) => store.listThread(threadId);
 
-  const describeCanvas = Effect.fn("DesignService.describeCanvas")(function* (threadId: ThreadId) {
-    const boards = yield* store.listThread(threadId);
-    const { css, svg } = yield* store.getShared(threadId);
-    return { boards, shared: { cssChars: css.length, svgChars: svg.length } };
+  const setsWithBoards = Effect.fn("DesignService.setsWithBoards")(function* (
+    threadId: ThreadId,
+    boards: ReadonlyArray<DesignBoard>,
+  ) {
+    const sets = yield* store.listStyleSets(threadId);
+    return sets.map((set) => ({
+      ...set,
+      boardIds: boards.filter((board) => board.styleSet === set.name).map((board) => board.id),
+    }));
   });
 
-  const setShared: DesignServiceShape["setShared"] = Effect.fn("DesignService.setShared")(
-    function* ({ threadId, css, svg = "" }) {
+  const describeCanvas = Effect.fn("DesignService.describeCanvas")(function* (threadId: ThreadId) {
+    const boards = yield* store.listThread(threadId);
+    const sets = yield* setsWithBoards(threadId, boards);
+    return { boards, sets: sets.map(styleSetSummary) };
+  });
+
+  const readStyleSet: DesignServiceShape["readStyleSet"] = Effect.fn("DesignService.readStyleSet")(
+    function* (threadId, name) {
+      const set = yield* store.getStyleSet(threadId, name);
+      if (!set) return yield* missingStyleSet(name);
+      return { css: set.css, svg: set.svg, revision: set.revision };
+    },
+  );
+
+  const saveStyleSet: DesignServiceShape["saveStyleSet"] = Effect.fn("DesignService.saveStyleSet")(
+    function* ({ threadId, name, css, svg, baseRevision }) {
+      if (!isStyleSetName(name)) {
+        return yield* new DesignError({
+          problem:
+            "Use 1–40 lowercase letters, digits or hyphens for a style set name, starting with a letter or digit.",
+        });
+      }
       if (css.length > DESIGN_BOARD_HTML_MAX_CHARS || svg.length > DESIGN_BOARD_HTML_MAX_CHARS) {
         return yield* new DesignError({
           problem: `Shared CSS and SVG are each limited to ${DESIGN_BOARD_HTML_MAX_CHARS} characters.`,
@@ -227,9 +279,20 @@ const make = Effect.gen(function* () {
       }
       const problem = sharedDesignProblem({ css, svg });
       if (problem) return yield* new DesignError({ problem });
-      const boards = yield* store.setShared(threadId, { css, svg }, yield* nowIso);
+      const current = yield* store.styleSetRevision(threadId, name);
+      if (current !== baseRevision) {
+        if (current === undefined) return yield* missingStyleSet(name);
+        return yield* new DesignError({
+          problem:
+            baseRevision === undefined
+              ? `Style set "${name}" already exists at revision ${current}. Pass baseRevision to replace it, or use a new name.`
+              : `Style set "${name}" is at revision ${current}, not ${baseRevision}. Read it again with design_read, then retry.`,
+        });
+      }
+      const set = { name, css, svg, revision: (current ?? 0) + 1, updatedAt: yield* nowIso };
+      const boards = yield* store.saveStyleSet(threadId, set);
       for (const board of boards) yield* PubSub.publish(changes, { type: "upsert", board });
-      return boards;
+      return { set: { ...set, boardIds: boards.map((board) => board.id) }, boards };
     },
     writes.withPermits(1),
   );
@@ -260,7 +323,7 @@ const make = Effect.gen(function* () {
 
   const write: DesignServiceShape["write"] = Effect.fn("DesignService.write")(function* (input) {
     const { threadId, copyOf, boardId } = input;
-    let { html, width, height } = input;
+    let { html, width, height, styleSet } = input;
     if (copyOf !== undefined) {
       if (html !== undefined || boardId !== undefined) {
         return yield* new DesignError({
@@ -271,6 +334,7 @@ const make = Effect.gen(function* () {
       html = yield* applyEdits(original.html, input.edits ?? []);
       width ??= original.board.width;
       height ??= original.board.height;
+      styleSet ??= original.board.styleSet;
     } else if (input.edits !== undefined) {
       return yield* new DesignError({
         problem: "Use edits with copyOf, or design_edit to change a board.",
@@ -295,6 +359,12 @@ const make = Effect.gen(function* () {
         problem: `A canvas holds at most ${DESIGN_BOARDS_PER_THREAD} boards. Replace one instead.`,
       });
     }
+    if (
+      styleSet !== undefined &&
+      (yield* store.styleSetRevision(threadId, styleSet)) === undefined
+    ) {
+      return yield* missingStyleSet(styleSet);
+    }
     const place = existing ?? rightOf(boards);
     const position = resolveBoardPosition(
       { x: input.x ?? place.x, y: input.y ?? place.y, width, height },
@@ -307,6 +377,7 @@ const make = Effect.gen(function* () {
         id: boardId ?? freeBoardId(input.title, boards),
         threadId,
         title: input.title,
+        ...(styleSet === undefined ? {} : { styleSet }),
         x: position.x,
         y: position.y,
         width,
@@ -432,8 +503,8 @@ const make = Effect.gen(function* () {
     subscribeThread,
     read: load,
     describeCanvas,
-    readShared: store.getShared,
-    setShared,
+    readStyleSet,
+    saveStyleSet,
     write,
     edit,
     editText,

@@ -5,6 +5,7 @@ import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -112,6 +113,7 @@ describe("DesignService", () => {
       for (const invalid of [
         input,
         { threadId, title: "Missing size", html },
+        { ...input, html, styleSet: "missing" },
         { ...input, copyOf, html },
         { ...input, copyOf, boardId: board.id, baseRevision: board.revision },
         { ...input, copyOf, edits: [{ oldText: "New", newText: "Read" }] },
@@ -123,45 +125,91 @@ describe("DesignService", () => {
     }).pipe(Effect.provide(makeTestLayer())),
   );
 
-  it.effect(
-    "revises and publishes every board on just this canvas and includes shared parts in downloads",
-    () =>
-      Effect.gen(function* () {
-        const design = yield* DesignService.DesignService;
-        const input = { threadId, title: "A", html: "<p>A</p>", width: 390, height: 844 };
-        const other = yield* design.write({ ...input, threadId: ThreadId.make("other") });
-        const a = yield* design.write(input);
-        const b = yield* design.write({ threadId, title: "B", copyOf: a.id, width: 800 });
-        const events = yield* design
-          .subscribeThread({ threadId })
-          .pipe(Stream.toQueue({ capacity: "unbounded" }));
-        expect(yield* Queue.take(events)).toEqual({ type: "snapshot", boards: [a, b] });
+  it.effect("adds nullable style sets to existing boards without rewriting their content", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`CREATE TABLE k2_design_boards (
+        thread_id TEXT, board_id TEXT, title TEXT, x INTEGER, y INTEGER, width INTEGER,
+        height INTEGER, revision INTEGER, html TEXT, created_at TEXT, updated_at TEXT,
+        PRIMARY KEY (thread_id, board_id)
+      )`;
+      const now = "2026-01-01T00:00:00.000Z";
+      yield* sql`INSERT INTO k2_design_boards VALUES
+        (${threadId}, 'old', 'Old', 0, 0, 400, 300, 3, '<p>Old</p>', ${now}, ${now})`;
+      const boardId = DesignBoardId.make("old");
+      const stored = yield* DesignStore.DesignStore.use((store) =>
+        store.getForServe(threadId, boardId),
+      ).pipe(Effect.provide(DesignStore.layer));
+      expect(stored).toEqual({ html: "<p>Old</p>", revision: 3, css: "", svg: "" });
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+  );
 
-        yield* TestClock.adjust("1 second");
-        const css = "p{color:red}";
-        const svg = '<symbol id="star"><circle r="2"/></symbol>';
-        const updated = yield* design.setShared({ threadId, css, svg });
-        expect(updated.map((board) => board.id).toSorted()).toEqual([a.id, b.id]);
-        for (const board of updated) {
-          expect(board.revision).toBe(2);
-          expect(board.updatedAt).not.toBe(board.createdAt);
-          expect(yield* Queue.take(events)).toEqual({ type: "upsert", board });
-        }
-        const canvas = yield* design.describeCanvas(threadId);
-        expect(canvas.boards).toEqual(expect.arrayContaining([...updated]));
-        expect(canvas.shared).toEqual({ cssChars: css.length, svgChars: svg.length });
-        expect(yield* design.readShared(threadId)).toEqual({ css, svg });
-        expect((yield* design.read(threadId, a.id)).html).toBe(input.html);
-        const source = yield* design.serve(threadId, a.id, "source");
-        expect(source?.html).toContain(css);
-        expect(source?.html).toContain('<symbol id="star">');
-        expect(source?.html).not.toMatch(/data-k2-id|<script/);
-        expect(yield* design.listThread(other.threadId)).toEqual([other]);
-        expect((yield* design.serve(other.threadId, other.id, "source"))?.html).toBe(input.html);
+  it.effect("revises and publishes only boards using the changed set, including copies", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const name = "music";
+      const initial = { threadId, name, css: "", svg: "" };
+      const created = yield* design.saveStyleSet(initial);
+      expect(created.set).toMatchObject({ name, revision: 1, boardIds: [] });
+      yield* design.saveStyleSet({ ...initial, name: "mail", css: "body{margin:0}" });
+      const input = { threadId, title: "A", html: "<p>A</p>", width: 390, height: 844 };
+      const otherId = ThreadId.make("other");
+      yield* design.saveStyleSet({ ...initial, threadId: otherId });
+      const other = yield* design.write({ ...input, threadId: otherId, styleSet: name });
+      const a = yield* design.write({ ...input, styleSet: name });
+      const b = yield* design.write({ threadId, title: "B", copyOf: a.id, width: 800 });
+      const c = yield* design.write({ threadId, title: "C", copyOf: a.id, styleSet: "mail" });
+      const plain = yield* design.write({ ...input, title: "D" });
+      const events = yield* design
+        .subscribeThread({ threadId })
+        .pipe(Stream.toQueue({ capacity: "unbounded" }));
+      expect(yield* Queue.take(events)).toEqual({ type: "snapshot", boards: [a, b, c, plain] });
 
-        yield* design.setShared({ threadId, css: "" });
-        expect((yield* design.serve(threadId, a.id, "source"))?.html).toBe(input.html);
-      }).pipe(Effect.provide(makeTestLayer())),
+      yield* TestClock.adjust("1 second");
+      const css = "p{color:red}";
+      const svg = '<symbol id="star"><circle r="2"/></symbol>';
+      const { set, boards: updated } = yield* design.saveStyleSet({
+        threadId,
+        name,
+        css,
+        svg,
+        baseRevision: 1,
+      });
+      expect(set.revision).toBe(2);
+      expect(updated.map((board) => board.id).toSorted()).toEqual([a.id, b.id]);
+      for (const board of updated) {
+        expect(board.revision).toBe(2);
+        expect(board.updatedAt).not.toBe(board.createdAt);
+        expect(yield* Queue.take(events)).toEqual({ type: "upsert", board });
+      }
+      for (const baseRevision of [undefined, 1]) {
+        const error = yield* Effect.flip(design.saveStyleSet({ ...initial, baseRevision }));
+        expect(error.problem).toContain("revision 2");
+      }
+      const canvas = yield* design.describeCanvas(threadId);
+      expect(canvas.boards).toEqual(expect.arrayContaining([...updated, c, plain]));
+      expect(canvas.sets).toEqual([
+        { name: "mail", revision: 1, cssChars: 14, svgChars: 0, boardIds: [c.id] },
+        { name, revision: 2, cssChars: css.length, svgChars: svg.length, boardIds: [a.id, b.id] },
+      ]);
+      expect(yield* design.readStyleSet(threadId, name)).toEqual({ css, svg, revision: 2 });
+      expect((yield* design.read(threadId, a.id)).html).toBe(input.html);
+      const source = yield* design.serve(threadId, a.id, "source");
+      expect(source?.html).toContain(css);
+      expect(source?.html).toContain('<symbol id="star">');
+      expect(source?.html).not.toMatch(/data-k2-id|<script/);
+      expect((yield* design.serve(threadId, b.id, "frame"))?.html).toContain(css);
+      expect((yield* design.serve(threadId, c.id, "source"))?.html).toContain("body{margin:0}");
+      expect((yield* design.serve(threadId, plain.id, "source"))?.html).toBe(input.html);
+      expect(yield* design.listThread(other.threadId)).toEqual([other]);
+      expect((yield* design.serve(other.threadId, other.id, "source"))?.html).toBe(input.html);
+
+      yield* design.saveStyleSet({ ...initial, baseRevision: 2 });
+      expect((yield* design.serve(threadId, a.id, "source"))?.html).toBe(input.html);
+      const store = yield* DesignStore.DesignStore;
+      yield* store.removeThread(threadId);
+      expect((yield* design.describeCanvas(threadId)).sets).toEqual([]);
+    }).pipe(Effect.provide(makeTestLayer())),
   );
 
   it.effect(
@@ -170,7 +218,8 @@ describe("DesignService", () => {
       Effect.gen(function* () {
         const design = yield* DesignService.DesignService;
         const css = "body{margin:0}";
-        yield* design.setShared({ threadId, css });
+        const set = { threadId, name: "theme", css, svg: "" };
+        yield* design.saveStyleSet(set);
         for (const invalid of [
           { css: "/* </StYle><script> */" },
           { css: "", svg: "<defs><symbol><script>alert(1)</script></symbol></defs>" },
@@ -178,11 +227,15 @@ describe("DesignService", () => {
           { css: "", svg: '<symbol><path onload="alert(1)"/></symbol>' },
           { css: "", svg: "<defs><div>HTML</div></defs>" },
         ]) {
-          expect((yield* Effect.flip(design.setShared({ threadId, ...invalid })))._tag).toBe(
-            "DesignError",
-          );
+          expect(
+            (yield* Effect.flip(design.saveStyleSet({ ...set, baseRevision: 1, ...invalid })))._tag,
+          ).toBe("DesignError");
         }
-        expect(yield* design.readShared(threadId)).toEqual({ css, svg: "" });
+        expect(yield* design.readStyleSet(threadId, set.name)).toEqual({
+          css,
+          svg: "",
+          revision: 1,
+        });
       }).pipe(Effect.provide(makeTestLayer())),
   );
 
