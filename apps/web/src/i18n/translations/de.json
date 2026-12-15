@@ -23717,7 +23717,6 @@
   "14c05ab4658d3d5a": "Aus Modellpreisen",
   "b278b8d8aabe84d5": "Jede Runde hat ihre Nutzung gemeldet",
   "6b3a4e06672d4b1b": [["tokens"], " aus dem Cache gelesen"],
-  "dab057a944d5d9a2": "Keine Cache-Lesevorgänge gemeldet",
   "c2118baa1c571fef": ["Ausgabe enthält ", ["tokens"], " Reasoning"],
   "9a17516c4a6c3002": "Nach Rolle",
   "c9fcca1df675cabf": "Top-Agenten",
@@ -23778,5 +23777,42 @@
   "22d680d4f85a9ca9": ["Dauer: ", ["duration"]],
   "fd0a7c2b18ce228b": "Nicht gestartet",
   "6df22c16187266fc": "Unvollständig",
-  "4dae88ca16e3fd24": "Das angeforderte Modell. Der Anbieter hat nicht gemeldet, welches tatsächlich lief."
+  "4dae88ca16e3fd24": "Das angeforderte Modell. Der Anbieter hat nicht gemeldet, welches tatsächlich lief.",
+  "9141300a476d41c6": "Cache nicht gemeldet",
+  "c0bdd7e7a085c8b8": [["rate"], " Treffer"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      { "one": [["count"], " Cache-Fehltreffer"], "other": [["count"], " Cache-Fehltreffer"] }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " nicht gecachtes Token zum vollen Preis gelesen"],
+        "other": [["tokens"], " nicht gecachte Tokens zum vollen Preis gelesen"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Turns anzeigen",
+  "860798f402197f67": "Cache-Fehltreffer",
+  "19505e71b0a1d025": "Cache-Trefferquote: nicht gemeldet",
+  "acea8b9b23f1eba6": ["Cache-Trefferquote: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Cache verfehlt: ", ["tokens"], " Token zum vollen Preis gelesen"],
+        "other": ["Cache verfehlt: ", ["tokens"], " Tokens zum vollen Preis gelesen"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Cache-Fehltreffer",
+  "726c7d628a58fd9f": "Cache-Trefferquote nicht gemeldet",
+  "19d90e766fec0f20": [["rate"], " Cache-Treffer"],
+  "d816bc7b833146bd": "Cache-Treffer"
 }

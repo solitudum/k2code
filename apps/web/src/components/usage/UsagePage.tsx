@@ -981,7 +981,7 @@ function UsageOverview({
                 <th className="hidden py-2 pl-6 font-normal sm:table-cell">
                   <T context="column heading, percentage share">Share</T>
                 </th>
-                <th className="hidden py-2 pl-6 font-normal sm:table-cell">
+                <th className="hidden py-2 pl-6 font-normal whitespace-nowrap sm:table-cell">
                   <T>Cache hit</T>
                 </th>
                 <th className="py-2 pr-2 pl-6 font-normal">

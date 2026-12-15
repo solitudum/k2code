@@ -25285,7 +25285,6 @@
   "14c05ab4658d3d5a": "Na podstawie cen modeli",
   "b278b8d8aabe84d5": "Każda tura zgłosiła użycie",
   "6b3a4e06672d4b1b": [["tokens"], " odczytanych z cache"],
-  "dab057a944d5d9a2": "Brak zgłoszonych odczytów cache",
   "c2118baa1c571fef": ["Wyjście obejmuje ", ["tokens"], " rozumowania"],
   "9a17516c4a6c3002": "Według roli",
   "c9fcca1df675cabf": "Najwięksi agenci",
@@ -25350,5 +25349,55 @@
   "22d680d4f85a9ca9": ["Trwała ", ["duration"]],
   "fd0a7c2b18ce228b": "Nie rozpoczęto",
   "6df22c16187266fc": "Częściowe",
-  "4dae88ca16e3fd24": "Żądany model. Dostawca nie zgłosił, który faktycznie działał."
+  "4dae88ca16e3fd24": "Żądany model. Dostawca nie zgłosił, który faktycznie działał.",
+  "9141300a476d41c6": "Brak danych o pamięci podręcznej",
+  "c0bdd7e7a085c8b8": [["rate"], " trafień"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["count"], " chybienie pamięci podręcznej"],
+        "few": [["count"], " chybienia pamięci podręcznej"],
+        "many": [["count"], " chybień pamięci podręcznej"],
+        "other": [["count"], " chybienia pamięci podręcznej"]
+      }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token spoza pamięci podręcznej odczytany po pełnej cenie"],
+        "few": [["tokens"], " tokeny spoza pamięci podręcznej odczytane po pełnej cenie"],
+        "many": [["tokens"], " tokenów spoza pamięci podręcznej odczytanych po pełnej cenie"],
+        "other": [["tokens"], " tokena spoza pamięci podręcznej odczytane po pełnej cenie"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Pokaż tury",
+  "860798f402197f67": "Chybienia pamięci podręcznej",
+  "19505e71b0a1d025": "Trafienia pamięci podręcznej: brak danych",
+  "acea8b9b23f1eba6": ["Trafienia pamięci podręcznej: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Chybienie pamięci podręcznej: ", ["tokens"], " token odczytany po pełnej cenie"],
+        "few": ["Chybienie pamięci podręcznej: ", ["tokens"], " tokeny odczytane po pełnej cenie"],
+        "many": [
+          "Chybienie pamięci podręcznej: ",
+          ["tokens"],
+          " tokenów odczytanych po pełnej cenie"
+        ],
+        "other": ["Chybienie pamięci podręcznej: ", ["tokens"], " tokena odczytane po pełnej cenie"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Chybienie pamięci podręcznej",
+  "726c7d628a58fd9f": "Brak danych o trafieniach pamięci podręcznej",
+  "19d90e766fec0f20": [["rate"], " trafień pamięci podręcznej"],
+  "d816bc7b833146bd": "Trafienia pamięci podręcznej"
 }

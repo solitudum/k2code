@@ -23751,7 +23751,6 @@
   "14c05ab4658d3d5a": "D’après les prix des modèles",
   "b278b8d8aabe84d5": "Chaque tour a signalé son utilisation",
   "6b3a4e06672d4b1b": [["tokens"], " lus depuis le cache"],
-  "dab057a944d5d9a2": "Aucune lecture du cache signalée",
   "c2118baa1c571fef": ["La sortie inclut ", ["tokens"], " de raisonnement"],
   "9a17516c4a6c3002": "Par rôle",
   "c9fcca1df675cabf": "Principaux agents",
@@ -23812,5 +23811,42 @@
   "22d680d4f85a9ca9": ["Durée : ", ["duration"]],
   "fd0a7c2b18ce228b": "Pas commencé",
   "6df22c16187266fc": "Partiel",
-  "4dae88ca16e3fd24": "Le modèle demandé. Le fournisseur n’a pas indiqué lequel a tourné."
+  "4dae88ca16e3fd24": "Le modèle demandé. Le fournisseur n’a pas indiqué lequel a tourné.",
+  "9141300a476d41c6": "Cache non signalé",
+  "c0bdd7e7a085c8b8": [["rate"], " de succès"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      { "one": [["count"], " défaut de cache"], "other": [["count"], " défauts de cache"] }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token hors cache lu au prix plein"],
+        "other": [["tokens"], " tokens hors cache lus au prix plein"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Voir les tours",
+  "860798f402197f67": "Défauts de cache",
+  "19505e71b0a1d025": "Taux de succès du cache : non signalé",
+  "acea8b9b23f1eba6": ["Taux de succès du cache : ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Défaut de cache : ", ["tokens"], " token lu au prix plein"],
+        "other": ["Défaut de cache : ", ["tokens"], " tokens lus au prix plein"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Défaut de cache",
+  "726c7d628a58fd9f": "Taux de succès du cache non signalé",
+  "19d90e766fec0f20": [["rate"], " de succès du cache"],
+  "d816bc7b833146bd": "Succès du cache"
 }

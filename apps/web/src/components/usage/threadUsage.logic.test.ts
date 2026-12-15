@@ -206,8 +206,6 @@ describe("cache miss detection", () => {
     const miss = misses.get(ProviderTurnId.make("t3"));
     expect(miss?.uncachedTokens).toBe(14_001);
     expect(miss?.previousHitRate).toBe(0.6);
-    expect(miss?.estimatedExtraCostUsd).toBeGreaterThan(0);
-    expect(miss?.estimatedExtraCostUsd).toBeLessThan(0.1);
   });
 
   it("never flags the first turn of a restarted provider thread, a model switch, or unreported cache counts", () => {
@@ -314,7 +312,6 @@ describe("cache miss detection", () => {
     const summary = summarizeCacheMisses(turns, misses);
     expect(summary.count).toBe(2);
     expect(summary.uncachedTokens).toBe(135_000);
-    expect(summary.estimatedExtraCostUsd).toBeGreaterThan(0);
 
     const ranked = rankTurnsByCacheMiss(turns, misses);
     expect(ranked.map((entry) => entry.providerTurnId)).toEqual(["m4", "m2", "m1", "d1", "m3"]);

@@ -23652,7 +23652,6 @@
   "14c05ab4658d3d5a": "Pelos preços dos modelos",
   "b278b8d8aabe84d5": "Todos os turnos informaram o uso",
   "6b3a4e06672d4b1b": [["tokens"], " lidos do cache"],
-  "dab057a944d5d9a2": "Nenhuma leitura de cache informada",
   "c2118baa1c571fef": ["A saída inclui ", ["tokens"], " de raciocínio"],
   "9a17516c4a6c3002": "Por função",
   "c9fcca1df675cabf": "Principais agentes",
@@ -23713,5 +23712,42 @@
   "22d680d4f85a9ca9": ["Levou ", ["duration"]],
   "fd0a7c2b18ce228b": "Não iniciado",
   "6df22c16187266fc": "Parcial",
-  "4dae88ca16e3fd24": "O modelo solicitado. O provedor não informou qual foi executado."
+  "4dae88ca16e3fd24": "O modelo solicitado. O provedor não informou qual foi executado.",
+  "9141300a476d41c6": "Cache não informado",
+  "c0bdd7e7a085c8b8": [["rate"], " de acertos"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      { "one": [["count"], " falha de cache"], "other": [["count"], " falhas de cache"] }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token sem cache lido pelo preço cheio"],
+        "other": [["tokens"], " tokens sem cache lidos pelo preço cheio"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Ver turnos",
+  "860798f402197f67": "Falhas de cache",
+  "19505e71b0a1d025": "Acertos de cache: não informado",
+  "acea8b9b23f1eba6": ["Acertos de cache: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Falha de cache: ", ["tokens"], " token lido pelo preço cheio"],
+        "other": ["Falha de cache: ", ["tokens"], " tokens lidos pelo preço cheio"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Falha de cache",
+  "726c7d628a58fd9f": "Acertos de cache não informados",
+  "19d90e766fec0f20": [["rate"], " de acertos de cache"],
+  "d816bc7b833146bd": "Acertos de cache"
 }

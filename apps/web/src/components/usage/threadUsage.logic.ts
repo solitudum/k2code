@@ -16,10 +16,6 @@ export const CACHE_MISS_MIN_INPUT_TOKENS = 20_000;
 export const CACHE_MISS_MAX_HIT_RATE = 0.3;
 export const CACHE_MISS_PREVIOUS_MIN_HIT_RATE = 0.6;
 
-// Approximate relative token weights (cache read ~10% of input, output ~5x input) when per-token rates are absent.
-const APPROX_CACHE_READ_WEIGHT = 0.1;
-const APPROX_OUTPUT_WEIGHT = 5;
-
 export type ThreadUsageRole = ThreadUsageNode["role"];
 export type ThreadUsageMetric = "tokens" | "cost";
 
@@ -133,26 +129,11 @@ export interface TurnCacheMiss {
   readonly hitRate: number;
   readonly previousHitRate: number;
   readonly uncachedTokens: number;
-  readonly estimatedExtraCostUsd: number | null;
 }
 
 export interface CacheMissSummary {
   readonly count: number;
   readonly uncachedTokens: number;
-  readonly estimatedExtraCostUsd: number | null;
-}
-
-function estimateCacheMissExtraCostUsd(
-  turn: Pick<ThreadUsageTurn, "cachedInputTokens" | "outputTokens" | "costUsd">,
-  uncachedTokens: number,
-): number | null {
-  if (turn.costUsd === null || turn.costUsd <= 0 || uncachedTokens <= 0) return null;
-  const cachedTokens = turn.cachedInputTokens ?? 0;
-  const outputTokens = turn.outputTokens ?? 0;
-  const weightedTokens =
-    uncachedTokens + cachedTokens * APPROX_CACHE_READ_WEIGHT + outputTokens * APPROX_OUTPUT_WEIGHT;
-  if (weightedTokens <= 0) return null;
-  return (turn.costUsd * uncachedTokens * (1 - APPROX_CACHE_READ_WEIGHT)) / weightedTokens;
 }
 
 function isSameProviderThread(previous: ThreadUsageTurn, current: ThreadUsageTurn) {
@@ -199,7 +180,6 @@ export function detectCacheMisses(
       hitRate,
       previousHitRate,
       uncachedTokens,
-      estimatedExtraCostUsd: estimateCacheMissExtraCostUsd(turn, uncachedTokens),
     });
   }
   return misses;
@@ -211,17 +191,13 @@ export function summarizeCacheMisses(
 ): CacheMissSummary {
   let count = 0;
   let uncachedTokens = 0;
-  let estimatedExtraCostUsd: number | null = null;
   for (const turn of turns) {
     const miss = misses.get(turn.providerTurnId);
     if (miss === undefined) continue;
     count += 1;
     uncachedTokens += miss.uncachedTokens;
-    if (miss.estimatedExtraCostUsd !== null) {
-      estimatedExtraCostUsd = (estimatedExtraCostUsd ?? 0) + miss.estimatedExtraCostUsd;
-    }
   }
-  return { count, uncachedTokens, estimatedExtraCostUsd };
+  return { count, uncachedTokens };
 }
 
 export function rankTurnsByCacheMiss(

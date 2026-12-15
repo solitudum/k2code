@@ -628,10 +628,6 @@ function Overview({
       .filter((row) => filter.role === null || row.role === filter.role)
       .map((row) => roleLabel(row.role)),
   );
-  const missExtraCost =
-    missSummary.estimatedExtraCostUsd !== null && missSummary.estimatedExtraCostUsd >= 0.005
-      ? format.usd(missSummary.estimatedExtraCostUsd)
-      : null;
   const primary = (row: { readonly totals: ThreadUsageTotals }) =>
     metric === "tokens"
       ? (format.tokens(totalTokens(row.totals)) ?? <Unreported />)
@@ -678,21 +674,13 @@ function Overview({
             )}`}
           </AlertTitle>
           <AlertDescription>
-            {missExtraCost !== null
-              ? gt`${plural(
-                  { n: missSummary.uncachedTokens },
-                  {
-                    one: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached token read at full price (~${{ cost: missExtraCost }} est. extra)`,
-                    other: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached tokens read at full price (~${{ cost: missExtraCost }} est. extra)`,
-                  },
-                )}`
-              : gt`${plural(
-                  { n: missSummary.uncachedTokens },
-                  {
-                    one: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached token read at full price`,
-                    other: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached tokens read at full price`,
-                  },
-                )}`}
+            {gt`${plural(
+              { n: missSummary.uncachedTokens },
+              {
+                one: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached token read at full price`,
+                other: part`${{ tokens: format.tokens(missSummary.uncachedTokens) ?? "" }} uncached tokens read at full price`,
+              },
+            )}`}
           </AlertDescription>
           <AlertAction>
             <Button variant="outline" size="xs" onClick={onShowCacheMisses}>

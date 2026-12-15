@@ -23643,7 +23643,6 @@
   "14c05ab4658d3d5a": "Según los precios del modelo",
   "b278b8d8aabe84d5": "Todos los turnos informaron su uso",
   "6b3a4e06672d4b1b": [["tokens"], " leídos de la caché"],
-  "dab057a944d5d9a2": "No se informaron lecturas de caché",
   "c2118baa1c571fef": ["La salida incluye ", ["tokens"], " de razonamiento"],
   "9a17516c4a6c3002": "Por rol",
   "c9fcca1df675cabf": "Agentes principales",
@@ -23704,5 +23703,42 @@
   "22d680d4f85a9ca9": ["Duró ", ["duration"]],
   "fd0a7c2b18ce228b": "Sin iniciar",
   "6df22c16187266fc": "Parcial",
-  "4dae88ca16e3fd24": "El modelo solicitado. El proveedor no informó cuál se ejecutó."
+  "4dae88ca16e3fd24": "El modelo solicitado. El proveedor no informó cuál se ejecutó.",
+  "9141300a476d41c6": "Caché no informada",
+  "c0bdd7e7a085c8b8": [["rate"], " de aciertos"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      { "one": [["count"], " fallo de caché"], "other": [["count"], " fallos de caché"] }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token sin caché leído a precio completo"],
+        "other": [["tokens"], " tokens sin caché leídos a precio completo"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Ver turnos",
+  "860798f402197f67": "Fallos de caché",
+  "19505e71b0a1d025": "Aciertos de caché: no informado",
+  "acea8b9b23f1eba6": ["Aciertos de caché: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Fallo de caché: ", ["tokens"], " token leído a precio completo"],
+        "other": ["Fallo de caché: ", ["tokens"], " tokens leídos a precio completo"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Fallo de caché",
+  "726c7d628a58fd9f": "Aciertos de caché no informados",
+  "19d90e766fec0f20": [["rate"], " de aciertos de caché"],
+  "d816bc7b833146bd": "Aciertos de caché"
 }

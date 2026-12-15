@@ -23340,7 +23340,6 @@
   "14c05ab4658d3d5a": "From model prices",
   "b278b8d8aabe84d5": "Every turn reported usage",
   "6b3a4e06672d4b1b": [["tokens"], " read from cache"],
-  "dab057a944d5d9a2": "No cache reads reported",
   "c2118baa1c571fef": ["Output includes ", ["tokens"], " reasoning"],
   "9a17516c4a6c3002": "By role",
   "c9fcca1df675cabf": "Top agents",
@@ -23401,5 +23400,38 @@
   "22d680d4f85a9ca9": ["Took ", ["duration"]],
   "fd0a7c2b18ce228b": "Not started",
   "6df22c16187266fc": "Partial",
-  "4dae88ca16e3fd24": "The requested model. The provider did not report which one ran."
+  "4dae88ca16e3fd24": "The requested model. The provider did not report which one ran.",
+  "9141300a476d41c6": "Cache not reported",
+  "c0bdd7e7a085c8b8": [["rate"], " hit"],
+  "d9273e15eeb6bc9f": [
+    ["n", "plural", { "one": [["count"], " cache miss"], "other": [["count"], " cache misses"] }]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " uncached token read at full price"],
+        "other": [["tokens"], " uncached tokens read at full price"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "View turns",
+  "860798f402197f67": "Cache misses",
+  "19505e71b0a1d025": "Cache hit: not reported",
+  "acea8b9b23f1eba6": ["Cache hit: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Cache missed: ", ["tokens"], " token read at full price"],
+        "other": ["Cache missed: ", ["tokens"], " tokens read at full price"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Cache miss",
+  "726c7d628a58fd9f": "Cache hit not reported",
+  "19d90e766fec0f20": [["rate"], " cache hit"],
+  "d816bc7b833146bd": "Cache hit"
 }

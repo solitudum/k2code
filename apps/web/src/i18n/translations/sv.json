@@ -23485,7 +23485,6 @@
   "14c05ab4658d3d5a": "Från modellpriser",
   "b278b8d8aabe84d5": "Varje omgång rapporterade användning",
   "6b3a4e06672d4b1b": [["tokens"], " lästa från cachen"],
-  "dab057a944d5d9a2": "Inga cacheläsningar rapporterade",
   "c2118baa1c571fef": ["Utdata innehåller ", ["tokens"], " resonemang"],
   "9a17516c4a6c3002": "Per roll",
   "c9fcca1df675cabf": "Största agenterna",
@@ -23546,5 +23545,38 @@
   "22d680d4f85a9ca9": ["Tog ", ["duration"]],
   "fd0a7c2b18ce228b": "Inte startad",
   "6df22c16187266fc": "Ofullständig",
-  "4dae88ca16e3fd24": "Den begärda modellen. Leverantören rapporterade inte vilken som kördes."
+  "4dae88ca16e3fd24": "Den begärda modellen. Leverantören rapporterade inte vilken som kördes.",
+  "9141300a476d41c6": "Cache rapporteras inte",
+  "c0bdd7e7a085c8b8": [["rate"], " träffar"],
+  "d9273e15eeb6bc9f": [
+    ["n", "plural", { "one": [["count"], " cachemiss"], "other": [["count"], " cachemissar"] }]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " ocachad token läst till fullt pris"],
+        "other": [["tokens"], " ocachade tokens lästa till fullt pris"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Visa turer",
+  "860798f402197f67": "Cachemissar",
+  "19505e71b0a1d025": "Cacheträffar: rapporteras inte",
+  "acea8b9b23f1eba6": ["Cacheträffar: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Cachemiss: ", ["tokens"], " token läst till fullt pris"],
+        "other": ["Cachemiss: ", ["tokens"], " tokens lästa till fullt pris"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Cachemiss",
+  "726c7d628a58fd9f": "Cacheträffar rapporteras inte",
+  "19d90e766fec0f20": [["rate"], " cacheträffar"],
+  "d816bc7b833146bd": "Cacheträffar"
 }
