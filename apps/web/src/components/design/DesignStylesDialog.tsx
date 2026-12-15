@@ -62,27 +62,37 @@ export function DesignStylesButton(props: {
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly canWrite: boolean;
   readonly onAttachRequest: (request: string) => void;
+  /** Shows the name beside the icon, for places without a toolbar tooltip. */
+  readonly labeled?: boolean;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const label = gt`Shared styles`;
+  const { labeled, ...dialogProps } = props;
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <SharedTooltipTrigger
-        label={label}
-        render={
-          <Button
-            size="icon-xs"
-            variant={open ? "secondary" : "ghost"}
-            aria-label={label}
-            onClick={() => setOpen(true)}
-          />
-        }
-      >
-        <PaletteIcon />
-      </SharedTooltipTrigger>
+      {labeled ? (
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+          <PaletteIcon />
+          {label}
+        </Button>
+      ) : (
+        <SharedTooltipTrigger
+          label={label}
+          render={
+            <Button
+              size="icon-xs"
+              variant={open ? "secondary" : "ghost"}
+              aria-label={label}
+              onClick={() => setOpen(true)}
+            />
+          }
+        >
+          <PaletteIcon />
+        </SharedTooltipTrigger>
+      )}
       <DialogPopup className="sm:max-w-4xl">
-        {open ? <DesignStyles {...props} onClose={() => setOpen(false)} /> : null}
+        {open ? <DesignStyles {...dialogProps} onClose={() => setOpen(false)} /> : null}
       </DialogPopup>
     </Dialog>
   );
