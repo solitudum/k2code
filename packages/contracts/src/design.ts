@@ -66,6 +66,7 @@ export type DesignBoardsAtInput = typeof DesignBoardsAtInput.Type;
 export const DesignBoardSnapshot = Schema.Struct({
   ...DesignBoard.fields,
   snapshotId: PositiveInt,
+  historyTrimmed: Schema.optional(Schema.Literal(true)),
 });
 export type DesignBoardSnapshot = typeof DesignBoardSnapshot.Type;
 

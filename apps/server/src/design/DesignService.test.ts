@@ -100,7 +100,7 @@ describe("Design history", () => {
   );
 
   it.effect(
-    "bounds each history to 50 changes and shares unchanged HTML across layouts and styles",
+    "keeps 50 snapshots per board with their sources and styles, flagging trimmed history",
     () =>
       Effect.gen(function* () {
         const design = yield* DesignService.DesignService;
@@ -126,13 +126,19 @@ describe("Design history", () => {
         yield* design.saveStyleSet({ ...style, baseRevision: 51, css: "p{width:50px}" });
         yield* design.moveBoard({ threadId, boardId: board.id, x: board.x, y: board.y });
         yield* design.write({ ...input, boardId: board.id, baseRevision: 51 });
-        expect(yield* design.boardsAt({ threadId, at: first })).toEqual([
-          { ...other, snapshotId: expect.any(Number) },
-        ]);
         expect(yield* design.serve(threadId, board.id, "frame", old!.snapshotId)).toBeNull();
         const [kept, , changed] = yield* design.boardsAt({ threadId, at: second });
         expect(changed).toMatchObject({ id: switched.id, styleSet: "new" });
         expect(kept).toMatchObject({ id: board.id, revision: 2 });
+        const earlier = yield* design.boardsAt({ threadId, at: first });
+        expect(earlier).toEqual([
+          { ...kept, historyTrimmed: true },
+          { ...other, snapshotId: expect.any(Number) },
+          { ...switched, snapshotId: expect.any(Number) },
+        ]);
+        expect(
+          (yield* design.serve(threadId, switched.id, "source", earlier[2]!.snapshotId))?.html,
+        ).toContain(style.css);
         expect(
           (yield* design.serve(threadId, board.id, "source", kept!.snapshotId))?.html,
         ).toContain("p{width:1px}");
@@ -140,10 +146,20 @@ describe("Design history", () => {
           yield* sql`SELECT name, count(*) AS n FROM k2_design_style_revisions
           GROUP BY name ORDER BY name`,
         ).toEqual([
-          { name: "mail", n: 50 },
+          { name: "mail", n: 51 },
           { name: "new", n: 1 },
         ]);
         expect(yield* sql`SELECT count(*) AS n FROM k2_design_board_sources`).toEqual([{ n: 3 }]);
+        yield* TestClock.setTime(DateTime.toEpochMillis(first));
+        const moved = yield* design.moveBoard({ threadId, boardId: board.id, x: -50, y: 0 });
+        expect((yield* design.boardsAt({ threadId, at: first }))[0]).toEqual({
+          ...moved,
+          snapshotId: expect.any(Number),
+        });
+        expect(
+          yield* sql`SELECT 1 FROM k2_design_style_revisions
+          WHERE name = 'mail' AND revision = 2`,
+        ).toEqual([]);
       }).pipe(Effect.provide(makeTestLayer())),
   );
 
@@ -161,9 +177,7 @@ describe("Design history", () => {
         yield* TestClock.adjust("1 second");
         yield* design.removeBoard({ threadId, boardId: board.id });
         expect(yield* design.boardsAt({ threadId, at: yield* DateTime.now })).toEqual([]);
-        expect(
-          yield* sql`SELECT deleted, title, source_revision FROM k2_design_board_revisions`,
-        ).toEqual([{ deleted: 1, title: null, source_revision: null }]);
+        expect(yield* sql`SELECT 1 FROM k2_design_board_revisions`).toEqual([]);
         expect(yield* sql`SELECT 1 FROM k2_design_board_sources`).toEqual([]);
         yield* TestClock.adjust("1 second");
         const replacement = yield* design.write({ ...input, html: "<p>Recreated</p>" });
@@ -415,6 +429,14 @@ describe("DesignService", () => {
         }),
       ).pipe(Effect.provide(DesignStore.layer));
       expect(stored).toEqual({ html: "<p>Old</p>", revision: 3, css: "", svg: "" });
+      yield* sql`DROP TRIGGER k2_design_board_changed`;
+      yield* sql`CREATE TRIGGER k2_design_board_changed AFTER UPDATE ON k2_design_boards BEGIN SELECT 1; END`;
+      yield* DesignStore.DesignStore.pipe(Effect.provide(DesignStore.layer));
+      yield* sql`UPDATE k2_design_boards SET x = 42`;
+      expect(yield* sql`SELECT x FROM k2_design_board_revisions ORDER BY snapshot_id`).toEqual([
+        { x: 0 },
+        { x: 42 },
+      ]);
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 
