@@ -11,6 +11,9 @@ import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { boardPointInView, type CanvasView } from "./designCanvas.logic";
 
+/** A pin's size in screen px; it flips inside the board where it would cover the board's label. */
+const PIN_SIZE = 24;
+
 export interface DesignCommentActions {
   readonly canWrite: boolean;
   readonly onStatus: (comment: DesignComment, status: DesignComment["status"]) => void;
@@ -38,6 +41,9 @@ export function DesignCommentPins(
       return null;
     }
     const point = boardPointInView(props.view, board, comment.anchor);
+    const corner = boardPointInView(props.view, board, { x: board.width, y: 0 });
+    const below = point.y - PIN_SIZE < corner.y;
+    const left = point.x + PIN_SIZE > corner.x;
     const number = props.numbers.get(comment.id) ?? 0;
     const open = props.openId === comment.id;
     return (
@@ -52,7 +58,16 @@ export function DesignCommentPins(
               type="button"
               aria-label={gt`Comment ${{ number }} on ${{ board: board.title }}`}
               className={cn(
-                "absolute flex size-6 -translate-y-full items-center justify-center rounded-full rounded-bl-none font-semibold text-2xs tabular-nums shadow-md ring-2 ring-white outline-none focus-visible:ring-ring",
+                "absolute flex size-6 items-center justify-center rounded-full font-semibold text-2xs tabular-nums shadow-md ring-2 ring-white outline-none focus-visible:ring-ring",
+                !below && "-translate-y-full",
+                left && "-translate-x-full",
+                below
+                  ? left
+                    ? "rounded-tr-none"
+                    : "rounded-tl-none"
+                  : left
+                    ? "rounded-br-none"
+                    : "rounded-bl-none",
                 comment.status === "open"
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground",

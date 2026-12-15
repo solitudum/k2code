@@ -65,9 +65,14 @@ export function DesignBoardView({
       webView.current?.injectJavaScript(`window.k2Post?.(${scriptValue(message)}); true;`);
     },
   }));
+  const numbers = new Map(
+    [...(interaction?.comments ?? [])]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((comment, index) => [comment.id, index + 1]),
+  );
   const pins = interaction?.comments
     .filter((comment) => comment.status === "open")
-    .map(({ id, anchor }) => ({ id, ...anchor }));
+    .map(({ id, anchor }) => ({ id, number: numbers.get(id) ?? 0, ...anchor }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- updates the host overlay without reloading the zoomed WebView
   useEffect(() => {
     if (loaded && pins)

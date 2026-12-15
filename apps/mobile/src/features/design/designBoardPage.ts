@@ -11,9 +11,9 @@ const interactionScript = `
   });
   window.k2Post = (message) => current.contentWindow.postMessage(message, "*");
   window.k2Pins = (pins) => {
-    document.getElementById("pins").replaceChildren(...pins.map(({ id, x, y }, index) => {
+    document.getElementById("pins").replaceChildren(...pins.map(({ id, number, x, y }) => {
       const button = document.createElement("button");
-      button.textContent = String(index + 1);
+      button.textContent = String(number);
       button.style.setProperty("--x", x + "px");
       button.style.setProperty("--y", y + "px");
       button.onclick = () => send(JSON.stringify({ type: "pin", commentId: id }));
