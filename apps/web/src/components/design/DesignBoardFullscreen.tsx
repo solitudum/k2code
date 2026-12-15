@@ -18,6 +18,7 @@ import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { useOwnerWindow } from "~/lib/ownerWindow";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { DialogBackdrop } from "../ui/dialog";
 import { closeOpenPopups } from "../ui/open-popups";
@@ -30,6 +31,12 @@ import { DesignElementActions } from "./DesignElementActions";
 import { type CanvasView, gridStep } from "./designCanvas.logic";
 import { DesignCodeMenu } from "./DesignCodeMenu";
 import type { DesignCodeTarget } from "./designCode.logic";
+import { DesignPreviewSizeMenu } from "./DesignPreviewSizeMenu";
+import {
+  type DesignFrameSize,
+  isFixedWidthOverflow,
+  previewBoardHeight,
+} from "./designPreview.logic";
 import {
   type DesignFrameEntry,
   type DesignSelection,
@@ -45,12 +52,15 @@ export function DesignBoardFullscreen(props: {
   readonly board: DesignBoard;
   readonly selection: DesignSelection | null;
   readonly canWrite: boolean;
+  readonly previewWidth: number | null;
+  readonly reportedSize: DesignFrameSize | undefined;
   readonly frames: RefObject<Map<Window, DesignFrameEntry>>;
   readonly zoomRef: RefObject<number>;
   readonly focusRef: RefObject<(() => void) | null>;
   readonly frame: ReactNode;
   readonly commentBox: ReactNode;
   readonly renderOverlay: (view: CanvasView) => ReactNode;
+  readonly onPreviewWidthChange: (width: number | null) => void;
   readonly onSelectBoard: (boardId: DesignBoardId) => void;
   readonly onCancelSelection: () => void;
   readonly onSelectParent: () => void;
@@ -96,7 +106,14 @@ export function DesignBoardFullscreen(props: {
     });
   };
 
-  const fit = fitBoardInViewport(board, stageSize);
+  const displayWidth = props.previewWidth ?? board.width;
+  const displayHeight =
+    props.previewWidth === null
+      ? board.height
+      : previewBoardHeight(board.height, props.reportedSize);
+  const fixedWidth =
+    props.previewWidth !== null && isFixedWidthOverflow(props.previewWidth, props.reportedSize);
+  const fit = fitBoardInViewport({ width: displayWidth, height: displayHeight }, stageSize);
   const scale = fit.scale;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sends the fitted scale to the fullscreen frame so outlines stay one screen pixel wide
@@ -147,6 +164,7 @@ export function DesignBoardFullscreen(props: {
   };
 
   const activeSelection =
+    props.previewWidth === null &&
     props.selection !== null &&
     props.selection.boardId === board.id &&
     !props.selection.editing &&
@@ -270,10 +288,21 @@ export function DesignBoardFullscreen(props: {
                   {board.title}
                 </DialogPrimitive.Title>
                 <span className="hidden shrink-0 text-muted-foreground text-xs tabular-nums md:inline">
-                  {board.width} × {board.height}
+                  {displayWidth} × {displayHeight}
                 </span>
+                {fixedWidth ? (
+                  <Badge size="sm" variant="secondary">
+                    {gt`Doesn't adapt to this width`}
+                  </Badge>
+                ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-1">
+                <DesignPreviewSizeMenu
+                  width={props.previewWidth}
+                  onWidthChange={props.onPreviewWidthChange}
+                  side="bottom"
+                />
+                <Separator orientation="vertical" className="mx-1 h-4" />
                 <DesignCodeMenu compact={false} onChoose={props.onCode} />
                 <SharedTooltipTrigger
                   render={

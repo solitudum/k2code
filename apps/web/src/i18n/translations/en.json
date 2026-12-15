@@ -23390,5 +23390,19 @@
   "cc159da2b4a2f227": "No icons",
   "671288725975706c": "Comment not pinned",
   "c578ca82eae1fb55": "Comment not updated",
-  "94d155dc5fe4c7f2": "Comment not deleted"
+  "94d155dc5fe4c7f2": "Comment not deleted",
+  "85bb931c2d0980fd": "Doesn't adapt to this width",
+  "716516a4b6b07bc0": [["width"], "px"],
+  "2478607a175cb076": "Preview size",
+  "b0a2a75aa3096b47": ["Preview size: ", ["width"]],
+  "a50d8fd94ef33157": "Custom width",
+  "2cabf4d316174f09": "Phone · 390",
+  "adf183347641fd94": "Tablet · 768",
+  "a8fa634d31694b69": "Laptop · 1280",
+  "85346e5a1075b891": "Desktop · 1440",
+  "003890b7be5698bc": "Board size",
+  "18163ec05e631fe0": "Custom…",
+  "e6af27366c8d4249": "All boards",
+  "c8b227569157d467": "Selected board",
+  "3fe100b99f4c6cef": "Apply"
 }

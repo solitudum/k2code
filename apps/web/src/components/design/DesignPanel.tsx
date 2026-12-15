@@ -43,8 +43,10 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty";
+import { Separator } from "../ui/separator";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
@@ -63,6 +65,7 @@ import { useDesignComments } from "./useDesignComments";
 import { type DesignCodeTarget, designCodeRequest } from "./designCode.logic";
 import { DesignElementActions } from "./DesignElementActions";
 import { DesignFormatBar } from "./DesignFormatBar";
+import { DesignPreviewSizeMenu } from "./DesignPreviewSizeMenu";
 import {
   applyWheel,
   boardLabel,
@@ -83,6 +86,12 @@ import {
   layoutDesignSelectionOverlays,
   postToDesignFrame,
 } from "./designExport.logic";
+import {
+  type DesignFrameSize,
+  type DesignPreviewScope,
+  layoutPreviewBoards,
+  previewBoardHeight,
+} from "./designPreview.logic";
 import { DesignSnapGuides } from "./DesignSnapGuides";
 import { DesignStylesButton } from "./DesignStylesDialog";
 import { useDesignBoardLayout } from "./useDesignBoardLayout";
@@ -132,8 +141,14 @@ function DesignCanvas(props: {
   const [view, setView] = useState<CanvasView | null>(null);
   const [panning, setPanning] = useState(false);
   const [selection, setSelection] = useState<DesignSelection | null>(null);
+  const [previewWidth, setPreviewWidth] = useState<number | null>(null);
+  const [previewScope, setPreviewScope] = useState<DesignPreviewScope>("all");
   const [fullscreenBoardId, setFullscreenBoardId] = useState<DesignBoardId | null>(null);
   const [fullscreenSelection, setFullscreenSelection] = useState<DesignSelection | null>(null);
+  const [fullscreenPreviewWidth, setFullscreenPreviewWidth] = useState<number | null>(null);
+  const [reportedSizes, setReportedSizes] = useState<ReadonlyMap<string, DesignFrameSize>>(
+    new Map(),
+  );
   const [ownRevisions, setOwnRevisions] = useState<ReadonlyMap<string, ReadonlySet<number>>>(
     new Map(),
   );
@@ -159,13 +174,61 @@ function DesignCanvas(props: {
       onDragStart: setView,
     });
 
-  const shown = view ?? fitView(placed, size);
+  const isPreview = previewWidth !== null;
+  const canDrag = canWrite && !isPreview;
   const designComments = useDesignComments(threadRef, placed);
   const commentNumbersById = commentNumbers(designComments.comments);
   const selectedBoard =
     selection === null ? undefined : placed.find((board) => board.id === selection.boardId);
+  const canPreviewSelected = selectedBoard !== undefined;
+  const effectivePreviewScope: DesignPreviewScope =
+    previewScope === "selected" && canPreviewSelected ? "selected" : "all";
+
+  const canvasReportedSizes = new Map<DesignBoardId, DesignFrameSize>();
+  if (isPreview) {
+    for (const board of placed) {
+      const reported = reportedSizes.get(ownRevisionKey("canvas", board.id));
+      if (reported !== undefined) canvasReportedSizes.set(board.id, reported);
+    }
+  }
+
+  const canvasItems =
+    previewWidth === null
+      ? placed.map((board) => ({ board, frame: board, fixedWidth: false }))
+      : layoutPreviewBoards({
+          boards: placed,
+          width: previewWidth,
+          scope: effectivePreviewScope,
+          selectedBoardId: selectedBoard?.id ?? null,
+          reportedSizes: canvasReportedSizes,
+        }).map((item) => ({
+          board: item.board,
+          frame: {
+            ...item.board,
+            x: item.x,
+            y: item.y,
+            width: item.width,
+            height: item.height,
+          },
+          fixedWidth: item.fixedWidth,
+        }));
+
+  const displayBoards = canvasItems.map((item) => item.frame);
+  const shown = view ?? fitView(displayBoards, size);
   const fullscreenBoard =
     fullscreenBoardId === null ? undefined : placed.find((board) => board.id === fullscreenBoardId);
+  const fullscreenReportedSize =
+    fullscreenBoard === undefined
+      ? undefined
+      : reportedSizes.get(ownRevisionKey("fullscreen", fullscreenBoard.id));
+  const fullscreenDisplayBoard =
+    fullscreenBoard === undefined || fullscreenPreviewWidth === null
+      ? fullscreenBoard
+      : {
+          ...fullscreenBoard,
+          width: fullscreenPreviewWidth,
+          height: previewBoardHeight(fullscreenBoard.height, fullscreenReportedSize),
+        };
 
   const frameOf = (boardId: DesignBoardId, surface: DesignSurface = "canvas") => {
     for (const [frame, entry] of frames.current) {
@@ -240,13 +303,26 @@ function DesignCanvas(props: {
           zoom: entry.surface === "fullscreen" ? fullscreenZoom.current : shown.zoom,
         });
         return;
-      case "wheel":
+      case "size": {
+        const key = ownRevisionKey(entry.surface, board.id);
+        setReportedSizes((current) => {
+          const existing = current.get(key);
+          if (existing?.width === message.width && existing?.height === message.height) {
+            return current;
+          }
+          return new Map(current).set(key, { width: message.width, height: message.height });
+        });
+        return;
+      }
+      case "wheel": {
         if (entry.surface === "fullscreen") return;
+        const displayBoard = displayBoards.find((candidate) => candidate.id === entry.boardId);
+        if (displayBoard === undefined) return;
         setView(
           applyWheel(
             shown,
             message,
-            boardPointInView(shown, board, {
+            boardPointInView(shown, displayBoard, {
               x: message.clientX,
               y: message.clientY,
             }),
@@ -254,8 +330,10 @@ function DesignCanvas(props: {
           ),
         );
         return;
+      }
       case "select":
         if (entry.surface === "fullscreen") {
+          if (fullscreenPreviewWidth !== null) return;
           if (message.element === null) {
             if (fullscreenSelection?.boardId === board.id) setFullscreenSelection(null);
             fullscreenFocusRef.current?.();
@@ -281,7 +359,10 @@ function DesignCanvas(props: {
         setSelection({ boardId: board.id, element: message.element, editing: message.editing });
         return;
       case "edit":
-        if (canWrite) {
+        if (
+          canWrite &&
+          !(entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview)
+        ) {
           saveEdit(entry.surface, board.id, message.revision, gt`Text not saved`, (revision) =>
             editText({
               environmentId: threadRef.environmentId,
@@ -297,7 +378,10 @@ function DesignCanvas(props: {
         }
         return;
       case "style":
-        if (canWrite) {
+        if (
+          canWrite &&
+          !(entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview)
+        ) {
           saveEdit(entry.surface, board.id, message.revision, gt`Style not saved`, (revision) =>
             editStyle({
               environmentId: threadRef.environmentId,
@@ -323,7 +407,7 @@ function DesignCanvas(props: {
   }, []);
 
   const onCanvasWheel = useEffectEvent((event: WheelEvent, box: DOMRect) => {
-    const fitted = fitView(placed, size);
+    const fitted = fitView(displayBoards, size);
     const wheel = {
       deltaX: event.deltaX,
       deltaY: event.deltaY,
@@ -378,7 +462,7 @@ function DesignCanvas(props: {
 
   const startPan = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.target !== event.currentTarget) return;
-    if (selection !== null) {
+    if (!isPreview && selection !== null) {
       postToDesignFrame(frameOf(selection.boardId, "canvas"), { type: "select", elementId: null });
       setSelection(null);
     }
@@ -561,11 +645,63 @@ function DesignCanvas(props: {
   const applyStyle = (surface: DesignSurface, changes: ReadonlyArray<DesignStyleChange>) =>
     postToSelection(surface, { type: "style", changes });
 
+  const clearSurfaceSizes = (surface: DesignSurface) =>
+    setReportedSizes((current) => {
+      const prefix = `${surface}:`;
+      let changed = false;
+      const next = new Map<string, DesignFrameSize>();
+      for (const [key, value] of current) {
+        if (key.startsWith(prefix)) changed = true;
+        else next.set(key, value);
+      }
+      return changed ? next : current;
+    });
+
+  const changePreviewWidth = (nextWidth: number | null) => {
+    if (nextWidth === previewWidth) return;
+    if (nextWidth === null) {
+      if (selection !== null) {
+        postToDesignFrame(frameOf(selection.boardId, "canvas"), {
+          type: "select",
+          elementId: null,
+        });
+        setSelection(null);
+      }
+      setPreviewScope("all");
+    } else if (previewWidth === null && canWrite) {
+      clearSurfaceSizes("canvas");
+    }
+    setPreviewWidth(nextWidth);
+    setView(null);
+  };
+
+  const changePreviewScope = (nextScope: DesignPreviewScope) => {
+    setPreviewScope(nextScope);
+    if (previewWidth !== null) setView(null);
+  };
+
+  const changeFullscreenPreviewWidth = (nextWidth: number | null) => {
+    if (nextWidth === fullscreenPreviewWidth) return;
+    cancelFullscreenSelection();
+    if (nextWidth !== null && fullscreenPreviewWidth === null && canWrite) {
+      clearSurfaceSizes("fullscreen");
+    }
+    setFullscreenPreviewWidth(nextWidth);
+  };
+
   // Undo and redo reach the board last edited; inside a board's frame its own bridge handles them.
   const forwardHistoryKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const key = event.key.toLowerCase();
     if (!(event.metaKey || event.ctrlKey) || (key !== "z" && key !== "y")) return;
-    if (!canWrite || lastEdited.current === null || isEditableFocused(event.target)) return;
+    if (
+      !canWrite ||
+      isPreview ||
+      (fullscreenBoard !== undefined && fullscreenPreviewWidth !== null) ||
+      lastEdited.current === null ||
+      isEditableFocused(event.target)
+    ) {
+      return;
+    }
     event.preventDefault();
     const { surface, boardId } = lastEdited.current;
     postToDesignFrame(frameOf(boardId, surface), {
@@ -574,6 +710,7 @@ function DesignCanvas(props: {
   };
 
   const activeSelection =
+    !isPreview &&
     selection !== null &&
     !selection.editing &&
     selectedBoard !== undefined &&
@@ -606,6 +743,8 @@ function DesignCanvas(props: {
 
   const dotStep = gridStep(shown.zoom);
   const tidyLabel = gt({ context: "verb, arranges design boards into neat rows" })`Tidy up`;
+  const fixedWidthLabel = gt`Doesn't adapt to this width`;
+  const previewWidthLabel = previewWidth === null ? null : gt`${{ width: previewWidth }}px`;
 
   return (
     <div
@@ -635,31 +774,31 @@ function DesignCanvas(props: {
           } as CSSProperties
         }
       >
-        {placed.map((board) => (
+        {canvasItems.map(({ board, frame }) => (
           <DesignBoardFrame
             key={board.id}
             environmentId={threadRef.environmentId}
-            board={board}
+            board={frame}
             selected={selection?.boardId === board.id}
             ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board.id))}
             reload={reloads.get(board.id) ?? 0}
-            locked={!canWrite}
+            locked={!canWrite || isPreview}
             frames={frames}
             surface="canvas"
           />
         ))}
       </div>
-      <DesignSnapGuides guides={guides} view={shown} />
-      {placed.map((board) => {
-        const corner = boardPointInView(shown, board, { x: 0, y: 0 });
-        const label = boardLabel(board, placed, shown.zoom);
+      <DesignSnapGuides guides={isPreview ? [] : guides} view={shown} />
+      {canvasItems.map(({ board, frame, fixedWidth }) => {
+        const corner = boardPointInView(shown, frame, { x: 0, y: 0 });
+        const label = boardLabel(frame, displayBoards, shown.zoom);
         return (
           <div
             key={board.id}
             className={cn(
               "group absolute flex touch-none items-center gap-1 px-0.5 text-muted-foreground text-xs",
               label.showTitle && "pb-0.5",
-              canWrite &&
+              canDrag &&
                 (draggingBoardId === board.id
                   ? "cursor-grabbing text-foreground"
                   : "cursor-grab hover:text-foreground"),
@@ -671,9 +810,9 @@ function DesignCanvas(props: {
               height: label.height,
               width: label.width,
             }}
-            onPointerDown={(event) => startMove(board, event, shown)}
+            onPointerDown={canDrag ? (event) => startMove(board, event, shown) : undefined}
           >
-            {canWrite && label.showGrip ? (
+            {canDrag && label.showGrip ? (
               <GripVerticalIcon
                 className={cn(
                   "size-3 shrink-0 transition-opacity",
@@ -684,17 +823,29 @@ function DesignCanvas(props: {
                 aria-hidden="true"
               />
             ) : null}
-            {/* Too small for its title, the strip still names its board on hover. */}
-            <SharedTooltipTrigger
-              render={
-                <span
-                  className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
-                />
-              }
-              label={board.title}
-            >
-              {label.showTitle ? board.title : null}
-            </SharedTooltipTrigger>
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+              {/* Too small for its title, the strip still names its board on hover. */}
+              <SharedTooltipTrigger
+                render={
+                  <span
+                    className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
+                  />
+                }
+                label={board.title}
+              >
+                {label.showTitle ? board.title : null}
+              </SharedTooltipTrigger>
+              {label.showTitle && previewWidthLabel !== null ? (
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {previewWidthLabel}
+                </span>
+              ) : null}
+              {label.showTitle && fixedWidth ? (
+                <Badge size="sm" variant="secondary">
+                  {fixedWidthLabel}
+                </Badge>
+              ) : null}
+            </div>
             <span
               className={cn(
                 "pointer-events-none absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100 has-data-popup-open:pointer-events-auto has-data-popup-open:opacity-100",
@@ -705,9 +856,11 @@ function DesignCanvas(props: {
               <DesignBoardHoverActions
                 environmentId={threadRef.environmentId}
                 board={board}
-                canWrite={canWrite}
+                canWrite={canWrite && !isPreview}
                 onFullscreen={() => {
                   setFullscreenSelection(null);
+                  setFullscreenPreviewWidth(previewWidth);
+                  clearSurfaceSizes("fullscreen");
                   setFullscreenBoardId(board.id);
                 }}
                 onDelete={() => setDeleting(board)}
@@ -717,7 +870,7 @@ function DesignCanvas(props: {
           </div>
         );
       })}
-      {showPins && fullscreenBoard === undefined ? (
+      {showPins && !isPreview && fullscreenBoard === undefined ? (
         <DesignCommentPins
           view={shown}
           boards={placed}
@@ -805,7 +958,7 @@ function DesignCanvas(props: {
                 size="icon-xs"
                 variant="ghost"
                 aria-label={tidyLabel}
-                disabled={!canTidy || tidying}
+                disabled={isPreview || !canTidy || tidying}
                 onClick={() => void tidyBoards()}
               />
             }
@@ -813,19 +966,30 @@ function DesignCanvas(props: {
             <LayoutGridIcon />
           </SharedTooltipTrigger>
         ) : null}
+        <Separator orientation="vertical" className="mx-0.5 h-4" />
+        <DesignPreviewSizeMenu
+          width={previewWidth}
+          onWidthChange={changePreviewWidth}
+          scope={effectivePreviewScope}
+          canPreviewSelected={canPreviewSelected}
+          onScopeChange={changePreviewScope}
+          side="top"
+        />
       </div>
       <DeleteBoardDialog
         board={deleting}
         onClose={() => setDeleting(null)}
         onDelete={deleteBoard}
       />
-      {fullscreenBoard !== undefined ? (
+      {fullscreenBoard !== undefined && fullscreenDisplayBoard !== undefined ? (
         <DesignBoardFullscreen
           environmentId={threadRef.environmentId}
           boards={placed}
           board={fullscreenBoard}
           selection={fullscreenSelection}
           canWrite={canWrite}
+          previewWidth={fullscreenPreviewWidth}
+          reportedSize={fullscreenReportedSize}
           frames={frames}
           zoomRef={fullscreenZoom}
           focusRef={fullscreenFocusRef}
@@ -833,17 +997,20 @@ function DesignCanvas(props: {
             <DesignBoardFrame
               key={fullscreenBoard.id}
               environmentId={threadRef.environmentId}
-              board={fullscreenBoard}
-              selected={fullscreenSelection !== null}
+              board={fullscreenDisplayBoard}
+              selected={fullscreenPreviewWidth === null && fullscreenSelection !== null}
               ownRevisions={ownRevisions.get(ownRevisionKey("fullscreen", fullscreenBoard.id))}
               reload={reloads.get(fullscreenBoard.id) ?? 0}
-              locked={!canWrite}
+              locked={!canWrite || fullscreenPreviewWidth !== null}
               frames={frames}
               surface="fullscreen"
             />
           }
           commentBox={
-            fullscreenSelection !== null && !fullscreenSelection.editing && canWrite ? (
+            fullscreenPreviewWidth === null &&
+            fullscreenSelection !== null &&
+            !fullscreenSelection.editing &&
+            canWrite ? (
               <DesignCommentBox
                 key={`${fullscreenSelection.boardId}:${fullscreenSelection.element.id}`}
                 element={fullscreenSelection.element}
@@ -871,7 +1038,7 @@ function DesignCanvas(props: {
             ) : null
           }
           renderOverlay={(view) =>
-            showPins ? (
+            showPins && fullscreenPreviewWidth === null ? (
               <DesignCommentPins
                 view={view}
                 boards={[fullscreenBoard]}
@@ -884,8 +1051,10 @@ function DesignCanvas(props: {
               />
             ) : null
           }
+          onPreviewWidthChange={changeFullscreenPreviewWidth}
           onSelectBoard={(nextBoardId) => {
             setFullscreenSelection(null);
+            clearSurfaceSizes("fullscreen");
             setFullscreenBoardId(nextBoardId);
           }}
           onCancelSelection={cancelFullscreenSelection}
@@ -893,6 +1062,8 @@ function DesignCanvas(props: {
           onCode={(target) => requestCode(fullscreenBoard, target, null)}
           onClose={() => {
             setFullscreenSelection(null);
+            setFullscreenPreviewWidth(null);
+            clearSurfaceSizes("fullscreen");
             setFullscreenBoardId(null);
           }}
         />

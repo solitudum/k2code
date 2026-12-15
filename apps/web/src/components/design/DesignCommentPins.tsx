@@ -79,7 +79,7 @@ export function DesignCommentPins(
   });
 }
 
-export function DesignCommentCard(
+function DesignCommentCard(
   props: DesignCommentActions & {
     readonly comment: DesignComment;
     readonly board: Pick<DesignBoard, "title">;

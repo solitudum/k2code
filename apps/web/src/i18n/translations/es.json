@@ -23693,5 +23693,19 @@
   "cc159da2b4a2f227": "Sin iconos",
   "671288725975706c": "Comentario no fijado",
   "c578ca82eae1fb55": "Comentario no actualizado",
-  "94d155dc5fe4c7f2": "Comentario no eliminado"
+  "94d155dc5fe4c7f2": "Comentario no eliminado",
+  "85bb931c2d0980fd": "No se adapta a este ancho",
+  "716516a4b6b07bc0": [["width"], " px"],
+  "2478607a175cb076": "Tamaño de vista previa",
+  "b0a2a75aa3096b47": ["Tamaño de vista previa: ", ["width"]],
+  "a50d8fd94ef33157": "Ancho personalizado",
+  "2cabf4d316174f09": "Teléfono · 390",
+  "adf183347641fd94": "Tableta · 768",
+  "a8fa634d31694b69": "Portátil · 1280",
+  "85346e5a1075b891": "Escritorio · 1440",
+  "003890b7be5698bc": "Tamaño del tablero",
+  "18163ec05e631fe0": "Personalizado…",
+  "e6af27366c8d4249": "Todos los tableros",
+  "c8b227569157d467": "Tablero seleccionado",
+  "3fe100b99f4c6cef": "Aplicar"
 }
