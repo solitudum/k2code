@@ -45,6 +45,7 @@ type MutableTotals = { -readonly [K in keyof ThreadUsageTotals]: ThreadUsageTota
 const TOKEN_FIELDS = [
   "inputTokens",
   "cachedInputTokens",
+  "cacheReportedInputTokens",
   "cacheCreationTokens",
   "outputTokens",
   "reasoningTokens",
@@ -152,6 +153,7 @@ export function detectCacheMisses(
   const misses = new Map<ProviderTurnId, TurnCacheMiss>();
   const previousByThread = new Map<ThreadId, ThreadUsageTurn>();
   for (const turn of turns) {
+    if (turn.completedAt === null || turn.usageStatus !== "complete") continue;
     const previous = previousByThread.get(turn.threadId);
     previousByThread.set(turn.threadId, turn);
     if (

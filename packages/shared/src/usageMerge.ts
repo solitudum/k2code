@@ -32,6 +32,7 @@ export type CacheHitRateInput =
       readonly inputTokens?: number | undefined;
       readonly cachedInputTokens?: number | undefined;
       readonly cacheCreationTokens?: number | undefined;
+      readonly cacheReportedInputTokens?: number | undefined;
       readonly uncachedInputTokens?: never;
     }
   | {
@@ -39,6 +40,7 @@ export type CacheHitRateInput =
       readonly cachedInputTokens?: number | undefined;
       readonly cacheCreationTokens?: number | undefined;
       readonly inputTokens?: never;
+      readonly cacheReportedInputTokens?: never;
     };
 
 /** Share of total input read from cache for folded (thread) or split (bucket) token totals. */
@@ -56,9 +58,11 @@ export function cacheHitRate(counts: CacheHitRateInput): number | null {
     ) {
       return null;
     }
+    // Usage logs record a cache counter they never saw as 0, so no cache traffic at all reads as unreported.
+    if (cached === 0 && writes === 0) return null;
     input = counts.uncachedInputTokens + cached + writes;
   } else {
-    input = counts.inputTokens;
+    input = counts.cacheReportedInputTokens ?? counts.inputTokens;
   }
   if (input === undefined || !Number.isFinite(input) || input <= 0) return null;
   return Math.min(1, Math.max(0, cached / input));

@@ -208,7 +208,7 @@ describe("cache miss detection", () => {
     expect(miss?.previousHitRate).toBe(0.6);
   });
 
-  it("never flags the first turn of a restarted provider thread, a model switch, or unreported cache counts", () => {
+  it("never flags the first turn of a restarted provider thread, a model switch, unreported cache counts, or an unfinished turn", () => {
     const turns = [
       turn("a1", { ordinal: 1, inputTokens: 60_000, cachedInputTokens: 54_000 }),
       turn("b1", { ordinal: 1, inputTokens: 60_000, cachedInputTokens: 0 }),
@@ -271,6 +271,14 @@ describe("cache miss detection", () => {
         ordinal: 3,
         model: "claude-opus-4-5",
         inputTokens: 84_000,
+        cachedInputTokens: 0,
+      }),
+      turn("d1", { ordinal: 1, inputTokens: 60_000, cachedInputTokens: 54_000 }),
+      turn("d2", {
+        ordinal: 2,
+        completedAt: null,
+        usageStatus: "partial",
+        inputTokens: 60_000,
         cachedInputTokens: 0,
       }),
     ];

@@ -411,13 +411,20 @@ describe("cacheHitRate", () => {
       }),
     ).toBe(0.75);
     expect(cacheHitRate({ inputTokens: 100_000, cachedInputTokens: 0 })).toBe(0);
+    expect(
+      cacheHitRate({
+        inputTokens: 100_000,
+        cachedInputTokens: 30_000,
+        cacheReportedInputTokens: 60_000,
+      }),
+    ).toBe(0.5);
     expect(cacheHitRate({ inputTokens: 100_000 })).toBeNull();
     expect(cacheHitRate({ cachedInputTokens: 50_000 })).toBeNull();
     expect(cacheHitRate({ inputTokens: 0, cachedInputTokens: 0 })).toBeNull();
     expect(cacheHitRate({})).toBeNull();
   });
 
-  it("computes hit rate for split usage-page totals including cache writes in the denominator", () => {
+  it("computes hit rate for split usage-page totals including cache writes, and no cache traffic as unreported", () => {
     expect(
       cacheHitRate({
         uncachedInputTokens: 20_000,
@@ -431,7 +438,7 @@ describe("cacheHitRate", () => {
         cachedInputTokens: 0,
         cacheCreationTokens: 0,
       }),
-    ).toBe(0);
+    ).toBeNull();
     expect(
       cacheHitRate({
         uncachedInputTokens: 0,
