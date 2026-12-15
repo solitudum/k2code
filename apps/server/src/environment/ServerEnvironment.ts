@@ -299,6 +299,8 @@ export const make = Effect.gen(function* () {
       scheduledTaskThreadModes: true,
       providerAccounts: true,
       crossReview: true,
+      crossReviewRulings: true,
+      crossReviewTrackRecord: true,
       fullAudit: true,
       design: true,
       designComments: true,

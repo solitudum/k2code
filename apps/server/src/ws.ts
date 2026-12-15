@@ -3205,6 +3205,10 @@ export const layerWsRpc = (
             Effect.andThen(crossReview.start(input)),
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
+        [WS_METHODS.crossReviewRule]: (input) => crossReview.rule(input),
+        [WS_METHODS.crossReviewTrackRecord]: (input) => crossReview.trackRecord(input),
+        [WS_METHODS.crossReviewSubscribeFalseAlarms]: (input) =>
+          crossReview.subscribeFalseAlarms(input),
         [WS_METHODS.crossReviewRespond]: (input) => crossReview.respond(input),
         [WS_METHODS.designSubscribeThread]: (input) => design.subscribeThread(input),
         [WS_METHODS.designEditText]: (input) => design.editText(input),

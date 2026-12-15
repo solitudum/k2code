@@ -26,14 +26,6 @@ export interface CrossReviewTally {
   readonly notSent: number;
 }
 
-const EMPTY_TALLY: CrossReviewTally = {
-  findings: 0,
-  accepted: 0,
-  rejected: 0,
-  deferred: 0,
-  notSent: 0,
-};
-
 function crossReviewRoundFindings(round: Pick<CrossReviewRound, "reviews">) {
   return round.reviews.flatMap((review) =>
     review.findings.map((finding) => ({ finding, reviewerLabel: review.label })),
@@ -57,36 +49,28 @@ export function crossReviewDecision(
   return round.apply?.decisions.find((decision) => decision.findingId === findingId);
 }
 
-function crossReviewRoundTally(round: CrossReviewRound): CrossReviewTally {
-  const count = (kind: CrossReviewDecisionKind) =>
-    round.apply?.decisions.filter((decision) => decision.decision === kind).length ?? 0;
-  return {
-    findings: crossReviewRoundFindings(round).length,
-    accepted: count("accepted"),
-    rejected: count("rejected"),
-    deferred: count("deferred"),
-    notSent: round.apply?.excludedFindingIds.length ?? 0,
-  };
+function crossReviewTally(rounds: ReadonlyArray<CrossReviewRound>): CrossReviewTally {
+  const findings = new Set<string>();
+  const outcomes = new Map<string, CrossReviewDecisionKind | "notSent">();
+  for (const round of rounds) {
+    for (const review of round.reviews) {
+      for (const finding of review.findings) findings.add(finding.id);
+    }
+    for (const ruling of round.apply?.rulings ?? []) findings.add(ruling.findingId);
+    for (const id of round.apply?.excludedFindingIds ?? []) outcomes.set(id, "notSent");
+    for (const { findingId, decision } of round.apply?.decisions ?? [])
+      outcomes.set(findingId, decision);
+  }
+  const tally = { findings: findings.size, accepted: 0, rejected: 0, deferred: 0, notSent: 0 };
+  for (const outcome of outcomes.values()) tally[outcome]++;
+  return tally;
 }
 
-function crossReviewLoopTally(loop: Pick<CrossReviewLoop, "rounds">): CrossReviewTally {
-  return loop.rounds.map(crossReviewRoundTally).reduce(
-    (total, round) => ({
-      findings: total.findings + round.findings,
-      accepted: total.accepted + round.accepted,
-      rejected: total.rejected + round.rejected,
-      deferred: total.deferred + round.deferred,
-      notSent: total.notSent + round.notSent,
-    }),
-    EMPTY_TALLY,
-  );
-}
-
-/** The loop a thread shows: its newest. Loops arrive oldest first. */
+/** A follow-up on an older review can be running while the newest loop is finished. */
 export function latestCrossReviewLoop(
   loops: ReadonlyArray<CrossReviewLoop> | null | undefined,
 ): CrossReviewLoop | null {
-  return loops?.at(-1) ?? null;
+  return loops?.findLast((loop) => loop.phase !== "finished") ?? loops?.at(-1) ?? null;
 }
 
 const location = (finding: CrossReviewFinding) =>
@@ -112,6 +96,8 @@ export function crossReviewLoopMarkdown(loop: CrossReviewLoop, threadTitle?: str
       lines.push(
         `### ${review.label}${review.verdict === undefined ? "" : ` · ${review.verdict.replaceAll("_", " ")}`}`,
       );
+      if (review.hiddenFalseAlarms)
+        lines.push("", `Known false alarms hidden: ${review.hiddenFalseAlarms}`);
       if (review.failure !== undefined) lines.push("", `Failed: ${review.failure}`);
       if (review.summary !== undefined && review.summary.trim() !== "") {
         lines.push("", review.summary.trim());
@@ -135,9 +121,25 @@ export function crossReviewLoopMarkdown(loop: CrossReviewLoop, threadTitle?: str
       }
       if (review.findings.length > 0) lines.push("");
     }
+    for (const ruling of round.apply?.rulings ?? []) {
+      const answer = crossReviewDecision(round, ruling.findingId);
+      lines.push(`**Required fix: ${ruling.findingId}**${ruling.note ? ` · ${ruling.note}` : ""}`);
+      if (
+        answer &&
+        !round.reviews.some((review) =>
+          review.findings.some((entry) => entry.id === ruling.findingId),
+        )
+      ) {
+        lines.push(`  → ${answer.decision}: ${answer.reason}`);
+      }
+      lines.push("");
+    }
     if (round.apply?.summary !== undefined && round.apply.summary.trim() !== "") {
       lines.push(`**${loop.implementer.label}:** ${round.apply.summary.trim()}`, "");
     }
+  }
+  for (const ruling of loop.pendingRulings ?? []) {
+    lines.push(`**Pending fix: ${ruling.findingId}**${ruling.note ? ` · ${ruling.note}` : ""}`);
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }
@@ -197,7 +199,8 @@ const tallyLine = (tally: CrossReviewTally, locale: string, resolve: M) => {
 };
 
 const roundTitle = (loop: CrossReviewLoop, round: number, resolve: M) => {
-  const rounds = loop.config.maxRounds;
+  const rounds =
+    loop.rounds[round - 1]?.reviews.length === 0 ? "untilClean" : loop.config.maxRounds;
   if (isAudit(loop)) {
     return rounds === "untilClean"
       ? resolve(msg`Full audit, round ${{ round }}`)
@@ -266,8 +269,7 @@ export function crossReviewStatus(
       return {
         tone: "attention",
         title: resolve(msg`Round ${{ round: round?.number ?? 1 }} applied`),
-        detail:
-          round === undefined ? null : tallyLine(crossReviewRoundTally(round), locale, resolve),
+        detail: round === undefined ? null : tallyLine(crossReviewTally([round]), locale, resolve),
       };
     case "finished":
       return finishedStatus(loop, locale, resolve);
@@ -275,7 +277,7 @@ export function crossReviewStatus(
 }
 
 function finishedStatus(loop: CrossReviewLoop, locale: string, resolve: M): CrossReviewStatus {
-  const tally = tallyLine(crossReviewLoopTally(loop), locale, resolve);
+  const tally = tallyLine(crossReviewTally(loop.rounds), locale, resolve);
   const rounds = loop.rounds.length;
   const audit = isAudit(loop);
   const reviewed = loop.rounds.some((round) =>
