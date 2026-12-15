@@ -703,25 +703,23 @@ function CrossReviewDetailsDialog({
           <div className="space-y-6">
             {loop !== null && rulings.enabled ? (
               <div className="space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <ProjectFalseAlarms
-                      environmentId={threadRef.environmentId}
-                      projectId={loop.projectId}
-                    />
-                  </div>
-                  {rulings.disagreements.size > 0 ? (
-                    <Button
-                      size="xs"
-                      variant={filtering ? "secondary" : "outline"}
-                      onClick={() => setOnlyDisagreements(!filtering)}
-                    >
-                      {filtering
-                        ? gt`All findings`
-                        : gt`Disagreements (${{ count: rulings.disagreements.size }})`}
-                    </Button>
-                  ) : null}
-                </div>
+                <ProjectFalseAlarms
+                  environmentId={threadRef.environmentId}
+                  projectId={loop.projectId}
+                  action={
+                    rulings.disagreements.size > 0 ? (
+                      <Button
+                        size="xs"
+                        variant={filtering ? "secondary" : "outline"}
+                        onClick={() => setOnlyDisagreements(!filtering)}
+                      >
+                        {filtering
+                          ? gt`All findings`
+                          : gt`Disagreements (${{ count: rulings.disagreements.size }})`}
+                      </Button>
+                    ) : null
+                  }
+                />
                 {hasRulings ? (
                   <div className="space-y-0.5 text-xs">
                     <p className="font-medium">

@@ -11,7 +11,7 @@ import type {
 } from "@t3tools/contracts";
 import { part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { hasCrossReviewRulingsAtom, hasCrossReviewTrackRecordAtom } from "~/state/crossReview";
 import { useEnvironmentQuery } from "~/state/query";
@@ -53,15 +53,21 @@ export function useCrossReviewRulings(
   return { enabled, canRule, alarms: data, error, busy, rule };
 }
 
-export function ProjectFalseAlarms(props: ScopedProjectRef) {
+export function ProjectFalseAlarms({
+  action,
+  ...props
+}: ScopedProjectRef & { readonly action?: ReactNode }) {
   const enabled = useAtomValue(hasCrossReviewRulingsAtom(props.environmentId));
   if (!enabled) return null;
   return (
     <Collapsible>
-      <CollapsibleTrigger className="group flex items-center gap-1 text-sm font-medium">
-        <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" aria-hidden />
-        <T>Project false alarms</T>
-      </CollapsibleTrigger>
+      <div className="flex items-start justify-between gap-2">
+        <CollapsibleTrigger className="group flex items-center gap-1 text-sm font-medium">
+          <ChevronRightIcon className="size-3.5 group-data-panel-open:rotate-90" aria-hidden />
+          <T>Project false alarms</T>
+        </CollapsibleTrigger>
+        {action}
+      </div>
       <CollapsiblePanel animate={false}>
         <FalseAlarmList {...props} />
       </CollapsiblePanel>
