@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationReadScope, type StandardsProposal } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  currentProposalRule,
+  type StandardsProposalReview,
+} from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-i18n";
 import { useState } from "react";
@@ -29,7 +33,7 @@ function ProjectStandards({ member, environmentLabel }: Props) {
   const data = AsyncResult.getOrElse(result, () => null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function decide(proposal: StandardsProposal, approve: boolean) {
+  async function decide(proposal: StandardsProposalReview, approve: boolean) {
     if (!data || busy) return;
     setBusy(true);
     setError(null);
@@ -72,7 +76,7 @@ function ProjectStandards({ member, environmentLabel }: Props) {
           ))}
           {data.proposals.flatMap((proposal) => {
             const stale = proposal.revision !== data.revision;
-            const current = data.rules.find((rule) => rule.id === proposal.before?.id);
+            const current = currentProposalRule(data, proposal);
             return [
               current && (
                 <TextBlock

@@ -43,15 +43,30 @@ export const StandardsProposal = Schema.Struct({
 });
 export type StandardsProposal = typeof StandardsProposal.Type;
 
+const StandardsProposalReview = Schema.Struct({
+  ...StandardsProposal.fields,
+  ruleId: Schema.optionalKey(Id),
+  before: Schema.optionalKey(StandardsProposal.fields.before),
+});
+export type StandardsProposalReview = typeof StandardsProposalReview.Type;
+
 export const StandardsSnapshot = Schema.Struct({
   revision: Id,
   defaultProfileId: Schema.NullOr(Id),
   profiles: Schema.Array(StandardsProfile),
   binding: StandardsBinding,
   rules: Schema.Array(StandardsRule),
-  proposals: Schema.Array(StandardsProposal),
+  proposals: Schema.Array(StandardsProposalReview),
 });
 export type StandardsSnapshot = typeof StandardsSnapshot.Type;
+
+export function currentProposalRule(
+  snapshot: StandardsSnapshot,
+  proposal: StandardsProposalReview,
+) {
+  const id = proposal.ruleId ?? proposal.before?.id;
+  return snapshot.rules.find((rule) => rule.id === id);
+}
 
 export const StandardsScope = Schema.Struct({ projectId: Schema.NullOr(ProjectId) });
 const ProfileSelection = Schema.NullOr(Schema.Struct({ id: Id, revision: Schema.Int }));

@@ -1,6 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
-import { AuthSessionId, ProjectId, ThreadId, type StandardsSaveInput } from "@t3tools/contracts";
+import {
+  AuthSessionId,
+  currentProposalRule,
+  ProjectId,
+  ThreadId,
+  type StandardsSaveInput,
+} from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -92,7 +98,10 @@ it.effect(
           .reason,
       ).toBe("stale");
       expect((yield* change(projectId, approval).pipe(Effect.flip)).reason).toBe("stale");
-      expect((yield* read(projectId)).proposals[0]?.before?.value).toBe("Run tests");
+      const review = yield* read(projectId);
+      const proposal = review.proposals[0]!;
+      expect(proposal.before).toBeUndefined();
+      expect(currentProposalRule(review, proposal)?.value).toBe("Run all tests");
       yield* change(projectId, { ...approval, reconcile: true });
       expect((yield* read(projectId)).proposals).toHaveLength(0);
       expect((yield* service.get(projectId)).rules[0]).toMatchObject({
@@ -195,13 +204,23 @@ it.effect("ignores deleted project bindings without losing history or allowing n
 
 it.effect("lets a project remove a local override after its inherited rule disappears", () =>
   Effect.gen(function* () {
-    const { change, profile, profileId, read } = yield* setup;
+    const { change, profile, profileId, read, service } = yield* setup;
     yield* change(null, { type: "select", profile });
     const ruleId = (yield* read(projectId)).rules[0]!.id;
     yield* change(projectId, { type: "saveRule", ruleId, value: "Local", enabled: true });
+    yield* service.propose({
+      projectId,
+      threadId,
+      ruleId,
+      revision: (yield* service.get(projectId)).revision,
+      value: "Proposed",
+      enabled: true,
+      rationale: "Update local rules",
+    });
     yield* change(null, { type: "removeRule", profileId, ruleId });
     const orphaned = yield* read(projectId);
     expect(orphaned.rules).toHaveLength(0);
+    expect(orphaned.proposals[0]?.before?.value).toBe("Local");
     expect(orphaned.binding.rules[0]?.id).toBe(ruleId);
     yield* change(projectId, { type: "removeRule", ruleId });
     expect((yield* read(projectId)).binding.rules).toHaveLength(0);

@@ -76,11 +76,18 @@ const make = Effect.gen(function* () {
   const snapshot = Effect.fn("ProjectStandardsService.snapshot")(
     function* (projectId: ProjectId | null, summariesOnly = false) {
       const { catalog, binding, revision } = yield* repo.read(projectId);
+      const rules = projectId === null ? [] : resolveRules(catalog, binding);
       const proposals = projectId === null ? [] : yield* repo.pending(projectId);
       return {
         revision,
         binding,
-        proposals,
+        rules,
+        proposals: proposals.map(({ before, ...proposal }) => {
+          if (!before) return proposal;
+          return rules.some((rule) => rule.id === before.id)
+            ? { ...proposal, ruleId: before.id }
+            : { ...proposal, before };
+        }),
         defaultProfileId: projectId === null ? catalog.defaultProfileId : null,
         profiles:
           projectId !== null
@@ -88,7 +95,6 @@ const make = Effect.gen(function* () {
             : summariesOnly
               ? catalog.profiles.map((profile) => ({ ...profile, rules: [] }))
               : catalog.profiles,
-        rules: projectId === null ? [] : resolveRules(catalog, binding),
       };
     },
     sql.withTransaction,

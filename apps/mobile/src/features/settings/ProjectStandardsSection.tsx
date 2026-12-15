@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { AuthOrchestrationReadScope, type StandardsProposal } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  currentProposalRule,
+  type StandardsProposalReview,
+} from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
@@ -30,7 +34,7 @@ export function ProjectStandardsSection({
   const save = useAtomCommand(serverEnvironment.saveStandards);
   const [busy, setBusy] = useState(false);
   if (!read) return null;
-  async function decide(proposal: StandardsProposal, approve: boolean) {
+  async function decide(proposal: StandardsProposalReview, approve: boolean) {
     if (!data || busy) return;
     setBusy(true);
     await save({
@@ -78,7 +82,7 @@ export function ProjectStandardsSection({
             ))}
             {data.proposals.map((proposal) => {
               const stale = proposal.revision !== data.revision;
-              const current = data.rules.find((rule) => rule.id === proposal.before?.id);
+              const current = currentProposalRule(data, proposal);
               return (
                 <View key={proposal.id} className="gap-2 border-t border-border-subtle pt-3">
                   {current && (

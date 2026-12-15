@@ -1,10 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationReadScope,
+  currentProposalRule,
   type StandardsProfile,
   type StandardsSaveInput,
   type StandardsRule,
-  type StandardsProposal,
+  type StandardsProposalReview,
   type StandardsSnapshot,
 } from "@t3tools/contracts";
 import { useGT } from "gt-react";
@@ -340,6 +341,7 @@ function Rules({
         size="sm"
         aria-label={gt`Instruction`}
         placeholder={gt`Instruction`}
+        disabled={editor.busy && !draft?.rule}
         maxLength={3600}
         value={draft?.value ?? ""}
         onChange={(event) => setDraft({ ...draft, value: event.target.value })}
@@ -447,7 +449,7 @@ function Proposal({
   data,
   editor,
 }: {
-  readonly proposal: StandardsProposal;
+  readonly proposal: StandardsProposalReview;
   readonly data: StandardsSnapshot;
   readonly editor: Editor;
 }) {
@@ -456,9 +458,9 @@ function Proposal({
   const [enabled, setEnabled] = useState(proposal.enabled);
   const [reviewedRevision, setReviewedRevision] = useState<string | null>(null);
   const reconcile = reviewedRevision === data.revision;
-  const current = data.rules.find((rule) => rule.id === proposal.before?.id);
+  const current = currentProposalRule(data, proposal);
   const stale = data.revision !== proposal.revision;
-  const removed = proposal.before !== null && !current;
+  const removed = !!proposal.before && !current;
   return (
     <div className="space-y-2 border-t pt-3">
       <h3 className="font-medium">{gt`Proposed rule`}</h3>
