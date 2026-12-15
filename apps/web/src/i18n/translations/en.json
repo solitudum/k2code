@@ -23621,8 +23621,6 @@
   "2501be5dcbcbf1bb": "Earlier history trimmed",
   "4fd2650e76e97386": "Transcribing",
   "1f743ee23a0ec5ed": "Speaking",
-  "9e32e3c2bbb3771b": "Approve or decline",
-  "ac5a56243e9cb4f0": "Confirm your decision",
   "b9d75a214ed0c586": "Hands-free mode",
   "d0c04a69032d60b1": "Toggle hands-free mode",
   "3d3b54564367bcd9": "Start hands-free mode",
@@ -23630,15 +23628,9 @@
   "434e56cd74e98446": "Pause",
   "201d23b39a70d0df": "Resume",
   "4018f08eee37b587": "Silence before sending",
-  "7b236e354917ad2a": "Voice approval",
-  "ad9ecc6c5aef066d": "Allow simple read-only commands by voice after a second confirmation.",
   "6ec2c9d5efc41903": "Choose transcription and read aloud in Settings → Voice.",
   "cc7d3a853a4118ff": "Hands-free mode stopped.",
-  "66bbc007940211e4": ["Run ", ["command"], "? Say approve or decline."],
   "290c8767465798a3": "A request needs your attention. Review it on screen.",
-  "b3b64259d6648e1d": "Decline",
-  "ab7e19dca78d93c9": "Say confirm approval.",
-  "75dac11648579ec9": "Say confirm decline.",
-  "9598dc497c8111b2": "Confirm approval",
-  "f375d0edae07ab3a": "Confirm decline"
+  "3e4bcfcb38d4ec22": "Recording reached the five-minute limit. Your message was not sent.",
+  "b0637a6fb37bb4d2": "Pause hands-free mode"
 }

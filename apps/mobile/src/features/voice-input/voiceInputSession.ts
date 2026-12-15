@@ -98,7 +98,11 @@ export class VoiceInputSession {
         const draft = this.target?.readDraft() ?? null;
         return draft?.text === this.startText ? draft : null;
       },
-      commitDraft: (text, selection) => this.target?.commitDraft(text, selection),
+      discardAtLimit: () => !!this.target?.handsFree,
+      commitDraft: (text, selection, locale) => {
+        if (this.target?.handsFree) this.target.handsFree.commitDraft(text, selection, locale);
+        else this.target?.commitDraft(text, selection);
+      },
     });
   }
 
@@ -172,8 +176,8 @@ export class VoiceInputSession {
   private startRecordingActivity(): void {
     this.receivedAudio = false;
     this.releaseKeepAwake = this.dependencies.keepAwake();
-    this.sampleRecording();
     this.meteringInterval = setInterval(() => this.sampleRecording(), VOICE_METERING_INTERVAL_MS);
+    this.sampleRecording();
   }
 
   private stopRecordingActivity(): void {
@@ -189,6 +193,10 @@ export class VoiceInputSession {
     if (this.target?.handsFree) {
       if (!sample) {
         if (this.receivedAudio) void this.controller.interruptRecording();
+        return;
+      }
+      if (sample.durationMillis >= VOICE_RECORDING_LIMIT_SECONDS * 1_000) {
+        void this.controller.handleDurationLimit();
         return;
       }
       this.receivedAudio = true;

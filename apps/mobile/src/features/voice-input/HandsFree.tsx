@@ -3,6 +3,7 @@ import { useIsFocused } from "@react-navigation/native";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   HandsFreeController,
+  MICROPHONE_PERMISSION_ERROR,
   handsFreeCopy,
   handsFreePermissionAtom,
   handsFreeThread,
@@ -17,8 +18,8 @@ import {
 import { AsyncResult, Atom } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
 import { useMessages } from "gt-react-native";
-import { useLayoutEffect, useSyncExternalStore } from "react";
-import { AppState, Pressable, View } from "react-native";
+import { useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { Pressable, View } from "react-native";
 import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
@@ -28,6 +29,7 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { readAloudController } from "../read-aloud/playback";
+import { observeHandsFreeFocus } from "./voiceRecordingPermission";
 import { voiceRouteAtom } from "./voiceDestination";
 import type { VoiceInputSession } from "./voiceInputSession";
 
@@ -37,7 +39,6 @@ const permissions = Atom.family((environmentId: EnvironmentId) =>
 );
 const native = requireOptionalNativeModule<{
   addListener(event: "onAudioRouteLost", listener: () => void): { remove(): void };
-  isDeviceUnlocked?(): boolean;
 }>("T3VoiceTranscription");
 
 export function useHandsFree(
@@ -47,15 +48,29 @@ export function useHandsFree(
   enabled: boolean,
 ) {
   const ref = scopeThreadRef(environmentId, threadId);
-  const ownerKey = scopedThreadKey(ref);
+  const ownerKey = `${scopedThreadKey(ref)}:${useId()}`;
   const focused = useIsFocused();
   const permissionAtom = permissions(environmentId);
   const permitted = useAtomValue(permissionAtom);
-  const available = enabled && focused && permitted && !!native?.isDeviceUnlocked;
+  const available = enabled && focused && permitted && !!native;
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const phase = state?.ownerKey === ownerKey ? state.phase : null;
   const active = phase !== null;
   const key = `hands-free:${ownerKey}`;
+  const windowFocus = useRef<ReturnType<typeof observeHandsFreeFocus> | null>(null);
+  const requesting = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Android can lose window focus while AppState stays active, including during the first permission request.
+  useLayoutEffect(() => {
+    if (!available) return;
+    const observer = observeHandsFreeFocus(() => {
+      if (controller.getSnapshot()?.ownerKey === ownerKey) controller.stop();
+    });
+    windowFocus.current = observer;
+    return () => {
+      observer.dispose();
+      windowFocus.current = null;
+    };
+  }, [available, ownerKey]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- The microphone and speaker belong to the focused thread and the selected audio route.
   useLayoutEffect(() => {
     if (!active) return;
@@ -65,16 +80,12 @@ export function useHandsFree(
     }
     session.setOwnerFocused(key, true);
     const route = native?.addListener("onAudioRouteLost", controller.stop);
-    const appState = AppState.addEventListener("change", (next) => {
-      if (next !== "active") controller.stop();
-    });
     const unwatch = appAtomRegistry.subscribe(voiceRouteAtom, controller.stop);
     const unsubscribe = session.subscribe(() => {
       if (session.ownerKey !== key && voiceInputBlocksSubmission(session.controller.currentState))
         controller.stop();
     });
     return () => {
-      appState.remove();
       route?.remove();
       unwatch();
       unsubscribe();
@@ -82,11 +93,25 @@ export function useHandsFree(
       session.setOwnerFocused(key, false);
     };
   }, [active, available, key, ownerKey, session]);
-  const start = () => {
-    if (!available || voiceInputBlocksSubmission(session.controller.currentState)) return;
+  const start = async () => {
+    const observer = windowFocus.current;
+    if (
+      !observer?.foreground() ||
+      requesting.current ||
+      voiceInputBlocksSubmission(session.controller.currentState)
+    )
+      return;
     const preferences = appAtomRegistry.get(mobilePreferencesAtom);
     if (!AsyncResult.isSuccess(preferences)) return;
+    const readAloud = preferences.value.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS;
+    if (readAloud.provider === "off") return Dialog.alert(m(handsFreeCopy.setup));
     const route = appAtomRegistry.get(voiceRouteAtom);
+    requesting.current = true;
+    const granted = await observer.requestPermission().catch(() => false);
+    requesting.current = false;
+    const foreground = () => observer.foreground() && appAtomRegistry.get(voiceRouteAtom) === route;
+    if (!foreground() || voiceInputBlocksSubmission(session.controller.currentState)) return;
+    if (!granted) return Dialog.alert(m(MICROPHONE_PERMISSION_ERROR));
     controller.start({
       ownerKey,
       resolve: m,
@@ -96,14 +121,11 @@ export function useHandsFree(
           (AsyncResult.isSuccess(current) && current.value.handsFree) || DEFAULT_HANDS_FREE_SETTINGS
         );
       },
-      readAloud: preferences.value.readAloud ?? DEFAULT_READ_ALOUD_SETTINGS,
+      readAloud,
       player: readAloudController,
       uuid: uuidv4,
       error: (message) => Dialog.alert(message),
-      foreground: () =>
-        AppState.currentState === "active" &&
-        native?.isDeviceUnlocked?.() === true &&
-        appAtomRegistry.get(voiceRouteAtom) === route,
+      foreground,
       thread: handsFreeThread(
         appAtomRegistry,
         threadEnvironment,
@@ -135,15 +157,17 @@ export function HandsFreeBar({
       >
         {resolve(handsFreeCopy[phase])}
       </AppText>
-      <Pressable
-        accessibilityRole="button"
-        className="min-h-11 justify-center px-2"
-        onPress={paused ? controller.resume : controller.pause}
-      >
-        <AppText className="text-sm text-primary">
-          {resolve(paused ? handsFreeCopy.resume : handsFreeCopy.pause)}
-        </AppText>
-      </Pressable>
+      {phase !== "attention" && (
+        <Pressable
+          accessibilityRole="button"
+          className="min-h-11 justify-center px-2"
+          onPress={paused ? controller.resume : controller.pause}
+        >
+          <AppText className="text-sm text-primary">
+            {resolve(paused ? handsFreeCopy.resume : handsFreeCopy.pause)}
+          </AppText>
+        </Pressable>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={resolve(handsFreeCopy.stop)}

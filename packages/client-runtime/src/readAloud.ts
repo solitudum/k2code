@@ -513,7 +513,7 @@ export function createReadAloudController(
     ).map((chunk) => ({ ...chunk, start: leadIn + chunk.start }));
     if (!chunks.length) {
       reading = null;
-      return true;
+      return "empty" as const;
     }
     paused = startPaused;
     const owner = new AbortController();
@@ -645,16 +645,14 @@ export function createReadAloudController(
       await start(...args);
     },
     async readToEnd(id: string, markdown: string, settings: ReadAloudSettings) {
-      return (
-        (await start(
-          id,
-          markdown,
-          { ...settings, skipCodeBlocks: true, backgroundPlayback: false },
-          undefined,
-          false,
-          false,
-          true,
-        )) === true
+      return start(
+        id,
+        markdown,
+        { ...settings, skipCodeBlocks: true, backgroundPlayback: false },
+        undefined,
+        false,
+        false,
+        true,
       );
     },
     /** What message `id`'s read-aloud button does; see `readAloudButtonAction`. */

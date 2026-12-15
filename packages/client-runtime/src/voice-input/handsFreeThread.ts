@@ -1,13 +1,16 @@
 import {
   AuthOrchestrationOperateScope,
   CommandId,
-  MessageId,
+  type MessageId,
   isProviderNativeSubagentThread,
+  latestProviderTurnForAttempt,
   sessionGrantsScope,
   type AuthSessionState,
   type OrchestrationV2RunStatus,
   type OrchestrationV2ThreadProjection,
-  type RuntimeRequestId,
+  type OrchestrationV2TurnItem,
+  type RunAttemptId,
+  type RunId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
@@ -16,93 +19,108 @@ import { runAtomCommand } from "../state/runtime.ts";
 import type { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
 import type { createEnvironmentThreadDetailAtoms } from "../state/threadDetail.ts";
 
-export type Decision = "accept" | "decline";
-export type Request = { key: string; id: RuntimeRequestId; command: string | null };
-type Turn = {
-  status: OrchestrationV2RunStatus | null;
-  answer: string | null;
-  request: Request | null;
-};
-export type HandsFreeThread = {
-  read: (messageId: MessageId | null) => Turn | null;
-  subscribe: (listener: () => void) => () => void;
-  send: (messageId: MessageId, text: string, signal: AbortSignal) => Promise<boolean>;
-  respond: (id: RuntimeRequestId, decision: Decision, signal: AbortSignal) => Promise<boolean>;
+export type HandsFreeTurn = {
+  messageId: MessageId;
+  runId?: RunId;
+  attemptId?: RunAttemptId;
 };
 
-function pendingRequest(
-  projection: OrchestrationV2ThreadProjection,
-  runId: string | undefined,
-): Request | null {
-  const pending = projection.runtimeRequests.filter(
-    (request) => request.status === "pending" && request.kind !== "dynamic_tool_call",
+type Turn = {
+  pending: boolean;
+  target: HandsFreeTurn | null;
+  status: OrchestrationV2RunStatus | "superseded" | null;
+  answer: string | null;
+};
+
+export type HandsFreeThread = {
+  read: (target: HandsFreeTurn | null) => Turn | null;
+  subscribe: (listener: () => void) => () => void;
+  send: (messageId: MessageId, text: string, signal: AbortSignal) => Promise<boolean>;
+};
+
+function pendingCard(item: OrchestrationV2TurnItem) {
+  switch (item.type) {
+    case "secret_request":
+      return item.secretStatus === "pending";
+    case "link_request":
+      return item.linkStatus === "pending";
+    case "handoff_request":
+      return item.handoffStatus === "pending";
+    case "feedback_request":
+      return item.feedbackStatus === "pending";
+    case "system_notice":
+      if (item.level === "info") return false;
+      break;
+    case "approval_request":
+    case "user_input_request":
+      break;
+    default:
+      return false;
+  }
+  return item.status === "pending" || item.status === "waiting" || item.status === "running";
+}
+
+function needsAttention(projection: OrchestrationV2ThreadProjection) {
+  return (
+    projection.runtimeRequests.some((request) => request.status === "pending") ||
+    projection.turnItems.some(pendingCard) ||
+    projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active")
   );
-  const first = pending[0];
-  if (!first) return null;
-  const item = projection.turnItems.findLast(
-    (item) => item.type === "approval_request" && item.requestId === first.id,
-  );
-  // A provider prompt is untrusted. Only speak exact commands whose whole effect we can name.
-  const command =
-    pending.length === 1 &&
-    first.kind === "command" &&
-    first.responseCapability.type === "live" &&
-    item?.type === "approval_request" &&
-    item.requestKind === "command" &&
-    item.runId === runId &&
-    !item.fullAccessOverride &&
-    !item.reason &&
-    !item.pushHooks &&
-    !item.appName &&
-    item.options === undefined &&
-    item.prompt &&
-    ["pwd", "ls", "git status", "git diff --stat", "git branch --show-current"].includes(
-      item.prompt,
-    )
-      ? item.prompt
-      : null;
-  return {
-    key: JSON.stringify([
-      first.id,
-      first.nodeId,
-      first.responseCapability,
-      first.nativeRequestRef,
-      first.providerTurnId,
-      first.createdAt,
-      item?.id,
-      command,
-    ]),
-    id: first.id,
-    command,
-  };
 }
 
 export function handsFreeTurn(
   projection: OrchestrationV2ThreadProjection,
-  messageId: MessageId | null,
+  target: HandsFreeTurn | null,
 ): Turn {
-  const run = messageId
-    ? projection.runs.findLast((run) => run.userMessageId === messageId)
-    : undefined;
-  const request = pendingRequest(
-    projection,
-    run?.status === "waiting" || run?.status === "running" ? run.id : undefined,
+  const pending = needsAttention(projection);
+  const idle = { pending, target, status: null, answer: null };
+  if (!target) return idle;
+  const run = projection.runs.findLast((candidate) =>
+    target.runId ? candidate.id === target.runId : candidate.userMessageId === target.messageId,
   );
-  if (run?.status !== "completed") return { status: run?.status ?? null, request, answer: null };
+  if (!run) {
+    // Steering can replace userMessageId before the first run snapshot reaches this device.
+    const replaced =
+      target.runId ||
+      projection.turnItems.some(
+        (item) =>
+          item.type === "user_message" &&
+          item.messageId === target.messageId &&
+          item.runId &&
+          projection.runs.some((candidate) => candidate.id === item.runId),
+      );
+    return replaced ? { ...idle, status: "superseded" } : idle;
+  }
+  const attemptId = run.activeAttemptId ?? target.attemptId;
+  const attempt = attemptId && projection.attempts.find((candidate) => candidate.id === attemptId);
+  if (
+    run.userMessageId !== target.messageId ||
+    (target.attemptId && attemptId !== target.attemptId) ||
+    attempt?.status === "superseded"
+  )
+    return { ...idle, status: "superseded" };
+
+  const matched = { messageId: target.messageId, runId: run.id, ...(attemptId && { attemptId }) };
+  const turn = { ...idle, target: matched, status: run.status };
+  if (run.status !== "completed") return turn;
+  const providerTurnId =
+    latestProviderTurnForAttempt(projection.providerTurns, attemptId)?.id ??
+    attempt?.providerTurnId;
   const row = projection.visibleTurnItems.findLast(
     ({ item }) =>
       item.runId === run.id &&
       item.type === "assistant_message" &&
       !item.delivery &&
       (!item.phase || item.phase === "final_answer") &&
-      !item.parentItemId,
+      !item.parentItemId &&
+      (!providerTurnId || item.providerTurnId === providerTurnId),
   );
   const item = row?.item;
   const answer =
     item?.type === "assistant_message" && !item.streaming && item.status === "completed"
-      ? item.text
+      ? item.text.trim() || null
       : null;
-  return { status: run.status, request, answer };
+  return { ...turn, answer };
 }
 
 export function handsFreePermissionAtom(
@@ -119,10 +137,7 @@ export function handsFreePermissionAtom(
 
 export function handsFreeThread(
   registry: AtomRegistry.AtomRegistry,
-  commands: Pick<
-    ReturnType<typeof createThreadEnvironmentAtoms>,
-    "startTurn" | "respondToApproval"
-  >,
+  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn">,
   ref: ScopedThreadRef,
   details: Pick<
     ReturnType<typeof createEnvironmentThreadDetailAtoms>,
@@ -148,9 +163,9 @@ export function handsFreeThread(
     return projection;
   };
   return {
-    read: (id) => {
+    read: (target) => {
       const projection = live();
-      return projection ? handsFreeTurn(projection, id) : null;
+      return projection ? handsFreeTurn(projection, target) : null;
     },
     subscribe: (listener) => {
       const unwatch = registry.subscribe(details.quietThreadAtom(ref), listener);
@@ -164,7 +179,7 @@ export function handsFreeThread(
     },
     send: async (messageId, text, signal) => {
       const projection = live();
-      if (!projection) return false;
+      if (!projection || needsAttention(projection)) return false;
       const { runtimeMode, interactionMode } = projection.thread;
       const result = await runAtomCommand(
         registry,
@@ -180,19 +195,6 @@ export function handsFreeThread(
             message: { messageId, role: "user", text, attachments: [] },
             dispatchMode: "queue",
           },
-        },
-        { signal },
-      );
-      return result._tag === "Success";
-    },
-    respond: async (requestId, decision, signal) => {
-      if (!live()) return false;
-      const result = await runAtomCommand(
-        registry,
-        commands.respondToApproval,
-        {
-          environmentId,
-          input: { threadId, requestId, decision },
         },
         { signal },
       );

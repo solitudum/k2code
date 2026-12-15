@@ -405,12 +405,10 @@ export type ModelPreferences = {
 export const HANDS_FREE_DELAYS = [800, 1200, 1800, 2400] as const;
 export const HandsFreeSettings = Schema.Struct({
   silenceMs: Schema.Literals(HANDS_FREE_DELAYS),
-  voiceApproval: Schema.Boolean,
 });
 export type HandsFreeSettings = typeof HandsFreeSettings.Type;
 export const DEFAULT_HANDS_FREE_SETTINGS: HandsFreeSettings = {
   silenceMs: 1200,
-  voiceApproval: false,
 };
 
 export const VoiceShortcutMode = Schema.Literals(["auto", "hold", "toggle"]);

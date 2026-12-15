@@ -414,6 +414,7 @@ function CommandPaletteDialog(props: {
 }) {
   const gt = useGT();
   const composerHandleRef = useComposerHandleContext();
+  const startHandsFree = useRef(false);
 
   return (
     <CommandDialogPopup
@@ -429,13 +430,30 @@ function CommandPaletteDialog(props: {
       data-palette-mode={props.mode}
       data-testid="command-palette"
       finalFocus={() => {
+        const start = startHandsFree.current;
+        startHandsFree.current = false;
         if (restoreWorkspaceFocusFromPalette()) return false;
         const returnFocus = getCommandPaletteReturnFocus();
         if (returnFocus === false) return false;
         const composer = composerHandleRef?.current;
         // Behind the Settings modal the composer is inert and cannot take focus.
-        if (!composer || document.querySelector("[data-app-modal]")) return returnFocus;
-        composer.focusAtEnd();
+        if (document.querySelector("[data-app-modal]")) return returnFocus;
+        const origin =
+          start && returnFocus !== true
+            ? returnFocus.closest("[data-chat-composer-form], [data-side-chat-pane]")
+            : null;
+        if (origin && returnFocus !== true) returnFocus.focus({ preventScroll: true });
+        else if (composer) composer.focusAtEnd();
+        else return returnFocus;
+        if (start && returnFocus !== true) {
+          // Base UI restores focus during React's commit, while click handlers are still disabled.
+          queueMicrotask(() => {
+            const form = document.activeElement?.closest("[data-chat-composer-form]");
+            if (form && (!origin || origin.contains(form))) {
+              form.querySelector<HTMLButtonElement>("[data-hands-free-start]")?.click();
+            }
+          });
+        }
         return false;
       }}
       onBackdropPointerDown={() => {
@@ -450,6 +468,9 @@ function CommandPaletteDialog(props: {
       ) : (
         <OpenCommandPaletteDialog
           key={props.session}
+          startHandsFree={async () => {
+            startHandsFree.current = true;
+          }}
           openIntent={props.openIntent}
           setOpen={props.setOpen}
           openChildSearch={props.openChildSearch}
@@ -461,6 +482,7 @@ function CommandPaletteDialog(props: {
 }
 
 function OpenCommandPaletteDialog(props: {
+  readonly startHandsFree: () => Promise<void>;
   readonly openIntent: CommandPaletteOpenIntent | null;
   readonly setOpen: (open: boolean) => void;
   readonly openChildSearch: (
@@ -564,10 +586,6 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
-  const composerHandleRef = useComposerHandleContext();
-  const toggleHandsFree = useStableCallback(async () => {
-    composerHandleRef?.current?.toggleHandsFree();
-  });
   const canUseHandsFree = useEnvironmentScope(
     activeThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -1700,10 +1718,10 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:hands-free",
       searchTerms: ["hands-free", "voice", "microphone"],
-      title: gt`Toggle hands-free mode`,
+      title: gt`Start hands-free mode`,
       icon: <HeadphonesIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "composer.handsFree",
-      run: toggleHandsFree,
+      run: props.startHandsFree,
     });
   }
   if (activeThreadReferenceCopyTarget !== null) {

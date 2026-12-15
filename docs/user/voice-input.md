@@ -25,15 +25,17 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 
 ## Work hands-free
 
-Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone. On web and desktop, you can also use **Toggle hands-free mode** in the command palette or press `mod+alt+v`.
+Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone. On web and desktop, focus the composer you want to use, then press `mod+alt+v` or choose **Start hands-free mode** in the command palette.
 
 Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
 
-Use **Pause** to discard the current recording or cut playback short. Select **Resume** to continue. To end the session, use **Stop**, repeat the shortcut, or say “Stop hands-free mode” while listening. Stopping leaves submitted work running.
+Select **Pause** to discard a recording or cut playback short. While listening, you can also say “Pause” or “Pause hands-free mode”. Select **Resume** to continue. To end the session, select **Stop**, repeat the shortcut in the same composer, or say “Stop” or “Stop hands-free mode”. Stopping leaves submitted work running.
 
-Requests pause the conversation for on-screen review. **Voice approval** is off by default. When enabled, it covers only simple commands such as `git status`. Say “approve” or “decline”, wait for the next prompt, then say “confirm approval” or “confirm decline”. Questions, warnings, and sensitive requests still need on-screen review.
+Hands-free mode never approves, declines, or answers requests by voice. When the agent needs your attention, K2 Code discards the recording, turns off the microphone, and asks you to look at the screen. Handle the request there, then select **Resume**.
 
-Keep the thread in the foreground. Background and locked-screen use, talking over a reply, and the Nitro mobile client are not supported yet.
+If a recording reaches five minutes, K2 Code discards it and stops hands-free mode. Start again with a shorter message. If the turn ends without a readable reply or someone restarts it, hands-free mode pauses.
+
+Keep the thread visible and the app in the foreground. Hiding the composer or switching away stops the session. Talking over a reply and the Nitro mobile client are not supported yet.
 
 ## Improve recognition and cleanup
 

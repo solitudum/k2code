@@ -411,7 +411,6 @@ export interface ChatComposerHandle {
   toggleModelPicker: () => void;
   openControl: (command: KeybindingCommand) => void;
   isModelPickerOpen: () => boolean;
-  toggleHandsFree: () => void;
   isVoiceInputActive: () => boolean;
   isCaretAtStart: () => boolean;
   compactContext: () => void;
@@ -2275,10 +2274,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       routeKind === "server" &&
       canOperateThread &&
       environmentUnavailable === null,
-    backgroundThread,
+    formRef: composerFormRef,
     speechInput,
   });
-  const { toggle: toggleHandsFree } = handsFree;
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;
   // Another question in the same card may still be recording or transcribing while on the last question.
   const otherQuestionVoiceActive =
@@ -4135,7 +4133,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       compactContext: compactThreadContextStable,
       isModelPickerOpen: () => isComposerModelPickerOpen,
-      toggleHandsFree,
       isVoiceInputActive: () => voiceInputActive,
       isCaretAtStart: () => {
         const range = composerEditorRef.current?.readSelectionRange();
@@ -4306,7 +4303,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       projectSelectionRequired,
       speechInput.freezesEditor,
       voiceInputActive,
-      toggleHandsFree,
       applyPromptReplacementStable,
       isComposerModelPickerOpen,
       openModelPickerStable,
@@ -4910,7 +4906,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {handsFree.available &&
                     !handsFree.phase &&
                     speechInput.state.phase === "idle" ? (
-                      <HandsFreeStart onClick={toggleHandsFree} />
+                      <HandsFreeStart onClick={handsFree.toggle} />
                     ) : null}
                     {!handsFree.phase && speechInput.available ? (
                       <>

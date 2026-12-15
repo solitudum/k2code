@@ -181,7 +181,7 @@ export class VoiceInputSession {
         if (this.target?.handsFree) this.target.handsFree.onLevel(level);
         else this.publishActivity({ ...this.activity, level });
       },
-      onDurationLimit: () => void this.controller.stop(),
+      onDurationLimit: () => void this.controller.handleDurationLimit(),
       onError: (message: string, code?: VoiceInputErrorCode) => {
         if (!this.disposed) void this.controller.interruptRecording(message, null, code);
       },
@@ -228,6 +228,7 @@ export class VoiceInputSession {
     this.controller = new VoiceInputController({
       resolve: m,
       retryFailedRecording: true,
+      discardAtLimit: () => !!this.target?.handsFree,
       recorder: platform.recorder,
       getTranscriber: () => platform.transcriber,
       requestPermission: async () => ({ granted: true, canAskAgain: true }),
@@ -249,7 +250,9 @@ export class VoiceInputSession {
         const draft = target?.readDraft();
         return target && draft ? { ownerKey: target.ownerKey, ...draft } : null;
       },
-      commitDraft: (text, selection) => {
+      commitDraft: (text, selection, locale) => {
+        if (this.target?.handsFree)
+          return this.target.handsFree.commitDraft(text, selection, locale);
         const ownerKey = this.target?.ownerKey ?? null;
         this.target?.commitDraft(text, selection);
         if (ownerKey !== null && this.pendingSubmission?.ownerKey === ownerKey) {

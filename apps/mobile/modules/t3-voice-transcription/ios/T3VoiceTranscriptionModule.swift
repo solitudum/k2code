@@ -2,7 +2,6 @@ import AudioToolbox
 import AVFAudio
 import ExpoModulesCore
 import Foundation
-import UIKit
 
 public class T3VoiceTranscriptionModule: Module {
   @objc private func routeChanged(_ notification: Notification) {
@@ -20,13 +19,6 @@ public class T3VoiceTranscriptionModule: Module {
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
     Events("onAudioRouteLost")
-
-    Function("isDeviceUnlocked") {
-      if Thread.isMainThread {
-        return MainActor.assumeIsolated { UIApplication.shared.isProtectedDataAvailable }
-      }
-      return DispatchQueue.main.sync { UIApplication.shared.isProtectedDataAvailable }
-    }
 
     OnStartObserving {
       let center = NotificationCenter.default

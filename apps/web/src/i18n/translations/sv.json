@@ -23766,8 +23766,6 @@
   "2501be5dcbcbf1bb": "Äldre historik har kortats",
   "4fd2650e76e97386": "Transkriberar",
   "1f743ee23a0ec5ed": "Läser upp",
-  "9e32e3c2bbb3771b": "Godkänn eller avvisa",
-  "ac5a56243e9cb4f0": "Bekräfta ditt beslut",
   "b9d75a214ed0c586": "Handsfreeläge",
   "d0c04a69032d60b1": "Växla handsfreeläge",
   "3d3b54564367bcd9": "Starta handsfreeläge",
@@ -23775,15 +23773,9 @@
   "434e56cd74e98446": "Pausa",
   "201d23b39a70d0df": "Återuppta",
   "4018f08eee37b587": "Tystnad före sändning",
-  "7b236e354917ad2a": "Röstgodkännande",
-  "ad9ecc6c5aef066d": "Tillåt enkla skrivskyddade kommandon med rösten efter en andra bekräftelse.",
   "6ec2c9d5efc41903": "Välj transkribering och uppläsning under Inställningar → Röst.",
   "cc7d3a853a4118ff": "Handsfreeläget har stoppats.",
-  "66bbc007940211e4": ["Kör ", ["command"], "? Säg godkänn eller avvisa."],
   "290c8767465798a3": "En förfrågan kräver din uppmärksamhet. Granska den på skärmen.",
-  "b3b64259d6648e1d": "Avvisa",
-  "ab7e19dca78d93c9": "Säg bekräfta godkännande.",
-  "75dac11648579ec9": "Säg bekräfta avslag.",
-  "9598dc497c8111b2": "Bekräfta godkännande",
-  "f375d0edae07ab3a": "Bekräfta avslag"
+  "3e4bcfcb38d4ec22": "Inspelningen nådde gränsen på fem minuter. Ditt meddelande skickades inte.",
+  "b0637a6fb37bb4d2": "Pausa handsfreeläge"
 }

@@ -1,12 +1,14 @@
 import { MessageId, type HandsFreeSettings, type ReadAloudSettings } from "@t3tools/contracts";
-import { msg, type M } from "gt-i18n";
+import { getLocales, mFallback, msg, type M } from "gt-i18n";
+import { getMessages } from "gt-i18n/internal";
+import { resolveLocale } from "../locales.ts";
 import type { createReadAloudController } from "../readAloud.ts";
 import {
   pendingVoiceInputRelease,
   type VoiceDraftSnapshot,
   type VoiceInputState,
 } from "./controller.ts";
-import type { Decision, Request, HandsFreeThread } from "./handsFreeThread.ts";
+import type { HandsFreeTurn, HandsFreeThread } from "./handsFreeThread.ts";
 
 const labels = {
   preparing: msg("Preparing voice input"),
@@ -15,22 +17,19 @@ const labels = {
   thinking: msg("Thinking"),
   speaking: msg("Speaking"),
   paused: msg("Paused"),
-  decision: msg("Approve or decline"),
-  confirmation: msg("Confirm your decision"),
+  attention: msg("A request needs your attention. Review it on screen."),
 };
 
 export const handsFreeCopy = {
   ...labels,
   name: msg("Hands-free mode"),
-  toggle: msg("Toggle hands-free mode"),
   start: msg("Start hands-free mode"),
   stop: msg("Stop hands-free mode"),
   stopButton: msg("Stop"),
   pause: msg("Pause"),
   resume: msg("Resume"),
   delay: msg("Silence before sending"),
-  approval: msg("Voice approval"),
-  explanation: msg("Allow simple read-only commands by voice after a second confirmation."),
+  pauseCommand: msg("Pause hands-free mode"),
   setup: msg("Choose transcription and read aloud in Settings → Voice."),
 };
 
@@ -38,7 +37,7 @@ type Phase = keyof typeof labels;
 export type HandsFreeCapture = {
   ownerKey: string;
   readDraft: () => VoiceDraftSnapshot;
-  commitDraft: (text: string) => void;
+  commitDraft: (text: string, selection: VoiceDraftSnapshot["selection"], locale?: string) => void;
   onLevel: (level: number) => void;
   onState: (state: VoiceInputState) => void;
 };
@@ -69,6 +68,26 @@ const spoken = (text: string) =>
     .replace(/[.!?。！？]+$/u, "")
     .trim();
 
+function reservedCommand(phrase: string, resolve: M) {
+  if ([handsFreeCopy.stop, handsFreeCopy.stopButton].some((key) => phrase === spoken(resolve(key))))
+    return "stop";
+  if (
+    [handsFreeCopy.pauseCommand, handsFreeCopy.pause].some((key) => phrase === spoken(resolve(key)))
+  )
+    return "pause";
+  return null;
+}
+
+async function speechCommand(text: string, locale: string, resolve: M) {
+  const phrase = spoken(text);
+  if (!phrase) return "stop";
+  const command = reservedCommand(phrase, resolve) ?? reservedCommand(phrase, mFallback);
+  if (command || locale === "auto" || locale === "en") return command;
+  const output = resolveLocale("system", [locale === "pt" ? "pt-BR" : locale], getLocales(), "en");
+  if (output === "en") return null;
+  return reservedCommand(phrase, await getMessages({ locale: output, enableI18n: true }));
+}
+
 type Snapshot = { ownerKey: string; phase: Phase } | null;
 
 export class HandsFreeController {
@@ -79,9 +98,7 @@ export class HandsFreeController {
   private operation = new AbortController();
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private lastActivity = 0;
-  private messageId: MessageId | null = null;
-  private request: Request | null = null;
-  private decision: Decision | null = null;
+  private target: HandsFreeTurn | null = null;
   private playbackId: string | null = null;
 
   readonly getSnapshot = () => this.snapshot;
@@ -116,19 +133,19 @@ export class HandsFreeController {
     this.unsubscribe = undefined;
     this.interrupt();
     this.options = null;
-    this.messageId = null;
+    this.target = null;
     this.publish(null);
   };
 
   readonly pause = () => {
-    if (!this.options) return;
+    if (!this.options || this.snapshot?.phase === "attention") return;
     this.interrupt();
     this.publish("paused");
   };
 
   readonly resume = () => {
     if (!this.options || (this.snapshot && this.snapshot.phase !== "paused")) return;
-    this.publish(this.messageId ? "thinking" : "preparing");
+    this.publish(this.target ? "thinking" : "preparing");
     this.refresh();
     if (this.snapshot?.phase === "preparing") this.listen();
   };
@@ -136,7 +153,7 @@ export class HandsFreeController {
   private publish(phase: Phase | null) {
     clearTimeout(this.timeout);
     this.snapshot = phase && this.options ? { ownerKey: this.options.ownerKey, phase } : null;
-    if (phase) {
+    if (phase && phase !== "attention" && phase !== "paused") {
       const idle = phase === "thinking" || phase === "speaking" ? 15 * 60_000 : 60_000;
       this.lastActivity = performance.now();
       const expire = () => {
@@ -153,8 +170,6 @@ export class HandsFreeController {
   private interrupt() {
     this.operation.abort();
     this.operation = new AbortController();
-    this.request = null;
-    this.decision = null;
     this.options?.cancel();
     if (this.playbackId) {
       const current = this.options?.player.getSnapshot().id;
@@ -171,56 +186,58 @@ export class HandsFreeController {
 
   private current() {
     const options = this.options;
-    const turn = options?.foreground() ? options.thread.read(this.messageId) : null;
-    if (!turn) this.stop();
+    const turn = options?.foreground() ? options.thread.read(this.target) : null;
+    if (!turn || !options) {
+      this.stop();
+      return null;
+    }
+    this.target = turn.target;
+    if (turn.pending) {
+      if (this.snapshot?.phase !== "attention") {
+        this.interrupt();
+        this.publish("attention");
+        void this.speak(options.resolve(labels.attention), true);
+      }
+      return null;
+    }
+    if (this.snapshot?.phase === "attention") {
+      this.interrupt();
+      this.publish("paused");
+    }
     return turn;
   }
 
   private readonly refresh = () => {
-    const options = this.options;
-    if (!options) return;
     const turn = this.current();
-    if (!turn || this.snapshot?.phase === "paused") return;
-    if (this.request) {
-      if (turn.request?.key === this.request.key) return;
-      this.interrupt();
-      if (turn.request) return this.pause();
-      this.publish(this.messageId ? "thinking" : "paused");
-    }
-    if (turn.request) {
-      this.interrupt();
-      this.request = turn.request;
-      const command = options.settings().voiceApproval && turn.request.command;
-      const announcement = command
-        ? options.resolve(msg`Run ${{ command }}? Say approve or decline.`)
-        : options.resolve(msg("A request needs your attention. Review it on screen."));
-      void this.speak(announcement, command ? "decision" : "paused");
-      return;
-    }
-    if (this.snapshot?.phase !== "thinking") return;
-    if (
-      turn.status === "failed" ||
-      turn.status === "cancelled" ||
-      turn.status === "interrupted" ||
-      turn.status === "rolled_back"
-    ) {
-      this.messageId = null;
-      this.pause();
-    } else if (turn.status === "completed" && turn.answer !== null) {
-      this.messageId = null;
-      void this.speak(turn.answer, "listening");
+    if (!turn || !this.target) return;
+    switch (turn.status) {
+      case "completed":
+      case "superseded":
+      case "failed":
+      case "cancelled":
+      case "interrupted":
+      case "rolled_back":
+        if (this.snapshot?.phase === "paused") {
+          if (!turn.answer) this.target = null;
+          return;
+        }
+        this.target = null;
+        if (!turn.answer) return this.pause();
+        this.publish("speaking");
+        void this.speak(turn.answer, false);
     }
   };
 
-  private async speak(text: string, next: "decision" | "confirmation" | "paused" | "listening") {
+  private async speak(text: string, announcement: boolean) {
     const options = this.options;
     if (!options) return;
     const { signal } = this.operation;
-    this.publish("speaking");
     const releasing = pendingVoiceInputRelease();
     if (releasing) {
       await releasing;
-      if (signal.aborted || !this.current()) return;
+      if (signal.aborted) return;
+      this.refresh();
+      if (signal.aborted) return;
     }
     this.playbackId = `hands-free:${options.uuid()}`;
     const played = await options.player
@@ -228,17 +245,18 @@ export class HandsFreeController {
       .catch(() => false);
     if (signal.aborted) return;
     this.playbackId = null;
+    if (played === "empty") return this.pause();
     if (!played) return this.fail(options.player.getSnapshot().error);
-    if (next === "paused") this.pause();
-    else this.listen(next);
+    if (!announcement) this.listen();
   }
 
-  private listen(phase: "listening" | "decision" | "confirmation" = "listening") {
+  private listen() {
     const options = this.options;
     if (!options || !this.current()) return;
     const { signal } = this.operation;
     const ownerKey = `hands-free:${options.ownerKey}`;
     let transcript = "";
+    let locale = "auto";
     const { silenceMs } = options.settings();
     let floor = 0.015;
     let onset: number | undefined;
@@ -249,18 +267,19 @@ export class HandsFreeController {
       finishing = true;
       this.publish("transcribing");
       await options.finish();
-      if (!signal.aborted) await this.submit(transcript.trim());
+      if (!signal.aborted) await this.submit(transcript.trim(), locale);
     };
     void options
       .capture({
         ownerKey,
         readDraft: () => ({ ownerKey, text: "", selection: { start: 0, end: 0 } }),
-        commitDraft: (text) => {
+        commitDraft: (text, _selection, output) => {
           transcript = text;
+          locale = output ?? "auto";
         },
         onState: (state) => {
           if (signal.aborted) return;
-          if (state.phase === "recording") this.publish(phase);
+          if (state.phase === "recording") this.publish("listening");
           else if (state.phase === "error") {
             // Let VoiceInputController enter its resource cleanup before clearing its error.
             queueMicrotask(() => {
@@ -269,7 +288,7 @@ export class HandsFreeController {
           } else if (!finishing && state.phase !== "preparing") this.stop();
         },
         onLevel: (level) => {
-          if (signal.aborted || finishing || this.snapshot?.phase !== phase) return;
+          if (signal.aborted || finishing || this.snapshot?.phase !== "listening") return;
           const now = performance.now();
           if (level > Math.max(0.055, floor * 2.5)) {
             onset ??= now;
@@ -298,44 +317,18 @@ export class HandsFreeController {
       );
   }
 
-  private async submit(text: string) {
+  private async submit(text: string, locale: string) {
     const options = this.options;
-    if (!options) return;
-    const { resolve, thread } = options;
+    if (!options || !this.current()) return;
     const { signal } = this.operation;
-    const turn = this.current();
-    if (!turn) return;
-    const phrase = spoken(text);
-    if (!phrase || phrase === spoken(resolve(handsFreeCopy.stop))) return this.stop();
-    if (turn.request?.key !== this.request?.key) return this.pause();
-    if (this.request) {
-      if (!options.settings().voiceApproval || !this.request.command) return this.pause();
-      if (!this.decision) {
-        this.decision =
-          phrase === spoken(resolve(msg("Approve")))
-            ? "accept"
-            : phrase === spoken(resolve(msg("Decline")))
-              ? "decline"
-              : null;
-        if (!this.decision) return this.pause();
-        return this.speak(
-          resolve(
-            this.decision === "accept" ? msg("Say confirm approval.") : msg("Say confirm decline."),
-          ),
-          "confirmation",
-        );
-      }
-      const expected =
-        this.decision === "accept" ? msg("Confirm approval") : msg("Confirm decline");
-      if (phrase !== spoken(resolve(expected))) return this.pause();
-      this.publish("thinking");
-      const accepted = await thread.respond(this.request.id, this.decision, signal);
-      if (!signal.aborted && !accepted) this.fail();
-      return;
-    }
-    this.messageId = MessageId.make(options.uuid());
+    const command = await speechCommand(text, locale, options.resolve);
+    if (signal.aborted || !this.current()) return;
+    if (command === "stop") return this.stop();
+    if (command === "pause") return this.pause();
+    const messageId = MessageId.make(options.uuid());
+    this.target = { messageId };
     this.publish("thinking");
-    const accepted = await thread.send(this.messageId, text, signal);
+    const accepted = await options.thread.send(messageId, text, signal);
     if (!signal.aborted && !accepted) this.fail();
   }
 }

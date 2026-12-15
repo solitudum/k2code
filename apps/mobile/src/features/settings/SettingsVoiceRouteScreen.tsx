@@ -1,6 +1,5 @@
 import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
 import { DEFAULT_HANDS_FREE_SETTINGS, HANDS_FREE_DELAYS } from "@t3tools/contracts";
-import { ListToggleRow } from "../../components/ui/ListToggleRow";
 import { ReadAloudSection } from "./ReadAloudSection";
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -404,17 +403,6 @@ export function SettingsVoiceRouteScreen() {
             ? gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it. Android may still use a different microphone if the preferred one can’t be routed.`
             : gt`Voice input uses the first connected microphone in this list. A wired or Bluetooth microphone is added by name the first time you dictate with it connected; until then it falls under Other. Swipe left on a named microphone to forget it.`}
         </Text>
-        <SettingsSection title={m(handsFreeCopy.name)}>
-          <ListToggleRow
-            label={m(handsFreeCopy.approval)}
-            description={m(handsFreeCopy.explanation)}
-            value={handsFree.voiceApproval}
-            disabled={!ready}
-            onValueChange={(voiceApproval) =>
-              void savePreferences({ handsFree: { ...handsFree, voiceApproval } })
-            }
-          />
-        </SettingsSection>
         <SettingsSection title={m(handsFreeCopy.delay)}>
           {HANDS_FREE_DELAYS.map((silenceMs) => (
             <ListChoiceRow
@@ -422,7 +410,7 @@ export function SettingsVoiceRouteScreen() {
               label={`${silenceMs} ms`}
               selected={silenceMs === handsFree.silenceMs}
               disabled={!ready}
-              onPress={() => void savePreferences({ handsFree: { ...handsFree, silenceMs } })}
+              onPress={() => void savePreferences({ handsFree: { silenceMs } })}
             />
           ))}
         </SettingsSection>

@@ -11,7 +11,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
 import { HeadphonesIcon, MicIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
-import { useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
@@ -33,18 +33,29 @@ const permissions = Atom.family((environmentId: ScopedThreadRef["environmentId"]
 );
 const error = (title: string) => toastManager.add({ type: "error", title });
 
+function visibleComposer(form: HTMLFormElement | null) {
+  return (
+    !!form?.isConnected &&
+    !form.closest('[inert], [hidden], [aria-hidden="true"]') &&
+    form.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+    form.offsetWidth > 0 &&
+    form.offsetHeight > 0
+  );
+}
+
 export function useHandsFree(input: {
   ref: ScopedThreadRef;
   enabled: boolean;
-  backgroundThread: boolean;
+  formRef: RefObject<HTMLFormElement | null>;
   speechInput: ReturnType<typeof useEnvironmentSpeechInput>;
 }) {
   const view = useOwnerWindow();
+  const { formRef } = input;
   const { session, createTarget } = input.speechInput;
   const readAloud = useClientSettings((settings) => settings.readAloud);
   const permissionAtom = permissions(input.ref.environmentId);
   const canOperate = useAtomValue(permissionAtom);
-  const ownerKey = scopedThreadKey(input.ref);
+  const ownerKey = `${scopedThreadKey(input.ref)}:${useId()}`;
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const phase = snapshot?.ownerKey === ownerKey ? snapshot.phase : null;
   const enabled = input.enabled && canOperate;
@@ -55,7 +66,8 @@ export function useHandsFree(input: {
       error(m(handsFreeCopy.setup));
       return;
     }
-    if (voiceInputBlocksSubmission(session.state)) return;
+    const form = formRef.current;
+    if (!visibleComposer(form) || voiceInputBlocksSubmission(session.state)) return;
     const recordingKey = `hands-free:${ownerKey}`;
     const context = createTarget().readContext;
     controller.start({
@@ -66,7 +78,7 @@ export function useHandsFree(input: {
       player: readAloudController,
       uuid: randomUUID,
       error,
-      foreground: () => !view.document.hidden && view.document.hasFocus(),
+      foreground: () => !view.document.hidden && view.document.hasFocus() && visibleComposer(form),
       thread: handsFreeThread(
         appAtomRegistry,
         threadEnvironment,
@@ -99,10 +111,27 @@ export function useHandsFree(input: {
   }, [enabled, ownerKey, session, readAloud.provider]);
   const active = phase !== null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Watch the active window, microphone grant and audio device list only for the session.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active || !session) return;
     const { document, navigator } = view;
-    const stop = controller.stop;
+    const stop = () => {
+      if (controller.getSnapshot()?.ownerKey === ownerKey) controller.stop();
+    };
+    const form = formRef.current;
+    const owner = form?.ownerDocument.defaultView;
+    if (!form || !owner || !visibleComposer(form)) return stop();
+    const observer = new owner.MutationObserver(() => {
+      if (!visibleComposer(form)) stop();
+    });
+    for (let node: HTMLElement | null = form; node; node = node.parentElement) {
+      observer.observe(node, {
+        attributeFilter: ["hidden", "inert", "aria-hidden", "class", "style"],
+      });
+    }
+    const visibility = new owner.IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) stop();
+    });
+    visibility.observe(form);
     const abort = new AbortController();
     const { signal } = abort;
     view.addEventListener("blur", stop, { signal });
@@ -132,13 +161,15 @@ export function useHandsFree(input: {
         stop();
     });
     return () => {
+      observer.disconnect();
+      visibility.disconnect();
       abort.abort();
       unsubscribe();
     };
-  }, [active, session, view, ownerKey]);
+  }, [active, session, view, ownerKey, formRef]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Registers the active composer's shortcut in its own window.
   useEffect(() => {
-    if (!enabled || input.backgroundThread) return;
+    if (!enabled) return;
     return registerCommands(
       {
         "composer.handsFree": (event) => {
@@ -146,9 +177,13 @@ export function useHandsFree(input: {
           if (!event.repeat) toggle();
         },
       },
-      { view },
+      {
+        view,
+        when: () => formRef.current?.contains(view.document.activeElement) === true,
+        context: () => ({ composerFocus: true }),
+      },
     );
-  }, [enabled, input.backgroundThread, view, toggle]);
+  }, [enabled, formRef, view, toggle]);
   return { available, phase, toggle };
 }
 
@@ -160,6 +195,7 @@ export function HandsFreeStart({ onClick }: { onClick: () => void }) {
       type="button"
       size="icon-sm"
       variant="ghost"
+      data-hands-free-start="true"
       aria-label={label}
       title={label}
       onClick={onClick}
@@ -176,7 +212,7 @@ export function HandsFreeBar({
 }) {
   const resolve = useMessages();
   const paused = phase === "paused";
-  const listening = phase === "listening" || phase === "decision" || phase === "confirmation";
+  const listening = phase === "listening";
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root role="toolbar" aria-label={resolve(handsFreeCopy.name)}>
@@ -186,15 +222,17 @@ export function HandsFreeBar({
             {resolve(handsFreeCopy[phase])}
           </ComposerBanner.Content>
           <ComposerBanner.Actions>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={paused ? controller.resume : controller.pause}
-            >
-              {paused ? <PlayIcon /> : <PauseIcon />}
-              {resolve(paused ? handsFreeCopy.resume : handsFreeCopy.pause)}
-            </Button>
+            {phase !== "attention" && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={paused ? controller.resume : controller.pause}
+              >
+                {paused ? <PlayIcon /> : <PauseIcon />}
+                {resolve(paused ? handsFreeCopy.resume : handsFreeCopy.pause)}
+              </Button>
+            )}
             <Button
               type="button"
               size="icon-sm"

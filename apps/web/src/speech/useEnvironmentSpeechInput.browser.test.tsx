@@ -1,13 +1,15 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
+import { Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  ThreadId,
   type EnvironmentSpeechModel,
   type ProjectId,
   type SpeechCustomWords,
@@ -16,6 +18,7 @@ import {
 } from "@t3tools/contracts";
 
 import { act, render, stubGlobal } from "../../test/render";
+import { useHandsFree } from "../components/chat/HandsFree";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { VoiceInputSetup } from "../components/chat/VoiceInputSetup";
 import type { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
@@ -65,7 +68,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../components/sidebar/mainAppLocation", () => ({
   useCloseAppModal: () => () => Promise.resolve(),
 }));
+vi.mock("../state/threads", () => ({ threadEnvironment: {}, environmentThreadDetails: {} }));
 vi.mock("../state/session", () => ({
+  environmentSession: { sessionStateAtom: vi.fn() },
   useEnvironmentScope: (id: string) => mocks.canDictate.has(id),
   usePreparedConnection: (environmentId: string | null) => {
     if (!environmentId || !mocks.connected.has(environmentId)) return Option.none();
@@ -120,6 +125,11 @@ vi.mock("./runEnvironmentSpeech", () => ({ runEnvironmentSpeech: Effect.runPromi
 vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
 vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@t3tools/client-runtime/voice-input")>()),
+  handsFreePermissionAtom: () => Atom.make(true),
+  handsFreeThread: () => ({
+    read: () => ({ pending: false, target: null, status: null, answer: null }),
+    subscribe: () => () => {},
+  }),
   getEnvironmentSpeechStatus: (prepared: PreparedConnection) =>
     Effect.sync(() => {
       mocks.statusRequests.push(prepared.environmentId);
@@ -310,6 +320,69 @@ function Probe(props: {
     />
   ) : null;
 }
+
+function HandsFreeProbe({ id }: { id: string }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const environmentId = EnvironmentId.make(THREAD_ENV);
+  const speechInput = useEnvironmentSpeechInput({
+    environmentId,
+    ownerKey: id,
+    readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
+    commitDraft: mocks.committed,
+  });
+  const { phase } = useHandsFree({
+    ref: { environmentId, threadId: ThreadId.make(id) },
+    formRef,
+    enabled: true,
+    speechInput,
+  });
+  return (
+    <form ref={formRef}>
+      <input aria-label={id} />
+      <output>{phase}</output>
+    </form>
+  );
+}
+
+it("only records into the focused composer and discards capture when its panel becomes inert", async () => {
+  setup({ destination: "env-a" });
+  mocks.settings = { readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" } };
+  await using screen = await render(
+    <>
+      <section>
+        <HandsFreeProbe id="side" />
+      </section>
+      <HandsFreeProbe id="main" />
+    </>,
+  );
+  const side = screen.getByRole("textbox", { name: "side" }).element();
+  const panel = side.closest("section")!;
+  side.focus();
+  const shortcut = () =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "v",
+        code: "KeyV",
+        altKey: true,
+        ctrlKey: !/Mac/i.test(navigator.platform),
+        metaKey: /Mac/i.test(navigator.platform),
+        cancelable: true,
+      }),
+    );
+  await act(() => {
+    shortcut();
+  });
+  await expect.element(screen.getByText("listening")).toBeInTheDocument();
+  expect(panel.textContent).toBe("listening");
+  expect(mocks.microphoneRequests).toEqual(["env-a"]);
+  panel.inert = true;
+  await expect.element(screen.getByText("listening")).not.toBeInTheDocument();
+  await act(() => {
+    shortcut();
+  });
+  expect(mocks.microphoneRequests).toEqual(["env-a"]);
+  expect(mocks.transcribeCalls).toEqual([]);
+});
 
 function expectNoAudioSent() {
   expect(mocks.platforms).toEqual([]);

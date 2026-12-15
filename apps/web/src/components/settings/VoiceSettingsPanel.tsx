@@ -1454,8 +1454,7 @@ export function VoiceSettingsPanel() {
               value={String(settings.handsFree.silenceMs)}
               onValueChange={(value) => {
                 const silenceMs = HANDS_FREE_DELAYS.find((delay) => String(delay) === value);
-                if (silenceMs)
-                  void updateClientSettings({ handsFree: { ...settings.handsFree, silenceMs } });
+                if (silenceMs) void updateClientSettings({ handsFree: { silenceMs } });
               }}
             >
               <SelectTrigger size="sm" aria-label={messages(handsFreeCopy.delay)}>
@@ -1469,20 +1468,6 @@ export function VoiceSettingsPanel() {
                 ))}
               </SelectPopup>
             </Select>
-          }
-        />
-        <SettingsRow
-          {...setting("hands-free-approval")}
-          title={messages(handsFreeCopy.approval)}
-          description={messages(handsFreeCopy.explanation)}
-          control={
-            <Switch
-              aria-label={messages(handsFreeCopy.approval)}
-              checked={settings.handsFree.voiceApproval}
-              onCheckedChange={(voiceApproval) =>
-                void updateClientSettings({ handsFree: { ...settings.handsFree, voiceApproval } })
-              }
-            />
           }
         />
       </SettingsSection>

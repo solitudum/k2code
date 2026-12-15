@@ -1,6 +1,5 @@
 package expo.modules.t3voicetranscription
 
-import android.app.KeyguardManager
 import android.content.res.Resources
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -120,10 +119,6 @@ class T3VoiceTranscriptionModule : Module() {
 
   private fun ModuleDefinitionBuilder.defineAudioRoute() {
     Events("onAudioRouteLost")
-
-    Function("isDeviceUnlocked") {
-      appContext.reactContext?.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false
-    }
 
     OnStartObserving {
       appContext.reactContext?.getSystemService(AudioManager::class.java)

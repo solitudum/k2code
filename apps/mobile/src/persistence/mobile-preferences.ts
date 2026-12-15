@@ -302,7 +302,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     issueSavedViews?: ReadonlyArray<IssueSavedView>;
   } = {};
 
-  if (isHandsFreeSettings(parsed.handsFree)) preferences.handsFree = parsed.handsFree;
+  if (isHandsFreeSettings(parsed.handsFree))
+    preferences.handsFree = { silenceMs: parsed.handsFree.silenceMs };
   if (isReadAloudSettings(parsed.readAloud)) preferences.readAloud = parsed.readAloud;
 
   if (Array.isArray(parsed.hiddenNavigationTabs)) {

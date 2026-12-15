@@ -5,11 +5,13 @@ import {
   NodeId,
   ProviderSessionId,
   RunId,
+  RunAttemptId,
   RuntimeRequestId,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import { mFallback } from "gt-i18n";
+import { initializeGT, mFallback } from "gt-i18n";
+import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { HandsFreeController, type HandsFreeCapture } from "./handsFree.ts";
 import { handsFreeTurn } from "./handsFreeThread.ts";
@@ -54,7 +56,7 @@ function baseItem(text: string) {
   return item;
 }
 
-function request(command = "git status"): OrchestrationV2ThreadProjection {
+function request(): OrchestrationV2ThreadProjection {
   return {
     ...completed,
     runs: completed.runs.map((run) => ({ ...run, status: "waiting" })),
@@ -78,21 +80,29 @@ function request(command = "git status"): OrchestrationV2ThreadProjection {
         requestKind: "command",
         requestId,
         runId,
-        prompt: command,
+        prompt: "private command",
+        status: "waiting",
       },
     ],
   };
 }
 
-function setup(settings = DEFAULT_HANDS_FREE_SETTINGS) {
+function setup({
+  settings = DEFAULT_HANDS_FREE_SETTINGS,
+  projection = v2Projection,
+  resolve = mFallback,
+  locale = "en",
+} = {}) {
   vi.useFakeTimers();
-  let current: OrchestrationV2ThreadProjection | null = v2Projection;
+  let current: OrchestrationV2ThreadProjection | null = projection;
   let changed = () => {};
   let target: HandsFreeCapture;
   let transcription = Promise.resolve("hello");
   let finishPlayback = () => {};
   const send = vi.fn(async (_id: MessageId, _text: string, _signal: AbortSignal) => true);
-  const respond = vi.fn(async () => true);
+  const error = vi.fn();
+  const foreground = vi.fn(() => true);
+  const transcribe = vi.fn(() => transcription);
   const heard: string[] = [];
   const player = createReadAloudController(async (text) => {
     const done = Promise.withResolvers<void>();
@@ -110,7 +120,7 @@ function setup(settings = DEFAULT_HANDS_FREE_SETTINGS) {
   const release = vi.fn(async () => {});
   const input = new VoiceInputController({
     getTranscriber: () => ({
-      prepare: async () => ({ locale: "en", transcribe: () => transcription }),
+      prepare: async () => ({ locale, transcribe }),
     }),
     recorder: { uri: "audio", prepareToRecordAsync: async () => {}, record, stop: async () => {} },
     configureRecording: async () => {},
@@ -118,20 +128,21 @@ function setup(settings = DEFAULT_HANDS_FREE_SETTINGS) {
     deleteRecording: () => {},
     requestPermission: async () => ({ granted: true, canAskAgain: true }),
     readDraft: () => target.readDraft(),
-    commitDraft: (text) => target.commitDraft(text),
+    commitDraft: (...args) => target.commitDraft(...args),
+    discardAtLimit: () => true,
     onStateChange: (state) => target.onState(state),
   });
   const controller = new HandsFreeController();
   const start = () =>
     controller.start({
       ownerKey: "env:thread",
-      resolve: mFallback,
+      resolve,
       settings: () => settings,
       readAloud: { ...DEFAULT_READ_ALOUD_SETTINGS, provider: "system", skipCodeBlocks: false },
       uuid: () => messageId,
       player,
-      foreground: () => true,
-      error: vi.fn(),
+      foreground,
+      error,
       capture: (next) => {
         target = next;
         return input.start();
@@ -147,7 +158,6 @@ function setup(settings = DEFAULT_HANDS_FREE_SETTINGS) {
           };
         },
         send,
-        respond,
       },
     });
   start();
@@ -171,7 +181,9 @@ function setup(settings = DEFAULT_HANDS_FREE_SETTINGS) {
     say,
     heard,
     send,
-    respond,
+    error,
+    foreground,
+    transcribe,
     record,
     release,
     player,
@@ -193,7 +205,7 @@ afterEach(() => {
 });
 
 it("ignores noise and short pauses, then reads only the matching final answer once before reopening the microphone", async () => {
-  const h = setup({ ...DEFAULT_HANDS_FREE_SETTINGS, silenceMs: 1800 });
+  const h = setup({ settings: { silenceMs: 1800 } });
   await vi.advanceTimersByTimeAsync(0);
   h.level(0.6);
   h.level(0, 50);
@@ -226,7 +238,10 @@ it("ignores noise and short pauses, then reads only the matching final answer on
       { ...row, item: { ...answer, runId: RunId.make("other"), text: "other" } },
     ],
   });
-  h.update(projection({ ...answer, streaming: true }));
+  h.update({
+    ...projection({ ...answer, streaming: true }),
+    runs: completed.runs.map((run) => ({ ...run, status: "running" })),
+  });
   expect(h.phase()).toBe("thinking");
   h.update(projection(answer));
   h.update(projection(answer));
@@ -264,59 +279,214 @@ it("discards interrupted or stale audio and releases the microphone on inactivit
   expect(h.send).not.toHaveBeenCalled();
 });
 
-it("pauses for visual review by default and never reopens capture after interrupted speech", async () => {
+const announcement = "A request needs your attention. Review it on screen.";
+
+it("announces once when a runtime request precedes its card and waits for an on-screen resume", async () => {
   const h = setup();
+  const pending = request();
   await h.say("hello");
-  h.update(request());
+  h.update({ ...pending, turnItems: [] });
+  await vi.advanceTimersByTimeAsync(0);
+  h.update(pending);
   await h.finishPlayback();
+  h.controller.resume();
+  expect(h.phase()).toBe("attention");
+  expect(h.heard).toEqual([announcement]);
+  expect(h.record).toHaveBeenCalledOnce();
+  h.update({ ...pending, runtimeRequests: [] });
+  expect(h.phase()).toBe("attention");
+  h.update(completed);
   expect(h.phase()).toBe("paused");
+  expect(h.record).toHaveBeenCalledOnce();
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);
-  h.player.stop();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(h.phase()).toBeUndefined();
-  expect(h.record).toHaveBeenCalledOnce();
-  expect(h.respond).not.toHaveBeenCalled();
-});
-
-it("requires two fresh recordings for one live request and never sends a decision as a chat message", async () => {
-  const h = setup({ ...DEFAULT_HANDS_FREE_SETTINGS, voiceApproval: true });
-  await h.say("hello");
-  h.update(request());
-  h.update(request());
-  await h.finishPlayback();
-  expect(h.phase()).toBe("decision");
-  await h.say("Approve.");
-  expect(h.respond).not.toHaveBeenCalled();
-  await h.finishPlayback();
-  expect(h.phase()).toBe("confirmation");
-  await h.say("Confirm approval.");
-  h.update(request());
-  expect(h.respond).toHaveBeenCalledExactlyOnceWith(requestId, "accept", expect.any(AbortSignal));
-  expect(h.send).toHaveBeenCalledOnce();
-  expect(h.heard).toHaveLength(2);
+  expect(h.phase()).toBe("listening");
   h.controller.stop();
 });
 
-it("invalidates confirmation when another device changes the request and keeps sensitive prompts off the speaker", async () => {
-  const h = setup({ ...DEFAULT_HANDS_FREE_SETTINGS, voiceApproval: true });
-  await h.say("hello");
-  h.update(request());
+const secret = {
+  ...baseItem("secret"),
+  type: "secret_request",
+  label: "Private PIN",
+  reason: "Sign in",
+  secretStatus: "pending",
+} as const;
+
+it("never opens the microphone over a pending secret and discards a late transcript when a link arrives", async () => {
+  const h = setup({ projection: { ...v2Projection, turnItems: [secret] } });
+  await vi.advanceTimersByTimeAsync(0);
   await h.finishPlayback();
-  await h.say("Decline");
-  await h.finishPlayback();
+  h.controller.resume();
+  expect(h.record).not.toHaveBeenCalled();
+  h.update({ ...v2Projection, turnItems: [{ ...secret, secretStatus: "saved" }] });
+  expect(h.phase()).toBe("paused");
+  h.controller.resume();
   const late = Promise.withResolvers<string>();
   await h.say(late.promise);
-  h.update(request("https://example.com/secret"));
-  late.resolve("Confirm decline");
+  h.update({
+    ...v2Projection,
+    turnItems: [
+      { ...baseItem("link"), type: "link_request", linkStatus: "pending", reason: "Private link" },
+    ],
+  });
+  late.resolve("123456");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.send).not.toHaveBeenCalled();
+  expect(h.record).toHaveBeenCalledOnce();
+  expect(h.heard).toEqual([announcement, announcement]);
+  h.controller.stop();
+});
+
+it("discards active speech for a pending warning or question even without a runtime request", async () => {
+  const h = setup();
+  await vi.advanceTimersByTimeAsync(0);
+  h.level(0.4);
+  h.level(0.4, 200);
+  h.update({
+    ...v2Projection,
+    turnItems: [
+      {
+        ...baseItem("warning"),
+        type: "system_notice",
+        level: "warning",
+        status: "waiting",
+        message: "Private",
+      },
+    ],
+  });
+  expect(h.input.currentState.phase).toBe("idle");
+  h.update({
+    ...v2Projection,
+    turnItems: [
+      {
+        ...baseItem("question"),
+        type: "user_input_request",
+        status: "waiting",
+        questions: [],
+        requestId,
+      },
+    ],
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  h.controller.resume();
+  expect(h.phase()).toBe("attention");
+  expect(h.record).toHaveBeenCalledOnce();
+  expect(h.heard).toEqual([announcement]);
+  expect(h.transcribe).not.toHaveBeenCalled();
+  h.controller.stop();
+});
+
+it.each(["no answer", "code only"])("pauses as soon as a run completes with %s", async (output) => {
+  const h = setup();
+  await h.say("hello");
+  const answer: OrchestrationV2TurnItem = {
+    ...baseItem("reply"),
+    type: "assistant_message",
+    messageId: MessageId.make("reply"),
+    runId,
+    text: "```ts\nprivate()\n```",
+    streaming: false,
+  };
+  h.update({
+    ...completed,
+    visibleTurnItems: output === "no answer" ? [] : [{ ...v2MessageRow("reply", 1), item: answer }],
+  });
   await vi.advanceTimersByTimeAsync(0);
   expect(h.phase()).toBe("paused");
+  expect(h.heard).toEqual([]);
   h.controller.resume();
-  await h.finishPlayback();
-  expect(h.phase()).toBe("paused");
-  expect(h.heard.join(" ")).not.toContain("secret");
-  expect(h.respond).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
   h.controller.stop();
+});
+
+it("does not read the replacement reply after a steering restart or attempt change", async () => {
+  const h = setup();
+  const running: OrchestrationV2ThreadProjection = {
+    ...completed,
+    runs: completed.runs.map((run) => ({
+      ...run,
+      activeAttemptId: RunAttemptId.make("first"),
+      status: "running",
+    })),
+  };
+  await h.say("hello");
+  h.update(running);
+  h.update({
+    ...running,
+    runs: running.runs.map((run) => ({
+      ...run,
+      userMessageId: MessageId.make("steer"),
+      activeAttemptId: RunAttemptId.make("second"),
+    })),
+  });
+  expect(h.phase()).toBe("paused");
+  h.controller.resume();
+  await h.say("again");
+  h.update(running);
+  h.update({
+    ...running,
+    runs: running.runs.map((run) => ({ ...run, activeAttemptId: RunAttemptId.make("retry") })),
+  });
+  expect(h.phase()).toBe("paused");
+  expect(h.heard).toEqual([]);
+  h.controller.stop();
+});
+
+it("discards a transcript if the window loses focus before dispatch", async () => {
+  const h = setup();
+  const late = Promise.withResolvers<string>();
+  await h.say(late.promise);
+  h.foreground.mockReturnValue(false);
+  late.resolve("private");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBeUndefined();
+  expect(h.send).not.toHaveBeenCalled();
+});
+
+it("recognizes reserved phrases in English, the UI language and the transcription locale", async () => {
+  await initializeGT({
+    defaultLocale: "en",
+    locales: ["en", "de"],
+    loadTranslations: async () => ({
+      "59600b5833ece941": "Freisprechmodus beenden",
+      b0637a6fb37bb4d2: "Freisprechmodus pausieren",
+    }),
+  });
+  const resolve = await getMessages({ locale: "de", enableI18n: true });
+  const h = setup({ resolve });
+  await h.say("Pause hands-free mode!");
+  expect(h.phase()).toBe("paused");
+  h.controller.resume();
+  await h.say("Stop hands free mode.");
+  expect(h.phase()).toBeUndefined();
+  h.start();
+  await h.say("Freisprechmodus beenden.");
+  expect(h.phase()).toBeUndefined();
+  expect(h.send).not.toHaveBeenCalled();
+  const other = setup({ locale: "de-DE" });
+  await other.say("Freisprechmodus pausieren.");
+  expect(other.phase()).toBe("paused");
+  expect(other.send).not.toHaveBeenCalled();
+  other.controller.stop();
+});
+
+it("reports the duration limit and discards the truncated recording before transcription", async () => {
+  const h = setup();
+  await vi.advanceTimersByTimeAsync(0);
+  await h.input.handleRecorderStatus({
+    isFinished: true,
+    hasError: false,
+    error: null,
+    url: "audio",
+  });
+  expect(h.phase()).toBeUndefined();
+  expect(h.error).toHaveBeenCalledWith(
+    "Recording reached the five-minute limit. Your message was not sent.",
+  );
+  expect(h.release).toHaveBeenCalledOnce();
+  expect(h.transcribe).not.toHaveBeenCalled();
+  expect(h.send).not.toHaveBeenCalled();
 });
 
 it("keeps listening through sustained speech and discards empty transcriptions", async () => {
@@ -332,43 +502,6 @@ it("keeps listening through sustained speech and discards empty transcriptions",
   expect(h.release).toHaveBeenCalledOnce();
 });
 
-it("does not accept a combined spoken decision and confirmation or read a warning", async () => {
-  const h = setup({ ...DEFAULT_HANDS_FREE_SETTINGS, voiceApproval: true });
-  await h.say("hello");
-  const pending = request();
-  h.update(pending);
-  await h.finishPlayback();
-  await h.say("Approve, confirm approval.");
-  expect(h.phase()).toBe("paused");
-  h.update({
-    ...pending,
-    turnItems: pending.turnItems.map((item) => ({ ...item, reason: "Private warning" })),
-  });
-  h.controller.resume();
-  await h.finishPlayback();
-  expect(h.phase()).toBe("paused");
-  expect(h.heard.at(-1)).toBe("A request needs your attention. Review it on screen.");
-  expect(h.respond).not.toHaveBeenCalled();
-  expect(h.send).toHaveBeenCalledOnce();
-  h.controller.stop();
-});
-
-it("checks the voice approval preference again before accepting confirmation", async () => {
-  const settings = { ...DEFAULT_HANDS_FREE_SETTINGS, voiceApproval: true };
-  const h = setup(settings);
-  await h.say("hello");
-  h.update(request());
-  await h.finishPlayback();
-  await h.say("Approve");
-  await h.finishPlayback();
-  settings.voiceApproval = false;
-  await h.say("Confirm approval");
-  expect(h.phase()).toBe("paused");
-  expect(h.respond).not.toHaveBeenCalled();
-  expect(h.send).toHaveBeenCalledOnce();
-  h.controller.stop();
-});
-
 it("waits for the recorder to release the audio session before announcing a new request", async () => {
   const h = setup();
   const released = Promise.withResolvers<void>();
@@ -380,9 +513,9 @@ it("waits for the recorder to release the audio session before announcing a new 
   expect(h.heard).toEqual([]);
   released.resolve();
   await vi.advanceTimersByTimeAsync(0);
-  expect(h.heard).toEqual(["A request needs your attention. Review it on screen."]);
+  expect(h.heard).toEqual([announcement]);
   await h.finishPlayback();
-  expect(h.phase()).toBe("paused");
+  expect(h.phase()).toBe("attention");
   expect(h.send).not.toHaveBeenCalled();
   h.controller.stop();
 });

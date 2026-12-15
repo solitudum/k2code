@@ -709,12 +709,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("Hands-free mode")],
   },
   {
-    id: "hands-free-approval",
-    title: msg("Voice approval"),
-    to: "/settings/voice",
-    searchTerms: [msg("Hands-free mode")],
-  },
-  {
     id: "dictation-shortcut-mode",
     title: msg("Dictation shortcut"),
     to: "/settings/voice",
