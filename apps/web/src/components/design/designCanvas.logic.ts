@@ -23,8 +23,8 @@ const LABEL_CLEARANCE = 2;
 const TITLE_MIN_HEIGHT = 16;
 const TITLE_MIN_WIDTH = 40;
 const GRIP_MIN_HEIGHT = 12;
-// The hover actions are 112px wide; narrower strips float them above so the strip stays draggable.
-const ACTIONS_INSIDE_MIN_WIDTH = 128;
+// The hover actions are 140px wide; narrower strips float them above so the strip stays draggable.
+const ACTIONS_INSIDE_MIN_WIDTH = 156;
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 

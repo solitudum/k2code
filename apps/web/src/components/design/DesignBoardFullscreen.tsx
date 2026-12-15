@@ -28,6 +28,8 @@ import { Spinner } from "../ui/spinner";
 import { useDesignBoardExport } from "./DesignBoardActions";
 import { DesignElementActions } from "./DesignElementActions";
 import { gridStep } from "./designCanvas.logic";
+import { DesignCodeMenu } from "./DesignCodeMenu";
+import type { DesignCodeTarget } from "./designCode.logic";
 import {
   type DesignFrameEntry,
   type DesignSelection,
@@ -51,6 +53,7 @@ export function DesignBoardFullscreen(props: {
   readonly onSelectBoard: (boardId: DesignBoardId) => void;
   readonly onCancelSelection: () => void;
   readonly onSelectParent: () => void;
+  readonly onCode: (target: DesignCodeTarget) => void;
   readonly onClose: () => void;
 }) {
   const { board, boards, frames, zoomRef, focusRef } = props;
@@ -270,6 +273,7 @@ export function DesignBoardFullscreen(props: {
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1">
+                <DesignCodeMenu compact={false} onChoose={props.onCode} />
                 <SharedTooltipTrigger
                   render={
                     <Button

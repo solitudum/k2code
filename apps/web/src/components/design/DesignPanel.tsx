@@ -47,6 +47,8 @@ import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { DesignBoardHoverActions } from "./DesignBoardActions";
 import { DesignBoardFullscreen } from "./DesignBoardFullscreen";
+import { DesignCodeMenu } from "./DesignCodeMenu";
+import { type DesignCodeTarget, designCodeRequest } from "./designCode.logic";
 import { DesignElementActions } from "./DesignElementActions";
 import { DesignFormatBar } from "./DesignFormatBar";
 import {
@@ -403,36 +405,40 @@ function DesignCanvas(props: {
   const zoomBy = (factor: number) =>
     setView(zoomAt(shown, factor, { x: size.width / 2, y: size.height / 2 }));
 
-  const addComment = (comment: string, surface: DesignSurface = "canvas") => {
-    const activeSelection = surface === "fullscreen" ? fullscreenSelection : selection;
-    const activeBoard = surface === "fullscreen" ? fullscreenBoard : selectedBoard;
-    if (activeSelection === null || activeBoard === undefined) return;
+  const attachToComposer = (
+    board: DesignBoard,
+    comment: string,
+    element: DesignSelectedElement | null,
+  ) => {
     const now = new Date().toISOString();
-    const pageUrl = `k2-design:board/${activeBoard.id}`;
-    const pageTitle = `Design board "${activeBoard.title}" (${activeBoard.id})`;
+    const pageUrl = `k2-design:board/${board.id}`;
+    const pageTitle = `Design board "${board.title}" (${board.id})`;
     const annotation: PreviewAnnotationPayload = {
       id: randomUUID(),
       pageUrl,
       pageTitle,
       comment,
-      elements: [
-        {
-          id: activeSelection.element.id,
-          element: {
-            pageUrl,
-            pageTitle,
-            tagName: activeSelection.element.tagName,
-            selector: null,
-            htmlPreview: activeSelection.element.html,
-            componentName: null,
-            source: null,
-            stack: [],
-            styles: "",
-            pickedAt: now,
-          },
-          rect: activeSelection.element.rect,
-        },
-      ],
+      elements:
+        element === null
+          ? []
+          : [
+              {
+                id: element.id,
+                element: {
+                  pageUrl,
+                  pageTitle,
+                  tagName: element.tagName,
+                  selector: null,
+                  htmlPreview: element.html,
+                  componentName: null,
+                  source: null,
+                  stack: [],
+                  styles: "",
+                  pickedAt: now,
+                },
+                rect: element.rect,
+              },
+            ],
       regions: [],
       strokes: [],
       styleChanges: [],
@@ -440,12 +446,41 @@ function DesignCanvas(props: {
       createdAt: now,
     };
     useComposerDraftStore.getState().addPreviewAnnotation(props.composerDraftTarget, annotation);
+  };
+
+  const requestCode = (
+    board: DesignBoard,
+    target: DesignCodeTarget,
+    element: DesignSelectedElement | null,
+  ) => {
+    attachToComposer(
+      board,
+      designCodeRequest(target, element === null ? "board" : "element"),
+      element,
+    );
+    toastManager.add({
+      type: "success",
+      title: gt`Code request added to your message`,
+      description: gt`Send it when you're ready.`,
+    });
+  };
+
+  const addComment = (comment: string, surface: DesignSurface = "canvas") => {
+    const activeSelection = surface === "fullscreen" ? fullscreenSelection : selection;
+    const activeBoard = surface === "fullscreen" ? fullscreenBoard : selectedBoard;
+    if (activeSelection === null || activeBoard === undefined) return;
+    attachToComposer(activeBoard, comment, activeSelection.element);
     postToDesignFrame(frameOf(activeSelection.boardId, surface), {
       type: "select",
       elementId: null,
     });
     if (surface === "fullscreen") setFullscreenSelection(null);
     else setSelection(null);
+  };
+
+  const clearCanvasSelection = (boardId: DesignBoardId) => {
+    postToDesignFrame(frameOf(boardId, "canvas"), { type: "select", elementId: null });
+    setSelection(null);
   };
 
   const cancelFullscreenSelection = () => {
@@ -620,6 +655,7 @@ function DesignCanvas(props: {
                   setFullscreenBoardId(board.id);
                 }}
                 onDelete={() => setDeleting(board)}
+                onCode={(target) => requestCode(board, target, null)}
               />
             </span>
           </div>
@@ -643,13 +679,11 @@ function DesignCanvas(props: {
           top={selectionLayout.comment.top}
           onSubmit={addComment}
           onStyle={(changes) => applyStyle("canvas", changes)}
-          onCancel={() => {
-            postToDesignFrame(frameOf(activeSelection.board.id, "canvas"), {
-              type: "select",
-              elementId: null,
-            });
-            setSelection(null);
+          onCode={(target) => {
+            requestCode(activeSelection.board, target, activeSelection.element);
+            clearCanvasSelection(activeSelection.board.id);
           }}
+          onCancel={() => clearCanvasSelection(activeSelection.board.id)}
         />
       ) : null}
       <div
@@ -740,6 +774,11 @@ function DesignCanvas(props: {
                   fullscreenFocusRef.current?.();
                 }}
                 onStyle={(changes) => applyStyle("fullscreen", changes)}
+                onCode={(target) => {
+                  requestCode(fullscreenBoard, target, fullscreenSelection.element);
+                  cancelFullscreenSelection();
+                  fullscreenFocusRef.current?.();
+                }}
                 onCancel={() => {
                   cancelFullscreenSelection();
                   fullscreenFocusRef.current?.();
@@ -753,6 +792,7 @@ function DesignCanvas(props: {
           }}
           onCancelSelection={cancelFullscreenSelection}
           onSelectParent={() => postToSelection("fullscreen", { type: "parent" })}
+          onCode={(target) => requestCode(fullscreenBoard, target, null)}
           onClose={() => {
             setFullscreenSelection(null);
             setFullscreenBoardId(null);
@@ -920,6 +960,7 @@ function DesignCommentBox(props: {
   readonly top: number;
   readonly onSubmit: (comment: string) => void;
   readonly onStyle: (changes: ReadonlyArray<DesignStyleChange>) => void;
+  readonly onCode: (target: DesignCodeTarget) => void;
   readonly onCancel: () => void;
 }) {
   const gt = useGT();
@@ -957,7 +998,9 @@ function DesignCommentBox(props: {
           }
         }}
       />
-      <div className="flex justify-end gap-1">
+      <div className="flex items-center gap-1">
+        <DesignCodeMenu compact={false} onChoose={props.onCode} />
+        <span className="flex-1" />
         <Button size="xs" variant="ghost" onClick={props.onCancel}>
           {gt`Cancel`}
         </Button>

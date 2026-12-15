@@ -19,6 +19,8 @@ import { Menu, MenuItem, MenuItemDetail, MenuItemLabel, MenuPopup, MenuTrigger }
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { DesignCodeMenu } from "./DesignCodeMenu";
+import type { DesignCodeTarget } from "./designCode.logic";
 import {
   boardExportFileName,
   elementExportFileName,
@@ -189,6 +191,7 @@ export function DesignBoardHoverActions(props: {
   readonly canWrite: boolean;
   readonly onFullscreen: () => void;
   readonly onDelete: () => void;
+  readonly onCode: (target: DesignCodeTarget) => void;
 }) {
   const gt = useGT();
   const { busy, copySupported, copyUnavailableBadge, savePng, copyPng, saveHtml } =
@@ -215,6 +218,7 @@ export function DesignBoardHoverActions(props: {
       >
         <Maximize2Icon />
       </SharedTooltipTrigger>
+      <DesignCodeMenu compact onChoose={props.onCode} />
       <Menu>
         <SharedTooltipTrigger
           render={
