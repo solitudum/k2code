@@ -309,6 +309,7 @@ export const make = Effect.gen(function* () {
       designCodeSync: true,
       fullAuditSettings: true,
       crossReviewLists: true,
+      projectStandards: true,
       threadTeam: true,
       npmReleaseLookup: true,
       voiceTranscription: isSpeechPlatformSupported(hostPlatform, hostArchitecture, hostLibc),

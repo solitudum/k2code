@@ -40,6 +40,7 @@ import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+import { ProjectStandardsSection } from "./ProjectStandardsSection";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 import { useSettingsEnvironmentMenu } from "./components/SettingsEnvironmentFilterHeader";
 import { useSettingsEnvironmentFilter, type SettingsTarget } from "./settings-environment-filter";
@@ -455,6 +456,18 @@ function ProjectOverviewContent(props: {
           />
         );
       })}
+      {props.members.map((member) =>
+        props.environments.some(
+          (target) =>
+            target.environmentId === member.environmentId &&
+            target.serverConfig.environment.capabilities.projectStandards === true,
+        ) ? (
+          <ProjectStandardsSection
+            key={JSON.stringify([member.environmentId, member.id])}
+            member={member}
+          />
+        ) : null,
+      )}
       <SettingsSection title={gt({ context: "section heading for destructive actions" })`Danger`}>
         <SettingsActionRow
           icon="trash"

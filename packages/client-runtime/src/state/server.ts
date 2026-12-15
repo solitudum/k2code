@@ -2198,6 +2198,18 @@ export function createServerEnvironmentAtoms<R, E>(
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
     }),
+    standards: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:standards",
+      tag: WS_METHODS.standardsSubscribe,
+    }),
+    standardsPending: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:standards-pending",
+      tag: WS_METHODS.standardsSubscribePending,
+    }),
+    saveStandards: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:standards-save",
+      tag: WS_METHODS.standardsSave,
+    }),
     crossReviewFalseAlarms: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:cross-review:false-alarms",
       tag: WS_METHODS.crossReviewSubscribeFalseAlarms,

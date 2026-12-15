@@ -3689,6 +3689,37 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               sendIfLive((signal) => client.session.promptAsync(payload, { signal })),
             ).pipe(Effect.asVoid);
           }
+          if (turn.runtimePolicy.standards) {
+            const nativeItemId = `${payload.messageID}:standards`;
+            const now = yield* DateTime.now;
+            yield* emitProviderEvent({
+              type: "turn_item.updated",
+              driver: OPENCODE_PROVIDER,
+              turnItem: {
+                id: idAllocator.derive.turnItemFromProviderItem({
+                  driver: OPENCODE_PROVIDER,
+                  nativeItemId,
+                }),
+                threadId: turn.threadId,
+                runId: turn.runId,
+                nodeId: turn.rootNodeId,
+                providerThreadId: state.providerThread.id,
+                providerTurnId: turn.providerTurnId,
+                nativeItemRef: providerRef(nativeItemId, "weak"),
+                parentItemId: null,
+                ordinal: itemOrdinal(turn, nativeItemId),
+                type: "system_notice",
+                level: "warning",
+                status: "completed",
+                title: "Project rules unavailable",
+                message:
+                  "OpenCode cannot receive project rules with a native command. K2 Code sends them with the next regular prompt.",
+                startedAt: now,
+                completedAt: now,
+                updatedAt: now,
+              },
+            });
+          }
           const receipt = Deferred.makeUnsafe<void>();
           commandReceipts.set(payload.messageID, receipt);
           const controllers =

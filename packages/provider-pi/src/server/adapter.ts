@@ -519,6 +519,17 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
       const extensionPath = yield* provideCacheFs(
         materializePiT3McpExtension(host.paths.providerStatusCacheDir),
       );
+      const standardsFile = yield* fileSystem.makeTempFileScoped({ prefix: "k2-pi-" }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProviderAdapter.ProviderAdapterOpenSessionError({
+              driver: PI_PROVIDER,
+              providerSessionId: input.providerSessionId,
+              cause,
+            }),
+        ),
+      );
+      let standardsDigest: string | undefined;
       const resolvedLaunchArgs = resolvePiLaunchArgs(options.settings.launchArgs);
       if (!resolvedLaunchArgs.ok) {
         return yield* protocolError(resolvedLaunchArgs.message);
@@ -550,7 +561,11 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
           const launch = buildPiRpcLaunch({
             launchArgs: resolvedLaunchArgs.args,
             // PortScanner.AGENT_THREAD_ENV, as a literal because this package cannot reach apps/server.
-            environment: { ...options.environment, T3CODE_THREAD_ID: input.threadId },
+            environment: {
+              ...options.environment,
+              T3CODE_THREAD_ID: input.threadId,
+              T3_PI_STANDARDS_FILE: standardsFile,
+            },
             mcpSession,
             extensionPath,
             sessionPath,
@@ -3572,6 +3587,14 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             const continuation =
               turnInput.message.createdBy === "agent" &&
               turnInput.message.creationSource === "provider";
+            const standards = turnInput.runtimePolicy.standards;
+            const changedStandards = standardsDigest !== standards?.digest;
+            if (changedStandards) {
+              yield* fileSystem
+                .writeFileString(standardsFile, standards?.block ?? "")
+                .pipe(Effect.mapError(() => protocolError("Could not update Pi project rules")));
+              standardsDigest = standards?.digest;
+            }
             if (!continuation) yield* applySelection(turnInput.modelSelection);
             if (turnInput.appThread.title !== appliedSessionName) {
               yield* request({
@@ -3667,6 +3690,14 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                   nativeThreadRef: state.providerThread.nativeThreadRef,
                 };
                 state.activeTurn = activeTurn;
+                if (continuation && changedStandards) {
+                  yield* emitSystemNotice(
+                    activeTurn,
+                    `${providerTurn.id}:standards`,
+                    "Pi already started this continuation. Updated project rules apply on the next prompt.",
+                    "warning",
+                  );
+                }
                 activeTurn.adoptedWake = wake !== null && !continuation;
                 if (compactCommand !== null) {
                   yield* connection.send(compactRpcRecord(compactCommand));

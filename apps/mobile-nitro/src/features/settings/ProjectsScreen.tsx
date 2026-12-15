@@ -33,6 +33,7 @@ import {
   TextBlock,
   ToggleRow,
 } from "./controls.tsx";
+import { ProjectStandardsSection } from "./ProjectStandardsSection.tsx";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection.tsx";
 
 type Navigation = StackNavigationProp<SettingsRoutes & AddProjectRoutes>;
@@ -256,6 +257,16 @@ function ProjectOverview(props: { readonly group: ProjectGroup<EnvironmentProjec
           }
         />
       ))}
+      {members.map((member) =>
+        connected(member) &&
+        presentations.get(member.environmentId)?.serverConfig?.environment.capabilities
+          .projectStandards === true ? (
+          <ProjectStandardsSection
+            key={JSON.stringify([member.environmentId, member.id])}
+            member={member}
+          />
+        ) : null,
+      )}
       <GroupedSection>
         <ConfirmRow
           icon="trash"

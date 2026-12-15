@@ -16,6 +16,8 @@ import {
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
+  StandardsProposal,
+  StandardsRule,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
@@ -36,6 +38,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -217,7 +220,34 @@ const ThreadImportTool = Tool.make("t3_thread_import", {
   // A linked environment's handoff calls this; nothing else is offered it.
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
 
+const StandardsTool = Tool.make("t3_standards", {
+  description:
+    "Get this project's rules. To propose one change for human approval, pass revision from get, value, rationale and optional existing ruleId. Nothing changes until approved.",
+  parameters: Schema.Struct({
+    action: Schema.Literals(["get", "propose"]),
+    revision: Schema.optional(StandardsProposal.fields.revision),
+    ruleId: Schema.optional(StandardsRule.fields.id),
+    value: Schema.optional(StandardsRule.fields.value),
+    enabled: Schema.optional(Schema.Boolean),
+    rationale: Schema.optional(StandardsProposal.fields.rationale),
+  }),
+  success: Schema.Union([
+    Schema.Struct({ revision: Schema.String, rules: Schema.Array(StandardsRule) }),
+    Schema.Struct({ pendingProposalId: Schema.String }),
+  ]),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    Standards.ProjectStandardsService,
+  ],
+})
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
+  .annotate(Tool.Destructive, false);
+
 export const ProjectToolkit = Toolkit.make(
+  StandardsTool,
   ThreadLaunchTool,
   ThreadImportTool,
   ProjectListTool,

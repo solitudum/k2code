@@ -1,4 +1,10 @@
 import {
+  StandardsScope,
+  StandardsSnapshot,
+  StandardsSaveInput,
+  StandardsError,
+} from "./standards.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -568,6 +574,9 @@ export const WS_METHODS = {
   projectsWriteFile: "projects.writeFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
+  standardsSubscribe: "standards.subscribe",
+  standardsSubscribePending: "standards.subscribePending",
+  standardsSave: "standards.save",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
@@ -1883,6 +1892,24 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsStandardsSubscribeRpc = Rpc.make(WS_METHODS.standardsSubscribe, {
+  payload: StandardsScope,
+  success: StandardsSnapshot,
+  stream: true,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsStandardsSubscribePendingRpc = Rpc.make(WS_METHODS.standardsSubscribePending, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: Schema.Boolean,
+  stream: true,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsStandardsSaveRpc = Rpc.make(WS_METHODS.standardsSave, {
+  payload: StandardsSaveInput,
+  success: Schema.Void,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateNewRpc = Rpc.make(WS_METHODS.projectsCreateNew, {
   payload: ProjectCreateNewInput,
   success: ProjectCreateNewResult,
@@ -3077,6 +3104,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,
+  WsStandardsSubscribeRpc,
+  WsStandardsSubscribePendingRpc,
+  WsStandardsSaveRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,

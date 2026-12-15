@@ -1,9 +1,9 @@
 import { defineRule } from "@oxlint/plugins";
 
-const WRITES_MODULE = /(?:^|\/)LayoutCommandApprovalWrites(?:\.ts)?$/u;
+const WRITES_MODULE = /(?:^|\/)(?:LayoutCommand|ProjectStandards)ApprovalWrites(?:\.ts)?$/u;
 
 const message =
-  "Only the client RPC a person's session calls records an approval of a project's worktree layout command (ws.ts). Nothing an agent can reach may import LayoutCommandApprovalWrites: read approvals through LayoutCommandApprovals instead.";
+  "Only client RPCs in ws.ts may record project approvals. Agent tools must use the read or proposal service.";
 
 const importsWrites = (source: unknown) =>
   typeof source === "object" &&
@@ -16,8 +16,7 @@ export default defineRule({
   meta: {
     type: "problem",
     docs: {
-      description:
-        "Keep the module that records worktree layout command approvals out of everything but the client RPC.",
+      description: "Only client RPCs can approve worktree layout commands and project standards.",
     },
   },
   create(context) {

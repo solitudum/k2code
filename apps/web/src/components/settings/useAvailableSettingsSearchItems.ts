@@ -111,6 +111,11 @@ export function useAvailableSettingsSearchItems() {
     hasPeerLinkHost,
     hasFastWorktreeCheckoutEnvironment,
     hasAgentFeedbackEnvironment,
+    hasStandardsEnvironment: environments.some(
+      (environment) =>
+        environment.connection.phase === "connected" &&
+        environment.serverConfig?.environment.capabilities.projectStandards === true,
+    ),
     hasCrossReviewEnvironment,
     hasFullAuditSettingsEnvironment,
     hasTextGeneratorsEnvironment,

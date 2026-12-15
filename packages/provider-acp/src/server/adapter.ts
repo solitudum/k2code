@@ -11918,6 +11918,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               updatedAt: startedAt,
             });
             yield* emitSkippedMcpServersNotice(context);
+            if (
+              turnInput.runtimePolicy.standards &&
+              (isContinuationTurn || turnInput.message.text.trimStart().startsWith("/"))
+            ) {
+              yield* emitNotice(context, {
+                severity: "warning",
+                title:
+                  "This native command or continuation cannot receive new project rules. K2 Code sends them with the next regular prompt.",
+              });
+            }
             if (followsAgentWorkState)
               yield* runtimeCallbackPermit.withPermit(syncNativeChildren(context));
             if (

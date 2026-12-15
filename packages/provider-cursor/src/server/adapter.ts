@@ -3056,7 +3056,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             runtimePolicy: turnInput.runtimePolicy,
           });
           // Resend only on a new/compacted/rewound conversation or when the instructions change.
-          const sendRuntimeInstructions = delivered.runtime !== runtimeInstructions;
+          const sendRuntimeInstructions =
+            delivered.runtime !== runtimeInstructions &&
+            !(turnInput.runtimePolicy.standards && userText.trimStart().startsWith("/"));
           const text = sendRuntimeInstructions
             ? userText.length === 0
               ? runtimeInstructions
@@ -3322,6 +3324,15 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               status: "active",
               updatedAt: startedAt,
             });
+            if (
+              turnInput.runtimePolicy.standards &&
+              (resume !== undefined || turnInput.message.text.trimStart().startsWith("/"))
+            ) {
+              yield* emitNotice(
+                context,
+                "A native command or resumed request may use earlier project rules. K2 Code sends updates with the next regular prompt.",
+              );
+            }
             if (noticeServers.length > 0) {
               yield* emitNotice(context, cursorBlockedMcpServersNotice(noticeServers));
             }
