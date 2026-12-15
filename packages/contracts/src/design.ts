@@ -207,5 +207,11 @@ export const DesignBridgeMessage = Schema.Union([
     clientX: FiniteNumber,
     clientY: FiniteNumber,
   }),
+  Schema.Struct({
+    ...bridgeBase,
+    type: Schema.Literal("size"),
+    width: FiniteNumber.check(Schema.isGreaterThanOrEqualTo(0)),
+    height: FiniteNumber.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
 ]);
 export type DesignBridgeMessage = typeof DesignBridgeMessage.Type;

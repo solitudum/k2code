@@ -1,0 +1,158 @@
+import type { DesignBoardId } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  type DesignFrameSize,
+  layoutPreviewBoards,
+  PREVIEW_BOARD_GAP,
+  PREVIEW_HEIGHT_MAX,
+  PREVIEW_HEIGHT_MIN,
+  type PreviewableBoard,
+} from "./designPreview.logic";
+
+const board = (id: string, x: number, y: number, width = 1440, height = 900): PreviewableBoard => ({
+  id: id as DesignBoardId,
+  x,
+  y,
+  width,
+  height,
+});
+
+describe("layoutPreviewBoards", () => {
+  it("lays out all boards left to right in reading order, top-aligned with a fixed gap", () => {
+    const boards = [
+      board("bottom-right", 800, 600, 1440, 900),
+      board("top-right", 600, 100, 1280, 720),
+      board("top-left", 50, 100, 1024, 800),
+      board("bottom-left", 100, 600, 1440, 960),
+    ];
+
+    const result = layoutPreviewBoards({
+      boards,
+      width: 390,
+      scope: "all",
+      selectedBoardId: null,
+      reportedSizes: new Map(),
+    });
+
+    expect(result.map((item) => item.board.id)).toEqual([
+      "top-left",
+      "top-right",
+      "bottom-left",
+      "bottom-right",
+    ]);
+    expect(
+      result.map((item) => ({ x: item.x, y: item.y, width: item.width, height: item.height })),
+    ).toEqual([
+      { x: 0, y: 0, width: 390, height: 800 },
+      { x: 390 + PREVIEW_BOARD_GAP, y: 0, width: 390, height: 720 },
+      { x: (390 + PREVIEW_BOARD_GAP) * 2, y: 0, width: 390, height: 960 },
+      { x: (390 + PREVIEW_BOARD_GAP) * 3, y: 0, width: 390, height: 900 },
+    ]);
+    expect(result.every((item) => item.fixedWidth === false)).toBe(true);
+  });
+
+  it("uses reported heights clamped to 200-8000 and falls back to stored height before a report arrives", () => {
+    const boards = [
+      board("unreported", 0, 0, 1440, 850),
+      board("short", 100, 0, 1440, 900),
+      board("medium", 200, 0, 1440, 900),
+      board("tall", 300, 0, 1440, 900),
+    ];
+    const reportedSizes = new Map<DesignBoardId, DesignFrameSize>([
+      ["short" as DesignBoardId, { width: 390, height: 80 }],
+      ["medium" as DesignBoardId, { width: 390, height: 1_650 }],
+      ["tall" as DesignBoardId, { width: 390, height: 12_000 }],
+    ]);
+
+    const result = layoutPreviewBoards({
+      boards,
+      width: 390,
+      scope: "all",
+      selectedBoardId: null,
+      reportedSizes,
+    });
+
+    expect(result.map((item) => [item.board.id, item.height])).toEqual([
+      ["unreported", 850],
+      ["short", PREVIEW_HEIGHT_MIN],
+      ["medium", 1_650],
+      ["tall", PREVIEW_HEIGHT_MAX],
+    ]);
+  });
+
+  it("flags boards whose reported width exceeds the preview width by more than 1px", () => {
+    const boards = [
+      board("fits", 0, 0),
+      board("within-tolerance", 100, 0),
+      board("overflows", 200, 0),
+      board("unreported", 300, 0),
+    ];
+    const reportedSizes = new Map<DesignBoardId, DesignFrameSize>([
+      ["fits" as DesignBoardId, { width: 390, height: 900 }],
+      ["within-tolerance" as DesignBoardId, { width: 391, height: 900 }],
+      ["overflows" as DesignBoardId, { width: 392, height: 900 }],
+    ]);
+
+    const result = layoutPreviewBoards({
+      boards,
+      width: 390,
+      scope: "all",
+      selectedBoardId: null,
+      reportedSizes,
+    });
+
+    expect(result.map((item) => [item.board.id, item.fixedWidth])).toEqual([
+      ["fits", false],
+      ["within-tolerance", false],
+      ["overflows", true],
+      ["unreported", false],
+    ]);
+  });
+
+  it("lays out only the selected board when scope is selected and falls back to all if none matches", () => {
+    const boards = [board("first", 0, 0), board("second", 400, 0), board("third", 800, 0)];
+
+    const selectedOnly = layoutPreviewBoards({
+      boards,
+      width: 768,
+      scope: "selected",
+      selectedBoardId: "second" as DesignBoardId,
+      reportedSizes: new Map(),
+    });
+    expect(
+      selectedOnly.map((item) => ({ id: item.board.id, x: item.x, y: item.y, width: item.width })),
+    ).toEqual([{ id: "second", x: 0, y: 0, width: 768 }]);
+
+    const missingSelection = layoutPreviewBoards({
+      boards,
+      width: 768,
+      scope: "selected",
+      selectedBoardId: "deleted" as DesignBoardId,
+      reportedSizes: new Map(),
+    });
+    expect(missingSelection.map((item) => item.board.id)).toEqual(["first", "second", "third"]);
+  });
+
+  it("handles an empty board list and custom gap", () => {
+    expect(
+      layoutPreviewBoards({
+        boards: [],
+        width: 1280,
+        scope: "all",
+        selectedBoardId: null,
+        reportedSizes: new Map(),
+      }),
+    ).toEqual([]);
+
+    const spaced = layoutPreviewBoards({
+      boards: [board("a", 0, 0), board("b", 500, 0)],
+      width: 1280,
+      scope: "all",
+      selectedBoardId: null,
+      reportedSizes: new Map(),
+      gap: 120,
+    });
+    expect(spaced.map((item) => item.x)).toEqual([0, 1400]);
+  });
+});
