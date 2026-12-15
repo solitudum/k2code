@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
@@ -16,7 +17,7 @@ import {
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import { Link } from "@tanstack/react-router";
-import { openCrossReviewDialog } from "../../state/crossReview";
+import { canRuleOnCrossReviewAtom, openCrossReviewDialog } from "../../state/crossReview";
 import { useCrossReviewLoops } from "./CrossReviewBanner";
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentMachines } from "../../state/environments";
@@ -360,15 +361,18 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
   const crossReview = parseCrossReviewMessageId(row.message.id);
   const taskTitle = useScheduledTaskTitle(ctx.activeThreadEnvironmentId, scheduledTaskId);
   const loops = useCrossReviewLoops(crossReview === null ? null : ctx.threadRef);
-  const audit =
-    crossReview !== null &&
-    loops?.find((loop) => loop.id === crossReview.loopId)?.config.scope === "project";
+  const canRule = useAtomValue(canRuleOnCrossReviewAtom(ctx.activeThreadEnvironmentId));
+  const loop = crossReview && loops?.find((entry) => entry.id === crossReview.loopId);
+  const audit = loop?.config.scope === "project";
+  const rulings = canRule && crossReview && loop?.rounds[crossReview.round - 1]?.apply?.rulings;
   const label = crossReview === null ? gt`Automation` : audit ? gt`Full audit` : gt`Cross-review`;
   const summary =
     crossReview !== null
       ? crossReview.correction
         ? gt`Round ${{ round: crossReview.round }}: asked the agent again for its decisions`
-        : gt`Round ${{ round: crossReview.round }}: findings for the agent to weigh`
+        : rulings && rulings.length > 0
+          ? gt`Required fixes · ${{ findings: rulings.map((entry) => entry.findingId).join(", ") }}`
+          : gt`Round ${{ round: crossReview.round }}: findings for the agent to weigh`
       : (taskTitle ?? text.trim().split(/\r?\n/, 1)[0] ?? "");
 
   const revertTurnCount = row.revertTurnCount;

@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   IsoDateTime,
   MessageId,
+  NonNegativeInt,
   PositiveInt,
   ProjectId,
   RunId,
@@ -292,6 +293,41 @@ export const CrossReviewFinding = Schema.Struct({
 });
 export type CrossReviewFinding = typeof CrossReviewFinding.Type;
 
+export const CROSS_REVIEW_RULING_NOTE_MAX_LENGTH = 500;
+const RulingNote = Schema.String.check(Schema.isMaxLength(CROSS_REVIEW_RULING_NOTE_MAX_LENGTH));
+const CrossReviewRuling = Schema.Struct({
+  findingId: TrimmedNonEmptyString,
+  note: Schema.optional(RulingNote),
+});
+
+export const CrossReviewFalseAlarm = Schema.Struct({
+  projectId: ProjectId,
+  loopId: CrossReviewLoopId,
+  findingId: TrimmedNonEmptyString,
+  file: Schema.NullOr(Schema.String),
+  line: Schema.NullOr(Schema.Int),
+  severity: CrossReviewSeverity,
+  title: Schema.String,
+  note: Schema.NullOr(RulingNote),
+  createdAt: IsoDateTime,
+});
+export type CrossReviewFalseAlarm = typeof CrossReviewFalseAlarm.Type;
+
+export const CrossReviewTrackRecord = Schema.Struct({
+  modelSelection: ModelSelection,
+  rounds: NonNegativeInt,
+  blocker: NonNegativeInt,
+  major: NonNegativeInt,
+  minor: NonNegativeInt,
+  nit: NonNegativeInt,
+  accepted: NonNegativeInt,
+  rejected: NonNegativeInt,
+  deferred: NonNegativeInt,
+  falseAlarms: NonNegativeInt,
+  signalRate: Schema.NullOr(Schema.Number),
+});
+export type CrossReviewTrackRecord = typeof CrossReviewTrackRecord.Type;
+
 export const CrossReviewDecision = Schema.Struct({
   findingId: TrimmedNonEmptyString,
   decision: CrossReviewDecisionKind,
@@ -320,6 +356,7 @@ export const CrossReviewReview = Schema.Struct({
   verdict: Schema.optional(CrossReviewVerdict),
   summary: Schema.optional(Schema.String),
   findings: Schema.Array(CrossReviewFinding),
+  hiddenFalseAlarms: Schema.optional(NonNegativeInt),
   failure: Schema.optional(Schema.String),
   /** The review file, relative to the workspace, when the loop saves them. */
   file: Schema.optional(Schema.String),
@@ -335,6 +372,7 @@ export const CrossReviewApply = Schema.Struct({
   waitingForLimit: Schema.optional(Schema.Boolean),
   /** Findings the user held back from the implementer at the approval step. */
   excludedFindingIds: Schema.Array(TrimmedNonEmptyString),
+  rulings: Schema.optional(Schema.Array(CrossReviewRuling)),
   note: Schema.optional(Schema.String),
   summary: Schema.optional(Schema.String),
   decisions: Schema.Array(CrossReviewDecision),
@@ -351,6 +389,22 @@ export const CrossReviewRound = Schema.Struct({
   apply: Schema.optional(CrossReviewApply),
 });
 export type CrossReviewRound = typeof CrossReviewRound.Type;
+
+export const crossReviewVerdictsSplit = (round: CrossReviewRound) =>
+  round.reviews.some((review) => review.verdict === "approve") &&
+  round.reviews.some((review) => review.verdict === "changes_requested");
+
+export const crossReviewDisagreementIds = (round: CrossReviewRound) => {
+  const split = crossReviewVerdictsSplit(round);
+  const disputed = new Set(
+    round.apply?.decisions.flatMap(({ findingId, decision }) =>
+      decision === "accepted" ? [] : [findingId],
+    ),
+  );
+  return round.reviews.flatMap((review) =>
+    review.findings.flatMap(({ id }) => (split || disputed.has(id) ? [id] : [])),
+  );
+};
 
 export const CrossReviewPhase = Schema.Literals([
   "waiting_for_thread",
@@ -387,6 +441,7 @@ export const CrossReviewLoop = Schema.Struct({
   endReason: Schema.optional(CrossReviewEndReason),
   endDetail: Schema.optional(Schema.String),
   rounds: Schema.Array(CrossReviewRound),
+  pendingRulings: Schema.optional(Schema.Array(CrossReviewRuling)),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -449,10 +504,21 @@ export type CrossReviewStartInput = typeof CrossReviewStartInput.Type;
 export const CrossReviewStopInput = Schema.Struct({ loopId: CrossReviewLoopId });
 export type CrossReviewStopInput = typeof CrossReviewStopInput.Type;
 
+export const CrossReviewProjectInput = Schema.Struct({ projectId: ProjectId });
+export type CrossReviewProjectInput = typeof CrossReviewProjectInput.Type;
+
+export const CrossReviewRuleInput = Schema.Struct({
+  loopId: CrossReviewLoopId,
+  findingId: TrimmedNonEmptyString,
+  action: Schema.Literals(["false_alarm", "remove_false_alarm", "require_fix", "undo_fix"]),
+  note: Schema.optional(RulingNote),
+});
+export type CrossReviewRuleInput = typeof CrossReviewRuleInput.Type;
+
 export const CrossReviewRespondInput = Schema.Struct({
   loopId: CrossReviewLoopId,
   round: PositiveInt,
-  action: Schema.Literals(["send", "next_round", "finish"]),
+  action: Schema.Literals(["send", "next_round", "finish", "send_rulings"]),
   excludedFindingIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   note: Schema.optional(Schema.String.check(Schema.isMaxLength(4_000))),
 });

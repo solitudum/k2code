@@ -2198,6 +2198,15 @@ export function createServerEnvironmentAtoms<R, E>(
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
     }),
+    crossReviewFalseAlarms: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:cross-review:false-alarms",
+      tag: WS_METHODS.crossReviewSubscribeFalseAlarms,
+    }),
+    crossReviewTrackRecord: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:cross-review:track-record",
+      tag: WS_METHODS.crossReviewTrackRecord,
+      staleTimeMs: 0,
+    }),
     // A thread's cross-review loops, newest last: the list, then each loop as it changes.
     crossReviewLoops: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:cross-review:loops",
@@ -2635,6 +2644,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:cross-review:stop",
       tag: WS_METHODS.crossReviewStop,
       concurrency: crossReviewLoopConcurrency,
+    }),
+    ruleOnCrossReview: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:cross-review:rule",
+      tag: WS_METHODS.crossReviewRule,
     }),
     respondToCrossReview: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:cross-review:respond",

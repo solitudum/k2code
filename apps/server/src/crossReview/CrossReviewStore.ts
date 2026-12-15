@@ -1,4 +1,11 @@
-import { CrossReviewError, CrossReviewLoop, CrossReviewLoopId, ThreadId } from "@t3tools/contracts";
+import {
+  CrossReviewError,
+  CrossReviewLoop,
+  CrossReviewLoopId,
+  ThreadId,
+  type ProjectId,
+  type CrossReviewFalseAlarm,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -38,6 +45,21 @@ export class CrossReviewStore extends Context.Service<
     readonly listThread: (
       threadId: ThreadId,
     ) => Effect.Effect<ReadonlyArray<CrossReviewLoop>, CrossReviewError>;
+    readonly recentProjectLoops: (
+      projectId: ProjectId,
+    ) => Effect.Effect<ReadonlyArray<CrossReviewLoop>, CrossReviewError>;
+    readonly falseAlarms: (
+      projectId: ProjectId,
+      limit?: number,
+    ) => Effect.Effect<ReadonlyArray<CrossReviewFalseAlarm>, CrossReviewError>;
+    readonly markFalseAlarm: (
+      alarm: CrossReviewFalseAlarm,
+      detail: string,
+    ) => Effect.Effect<void, CrossReviewError>;
+    readonly removeFalseAlarm: (
+      loopId: CrossReviewLoopId,
+      findingId: string,
+    ) => Effect.Effect<void, CrossReviewError>;
     readonly listActive: () => Effect.Effect<ReadonlyArray<CrossReviewLoop>, CrossReviewError>;
   }
 >()("t3/crossReview/CrossReviewStore") {}
@@ -56,6 +78,25 @@ const make = Effect.gen(function* () {
   )`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_cross_review_loops_thread
     ON k2_cross_review_loops (thread_id, created_at)`;
+
+  yield* sql`CREATE INDEX IF NOT EXISTS k2_cross_review_loops_project
+    ON k2_cross_review_loops (json_extract(payload_json, '$.projectId'), created_at, loop_id)
+    WHERE json_valid(payload_json)`;
+  yield* sql`CREATE TABLE IF NOT EXISTS k2_cross_review_false_alarms (
+    project_id TEXT NOT NULL,
+    loop_id TEXT NOT NULL,
+    finding_id TEXT NOT NULL,
+    file TEXT,
+    line INTEGER,
+    severity TEXT NOT NULL,
+    title TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    note TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (loop_id, finding_id)
+  )`;
+  yield* sql`CREATE INDEX IF NOT EXISTS k2_cross_review_alarms_project
+    ON k2_cross_review_false_alarms (project_id, created_at)`;
 
   // A row this build cannot read is left alone and skipped, never rewritten.
   const decodeRows = (rows: ReadonlyArray<LoopRow>) =>
@@ -100,6 +141,37 @@ const make = Effect.gen(function* () {
         Effect.mapError(storeError("Could not read the thread's cross-review loops")),
       );
       return yield* decodeRows(rows);
+    }),
+    recentProjectLoops: Effect.fn("CrossReviewStore.recentProjectLoops")(function* (projectId) {
+      const rows = yield* sql<LoopRow>`SELECT loop_id, payload_json FROM k2_cross_review_loops
+        WHERE json_valid(payload_json) AND json_extract(payload_json, '$.projectId') = ${projectId}
+        ORDER BY created_at DESC, loop_id DESC LIMIT 200`.pipe(
+        Effect.mapError(storeError("Could not read the project's cross-review loops")),
+      );
+      return yield* decodeRows(rows);
+    }),
+    falseAlarms: Effect.fn("CrossReviewStore.falseAlarms")(function* (projectId, limit = -1) {
+      return yield* sql<CrossReviewFalseAlarm>`SELECT project_id AS projectId, loop_id AS loopId,
+        finding_id AS findingId, file, line, severity, title, note, created_at AS createdAt
+        FROM k2_cross_review_false_alarms WHERE project_id = ${projectId}
+        ORDER BY created_at DESC, rowid DESC LIMIT ${limit}`.pipe(
+        Effect.mapError(storeError("Could not read the project's false alarms")),
+      );
+    }),
+    markFalseAlarm: Effect.fn("CrossReviewStore.markFalseAlarm")(function* (alarm, detail) {
+      yield* sql`INSERT INTO k2_cross_review_false_alarms
+        (project_id, loop_id, finding_id, file, line, severity, title, detail, note, created_at)
+        VALUES (${alarm.projectId}, ${alarm.loopId}, ${alarm.findingId}, ${alarm.file}, ${alarm.line},
+          ${alarm.severity}, ${alarm.title}, ${detail}, ${alarm.note}, ${alarm.createdAt})
+        ON CONFLICT (loop_id, finding_id) DO NOTHING`.pipe(
+        Effect.mapError(storeError("Could not save the false alarm")),
+      );
+    }),
+    removeFalseAlarm: Effect.fn("CrossReviewStore.removeFalseAlarm")(function* (loopId, findingId) {
+      yield* sql`DELETE FROM k2_cross_review_false_alarms
+        WHERE loop_id = ${loopId} AND finding_id = ${findingId}`.pipe(
+        Effect.mapError(storeError("Could not remove the false alarm")),
+      );
     }),
     listActive: Effect.fn("CrossReviewStore.listActive")(function* () {
       const rows = yield* sql<LoopRow>`SELECT loop_id, payload_json FROM k2_cross_review_loops

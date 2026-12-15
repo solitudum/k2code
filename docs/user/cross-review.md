@@ -14,6 +14,8 @@ The start dialog sets up one cross-review:
 - **Rounds**: 1 to 5, or **Until reviewers find nothing new** (at most 10 rounds).
 - **Ask before each step**: Pause when reviews come in and after each round.
 
+On web and desktop, expand **Track record** under **Reviewers** to compare models and accounts across this project's last 200 reviews and audits. The signal rate is the share of decided findings the agent accepted. Each finding counts once, using its latest decision or your false-alarm ruling. Findings with no decision stay out of the rate.
+
 A cross-review starts when the agent finishes its current turn. Reviewers run in side chats; **Open review thread** in the details shows what a reviewer did.
 
 ## Save your default reviewers
@@ -32,12 +34,21 @@ A bar above the composer shows where the cross-review stands. **Details** opens 
 
 With **Ask before each step** on:
 
-- **When reviews come in**: Choose **Choose findings** to untick findings you don't want fixed and add a note for the agent, then send them. **Send all** sends every finding; **Finish** ends the cross-review without sending.
+- **When reviews come in**: Choose **Choose findings** to untick findings you don't want fixed and add a note for the agent, then send them. **Send all** includes every finding except those you marked as false alarms. **Finish** ends the cross-review without sending.
 - **After each round**: **Review again** starts the next round on what changed since the last one; **Finish** ends it.
 
 **Stop** ends a running cross-review and stops its reviewers. Your own messages can still be sent while one runs; it waits for the agent to finish before the next step.
 
 **Copy as Markdown** in the details copies the whole cross-review, ready to paste into a pull request or an issue.
+
+## Resolve disagreements
+
+On web or desktop, open **Details** and select **Disagreements** to compare a finding with the agent's reason for rejecting or deferring it. This view also includes rounds where some reviewers approved and others requested changes.
+
+- **Side with reviewer** requires the agent to fix the finding on its next pass. Add an optional note before you choose a side. You can **Undo** until the findings go to the agent. If the review has ended, choose **Send rulings** to start one follow-up turn in the same thread.
+- **Side with implementer** marks the finding as a false alarm. You can also expand any finding and choose **Mark false alarm**.
+
+Future reviews and full audits in the project tell reviewers about recent false alarms and hide matching file and title pairs even if the line moved. Your note goes to reviewers. To allow a finding again, open **Project false alarms** in the review dialog or the project's **Settings → Chat** and choose **Remove**. Removing an entry affects future reports.
 
 ## Full audit
 

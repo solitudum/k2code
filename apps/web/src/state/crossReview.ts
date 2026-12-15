@@ -127,3 +127,21 @@ export async function startCrossReview(
   }
   return false;
 }
+
+export const canRuleOnCrossReviewAtom = Atom.family((environmentId: EnvironmentId | null) =>
+  Atom.make(
+    (get) =>
+      environmentId !== null &&
+      get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
+        .crossReviewRulings === true &&
+      get(serverEnvironment.ruleOnCrossReview.permissionAtom(environmentId)),
+  ).pipe(Atom.withLabel(`cross-review:rulings:${environmentId}`)),
+);
+
+export const hasCrossReviewTrackRecordAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(environmentPresentations.serverConfigsAtom).get(environmentId)?.environment.capabilities
+        .crossReviewTrackRecord === true,
+  ).pipe(Atom.withLabel(`cross-review:track-record:${environmentId}`)),
+);

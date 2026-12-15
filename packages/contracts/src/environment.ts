@@ -265,6 +265,10 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Saves a full audit's choices apart from a cross-review's. Older servers share one set. */
   fullAuditSettings: Schema.optionalKey(Schema.Boolean),
   crossReviewLists: Schema.optionalKey(Schema.Boolean),
+  /** Remembers project false alarms and sends user rulings to the implementer. */
+  crossReviewRulings: Schema.optionalKey(Schema.Boolean),
+  /** Reports reviewer track records for a project on request. */
+  crossReviewTrackRecord: Schema.optionalKey(Schema.Boolean),
   /** Keeps a thread's team and tells its agent to lead it. Older servers drop the team. */
   threadTeam: Schema.optionalKey(Schema.Boolean),
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */

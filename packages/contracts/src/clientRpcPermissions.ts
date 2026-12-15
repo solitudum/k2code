@@ -97,6 +97,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Each starts or steers agent turns in the thread and in its reviewers' threads.
   [WS_METHODS.crossReviewStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewStop]: AuthOrchestrationOperateScope,
+  [WS_METHODS.crossReviewRule]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewRespond]: AuthOrchestrationOperateScope,
   [WS_METHODS.designEditText]: AuthOrchestrationOperateScope,
   [WS_METHODS.designMoveBoard]: AuthOrchestrationOperateScope,

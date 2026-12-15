@@ -2,7 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import {
   type CrossReviewDecision,
   type CrossReviewFinding,
+  type CrossReviewLoop,
   type CrossReviewLoopConfig,
+  CrossReviewLoopId,
+  MessageId,
+  ProjectId,
+  ThreadId,
   type CrossReviewMaxRounds,
   type CrossReviewReport,
   type CrossReviewReview,
@@ -15,7 +20,14 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { checkOutput } from "../orchestration-v2/runOutput.ts";
-import { afterApply, afterReviews, assignFindingIds } from "./crossReviewLogic.ts";
+import {
+  afterApply,
+  afterReviews,
+  assignFindingIds,
+  filterFalseAlarms,
+  reviewerTrackRecords,
+  sentFindings,
+} from "./crossReviewLogic.ts";
 import { applyOutput, failedSubmission, reviewOutput } from "./crossReviewOutput.ts";
 
 const modelSelection = { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6-luna" };
@@ -183,5 +195,140 @@ describe("assignFindingIds", () => {
     );
     expect(ids).toHaveLength(40);
     expect(ids[0]).toMatchObject({ id: "C1", severity: "blocker", title: "data loss" });
+  });
+});
+
+const createdAt = "2026-04-10T00:00:00.000Z";
+const projectId = ProjectId.make("project");
+const savedLoop = (id: string): CrossReviewLoop => ({
+  id: CrossReviewLoopId.make(id),
+  projectId,
+  threadId: ThreadId.make("thread"),
+  createdAt,
+  updatedAt: createdAt,
+  config: {
+    reviewers: [modelSelection],
+    maxRounds: 1,
+    askEachStep: true,
+    files: "off",
+    folder: "reviews",
+    scope: "changes",
+  },
+  implementer: { label: "Lead", modelSelection },
+  phase: "finished",
+  rounds: [
+    {
+      number: 1,
+      startedAt: createdAt,
+      reviews: [review("completed", 2)],
+      apply: {
+        messageId: MessageId.make(id),
+        runId: null,
+        status: "completed",
+        excludedFindingIds: ["C2"],
+        decisions: [decision("rejected")],
+      },
+    },
+  ],
+});
+
+describe("cross-review rulings", () => {
+  it("matches moved lines and equivalent paths and titles without suppressing another file or problem", () => {
+    const alarm = {
+      projectId,
+      loopId: CrossReviewLoopId.make("earlier"),
+      findingId: "C1",
+      createdAt,
+      title: " Missing   guard! ",
+      file: "./src/Auth.ts",
+      line: 1,
+      severity: "minor" as const,
+      note: null,
+    };
+    const similar = {
+      ...finding("new"),
+      title: "‘MISSING guard.’",
+      file: "src\\auth.ts",
+      line: 52,
+    };
+    const other = [
+      { ...similar, file: "src/new.ts" },
+      { ...similar, title: "Missing session guard" },
+    ];
+    const result = filterFalseAlarms(
+      { verdict: "changes_requested", summary: "", findings: [similar, ...other] },
+      [alarm],
+    );
+    expect(result.hidden).toBe(1);
+    expect(result.report.findings).toEqual(other);
+  });
+
+  it("counts a finding once with its latest outcome, across repeated ids, models and accounts", () => {
+    const first = savedLoop("first");
+    const second = savedLoop("second");
+    const round = second.rounds[0]!;
+    const applied = round.apply!;
+    const followUp = {
+      number: 2,
+      startedAt: createdAt,
+      reviews: [],
+      apply: {
+        ...applied,
+        excludedFindingIds: [],
+        rulings: [{ findingId: "C1", note: "Fix this" }],
+        decisions: [decision("accepted")],
+      },
+    };
+    const loop = {
+      ...second,
+      rounds: [
+        {
+          ...round,
+          reviews: [
+            {
+              ...review("completed", 3),
+              findings: [
+                finding("C1"),
+                { ...finding("C2"), severity: "major" as const },
+                finding("C3"),
+              ],
+            },
+            {
+              ...review("completed", 0),
+              modelSelection: { ...modelSelection, instanceId: ProviderInstanceId.make("other") },
+            },
+            { ...review("completed", 0), modelSelection: { ...modelSelection, model: "other" } },
+            review("failed", 0),
+          ],
+          apply: {
+            ...applied,
+            excludedFindingIds: [],
+            decisions: [
+              decision("rejected"),
+              { ...decision("deferred"), findingId: "C2" },
+              { ...decision("rejected"), findingId: "C3" },
+            ],
+          },
+        },
+        followUp,
+      ],
+    };
+    expect(sentFindings(loop, followUp).map(({ finding }) => finding.id)).toEqual(["C1"]);
+    const records = reviewerTrackRecords([loop, first], [{ loopId: first.id, findingId: "C1" }]);
+    expect(records).toHaveLength(3);
+    expect(records[0]).toEqual({
+      modelSelection,
+      rounds: 2,
+      blocker: 0,
+      major: 1,
+      minor: 4,
+      nit: 0,
+      accepted: 1,
+      rejected: 1,
+      deferred: 1,
+      falseAlarms: 1,
+      signalRate: 0.25,
+    });
+    expect(records.slice(1).map((entry) => entry.signalRate)).toEqual([null, null]);
   });
 });
