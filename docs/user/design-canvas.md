@@ -14,17 +14,19 @@ A one-off chart or diagram still appears in the reply as a [visual reply](./html
 - **Pan and zoom**: drag the empty canvas, scroll, or pinch. The buttons in the corner zoom and fit every board.
 - **Move a board**: drag its title. Boards snap to align with nearby boards and keep a gap between them so they do not overlap.
 - **Tidy up**: select **Tidy up** in the bottom-right corner to arrange every board into neat, non-overlapping rows.
-- **Retype text**: double-click a heading, paragraph or button label, type, and press `Enter`. `Esc` cancels. Only an element that holds just text can be retyped; ask the agent for anything else.
-- **Comment**: click an element and write what should change. **Add to message** puts the comment in the composer, tied to that element, so you can collect several before you send them.
-- **Copy or save an element**: click an element, then use the two buttons next to it to copy its image or save it as a PNG. Only that element is exported.
+- **Select**: click an element. `Shift+Enter` or the arrow button next to it selects the element that encloses it, and `Enter` steps into its first child. `Alt`/`Option`-click selects the element under the one you clicked, and repeating it walks down everything stacked there, such as text under a decorative overlay.
+- **Retype text**: double-click a heading, paragraph or button label, or select it and press `Enter`, then type and press `Enter`. `Esc` cancels. Only an element that holds just text can be retyped; ask the agent for anything else.
+- **Format**: the card under a selected element makes it bold, italic or underlined, aligns it, steps its text size, and sets its text or fill color. **Use the board's color** removes your color again. `Cmd`/`Ctrl+Z` undoes your text and format changes, and `Shift+Cmd+Z` or `Ctrl+Y` redoes them, until the board reloads.
+- **Comment**: select an element and write what should change in the same card. **Add to message** puts the comment in the composer, tied to that element, so you can collect several before you send them.
+- **Copy or save an element**: click an element, then use the buttons next to it to copy its image or save it as a PNG. Only that element is exported.
 - **Download, copy or delete**: hover a board's title. Open the image menu to save the board as a PNG or copy it to the clipboard, or use the HTML button to download the board with its shared styles and icons. Deleting asks first and cannot be undone, but the agent can draw the board again.
 - **Full screen**: hover a board's title and choose **Full screen** to view it scaled to the window. Use the header buttons or `←`/`→` to move between boards, save or copy a PNG, and keep retyping text, commenting or copying an element's image as on the canvas. Press `Esc` to close and return to the canvas as you left it.
 
-If the agent changes a board while you retype its text, your edit is refused with **Text not saved** and the board reloads with the agent's version.
+If the agent changes a board while you retype or format it, your edit is refused with **Text not saved** or **Style not saved** and the board reloads with the agent's version.
 
 ## Limits
 
 - Boards use static HTML, CSS and SVG. Changes to shared styles and icons apply to every board on the canvas. Scripts do not run, and images must be `https` or `data:` URLs.
 - Exported PNG images render with system fonts and inline remote images when the host allows cross-origin access; remote images that block cross-origin loading can be missing from an exported image on the web.
 - Each thread has its own canvas. Forking a thread, rolling it back or moving it to another environment leaves the canvas where it was. Deleting the thread deletes its canvas.
-- On mobile, `/design` also asks the agent to draw on the canvas, and the paintbrush button in a thread's header opens its boards once it has some. Tap a board to see it alone and pinch to zoom. Moving, retyping, commenting and copying an element's image are only on web and desktop.
+- On mobile, `/design` also asks the agent to draw on the canvas, and the paintbrush button in a thread's header opens its boards once it has some. Tap a board to see it alone and pinch to zoom. Moving, retyping, formatting, commenting and copying an element's image are only on web and desktop.

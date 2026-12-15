@@ -238,7 +238,7 @@ describe("layoutDesignSelectionOverlays", () => {
       viewport: { width: 600, height: 700 },
       hasCommentBox: true,
     });
-    expect(layout.actions).toEqual({ left: 164, top: 164 });
+    expect(layout.actions).toEqual({ left: 138, top: 164 });
     expect(layout.comment).toEqual({ left: 120, top: 248 });
     assertNoOverlap(layout);
   });
@@ -249,7 +249,7 @@ describe("layoutDesignSelectionOverlays", () => {
       viewport: { width: 600, height: 700 },
       hasCommentBox: true,
     });
-    expect(layout.actions).toEqual({ left: 64, top: 50 });
+    expect(layout.actions).toEqual({ left: 38, top: 50 });
     expect(layout.comment).toEqual({ left: 40, top: 86 });
     assertNoOverlap(layout);
   });
@@ -260,7 +260,7 @@ describe("layoutDesignSelectionOverlays", () => {
       viewport: { width: 800, height: 700 },
       hasCommentBox: true,
     });
-    expect(layout.actions).toEqual({ left: 484, top: 66 });
+    expect(layout.actions).toEqual({ left: 458, top: 66 });
     expect(layout.comment).toEqual({ left: 40, top: 68 });
     assertNoOverlap(layout);
   });
@@ -271,7 +271,7 @@ describe("layoutDesignSelectionOverlays", () => {
       viewport: { width: 600, height: 700 },
       hasCommentBox: false,
     });
-    expect(layout.actions).toEqual({ left: 64, top: 50 });
+    expect(layout.actions).toEqual({ left: 38, top: 50 });
     expect(layout.comment).toBeNull();
   });
 

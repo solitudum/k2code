@@ -30,6 +30,35 @@ const makeTestLayer = () => {
   return Layer.merge(storeLayer, serviceLayer);
 };
 
+describe("DesignService edits", () => {
+  it.effect(
+    "refuses a stale style edit after the text changes and accepts it at the new revision",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const board = yield* design.write({
+          threadId,
+          title: "Heading",
+          html: "<h1>Old</h1>",
+          width: 400,
+          height: 300,
+        });
+        const target = { threadId, boardId: board.id, revision: board.revision, elementId: "0" };
+        const updated = yield* design.editText({ ...target, text: "New" });
+        const changes = [{ property: "font-style", value: "italic" }] as const;
+
+        const stale = yield* Effect.flip(design.editStyle({ ...target, changes }));
+        expect(stale.problem).toBe("The board changed before your edit was saved.");
+
+        const styled = yield* design.editStyle({ ...target, revision: updated.revision, changes });
+        expect(styled.revision).toBe(updated.revision + 1);
+        expect((yield* design.read(threadId, board.id)).html).toBe(
+          '<h1 style="font-style: italic">New</h1>',
+        );
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
+});
+
 describe("DesignService", () => {
   it.effect("copies the latest board with ordered edits and leaves the original untouched", () =>
     Effect.gen(function* () {

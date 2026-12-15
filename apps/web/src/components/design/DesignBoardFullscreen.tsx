@@ -50,6 +50,7 @@ export function DesignBoardFullscreen(props: {
   readonly commentBox: ReactNode;
   readonly onSelectBoard: (boardId: DesignBoardId) => void;
   readonly onCancelSelection: () => void;
+  readonly onSelectParent: () => void;
   readonly onClose: () => void;
 }) {
   const { board, boards, frames, zoomRef, focusRef } = props;
@@ -350,6 +351,7 @@ export function DesignBoardFullscreen(props: {
                   element={activeSelection.element}
                   left={selectionLayout.actions.left}
                   top={selectionLayout.actions.top}
+                  onSelectParent={props.onSelectParent}
                 />
               ) : null}
               {selectionLayout !== null && selectionLayout.comment !== null ? (

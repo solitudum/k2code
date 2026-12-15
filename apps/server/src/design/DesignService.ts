@@ -4,6 +4,7 @@ import {
   DESIGN_BOARDS_PER_THREAD,
   type DesignBoard,
   DesignBoardId,
+  type DesignEditStyleInput,
   type DesignEditTextInput,
   DesignError,
   type DesignMoveBoardInput,
@@ -25,9 +26,11 @@ import * as Stream from "effect/Stream";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import {
   boardContentSecurityPolicy,
+  replaceElementStyle,
   replaceElementText,
   serveBoard,
   sharedDesignProblem,
+  type TextEditResult,
 } from "./designHtml.ts";
 import * as DesignStore from "./DesignStore.ts";
 
@@ -90,6 +93,7 @@ export interface DesignServiceShape {
   /** Replaces snippets of a board's HTML, each found exactly once, at `baseRevision`. */
   readonly edit: (input: DesignEditInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly editText: (input: DesignEditTextInput) => Effect.Effect<DesignBoard, DesignError>;
+  readonly editStyle: (input: DesignEditStyleInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly moveBoard: (input: DesignMoveBoardInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly removeBoard: (input: DesignRemoveBoardInput) => Effect.Effect<void, DesignError>;
   /** The canvas copy with the bridge, or a standalone download. */
@@ -323,19 +327,35 @@ const make = Effect.gen(function* () {
     );
   });
 
+  const editElement = (
+    input: DesignEditTextInput | DesignEditStyleInput,
+    replace: (html: string) => TextEditResult,
+  ) =>
+    revise(input.threadId, input.boardId, ({ board, html }) => {
+      if (board.revision !== input.revision) {
+        return Effect.fail(
+          new DesignError({ problem: "The board changed before your edit was saved." }),
+        );
+      }
+      const result = replace(html);
+      return result.ok
+        ? Effect.succeed(result.source)
+        : Effect.fail(new DesignError({ problem: result.problem }));
+    });
+
   const editText: DesignServiceShape["editText"] = Effect.fn("DesignService.editText")(
     function* (input) {
-      return yield* revise(input.threadId, input.boardId, ({ board, html }) => {
-        if (board.revision !== input.revision) {
-          return Effect.fail(
-            new DesignError({ problem: "The board changed before your edit was saved." }),
-          );
-        }
-        const result = replaceElementText(html, input.elementId, input.text);
-        return result.ok
-          ? Effect.succeed(result.source)
-          : Effect.fail(new DesignError({ problem: result.problem }));
-      });
+      return yield* editElement(input, (html) =>
+        replaceElementText(html, input.elementId, input.text),
+      );
+    },
+  );
+
+  const editStyle: DesignServiceShape["editStyle"] = Effect.fn("DesignService.editStyle")(
+    function* (input) {
+      return yield* editElement(input, (html) =>
+        replaceElementStyle(html, input.elementId, input.changes),
+      );
     },
   );
 
@@ -417,6 +437,7 @@ const make = Effect.gen(function* () {
     write,
     edit,
     editText,
+    editStyle,
     moveBoard,
     removeBoard,
     serve,
