@@ -273,6 +273,7 @@ function DesignStyles(props: {
   const draft = drafts.get(set.name) ?? { baseRevision: set.revision, css: set.css, svg: set.svg };
   const stale = draft.baseRevision !== set.revision;
   const dirty = drafts.has(set.name);
+  const readOnly = !props.canWrite || saving;
   const boardCount = set.boardIds.length;
 
   const updateDraft = (change: (current: StyleDraft) => StyleDraft) =>
@@ -416,7 +417,7 @@ function DesignStyles(props: {
               <StyleVariables
                 css={draft.css}
                 savedCss={set.css}
-                readOnly={!props.canWrite}
+                readOnly={readOnly}
                 onChange={(css) => updateDraft((current) => ({ ...current, css }))}
               />
             ) : view === "icons" ? (
@@ -425,7 +426,7 @@ function DesignStyles(props: {
               <StyleCode
                 css={draft.css}
                 svg={draft.svg}
-                readOnly={!props.canWrite}
+                readOnly={readOnly}
                 onChange={(next) => updateDraft((current) => ({ ...current, ...next }))}
               />
             )}
@@ -461,6 +462,7 @@ function StyleVariables(props: {
   readonly onChange: (css: string) => void;
 }) {
   const gt = useGT();
+  const [editing, setEditing] = useState<{ index: number; value: string } | null>(null);
   const variables = cssVariables(props.css).map((variable, index) => ({ variable, index }));
   if (variables.length === 0) {
     return (
@@ -469,10 +471,9 @@ function StyleVariables(props: {
       </p>
     );
   }
-  const change = (entry: { variable: CssVariable; index: number }, value: string) => {
-    const current = cssVariables(props.css)[entry.index];
-    if (current?.name === entry.variable.name) {
-      props.onChange(setCssVariable(props.css, current, value));
+  const change = (variable: CssVariable, value: string) => {
+    if (value !== variable.value) {
+      props.onChange(setCssVariable(props.css, variable, value));
     }
   };
   // Grouped by the saved values, so a color being retyped keeps its row and focus.
@@ -497,7 +498,7 @@ function StyleVariables(props: {
           name={entry.variable.name}
           value={entry.variable.value}
           readOnly={props.readOnly}
-          onChange={(value) => change(entry, value)}
+          onChange={(value) => change(entry.variable, value)}
         />
       ) : (
         <span className="block size-6 rounded-md border border-foreground/20 border-dashed" />
@@ -506,10 +507,15 @@ function StyleVariables(props: {
       <Input
         size="compact"
         aria-label={entry.variable.name}
-        value={entry.variable.value}
+        value={editing?.index === entry.index ? editing.value : entry.variable.value}
         readOnly={props.readOnly}
         spellCheck={false}
-        onChange={(event) => change(entry, event.target.value)}
+        onChange={(event) => {
+          const value = event.target.value.replace(/[;{}]/g, "");
+          setEditing({ index: entry.index, value });
+          change(entry.variable, value.trim());
+        }}
+        onBlur={() => setEditing(null)}
       />
     </li>
   );

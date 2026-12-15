@@ -12,7 +12,7 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useAssetUrlState } from "../../state/assets";
 import { boardPageHtml, boardSource, LOADED_MESSAGE, scriptValue } from "./designBoardPage";
-import { parseBoardMessage } from "./designComments";
+import { commentNumbers, parseBoardMessage } from "./designComments";
 
 const originOf = (url: string) => /^[a-z][a-z\d+.-]*:\/\/[^/?#]+/i.exec(url)?.[0] ?? "";
 
@@ -65,11 +65,7 @@ export function DesignBoardView({
       webView.current?.injectJavaScript(`window.k2Post?.(${scriptValue(message)}); true;`);
     },
   }));
-  const numbers = new Map(
-    [...(interaction?.comments ?? [])]
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((comment, index) => [comment.id, index + 1]),
-  );
+  const numbers = commentNumbers(interaction?.comments ?? []);
   const pins = interaction?.comments
     .filter((comment) => comment.status === "open")
     .map(({ id, anchor }) => ({ id, number: numbers.get(id) ?? 0, ...anchor }));

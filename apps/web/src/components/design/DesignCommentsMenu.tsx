@@ -22,6 +22,8 @@ export function DesignCommentsMenu(props: {
   readonly onShowPinsChange: (show: boolean) => void;
   readonly onFocus: (comment: DesignComment) => void;
   readonly onSendOpen: (comments: ReadonlyArray<DesignComment>) => void;
+  /** Comments change on other devices without a board changing, so the list reloads when shown. */
+  readonly onOpen: () => void;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -36,7 +38,13 @@ export function DesignCommentsMenu(props: {
     props.boards.find((board) => board.id === comment.boardId)?.title ?? comment.boardId;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) props.onOpen();
+      }}
+    >
       <SharedTooltipTrigger
         render={
           <PopoverTrigger
@@ -50,7 +58,7 @@ export function DesignCommentsMenu(props: {
           <span className="tabular-nums">{openComments.length}</span>
         ) : null}
       </SharedTooltipTrigger>
-      <PopoverPopup side="top" align="end" width="md" padding="none">
+      <PopoverPopup side="top" align="center" width="md" padding="none">
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <span className="me-auto font-medium text-sm">{label}</span>
           <ToggleGroup

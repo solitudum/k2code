@@ -234,7 +234,10 @@ function ColorControl(props: {
                 aria-pressed={props.value === swatch}
                 className="size-7 cursor-pointer rounded-md border border-foreground/20 aria-pressed:ring-2 aria-pressed:ring-ring aria-pressed:ring-inset"
                 style={{ backgroundColor: swatch }}
-                onClick={() => props.onChange(swatch)}
+                onClick={() => {
+                  move(hexToHsv(swatch));
+                  props.onChange(swatch);
+                }}
               />
             ))}
           </div>
@@ -250,7 +253,14 @@ function ColorControl(props: {
             onChange={(h) => move({ ...latest.current, h })}
             onInteractionEnd={commit}
           />
-          <Button size="xs" variant="outline" onClick={() => props.onChange(null)}>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              move(hexToHsv("#000000"));
+              props.onChange(null);
+            }}
+          >
             {gt`Use the board's color`}
           </Button>
         </div>

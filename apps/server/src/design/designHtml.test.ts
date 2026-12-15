@@ -87,6 +87,19 @@ describe("design board HTML", () => {
     });
   });
 
+  it("drops comments instead of splitting or naming declarations with them", () => {
+    expect(
+      replaceElementStyle('<p style="/* a;b */ color: red">hi</p>', "0", [
+        { property: "color", value: "blue" },
+      ]),
+    ).toEqual({ ok: true, source: '<p style="color: blue">hi</p>' });
+    expect(
+      replaceElementStyle("<p style=\"/* note */ color: red; content: '/* kept */'\">hi</p>", "0", [
+        { property: "color", value: null },
+      ]),
+    ).toEqual({ ok: true, source: "<p style=\"content: '/* kept */'\">hi</p>" });
+  });
+
   it("removes only the attribute when its last declaration is cleared", () => {
     const source = '<p class=x style="color: red" lang=en>Hi</p>';
     expect(replaceElementStyle(source, "0", [{ property: "color", value: null }])).toEqual({

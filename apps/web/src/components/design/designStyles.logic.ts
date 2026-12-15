@@ -5,7 +5,7 @@ export interface CssVariable {
   readonly end: number;
 }
 
-const VARIABLE = /(--[\w-]+)\s*:\s*([^;{}]*?)\s*(?=[;}])/g;
+const VARIABLE = /(--[\w-]+)\s*:\s*([^;{}]*?)\s*(?=[;}])/dg;
 const COMMENT = /\/\*[\s\S]*?\*\//g;
 
 /** Every custom property declared in the CSS, in source order, with where its value sits. */
@@ -15,8 +15,8 @@ export function cssVariables(css: string): ReadonlyArray<CssVariable> {
   const variables: CssVariable[] = [];
   for (const match of scanned.matchAll(VARIABLE)) {
     const [, name = "", value = ""] = match;
-    const start = match.index + match[0].length - value.length;
-    variables.push({ name, value, start, end: start + value.length });
+    const [start, end] = match.indices![2]!;
+    variables.push({ name, value, start, end });
   }
   return variables;
 }

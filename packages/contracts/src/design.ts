@@ -14,6 +14,7 @@ const DESIGN_BOARD_MAX_SIZE = 8_000;
 const DESIGN_BOARD_TITLE_MAX_CHARS = 120;
 export const DESIGN_BOARDS_PER_THREAD = 40;
 const DESIGN_TEXT_MAX_CHARS = 10_000;
+export const DESIGN_COMMENT_TEXT_MAX_CHARS = 2_000;
 const DESIGN_CANVAS_EXTENT = 1_000_000;
 
 export const DesignBoardId = TrimmedNonEmptyString.check(
@@ -135,7 +136,7 @@ export const DesignAddCommentInput = Schema.Struct({
   anchor: Schema.Struct({ x: NonNegativeInt, y: NonNegativeInt }),
   elementTag: Schema.NullOr(Schema.String.check(Schema.isLowercased(), Schema.isMaxLength(32))),
   elementText: Schema.String.check(Schema.isMaxLength(200)),
-  text: TrimmedNonEmptyString.check(Schema.isMaxLength(2_000)),
+  text: TrimmedNonEmptyString.check(Schema.isMaxLength(DESIGN_COMMENT_TEXT_MAX_CHARS)),
 });
 export type DesignAddCommentInput = typeof DesignAddCommentInput.Type;
 
@@ -274,6 +275,7 @@ export const DesignBridgeMessage = Schema.Union([
     type: Schema.Literal("size"),
     width: NonNegativeInt,
     height: NonNegativeInt,
+    viewportWidth: NonNegativeInt,
   }),
   Schema.Struct({
     ...bridgeBase,

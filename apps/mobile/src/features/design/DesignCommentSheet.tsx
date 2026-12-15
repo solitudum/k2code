@@ -1,6 +1,7 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import {
+  DESIGN_COMMENT_TEXT_MAX_CHARS,
   DesignAddCommentInput,
   type DesignBoard,
   type DesignComment,
@@ -25,7 +26,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { type EnvironmentQueryView, formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { commentAnchor } from "./designComments";
+import { commentAnchor, commentNumbers } from "./designComments";
 
 export type DesignCommentTarget =
   | { readonly type: "new"; readonly element: DesignSelectedElement; readonly revision: number }
@@ -132,7 +133,7 @@ export function DesignCommentSheet(props: {
                 multiline
                 scrollEnabled
                 editable={!busy}
-                maxLength={2000}
+                maxLength={DESIGN_COMMENT_TEXT_MAX_CHARS}
                 textAlignVertical="top"
                 placeholder={gt`Leave a comment...`}
                 accessibilityLabel={gt({ context: "noun, field label" })`Comment`}
@@ -148,6 +149,7 @@ export function DesignCommentSheet(props: {
   }
 
   const all = comments.data ?? [];
+  const numbers = commentNumbers(all);
   const rows = target.commentId === null ? all : all.filter((item) => item.id === target.commentId);
   const disabled = busy || comments.isPending;
   const toggle = (comment: DesignComment) => {
@@ -203,13 +205,13 @@ export function DesignCommentSheet(props: {
             </Text>
           )
         }
-        renderItem={({ item, index }) => (
+        renderItem={({ item }) => (
           <View className="mb-3 gap-3 rounded-2xl bg-grouped-card p-4">
             <View className="flex-row items-center justify-between gap-2">
               {item.status === "open" ? (
                 <View className="size-7 items-center justify-center rounded-full bg-primary">
                   <Text className="font-t3-bold text-xs text-primary-foreground">
-                    {(target.commentId === null ? index : all.indexOf(item)) + 1}
+                    {numbers.get(item.id)}
                   </Text>
                 </View>
               ) : (

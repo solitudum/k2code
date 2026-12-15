@@ -95,15 +95,24 @@ export const replaceElementText = (
 
 const isStyleChanges = Schema.is(DesignEditStyleInput.fields.changes);
 
+/** The attribute's declarations, without its comments. */
 function* styleDeclarations(style: string) {
-  let start = 0;
+  let declaration = "";
   let depth = 0;
   let quote = "";
   for (let i = 0; i < style.length; i++) {
     const char = style[i];
+    if (!quote && char === "/" && style[i + 1] === "*") {
+      const close = style.indexOf("*/", i + 2);
+      i = close === -1 ? style.length : close + 1;
+      continue;
+    }
     if (char === "\\") {
+      declaration += style.slice(i, i + 2);
       i++;
-    } else if (quote) {
+      continue;
+    }
+    if (quote) {
       if (char === quote) quote = "";
     } else if (char === '"' || char === "'") {
       quote = char;
@@ -112,11 +121,13 @@ function* styleDeclarations(style: string) {
     } else if (char === ")" && depth > 0) {
       depth--;
     } else if (char === ";" && depth === 0) {
-      yield style.slice(start, i);
-      start = i + 1;
+      yield declaration;
+      declaration = "";
+      continue;
     }
+    declaration += char;
   }
-  yield style.slice(start);
+  yield declaration;
 }
 
 export const replaceElementStyle = (
@@ -307,17 +318,21 @@ const bridgeScript = (revision: number) => `(() => {
   let hovered = null, selected = null, editing = null, original = "";
   const undos = [], redos = [];
   const post = (message) => parent.postMessage({ [TAG]: 1, revision, ...message }, "*");
-  let sizePending = false, lastWidth, lastHeight;
+  let sizePending = false, lastWidth, lastHeight, lastViewportWidth, lastViewportHeight;
   const queueSize = () => {
     if (sizePending) return;
     sizePending = true;
     requestAnimationFrame(() => {
       sizePending = false;
-      const { scrollWidth: width, scrollHeight: height } = document.documentElement;
-      if (width === lastWidth && height === lastHeight) return;
+      const { scrollWidth: width, scrollHeight: height, clientWidth: viewportWidth, clientHeight: viewportHeight } = document.documentElement;
+      // The canvas growing this frame to the reported height must not be measured again: 100vh content would grow with it.
+      const grownByCanvas = viewportWidth === lastViewportWidth && viewportHeight !== lastViewportHeight;
+      const unchanged = width === lastWidth && height === lastHeight && viewportWidth === lastViewportWidth;
       lastWidth = width;
       lastHeight = height;
-      post({ type: "size", width, height });
+      lastViewportWidth = viewportWidth;
+      lastViewportHeight = viewportHeight;
+      if (!grownByCanvas && !unchanged) post({ type: "size", width, height, viewportWidth });
     });
   };
   addEventListener("load", () => {
