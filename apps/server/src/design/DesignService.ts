@@ -448,6 +448,7 @@ const make = Effect.gen(function* () {
     if (existing && input.baseRevision !== existing.revision) {
       return yield* staleRevision(existing, input.baseRevision);
     }
+    styleSet ??= existing?.styleSet;
     if (!existing && boards.length >= DESIGN_BOARDS_PER_THREAD) {
       return yield* new DesignError({
         problem: `A canvas holds at most ${DESIGN_BOARDS_PER_THREAD} boards. Replace one instead.`,

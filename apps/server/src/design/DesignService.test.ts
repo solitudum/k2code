@@ -266,6 +266,26 @@ describe("DesignService", () => {
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 
+  it.effect("keeps a replaced board's style set unless the write names another", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      for (const name of ["ledger", "landing"]) {
+        yield* design.saveStyleSet({ threadId, name, css: "", svg: "" });
+      }
+      const input = { threadId, title: "A", html: "<p>A</p>", width: 390, height: 844 };
+      const board = yield* design.write({ ...input, styleSet: "ledger" });
+      const replaced = yield* design.write({ ...input, boardId: board.id, baseRevision: 1 });
+      expect(replaced.styleSet).toBe("ledger");
+      const moved = yield* design.write({
+        ...input,
+        boardId: board.id,
+        baseRevision: 2,
+        styleSet: "landing",
+      });
+      expect(moved.styleSet).toBe("landing");
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
   it.effect("revises and publishes only boards using the changed set, including copies", () =>
     Effect.gen(function* () {
       const design = yield* DesignService.DesignService;
