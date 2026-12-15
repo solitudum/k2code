@@ -38,6 +38,7 @@ import {
   cssVariables,
   iconGalleryDocument,
   isCssColor,
+  isSelfContainedCssValue,
   setCssVariable,
   svgSymbolIds,
 } from "./designStyles.logic";
@@ -382,10 +383,15 @@ function StyleVariables(props: {
         value={editing?.index === entry.index ? editing.value : entry.variable.value}
         readOnly={props.readOnly}
         spellCheck={false}
+        aria-invalid={
+          editing?.index === entry.index && !isSelfContainedCssValue(editing.value)
+            ? true
+            : undefined
+        }
         onChange={(event) => {
-          const value = event.target.value.replace(/[;{}]/g, "");
+          const { value } = event.target;
           setEditing({ index: entry.index, value });
-          change(entry.variable, value.trim());
+          if (isSelfContainedCssValue(value)) change(entry.variable, value.trim());
         }}
         onBlur={() => setEditing(null)}
       />
