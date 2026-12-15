@@ -171,13 +171,13 @@ const isRunning = (status: CrossReviewStepStatus) => status === "starting" || st
 /** Ends whatever step was still under way, as the loop's ending says. */
 const settleSteps = (loop: CrossReviewLoop, status: "stopped" | "failed") => {
   const apply = currentRound(loop)?.apply;
-  const retry = apply?.status !== "completed" ? apply?.rulings : undefined;
+  const retry = apply && isRunning(apply.status) ? apply.rulings : undefined;
   const settled = withRound(loop, (round) => ({
     ...round,
     reviews: round.reviews.map((review) =>
       isRunning(review.status) ? { ...review, status } : review,
     ),
-    ...(apply && apply.status !== "completed"
+    ...(apply && isRunning(apply.status)
       ? {
           apply: {
             ...apply,
