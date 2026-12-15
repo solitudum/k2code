@@ -310,7 +310,7 @@ function DesignStyles(props: {
     if (result._tag === "Success") {
       replace(result.value.set);
       discard();
-      if (canCodeSync && codeSync) {
+      if (canCodeSync && codeSync && nextCss !== previousCss) {
         props.onAttachRequest(
           styleSyncCodeRequest({
             name: result.value.set.name,
