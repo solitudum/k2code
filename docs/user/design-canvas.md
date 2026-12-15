@@ -34,7 +34,7 @@ If the agent changes a board while you retype or format it, your edit is refused
 
 Hover over a board’s title and choose **Compare revisions**, or run **Compare design revisions** in the command palette. On mobile, open the board and tap the clock. Choose any two saved revisions under **Before** and **After**. The previous and current revisions are selected initially. Drag the divider or choose **Side by side** to compare them with their original styles.
 
-With write access, choose **Restore** beside an older revision and confirm. K2 Code adds a new revision, so you can restore the one it replaced. If shared styles have changed, the restored board uses a separate copy to keep other boards unchanged. If someone edits the board while you compare, refresh before restoring.
+With write access, choose **Restore** beside an older revision and confirm. K2 Code adds a new revision, so you can restore the one it replaced. The comparison shows the shared styles each revision used at the time. Restoring brings back the board’s content and uses the latest styles and icons from its earlier style set. If that set is gone or the revision had no set, the board keeps its current set. Other boards stay unchanged. If someone edits the board while you compare, refresh before restoring.
 
 ## Comment on mobile
 

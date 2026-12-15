@@ -119,7 +119,6 @@ export interface SharedDesign {
 
 export interface BoardChange extends StoredBoard {
   readonly origin?: DesignRevisionOrigin;
-  readonly newStyle?: SharedDesign;
 }
 
 type StoredStyleSet = Omit<DesignStyleSet, "boardIds">;
@@ -306,8 +305,9 @@ const make = Effect.gen(function* () {
       const historyColumns = yield* sql<{
         name: string;
       }>`PRAGMA table_info(k2_design_board_revisions)`;
-      const addOrigin = !historyColumns.some(({ name }) => name === "origin");
-      if (addOrigin) yield* sql`ALTER TABLE k2_design_board_revisions ADD COLUMN origin TEXT`;
+      if (!historyColumns.some(({ name }) => name === "origin")) {
+        yield* sql`ALTER TABLE k2_design_board_revisions ADD COLUMN origin TEXT`;
+      }
       yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_time ON k2_design_board_revisions
         (thread_id, board_id, updated_at DESC, snapshot_id DESC)`;
       yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_snapshots ON k2_design_board_revisions
@@ -356,8 +356,7 @@ const make = Effect.gen(function* () {
           ${saveSource};
           ${snapshot};
         END`;
-      yield* sql`DROP TRIGGER IF EXISTS k2_design_board_changed`;
-      yield* sql`CREATE TRIGGER k2_design_board_changed
+      const changed = sql`CREATE TRIGGER k2_design_board_changed
         AFTER UPDATE OF title, style_set, x, y, width, height, html ON k2_design_boards
         WHEN OLD.revision != NEW.revision OR OLD.title IS NOT NEW.title OR OLD.style_set IS NOT NEW.style_set
           OR OLD.x != NEW.x OR OLD.y != NEW.y OR OLD.width != NEW.width OR OLD.height != NEW.height
@@ -366,18 +365,24 @@ const make = Effect.gen(function* () {
           ${saveSource} WHERE OLD.html != NEW.html;
           ${snapshot};
         END`;
-      if (installed.length > 0) {
-        // Older triggers skipped identical replacements even though they advanced the live revision.
-        if (addOrigin)
+      const [trigger] = yield* sql<{ sql: string }>`SELECT sql FROM sqlite_master
+        WHERE type = 'trigger' AND name = 'k2_design_board_changed'`;
+      if (trigger?.sql !== changed.compile()[0]) {
+        yield* sql`DROP TRIGGER IF EXISTS k2_design_board_changed`;
+        yield* changed;
+        // Older triggers skipped identical replacements, including after a downgrade.
+        if (installed.length > 0) {
           yield* snapshotBoards(sql`NOT EXISTS (
-          SELECT 1 FROM k2_design_board_revisions h WHERE h.thread_id = b.thread_id
-            AND h.board_id = b.board_id AND h.revision = b.revision
-        )`);
-        return;
+            SELECT 1 FROM k2_design_board_revisions h WHERE h.thread_id = b.thread_id
+              AND h.board_id = b.board_id AND h.revision = b.revision
+          )`);
+        }
       }
-      yield* sql`INSERT INTO k2_design_board_sources
-        SELECT thread_id, board_id, revision, html FROM k2_design_boards`;
-      yield* snapshotBoards(sql`1`);
+      if (installed.length === 0) {
+        yield* sql`INSERT INTO k2_design_board_sources
+          SELECT thread_id, board_id, revision, html FROM k2_design_boards`;
+        yield* snapshotBoards(sql`1`);
+      }
     }),
   );
 
@@ -403,7 +408,9 @@ const make = Effect.gen(function* () {
     getSnapshot,
     listRevisions: Effect.fn("DesignStore.listRevisions")(function* ({ threadId, boardId }) {
       // Moves create more snapshots of the same revision. Keep the time of the actual edit.
-      const rows = yield* sql<BoardRow & { snapshot_id: number; origin: string | null }>`SELECT *
+      const rows = yield* sql<
+        BoardRow & { snapshot_id: number; style_revision: number | null; origin: string | null }
+      >`SELECT *
         FROM k2_design_board_revisions WHERE snapshot_id IN (
           SELECT MIN(snapshot_id) FROM k2_design_board_revisions
           WHERE thread_id = ${threadId} AND board_id = ${boardId} GROUP BY revision
@@ -416,7 +423,14 @@ const make = Effect.gen(function* () {
           const origin = yield* decodeOrigin(row.origin).pipe(
             Effect.mapError(storeError("Could not read the revision author")),
           );
-          return { ...board, snapshotId: row.snapshot_id, origin };
+          const sharedStylesChanged =
+            row.style_set !== rows[0]?.style_set || row.style_revision !== rows[0]?.style_revision;
+          return {
+            ...board,
+            snapshotId: row.snapshot_id,
+            origin,
+            ...(sharedStylesChanged ? { sharedStylesChanged: true as const } : {}),
+          };
         }),
       );
     }),
@@ -593,10 +607,7 @@ const make = Effect.gen(function* () {
         Effect.mapError(storeError("Could not remove the design comment")),
       );
     }),
-    put: Effect.fn("DesignStore.put")(function* (
-      { board, html, origin, newStyle },
-      resolveComments,
-    ) {
+    put: Effect.fn("DesignStore.put")(function* ({ board, html, origin }, resolveComments) {
       const attribution = yield* encodeOrigin(origin ?? null).pipe(
         Effect.mapError(storeError("Could not save the revision author")),
       );
@@ -612,7 +623,7 @@ const make = Effect.gen(function* () {
           updated_at = excluded.updated_at`.pipe(
         Effect.mapError(storeError("Could not save the design board")),
       );
-      if (!newStyle && !resolveComments?.length) {
+      if (!resolveComments?.length) {
         yield* save;
         return;
       }
@@ -620,12 +631,7 @@ const make = Effect.gen(function* () {
       yield* sql
         .withTransaction(
           Effect.gen(function* () {
-            if (newStyle && board.styleSet) {
-              yield* sql`INSERT INTO k2_design_style_sets (thread_id, name, css, svg, revision, updated_at)
-                VALUES (${board.threadId}, ${board.styleSet}, ${newStyle.css}, ${newStyle.svg}, 1, ${board.updatedAt})`;
-            }
             yield* save;
-            if (ids.length === 0) return;
             const resolved = yield* sql`UPDATE k2_design_comments
             SET status = 'resolved', updated_at = ${board.updatedAt},
               resolved_at = ${board.updatedAt}, resolved_by = 'agent'

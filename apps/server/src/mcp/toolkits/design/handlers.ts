@@ -1,4 +1,5 @@
 import { type DesignBoard, type DesignError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Effect from "effect/Effect";
 
 import * as DesignService from "../../../design/DesignService.ts";
@@ -75,10 +76,12 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
           });
         }
         const target = { threadId, boardId, baseRevision, snapshotId: restoreSnapshotId };
+        // Provider adapters match pending approvals by the full question, even for concurrent retries.
+        const requestId = yield* randomUuidV4;
         const approval = yield* McpClientInput.askApproval({
           key: "design-restore",
           state: `design-restore:${threadId}:${boardId}:${baseRevision}:${restoreSnapshotId}`,
-          message: `Restore revision ${source.revision} of board "${boardId}" as a new revision? Revision ${baseRevision} will stay in history.`,
+          message: `Restore revision ${source.revision} (snapshot ${restoreSnapshotId}) of board "${boardId}" as a new revision? Revision ${baseRevision} will stay in history. The board will use current shared styles. Request ${requestId}.`,
         });
         if (approval !== "accepted") {
           return yield* new OrchestratorMcpFailure({

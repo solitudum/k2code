@@ -302,31 +302,6 @@ const make = Effect.gen(function* () {
     );
   }, writes.withPermits(1));
 
-  const restoredStyles = Effect.fn("DesignService.restoredStyles")(function* (
-    snapshot: DesignStore.StoredBoard & DesignStore.SharedDesign,
-    snapshotId: number,
-  ): Effect.fn.Return<
-    Pick<DesignStore.BoardChange, "newStyle"> & Pick<DesignBoard, "styleSet">,
-    DesignError
-  > {
-    const {
-      board: { threadId, styleSet },
-      css,
-      svg,
-    } = snapshot;
-    if (!styleSet) return {};
-    const current = yield* store.getStyleSet(threadId, styleSet);
-    if (current?.css === css && current.svg === svg) return { styleSet };
-    // Keep other boards on their live styles. A repeat restore can reuse its unmodified copy.
-    const base = `restored-${snapshotId}`;
-    for (let n = 1; ; n++) {
-      const name = n === 1 ? base : `${base}-${n}`;
-      const set = yield* store.getStyleSet(threadId, name);
-      if (!set) return { styleSet: name, newStyle: { css, svg } };
-      if (set.css === css && set.svg === svg) return { styleSet: name };
-    }
-  });
-
   const restoreRevision: DesignServiceShape["restoreRevision"] = Effect.fn(
     "DesignService.restoreRevision",
   )(function* (input, author = { author: "user" }) {
@@ -334,32 +309,39 @@ const make = Effect.gen(function* () {
     return yield* revise(input, ({ board }) =>
       Effect.gen(function* () {
         const snapshot = yield* store.getSnapshot(threadId, boardId, snapshotId);
-        if (!snapshot || snapshot.board.revision >= board.revision) {
+        if (!snapshot) {
           return yield* new DesignError({
-            problem: "This earlier board revision is no longer available.",
+            reason: "snapshot-unavailable",
+            problem: "This design snapshot is no longer available.",
           });
         }
-        const { title, width, height, revision } = snapshot.board;
-        const { styleSet, ...styles } = yield* restoredStyles(snapshot, snapshotId);
+        const { title, width, height, revision, styleSet } = snapshot.board;
+        if (revision >= board.revision) {
+          return yield* new DesignError({
+            problem: "Choose an earlier board revision to restore.",
+          });
+        }
+        const useEarlierSet =
+          styleSet !== undefined &&
+          styleSet !== board.styleSet &&
+          (yield* store.styleSetRevision(threadId, styleSet)) !== undefined;
         const others = (yield* store.listThread(threadId)).filter((other) => other.id !== boardId);
         const position = resolveBoardPosition(
           { x: board.x, y: board.y, width, height },
           others,
           MIN_BOARD_GAP,
         );
-        const { styleSet: _previousStyleSet, ...baseBoard } = board;
         return {
           board: {
-            ...baseBoard,
+            ...board,
             title,
             width,
             height,
-            ...(styleSet === undefined ? {} : { styleSet }),
             ...position,
+            ...(useEarlierSet ? { styleSet } : {}),
           },
           html: snapshot.html,
           origin: { ...author, action: "restore" as const, restoredFrom: revision },
-          ...styles,
         };
       }),
     );

@@ -263,6 +263,10 @@ export function sourceControlInstallHintText(hint: string, resolve: M = mFallbac
   return known === undefined ? hint : resolve(known);
 }
 
+export const designRevisionStylesNote = msg(
+  "Each revision shows its original shared styles. Restoring uses today’s shared styles.",
+);
+
 export function designRevisionLabel(revision: DesignBoardRevision, resolve: M = mFallback) {
   const origin = revision.origin;
   if (!origin) return revision.title;

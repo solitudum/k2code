@@ -168,7 +168,7 @@ describe("Design history", () => {
   );
 
   it.effect(
-    "restores a saved board and its styles without changing its siblings or overwriting a later edit",
+    "restores a board with live shared styles without changing its siblings or overwriting a later edit",
     () =>
       Effect.gen(function* () {
         const design = yield* DesignService.DesignService;
@@ -193,7 +193,9 @@ describe("Design history", () => {
         const history = yield* design.listRevisions(target);
         expect(history.map(({ revision }) => revision)).toEqual([3, 2, 1]);
         expect(history[0]?.origin).toEqual({ author: "agent", turn: 8, action: "shared" });
+        expect(history[0]?.sharedStylesChanged).toBeUndefined();
         expect(history[2]).toMatchObject({
+          sharedStylesChanged: true,
           updatedAt: first.updatedAt,
           origin: { author: "agent", turn: 7, action: "write" },
         });
@@ -221,8 +223,10 @@ describe("Design history", () => {
         expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: restored });
         const source = (yield* design.serve(threadId, first.id, "source"))!.html;
         expect(source).toContain(input.html);
-        expect(source).toContain(style.css);
-        expect(source).toContain('id="star"');
+        expect(restored.styleSet).toBe(style.name);
+        expect(source).toContain("color:blue");
+        expect(source).not.toContain('id="star"');
+        expect((yield* design.listStyleSets({ threadId })).sets).toHaveLength(1);
         expect((yield* design.serve(threadId, other.id, "source"))?.html).toContain("color:blue");
         expect((yield* design.listRevisions(target))[0]?.origin).toEqual({
           author: "user",
@@ -236,7 +240,53 @@ describe("Design history", () => {
         });
         expect(undone).toMatchObject({ revision: 6, styleSet: "mail", width: 320, title: "Sent" });
         expect((yield* design.read(threadId, first.id)).html).toBe("<p>Draft</p>");
+        const next = yield* design.saveStyleSet({ ...style, baseRevision: 2 });
+        expect(next.set.boardIds).toContain(first.id);
       }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("restores the earlier style reference only while that set exists", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const sql = yield* SqlClient.SqlClient;
+      yield* design.saveStyleSet(style);
+      yield* design.saveStyleSet({ ...style, name: "other" });
+      const { id: boardId } = yield* design.write({ ...input, styleSet: style.name });
+      const target = { threadId, boardId };
+      const [first] = yield* design.listRevisions(target);
+      const snapshotId = first!.snapshotId;
+      yield* design.write({ ...input, boardId, baseRevision: 1, styleSet: "other" });
+      const restored = yield* design.restoreRevision({ ...target, baseRevision: 2, snapshotId });
+      expect(restored.styleSet).toBe(style.name);
+      yield* design.write({ ...input, boardId, baseRevision: 3, styleSet: "other" });
+      yield* sql`DELETE FROM k2_design_style_sets WHERE thread_id = ${threadId} AND name = ${style.name}`;
+      const fallback = yield* design.restoreRevision({ ...target, baseRevision: 4, snapshotId });
+      expect(fallback.styleSet).toBe("other");
+      expect((yield* design.listStyleSets({ threadId })).sets.map((set) => set.name)).toEqual([
+        "other",
+      ]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
+  it.effect("reports a trimmed snapshot even when the same revision can still be restored", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const { id: boardId } = yield* design.write(input);
+      const target = { threadId, boardId };
+      yield* design.moveBoard({ ...target, x: 1, y: 0 });
+      yield* design.write({ ...input, boardId, baseRevision: 1, html: "<p>Read</p>" });
+      const [head, old] = yield* design.listRevisions(target);
+      for (let x = 2; x <= 49; x++) yield* design.moveBoard({ ...target, x, y: 0 });
+      const restore = (snapshotId: number) =>
+        design.restoreRevision({ ...target, baseRevision: 2, snapshotId });
+      expect(yield* Effect.flip(restore(old!.snapshotId))).toMatchObject({
+        reason: "snapshot-unavailable",
+      });
+      const [current, surviving] = yield* design.listRevisions(target);
+      expect(current?.snapshotId).toBe(head!.snapshotId);
+      expect(surviving?.revision).toBe(old!.revision);
+      expect((yield* restore(surviving!.snapshotId)).revision).toBe(3);
+    }).pipe(Effect.provide(makeTestLayer())),
   );
 
   it.effect(
@@ -525,6 +575,35 @@ describe("DesignService", () => {
           { x: 42 },
         ]);
       }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+  );
+
+  it.effect("repairs a downgraded history trigger once even with origin already installed", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const { id: boardId } = yield* DesignService.DesignService.use((design) =>
+        design.write({ threadId, title: "Old", html: "<p>Old</p>", width: 400, height: 300 }),
+      ).pipe(Effect.provide(DesignService.layer));
+      yield* sql`DROP TRIGGER k2_design_board_changed`;
+      yield* sql`CREATE TRIGGER k2_design_board_changed AFTER UPDATE OF html ON k2_design_boards
+        WHEN OLD.html != NEW.html BEGIN SELECT 1; END`;
+      yield* sql`UPDATE k2_design_boards SET revision = 2, html = html`;
+      const reload = DesignStore.DesignStore.use((store) =>
+        store.listRevisions({ threadId, boardId }),
+      ).pipe(Effect.provide(DesignStore.layer));
+      const repaired = yield* reload;
+      expect(repaired.map((row) => row.revision)).toEqual([2, 1]);
+      expect(yield* reload).toEqual(repaired);
+      yield* sql`UPDATE k2_design_boards SET revision = 3, html = html`;
+      expect(
+        yield* sql`SELECT revision FROM k2_design_board_revisions ORDER BY snapshot_id`,
+      ).toEqual([{ revision: 1 }, { revision: 2 }, { revision: 3 }]);
+    }).pipe(
+      Effect.provide([
+        SqlitePersistence.layerMemory,
+        Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.empty }),
+        SecureRandom.layerWebCrypto,
+      ]),
+    ),
   );
 
   it.effect("keeps a replaced board's style set unless the write names another", () =>

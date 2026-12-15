@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { designRevisionAuthor, designRevisionLabel } from "@t3tools/client-runtime/contract-labels";
+import {
+  designRevisionAuthor,
+  designRevisionLabel,
+  designRevisionStylesNote,
+} from "@t3tools/client-runtime/contract-labels";
+import { resolveDesignComparison } from "@t3tools/client-runtime/state/server";
 import type { DesignBoard, DesignBoardRevision, EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -26,9 +31,10 @@ export function DesignRevisionSheet(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const { environmentId, board, onClose } = props;
   const paddingBottom = useSheetContentBottomInset();
-  const { data, error, refresh } = useEnvironmentQuery(
+  const { data, error, refresh, isPending } = useEnvironmentQuery(
     serverEnvironment.designRevisions({
       environmentId,
       input: { threadId: board.threadId, boardId: board.id },
@@ -43,10 +49,13 @@ export function DesignRevisionSheet(props: {
   const restore = useAtomCommand(serverEnvironment.restoreDesignRevision, { reportFailure: false });
   const [busy, setBusy] = useState(false);
   const confirm = (revision: DesignBoardRevision) => {
-    if (!canRestore || stale || busy || !current) return;
+    if (!canRestore || stale || busy || !current || isPending) return;
+    const confirmation = gt`This creates a new revision. You can restore the current revision later.`;
     Dialog.confirm({
       title: gt`Restore revision ${{ number: revision.revision }}?`,
-      message: gt`This creates a new revision. You can restore the current revision later.`,
+      message: revision.sharedStylesChanged
+        ? `${confirmation}\n\n${m(designRevisionStylesNote)}`
+        : confirmation,
       confirmText: gt`Restore`,
       onConfirm: async () => {
         setBusy(true);
@@ -84,12 +93,11 @@ export function DesignRevisionSheet(props: {
         {busy || (!data && !error) ? <AppActivityIndicator /> : null}
         {data && current && data[1] ? (
           <CompareRevisions
-            key={current.snapshotId}
+            key={`${current.id}:${current.createdAt}`}
             environmentId={environmentId}
             revisions={data}
             current={current}
-            previous={data[1]}
-            onRestore={canRestore && !stale && !busy ? confirm : undefined}
+            onRestore={canRestore && !stale && !busy && !isPending ? confirm : undefined}
           />
         ) : data ? (
           <View className="gap-3">
@@ -106,12 +114,18 @@ function CompareRevisions(props: {
   readonly environmentId: EnvironmentId;
   readonly revisions: ReadonlyArray<DesignBoardRevision>;
   readonly current: DesignBoardRevision;
-  readonly previous: DesignBoardRevision;
   readonly onRestore: ((revision: DesignBoardRevision) => void) | undefined;
 }) {
   const gt = useGT();
-  const [before, setBefore] = useState(props.previous);
-  const [after, setAfter] = useState(props.current);
+  const m = useMessages();
+  const [beforeRevision, setBeforeRevision] = useState<number>();
+  const [afterRevision, setAfterRevision] = useState<number>();
+  const { before, after } = resolveDesignComparison(
+    props.revisions,
+    props.current,
+    beforeRevision,
+    afterRevision,
+  );
   const [sideBySide, setSideBySide] = useState(false);
   return (
     <>
@@ -120,15 +134,18 @@ function CompareRevisions(props: {
           label={gt`Before`}
           revision={before}
           revisions={props.revisions}
-          onSelect={setBefore}
+          onSelect={setBeforeRevision}
         />
         <RevisionPicker
           label={gt`After`}
           revision={after}
           revisions={props.revisions}
-          onSelect={setAfter}
+          onSelect={setAfterRevision}
         />
       </View>
+      {before.sharedStylesChanged || after.sharedStylesChanged ? (
+        <Text className="text-sm text-foreground-muted">{m(designRevisionStylesNote)}</Text>
+      ) : null}
       <ComparisonStage
         environmentId={props.environmentId}
         before={before}
@@ -183,7 +200,7 @@ function RevisionPicker(props: {
   readonly label: string;
   readonly revision: DesignBoardRevision;
   readonly revisions: ReadonlyArray<DesignBoardRevision>;
-  readonly onSelect: (revision: DesignBoardRevision) => void;
+  readonly onSelect: (revision: number) => void;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -201,7 +218,7 @@ function RevisionPicker(props: {
           const item = props.revisions.find(
             (entry) => String(entry.snapshotId) === nativeEvent.event,
           );
-          if (item) props.onSelect(item);
+          if (item) props.onSelect(item.revision);
         }}
       >
         <View className="min-h-11 flex-row items-center justify-between gap-1 rounded-xl bg-secondary px-3">

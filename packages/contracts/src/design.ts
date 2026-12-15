@@ -154,6 +154,7 @@ export type DesignRevisionOrigin = typeof DesignRevisionOrigin.Type;
 export const DesignBoardRevision = Schema.Struct({
   ...DesignBoardSnapshot.fields,
   origin: Schema.NullOr(DesignRevisionOrigin),
+  sharedStylesChanged: Schema.optional(Schema.Literal(true)),
 });
 export type DesignBoardRevision = typeof DesignBoardRevision.Type;
 
@@ -262,6 +263,7 @@ export type DesignRemoveBoardInput = typeof DesignRemoveBoardInput.Type;
 
 export class DesignError extends Schema.TaggedError<DesignError>()("DesignError", {
   problem: Schema.String,
+  reason: Schema.optional(Schema.Literal("snapshot-unavailable")),
 }) {
   override get message(): string {
     return this.problem;

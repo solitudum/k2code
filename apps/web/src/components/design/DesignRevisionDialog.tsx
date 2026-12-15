@@ -1,5 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { designRevisionAuthor, designRevisionLabel } from "@t3tools/client-runtime/contract-labels";
+import {
+  designRevisionAuthor,
+  designRevisionLabel,
+  designRevisionStylesNote,
+} from "@t3tools/client-runtime/contract-labels";
+import { resolveDesignComparison } from "@t3tools/client-runtime/state/server";
 import type {
   DesignBoard,
   DesignBoardId,
@@ -123,7 +128,7 @@ interface HistoryProps {
 function BoardHistory(props: HistoryProps) {
   const gt = useGT();
   const { environmentId, board } = props;
-  const { data, error, refresh } = useEnvironmentQuery(
+  const { data, error, refresh, isPending } = useEnvironmentQuery(
     serverEnvironment.designRevisions({
       environmentId,
       input: { threadId: board.threadId, boardId: board.id },
@@ -144,7 +149,7 @@ function BoardHistory(props: HistoryProps) {
     );
   return (
     <Comparison
-      key={data[0].snapshotId}
+      refreshing={isPending}
       {...props}
       revisions={data}
       current={data[0]}
@@ -157,23 +162,32 @@ function Comparison(
   props: HistoryProps & {
     readonly revisions: ReadonlyArray<DesignBoardRevision>;
     readonly current: DesignBoardRevision;
+    readonly refreshing: boolean;
     readonly onRefresh: () => void;
   },
 ) {
   const gt = useGT();
-  const { environmentId, board, revisions, current, onRefresh } = props;
+  const m = useMessages();
+  const { environmentId, board, revisions, current, onRefresh, refreshing } = props;
   const canRestore = useAtomValue(
     serverEnvironment.restoreDesignRevision.permissionAtom(environmentId),
   );
   const restore = useAtomCommand(serverEnvironment.restoreDesignRevision, { reportFailure: false });
-  const [before, setBefore] = useState(revisions[1] ?? current);
-  const [after, setAfter] = useState(current);
-  const [target, setTarget] = useState<DesignBoardRevision | null>(null);
+  const [beforeRevision, setBeforeRevision] = useState<number>();
+  const [afterRevision, setAfterRevision] = useState<number>();
+  const { before, after } = resolveDesignComparison(
+    revisions,
+    current,
+    beforeRevision,
+    afterRevision,
+  );
+  const [targetId, setTargetId] = useState<number | null>(null);
+  const target = revisions.find((item) => item.snapshotId === targetId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stale = current.revision !== board.revision || current.createdAt !== board.createdAt;
   const confirm = async () => {
-    if (!target || stale || !canRestore || busy) return;
+    if (!target || stale || !canRestore || busy || refreshing) return;
     setBusy(true);
     const result = await restore({
       environmentId,
@@ -185,11 +199,12 @@ function Comparison(
       },
     });
     setBusy(false);
-    setTarget(null);
+    setTargetId(null);
     if (result._tag === "Success") props.onClose();
     else setError(formatEnvironmentQueryError(result.cause));
   };
-  const requestRestore = canRestore && !stale ? setTarget : undefined;
+  const requestRestore = canRestore && !stale && !refreshing ? setTargetId : undefined;
+  const confirmation = gt`This creates a new revision. You can restore the current revision later.`;
   return (
     <>
       {stale || error ? (
@@ -217,17 +232,20 @@ function Comparison(
               label={gt`Before`}
               revision={before}
               revisions={revisions}
-              onSelect={setBefore}
+              onSelect={setBeforeRevision}
               onRestore={requestRestore}
             />
             <RevisionPicker
               label={gt`After`}
               revision={after}
               revisions={revisions}
-              onSelect={setAfter}
+              onSelect={setAfterRevision}
               onRestore={requestRestore}
             />
           </div>
+          {before.sharedStylesChanged || after.sharedStylesChanged ? (
+            <p className="text-sm text-muted-foreground">{m(designRevisionStylesNote)}</p>
+          ) : null}
           <ComparisonStage
             environmentId={environmentId}
             before={before}
@@ -237,9 +255,9 @@ function Comparison(
         </>
       )}
       <AlertDialog
-        open={target !== null}
+        open={target !== undefined}
         onOpenChange={(open) => {
-          if (!open && !busy) setTarget(null);
+          if (!open && !busy) setTargetId(null);
         }}
       >
         <AlertDialogPopup>
@@ -248,7 +266,9 @@ function Comparison(
             <AlertDialogDescription>
               {stale
                 ? gt`This board changed. Refresh to compare the latest revision.`
-                : gt`This creates a new revision. You can restore the current revision later.`}
+                : target?.sharedStylesChanged
+                  ? `${confirmation} ${m(designRevisionStylesNote)}`
+                  : confirmation}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -256,7 +276,10 @@ function Comparison(
               disabled={busy}
               render={<Button variant="outline" />}
             >{gt`Cancel`}</AlertDialogClose>
-            <Button disabled={!canRestore || stale || busy} onClick={() => void confirm()}>
+            <Button
+              disabled={!canRestore || stale || busy || refreshing}
+              onClick={() => void confirm()}
+            >
               {busy ? <Spinner /> : null}
               {gt`Restore`}
             </Button>
@@ -286,8 +309,8 @@ function RevisionPicker(props: {
   readonly label: string;
   readonly revision: DesignBoardRevision;
   readonly revisions: ReadonlyArray<DesignBoardRevision>;
-  readonly onSelect: (revision: DesignBoardRevision) => void;
-  readonly onRestore: ((revision: DesignBoardRevision) => void) | undefined;
+  readonly onSelect: (revision: number) => void;
+  readonly onRestore: ((snapshotId: number) => void) | undefined;
 }) {
   const gt = useGT();
   const { revision } = props;
@@ -301,7 +324,7 @@ function RevisionPicker(props: {
           </MenuTrigger>
           <MenuPopup width="content" align="start">
             {props.revisions.map((item) => (
-              <MenuItem key={item.snapshotId} onClick={() => props.onSelect(item)}>
+              <MenuItem key={item.snapshotId} onClick={() => props.onSelect(item.revision)}>
                 <div className="max-w-72 py-0.5">
                   <span className="font-medium">{gt`Revision ${{ revision: item.revision }}`}</span>
                   <RevisionDetails revision={item} />
@@ -318,7 +341,7 @@ function RevisionPicker(props: {
                 size="icon-sm"
                 variant="ghost"
                 aria-label={restoreLabel}
-                onClick={() => props.onRestore?.(revision)}
+                onClick={() => props.onRestore?.(revision.snapshotId)}
               />
             }
           >
