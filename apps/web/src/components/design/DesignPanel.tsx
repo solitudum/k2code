@@ -84,6 +84,7 @@ import {
   postToDesignFrame,
 } from "./designExport.logic";
 import { DesignSnapGuides } from "./DesignSnapGuides";
+import { DesignStylesButton } from "./DesignStylesDialog";
 import { useDesignBoardLayout } from "./useDesignBoardLayout";
 
 const ownRevisionKey = (surface: DesignSurface, boardId: DesignBoardId) => `${surface}:${boardId}`;
@@ -767,6 +768,7 @@ function DesignCanvas(props: {
           onFocus={focusComment}
           onSendOpen={sendComments}
         />
+        <DesignStylesButton threadRef={threadRef} boards={placed} canWrite={canWrite} />
         <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
         <Button
           size="icon-xs"
