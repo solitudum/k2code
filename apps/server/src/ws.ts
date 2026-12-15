@@ -3211,6 +3211,7 @@ export const layerWsRpc = (
         [WS_METHODS.designEditStyle]: (input) => design.editStyle(input),
         [WS_METHODS.designListStyleSets]: (input) => design.listStyleSets(input),
         [WS_METHODS.designSaveStyleSet]: (input) => design.saveStyleSet(input),
+        [WS_METHODS.designSetCodeSync]: (input) => design.setCodeSync(input),
         [WS_METHODS.designListComments]: (input) => design.listComments(input),
         [WS_METHODS.designAddComment]: (input) => design.addComment(input),
         [WS_METHODS.designSetCommentStatus]: (input) => design.setCommentStatus(input),

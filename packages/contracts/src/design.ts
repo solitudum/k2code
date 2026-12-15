@@ -77,7 +77,10 @@ export const DesignSaveStyleSetInput = Schema.Struct({
 });
 export type DesignSaveStyleSetInput = typeof DesignSaveStyleSetInput.Type;
 
-export const DesignListStyleSetsResult = Schema.Struct({ sets: Schema.Array(DesignStyleSet) });
+export const DesignListStyleSetsResult = Schema.Struct({
+  sets: Schema.Array(DesignStyleSet),
+  codeSync: Schema.optional(Schema.Boolean),
+});
 export type DesignListStyleSetsResult = typeof DesignListStyleSetsResult.Type;
 
 export const DesignSaveStyleSetResult = Schema.Struct({
@@ -85,6 +88,17 @@ export const DesignSaveStyleSetResult = Schema.Struct({
   boards: Schema.Array(DesignBoard),
 });
 export type DesignSaveStyleSetResult = typeof DesignSaveStyleSetResult.Type;
+
+export const DesignSetCodeSyncInput = Schema.Struct({
+  threadId: ThreadId,
+  enabled: Schema.Boolean,
+});
+export type DesignSetCodeSyncInput = typeof DesignSetCodeSyncInput.Type;
+
+export const DesignSetCodeSyncResult = Schema.Struct({
+  enabled: Schema.Boolean,
+});
+export type DesignSetCodeSyncResult = typeof DesignSetCodeSyncResult.Type;
 
 export const DesignThreadInput = Schema.Struct({ threadId: ThreadId });
 export type DesignThreadInput = typeof DesignThreadInput.Type;

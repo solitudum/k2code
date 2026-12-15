@@ -136,6 +136,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.designEditStyle]: "design",
   [WS_METHODS.designListStyleSets]: "design",
   [WS_METHODS.designSaveStyleSet]: "design",
+  [WS_METHODS.designSetCodeSync]: "design",
   [WS_METHODS.designListComments]: "design",
   [WS_METHODS.designAddComment]: "design",
   [WS_METHODS.designSetCommentStatus]: "design",

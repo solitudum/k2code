@@ -542,4 +542,48 @@ describe("DesignService", () => {
       expect({ x: read.board.x, y: read.board.y }).toEqual({ x: 20, y: 20 });
     }).pipe(Effect.provide(makeTestLayer())),
   );
+
+  it.effect(
+    "defaults code sync off, persists it per thread, includes its note only when on, and deletes it with the thread",
+    () =>
+      Effect.gen(function* () {
+        const design = yield* DesignService.DesignService;
+        const store = yield* DesignStore.DesignStore;
+        const otherId = ThreadId.make("thread:design-code-sync-other");
+        yield* design.saveStyleSet({
+          threadId,
+          name: "brand",
+          css: ":root{--brand:#2563eb}",
+          svg: "",
+        });
+
+        expect(yield* design.getCodeSync(threadId)).toBe(false);
+        expect((yield* design.listStyleSets({ threadId })).codeSync).toBe(false);
+        expect("codeSyncNote" in (yield* design.describeCanvas(threadId))).toBe(false);
+        expect("codeSyncNote" in (yield* design.readStyleSet(threadId, "brand"))).toBe(false);
+
+        expect(yield* design.setCodeSync({ threadId, enabled: true })).toEqual({ enabled: true });
+        expect(yield* design.getCodeSync(threadId)).toBe(true);
+        expect((yield* design.listStyleSets({ threadId })).codeSync).toBe(true);
+        expect((yield* design.describeCanvas(threadId)).codeSyncNote).toBe(
+          DesignService.DESIGN_CODE_SYNC_NOTE,
+        );
+        expect((yield* design.readStyleSet(threadId, "brand")).codeSyncNote).toBe(
+          DesignService.DESIGN_CODE_SYNC_NOTE,
+        );
+
+        expect(yield* design.getCodeSync(otherId)).toBe(false);
+        expect("codeSyncNote" in (yield* design.describeCanvas(otherId))).toBe(false);
+
+        expect(yield* design.setCodeSync({ threadId, enabled: false })).toEqual({ enabled: false });
+        expect(yield* design.getCodeSync(threadId)).toBe(false);
+        expect("codeSyncNote" in (yield* design.describeCanvas(threadId))).toBe(false);
+        expect("codeSyncNote" in (yield* design.readStyleSet(threadId, "brand"))).toBe(false);
+
+        yield* design.setCodeSync({ threadId, enabled: true });
+        yield* store.removeThread(threadId);
+        expect(yield* design.getCodeSync(threadId)).toBe(false);
+        expect("codeSyncNote" in (yield* design.describeCanvas(threadId))).toBe(false);
+      }).pipe(Effect.provide(makeTestLayer())),
+  );
 });

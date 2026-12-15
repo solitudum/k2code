@@ -266,6 +266,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   designComments: Schema.optionalKey(Schema.Boolean),
   /** Lets users read and save a thread's shared style sets. Older servers leave them to the agent. */
   designStyleSetEditing: Schema.optionalKey(Schema.Boolean),
+  /** Keeps a thread's code-sync setting for shared design styles. Older servers ignore code sync. */
+  designCodeSync: Schema.optionalKey(Schema.Boolean),
   /** Saves a full audit's choices apart from a cross-review's. Older servers share one set. */
   fullAuditSettings: Schema.optionalKey(Schema.Boolean),
   crossReviewLists: Schema.optionalKey(Schema.Boolean),

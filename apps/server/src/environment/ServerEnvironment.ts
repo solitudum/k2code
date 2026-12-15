@@ -302,6 +302,7 @@ export const make = Effect.gen(function* () {
       design: true,
       designComments: true,
       designStyleSetEditing: true,
+      designCodeSync: true,
       fullAuditSettings: true,
       crossReviewLists: true,
       threadTeam: true,

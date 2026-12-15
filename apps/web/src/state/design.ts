@@ -6,7 +6,7 @@ import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { serverEnvironment } from "./server";
 
-type DesignCapability = "design" | "designComments" | "designStyleSetEditing";
+type DesignCapability = "design" | "designComments" | "designStyleSetEditing" | "designCodeSync";
 
 const servesAtom = (capability: DesignCapability) =>
   Atom.family((environmentId: EnvironmentId) =>
@@ -21,6 +21,7 @@ const servesAtom = (capability: DesignCapability) =>
 export const canDesignAtom = servesAtom("design");
 export const canPinDesignCommentsAtom = servesAtom("designComments");
 export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
+export const canDesignCodeSyncAtom = servesAtom("designCodeSync");
 
 /** The thread's design boards, oldest first, or null while they load or where there are none to load. */
 export function useDesignBoards(

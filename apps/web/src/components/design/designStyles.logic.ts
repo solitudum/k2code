@@ -25,6 +25,84 @@ export function setCssVariable(css: string, variable: CssVariable, value: string
   return css.slice(0, variable.start) + value + css.slice(variable.end);
 }
 
+export interface CssVariableChange {
+  readonly name: string;
+  readonly before: string | null;
+  readonly after: string | null;
+}
+
+/** Variables added, removed or changed between two CSS sources, pairing duplicate names by occurrence. */
+export function diffCssVariables(
+  beforeCss: string,
+  afterCss: string,
+): ReadonlyArray<CssVariableChange> {
+  const group = (css: string) => {
+    const byName = new Map<string, string[]>();
+    for (const variable of cssVariables(css)) {
+      const list = byName.get(variable.name);
+      if (list) list.push(variable.value);
+      else byName.set(variable.name, [variable.value]);
+    }
+    return byName;
+  };
+  const before = group(beforeCss);
+  const after = group(afterCss);
+  const names = new Set([...before.keys(), ...after.keys()]);
+  const changes: CssVariableChange[] = [];
+  for (const name of names) {
+    const previous = before.get(name) ?? [];
+    const next = after.get(name) ?? [];
+    const count = Math.max(previous.length, next.length);
+    for (let index = 0; index < count; index++) {
+      const oldValue = previous[index] ?? null;
+      const newValue = next[index] ?? null;
+      if (oldValue !== newValue) changes.push({ name, before: oldValue, after: newValue });
+    }
+  }
+  return changes;
+}
+
+// Read by the agent, so it stays English.
+export function styleSyncCodeRequest(input: {
+  readonly name: string;
+  readonly revision: number;
+  readonly changes: ReadonlyArray<CssVariableChange>;
+}): string {
+  const header = `Update the project's design tokens to match shared style set "${input.name}" (revision ${input.revision}).`;
+  if (input.changes.length === 0) {
+    return [
+      header,
+      `Read style set "${input.name}" with design_read and update any matching tokens in the project's stylesheets, Tailwind theme, or token files.`,
+    ].join(" ");
+  }
+  const lines = input.changes.map((change) =>
+    change.before === null
+      ? `- ${change.name}: (added) → ${change.after}`
+      : change.after === null
+        ? `- ${change.name}: ${change.before} → (removed)`
+        : `- ${change.name}: ${change.before} → ${change.after}`,
+  );
+  return [
+    header,
+    "Changed variables:",
+    ...lines,
+    `Read style set "${input.name}" with design_read if you need more context, and update the matching tokens in the project.`,
+  ].join("\n");
+}
+
+// Read by the agent, so it stays English.
+export function importStylesFromCodeRequest(existingSetName?: string): string {
+  const target =
+    existingSetName === undefined
+      ? "create a shared style set with design_shared"
+      : `update shared style set "${existingSetName}" (or create a new one if appropriate) with design_shared`;
+  return [
+    `Read this project's design tokens (CSS custom properties, Tailwind theme, or platform token files) and ${target}.`,
+    "Put the project's colors, typography, radii and spacing in CSS variables, and add any shared icons as SVG symbols.",
+    "If there is no project or no token files yet, ask me which styles to use.",
+  ].join(" ");
+}
+
 export function isCssColor(value: string): boolean {
   return value !== "" && !/var\(/i.test(value) && CSS.supports("color", value);
 }

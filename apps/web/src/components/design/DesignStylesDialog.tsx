@@ -2,14 +2,16 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { useAtomValue } from "@effect/atom-react";
 import type { DesignBoard, DesignStyleSet, ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { PaletteIcon, RotateCcwIcon, SwatchBookIcon } from "lucide-react";
+import { DownloadIcon, PaletteIcon, RotateCcwIcon, SwatchBookIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { hexToHsv, type HsvColor, hsvToHex } from "~/lib/color";
 import { cn } from "~/lib/utils";
+import { canDesignCodeSyncAtom } from "~/state/design";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { formatRelativeTimeLabel } from "~/timestampFormat";
@@ -29,6 +31,7 @@ import { Input } from "../ui/input";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
+import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
@@ -36,9 +39,12 @@ import { cssColorToHex } from "./designFormat.logic";
 import {
   type CssVariable,
   cssVariables,
+  diffCssVariables,
   iconGalleryDocument,
+  importStylesFromCodeRequest,
   isCssColor,
   setCssVariable,
+  styleSyncCodeRequest,
   svgSymbolIds,
 } from "./designStyles.logic";
 
@@ -55,6 +61,7 @@ export function DesignStylesButton(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly canWrite: boolean;
+  readonly onAttachRequest: (request: string) => void;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
@@ -75,7 +82,7 @@ export function DesignStylesButton(props: {
         <PaletteIcon />
       </SharedTooltipTrigger>
       <DialogPopup className="sm:max-w-4xl">
-        {open ? <DesignStyles {...props} /> : null}
+        {open ? <DesignStyles {...props} onClose={() => setOpen(false)} /> : null}
       </DialogPopup>
     </Dialog>
   );
@@ -84,7 +91,10 @@ export function DesignStylesButton(props: {
 /** The thread's style sets, refetched when a board changes: the agent saving a set bumps its boards. */
 function useDesignStyleSets(threadRef: ScopedThreadRef, boards: ReadonlyArray<DesignBoard>) {
   const list = useAtomCommand(serverEnvironment.listDesignStyleSets, { reportFailure: false });
-  const [sets, setSets] = useState<ReadonlyArray<DesignStyleSet> | null>(null);
+  const [state, setState] = useState<{
+    readonly sets: ReadonlyArray<DesignStyleSet>;
+    readonly codeSync: boolean;
+  } | null>(null);
   const request = useRef(0);
   const { environmentId, threadId } = threadRef;
 
@@ -93,7 +103,11 @@ function useDesignStyleSets(threadRef: ScopedThreadRef, boards: ReadonlyArray<De
       const id = ++request.current;
       const result = await list({ environmentId: environment, input: { threadId: thread } });
       if (id !== request.current || isAtomCommandInterrupted(result)) return;
-      setSets((current) => (result._tag === "Success" ? result.value.sets : (current ?? [])));
+      setState((current) =>
+        result._tag === "Success"
+          ? { sets: result.value.sets, codeSync: result.value.codeSync === true }
+          : (current ?? { sets: [], codeSync: false }),
+      );
     },
   );
 
@@ -109,28 +123,54 @@ function useDesignStyleSets(threadRef: ScopedThreadRef, boards: ReadonlyArray<De
   ]);
 
   const replace = (saved: DesignStyleSet) =>
-    setSets((current) =>
-      (current ?? []).map((candidate) => (candidate.name === saved.name ? saved : candidate)),
+    setState((current) =>
+      current === null
+        ? null
+        : {
+            ...current,
+            sets: current.sets.map((candidate) =>
+              candidate.name === saved.name ? saved : candidate,
+            ),
+          },
     );
 
-  return { sets, replace, refresh: () => void refresh(environmentId, threadId) };
+  const setCodeSync = (codeSync: boolean) =>
+    setState((current) => (current === null ? null : { ...current, codeSync }));
+
+  return {
+    sets: state?.sets ?? null,
+    codeSync: state?.codeSync ?? false,
+    setCodeSync,
+    replace,
+    refresh: () => void refresh(environmentId, threadId),
+  };
 }
 
 function DesignStyles(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly canWrite: boolean;
+  readonly onAttachRequest: (request: string) => void;
+  readonly onClose: () => void;
 }) {
   const gt = useGT();
   const m = useMessages();
   const now = Date.parse(useNowMinute());
+  const { environmentId, threadId } = props.threadRef;
+  const canCodeSync = useAtomValue(canDesignCodeSyncAtom(environmentId));
   const save = useAtomCommand(serverEnvironment.saveDesignStyleSet, { reportFailure: false });
-  const { sets, replace, refresh } = useDesignStyleSets(props.threadRef, props.boards);
+  const saveCodeSync = useAtomCommand(serverEnvironment.setDesignCodeSync, {
+    reportFailure: false,
+  });
+  const { sets, codeSync, setCodeSync, replace, refresh } = useDesignStyleSets(
+    props.threadRef,
+    props.boards,
+  );
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<ReadonlyMap<string, StyleDraft>>(new Map());
   const [view, setView] = useState<StylesView>("variables");
   const [saving, setSaving] = useState(false);
-  const { environmentId, threadId } = props.threadRef;
+  const [togglingSync, setTogglingSync] = useState(false);
 
   if (sets === null) {
     return (
@@ -144,19 +184,89 @@ function DesignStyles(props: {
     sets.find((candidate) => candidate.name === selectedName) ??
     sets.find((candidate) => candidate.boardIds.length > 0) ??
     sets[0];
+
+  const toggleCodeSync = async (enabled: boolean) => {
+    setTogglingSync(true);
+    const result = await saveCodeSync({
+      environmentId,
+      input: { threadId, enabled },
+    });
+    setTogglingSync(false);
+    if (result._tag === "Success") {
+      setCodeSync(result.value.enabled);
+      return;
+    }
+    if (isAtomCommandInterrupted(result)) return;
+    const error = squashAtomCommandFailure(result);
+    toastManager.add({
+      type: "error",
+      title: gt`Could not update code sync`,
+      description: error instanceof Error ? error.message : String(error),
+    });
+  };
+
+  const importFromCode = () => {
+    props.onAttachRequest(importStylesFromCodeRequest(set?.name));
+    toastManager.add({
+      type: "success",
+      title: gt`Import request added to your message`,
+      description: gt`Send it when you're ready.`,
+    });
+    props.onClose();
+  };
+
+  const codeSyncBar =
+    canCodeSync || props.canWrite ? (
+      <div className="mx-6 mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
+        {canCodeSync ? (
+          <label className="flex min-w-0 flex-1 items-center gap-2.5">
+            <Switch
+              size="sm"
+              checked={codeSync}
+              disabled={!props.canWrite || togglingSync}
+              onCheckedChange={(checked) => void toggleCodeSync(checked)}
+            />
+            <span className="flex min-w-0 flex-col">
+              <span className="font-medium text-xs">{gt`Sync with code`}</span>
+              <span className="text-muted-foreground text-xs">
+                {gt`Keep shared styles and the project's design tokens matching.`}
+              </span>
+            </span>
+          </label>
+        ) : (
+          <span />
+        )}
+        {props.canWrite ? (
+          <Button size="xs" variant="outline" onClick={importFromCode}>
+            <DownloadIcon />
+            {gt`Import from code`}
+          </Button>
+        ) : null}
+      </div>
+    ) : null;
+
   if (set === undefined) {
     return (
-      <Empty className="h-96">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <SwatchBookIcon />
-          </EmptyMedia>
-          <EmptyTitle>{gt`No shared styles yet`}</EmptyTitle>
-          <EmptyDescription>
-            {gt`When boards should look alike, ask the agent to share their colors, type and icons. Each set it makes shows up here to edit.`}
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
+      <div className="flex max-h-[min(44rem,calc(100dvh-2rem))] min-h-0 flex-col">
+        <DialogHeader>
+          <DialogTitle>{gt`Shared styles`}</DialogTitle>
+          <DialogDescription>
+            {gt`Colors, type and icons that boards share. A change here reaches every board using the set.`}
+          </DialogDescription>
+        </DialogHeader>
+        {codeSyncBar}
+        <Empty className="h-72">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SwatchBookIcon />
+            </EmptyMedia>
+            <EmptyTitle>{gt`No shared styles yet`}</EmptyTitle>
+            <EmptyDescription>
+              {gt`When boards should look alike, ask the agent to share their colors, type and icons. Each set it makes shows up here to edit.`}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      </div>
     );
   }
 
@@ -183,13 +293,15 @@ function DesignStyles(props: {
     });
 
   const submit = async () => {
+    const previousCss = set.css;
+    const nextCss = draft.css;
     setSaving(true);
     const result = await save({
       environmentId,
       input: {
         threadId,
         name: set.name,
-        css: draft.css,
+        css: nextCss,
         svg: draft.svg,
         baseRevision: draft.baseRevision,
       },
@@ -198,7 +310,22 @@ function DesignStyles(props: {
     if (result._tag === "Success") {
       replace(result.value.set);
       discard();
-      toastManager.add({ type: "success", title: gt`Styles saved` });
+      if (canCodeSync && codeSync) {
+        props.onAttachRequest(
+          styleSyncCodeRequest({
+            name: result.value.set.name,
+            revision: result.value.set.revision,
+            changes: diffCssVariables(previousCss, nextCss),
+          }),
+        );
+        toastManager.add({
+          type: "success",
+          title: gt`Token update added to your message`,
+          description: gt`Send it when you're ready.`,
+        });
+      } else {
+        toastManager.add({ type: "success", title: gt`Styles saved` });
+      }
       return;
     }
     if (isAtomCommandInterrupted(result)) return;
@@ -219,6 +346,7 @@ function DesignStyles(props: {
           {gt`Colors, type and icons that boards share. A change here reaches every board using the set.`}
         </DialogDescription>
       </DialogHeader>
+      {codeSyncBar}
       <div className="flex min-h-0 flex-1 gap-4 px-6 pb-4 sm:min-h-96 max-sm:flex-col">
         <nav className="flex shrink-0 flex-col gap-0.5 sm:w-48 max-sm:flex-row max-sm:overflow-x-auto">
           {sets.map((candidate) => (
