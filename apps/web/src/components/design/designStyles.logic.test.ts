@@ -14,6 +14,18 @@ describe("cssVariables", () => {
       ":root{/* --old: red; */--brand: #2563eb;--radius:12px}.card{color:var(--brand)}",
     );
   });
+
+  it.each([
+    [":root { --brand: red  ; }", "blue", ":root { --brand: blue  ; }"],
+    [":root {\n  --bg: #ffffff\n}", "#000", ":root {\n  --bg: #000\n}"],
+    [
+      ":root { --bg: #ffffff /* primary */; --fg: #111; }",
+      "#000",
+      ":root { --bg: #000 /* primary */; --fg: #111; }",
+    ],
+  ])("preserves whitespace and comments after the value in %s", (css, replacement, expected) => {
+    expect(setCssVariable(css, cssVariables(css)[0]!, replacement)).toBe(expected);
+  });
 });
 
 describe("svgSymbolIds", () => {
