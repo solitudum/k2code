@@ -237,6 +237,7 @@ interface ActiveTurn {
   flushScheduled: boolean;
   interruptRequested: boolean;
   compact: boolean;
+  pendingStandardsGeneration?: number | undefined;
 }
 
 interface MuseRetryRow {
@@ -1500,6 +1501,15 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         if (!turn) return;
         if (typeof params.turnId === "string" && !owns(turn, params.turnId) && !turn.compact)
           return;
+        if (
+          params.turnId === turn.nativeId &&
+          turn.pendingStandardsGeneration === compactions &&
+          (method === "turn/started" ||
+            (method === "turn/completed" && params.terminal === "completed"))
+        ) {
+          standardsDigest = turn.input.runtimePolicy.standards?.digest;
+          turn.pendingStandardsGeneration = undefined;
+        }
         switch (method) {
           case "item/started":
           case "item/updated":
@@ -2242,7 +2252,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               turnInput.runtimePolicy.workspace?.extraRoots ?? [],
               (root) => museCanonicalPath(root).pipe(Effect.flatMap(museWorkspaceRoot)),
             );
-            const before = compactions;
+            turn.pendingStandardsGeneration = compactions;
             const result = yield* request(
               "turn/start",
               {
@@ -2279,7 +2289,6 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               );
               return yield* protocolError("Muse admitted the turn under an unexpected identity");
             }
-            if (before === compactions) standardsDigest = standards?.digest;
           }
         }).pipe(
           Effect.onError((cause) => {
@@ -2415,7 +2424,10 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
             if (result.turnId !== turn.nativeId)
               return yield* protocolError("Muse steering targeted a different turn");
             if (changed && !args.standards) yield* warnStandards(turn);
-            else if (before === compactions) standardsDigest = args.standards?.digest;
+            else if (before === compactions) {
+              turn.pendingStandardsGeneration = undefined;
+              standardsDigest = args.standards?.digest;
+            }
           },
           (effect, args) =>
             effect.pipe(

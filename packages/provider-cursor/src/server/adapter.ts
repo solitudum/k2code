@@ -1039,7 +1039,7 @@ interface ActiveCursorTurn {
   readonly prompt: string | undefined;
   readonly message: string | SDKUserMessage;
   readonly runtimeInstructions: string | undefined;
-  compacted: boolean;
+  compactionMarker: symbol | undefined;
   interrupted: boolean;
   finalized: boolean;
   /** The agent's latest turn ended and no new work has started since. */
@@ -2574,7 +2574,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               return;
             case "summary-completed":
               if (update.failed !== true) {
-                context.compacted = true;
+                context.compactionMarker = Symbol();
+                context.standardsDigest = undefined;
                 yield* Ref.set(told, {
                   agent: context.run.agentId,
                   orchestration: false,
@@ -2721,7 +2722,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           // Cursor only keeps a run in conversation history once it saves its first checkpoint.
           const promptDropped =
             (input.status === "failed" || input.status === "cancelled") &&
-            !input.context.compacted &&
+            !input.context.compactionMarker &&
             input.context.prompt !== undefined &&
             !(yield* (
               input.context.session.runCheckpointed?.(input.context.run.runId) ??
@@ -2788,7 +2789,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           if (input.context.runtimeInstructions !== undefined) {
             const deliveredRuntime =
               input.status === "completed" &&
-              !input.context.compacted &&
+              !input.context.compactionMarker &&
               input.context.standardsDigest === input.context.input.runtimePolicy.standards?.digest
                 ? input.context.runtimeInstructions
                 : undefined;
@@ -2804,7 +2805,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               runId: input.context.run.runId,
               text: input.context.prompt,
               message: input.context.message,
-              runtimeInstructions: input.context.compacted
+              runtimeInstructions: input.context.compactionMarker
                 ? undefined
                 : input.context.runtimeInstructions,
             });
@@ -3311,7 +3312,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               prompt,
               message,
               runtimeInstructions,
-              compacted,
+              compactionMarker: compacted ? Symbol() : undefined,
               interrupted: false,
               finalized: false,
               turnEnded: false,
@@ -3638,6 +3639,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   detail: "Grok Build steer requires non-empty text.",
                 });
               }
+              const marker = context.compactionMarker;
               const changed = context.standardsDigest !== turnInput.standards?.digest;
               const block =
                 changed && !text.trimStart().startsWith("/")
@@ -3648,14 +3650,14 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   ? "revert_to_followup"
                   : yield* context.run.steer(block ? `${text}\n\n${block}` : text);
               if (outcome === "complete_delivered") {
-                if (block) {
+                if (block && marker === context.compactionMarker) {
                   context.standardsDigest = turnInput.standards?.digest;
                   yield* Ref.update(told, (current) =>
                     current?.agent === context.run.agentId
                       ? { ...current, runtime: undefined, standardsDigest: context.standardsDigest }
                       : current,
                   );
-                } else if (changed) {
+                } else if (changed && !block) {
                   yield* emitNotice(
                     context,
                     "This steer cannot update project rules. K2 Code sends updates with the next regular prompt.",

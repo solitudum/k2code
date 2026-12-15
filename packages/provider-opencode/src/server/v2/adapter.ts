@@ -99,6 +99,7 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
+  makeStandardsWarning,
 } from "@t3tools/provider-core/server/failure";
 import {
   makeSubagentChildThread,
@@ -317,6 +318,7 @@ interface SubagentCall {
 }
 
 interface Wake {
+  readonly standardsDigest: string | undefined;
   readonly messageId: MessageId | undefined;
   readonly events: Array<OpenCode2Client.OpenCode2StreamEvent>;
   running: boolean;
@@ -3176,6 +3178,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     });
 
     const onWake = Effect.fnUntraced(function* (state: ThreadState) {
+      const { standardsDigest } = state;
       const { delivered, stopped } = yield* takeReports(state);
       if (stopped) return;
       const route = state.providerThread.appThreadId;
@@ -3184,6 +3187,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       const leading = [...state.externalPrompts].find(([, prompt]) => prompt.leads)?.[0];
       for (const prompt of state.externalPrompts.values()) prompt.leads = false;
       const wake: Wake = {
+        standardsDigest,
         messageId:
           route === null
             ? undefined
@@ -4822,8 +4826,25 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       return turn;
     });
 
-    const replay = Effect.fnUntraced(function* (wake: Wake) {
+    const replay = Effect.fnUntraced(function* (state: ThreadState, wake: Wake) {
       wake.dropped = true;
+      const turn = state.active;
+      if (turn && wake.standardsDigest !== turn.input.runtimePolicy.standards?.digest) {
+        yield* emit(
+          makeStandardsWarning({
+            driver,
+            threadId: turn.input.threadId,
+            runId: turn.input.runId,
+            nodeId: turn.input.rootNodeId,
+            providerThreadId: state.providerThread.id,
+            providerTurnId: turn.providerTurn.id,
+            ordinal: ordinalOf(turn, `standards:${turn.providerTurn.id}`),
+            startedAt: yield* DateTime.now,
+            message:
+              "OpenCode started this work before the project rules changed. Earlier results may follow the previous rules.",
+          }),
+        );
+      }
       replaying = wake;
       yield* Effect.forEach(wake.events, (event) => route(event, sessionOfEvent(event), true), {
         discard: true,
@@ -4875,7 +4896,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       const wake = state.wakes.at(-1);
       if (wake?.running !== true) return;
       state.wakes.pop();
-      yield* replay(wake);
+      yield* replay(state, wake);
       for (const session of sessionsOf(state).toReversed()) yield* syncRoster(session);
       yield* syncRosterAncestors(state);
     });
@@ -4902,7 +4923,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             turn.providerTurn = { ...turn.providerTurn, nativeTurnRef: ref(wake.first, "weak") };
           }
           if (wake.running) state.unsettled = false;
-          yield* replay(wake);
+          yield* replay(state, wake);
           for (const session of sessionsOf(state).toReversed()) yield* syncRoster(session);
           yield* syncRosterAncestors(state);
         }),
@@ -5501,22 +5522,22 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           }
           const inboxID = steerPromptId(sessionId, steerInput.message.messageId);
           if (turn.settledInbox.has(inboxID)) return;
-          if (
-            state.standardsDigest !== steerInput.standards?.digest ||
-            (steerInput.standards && state.instructions === undefined)
-          ) {
-            yield* prepareTurn(sessionId, state, {
-              ...turn.input,
-              runtimePolicy: {
-                ...state.policy,
-                cwd: turn.input.runtimePolicy.cwd,
-                standards: steerInput.standards,
-              },
-            });
-          }
           turn.steers.add(inboxID);
           state.strandedSteers.delete(inboxID);
           const { files, messageText, skills } = yield* Effect.gen(function* () {
+            if (
+              state.standardsDigest !== steerInput.standards?.digest ||
+              (steerInput.standards && state.instructions === undefined)
+            ) {
+              yield* prepareTurn(sessionId, state, {
+                ...turn.input,
+                runtimePolicy: {
+                  ...state.policy,
+                  cwd: turn.input.runtimePolicy.cwd,
+                  standards: steerInput.standards,
+                },
+              });
+            }
             const files = yield* promptFiles(steerInput.message.attachments);
             const messageText = trimMessageText(
               yield* providerMessageTextWithAttachmentPaths({
@@ -5530,37 +5551,29 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               { directory: directoryOf(turn.input.runtimePolicy.cwd) },
               steerInput.message.text,
             );
+            if (state.active !== turn || turn.interrupted) {
+              return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+                driver: OPENCODE_PROVIDER,
+                detail: `OpenCode turn ${steerInput.providerTurnId} is not active`,
+              });
+            }
             return { files, messageText, skills };
           }).pipe(
-            Effect.onInterrupt(() =>
+            Effect.onError(() =>
               lock.withPermit(
                 Effect.gen(function* () {
                   turn.steers.delete(inboxID);
+                  // Stop may have stranded this steer, but it never reached OpenCode.
                   state.strandedSteers.delete(inboxID);
-                  if (state.active === turn) yield* endIfSettled(state, turn);
-                }),
-              ),
-            ),
-          );
-          if (state.active !== turn || turn.interrupted) {
-            yield* lock.withPermit(
-              Effect.gen(function* () {
-                turn.steers.delete(inboxID);
-                // Stop may have stranded this steer, but it never reached OpenCode.
-                state.strandedSteers.delete(inboxID);
-                if (state.active === turn) {
+                  if (state.active !== turn) return;
                   if (turn.interrupted && turn.heldEnd !== undefined) {
                     turn.heldEnd = { status: "interrupted" };
                   }
                   yield* endIfSettled(state, turn);
-                }
-              }),
-            );
-            return yield* new ProviderAdapter.ProviderAdapterProtocolError({
-              driver: OPENCODE_PROVIDER,
-              detail: `OpenCode turn ${steerInput.providerTurnId} is not active`,
-            });
-          }
+                }),
+              ),
+            ),
+          );
           yield* client.session
             .prompt({
               sessionID: Session.ID.make(sessionId),

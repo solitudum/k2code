@@ -1160,7 +1160,11 @@ describe("MuseAdapterV2", () => {
       const fake = yield* makeFakeMuse();
       const harness = yield* makeHarness(fake);
       const standards = { block: "Use pnpm", digest: "v1" };
-      const send = Effect.fnUntraced(function* (ordinal: number, digest: string, compact = false) {
+      const send = Effect.fnUntraced(function* (
+        ordinal: number,
+        digest: string,
+        outcome: "completed" | "launchError" | "compact" = "completed",
+      ) {
         yield* harness.runtime.startTurn(
           yield* turnInput(harness.providerThread, ordinal, {
             ...runtimePolicy,
@@ -1169,7 +1173,8 @@ describe("MuseAdapterV2", () => {
         );
         const call = yield* fake.takeCall("turn/start");
         const turnId = call.commandId!;
-        if (compact)
+        if (outcome !== "launchError") yield* fake.emit("turn/started", { turnId });
+        if (outcome === "compact")
           yield* fake.emit("item/completed", {
             turnId,
             item: {
@@ -1181,14 +1186,21 @@ describe("MuseAdapterV2", () => {
               outcome: "compacted",
             },
           });
-        yield* fake.emit("turn/completed", { turnId, terminal: "completed" });
-        assert.equal((yield* harness.takeEvent("turn.terminal")).status, "completed");
+        yield* fake.emit("turn/completed", {
+          turnId,
+          terminal: outcome === "launchError" ? "launchError" : "completed",
+        });
+        assert.equal(
+          (yield* harness.takeEvent("turn.terminal")).status,
+          outcome === "launchError" ? "failed" : "completed",
+        );
         return JSON.stringify(call.params.input).includes(standards.block);
       });
       assert.isTrue(yield* send(1, "v1"));
       assert.isFalse(yield* send(2, "v1"));
-      assert.isTrue(yield* send(3, "v2", true));
-      assert.isTrue(yield* send(4, "v2"));
+      assert.isTrue(yield* send(3, "v2", "launchError"));
+      assert.isTrue(yield* send(4, "v2", "compact"));
+      assert.isTrue(yield* send(5, "v2"));
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 

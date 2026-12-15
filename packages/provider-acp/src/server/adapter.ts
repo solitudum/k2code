@@ -3112,6 +3112,12 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* Ref.update(compactionMarkers, (current) =>
             new Map(current).set(sessionId, Symbol()),
           );
+          yield* Ref.update(promptRuntimeInstructions, (current) => {
+            if (!current.has(sessionId)) return current;
+            const updated = new Map(current);
+            updated.delete(sessionId);
+            return updated;
+          });
           yield* Ref.update(deliveredAppContext, (current) => {
             if (!current.has(sessionId)) return current;
             const updated = new Map(current);
@@ -3120,6 +3126,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           });
           const currentTurn = yield* Ref.get(activeTurn);
           if (currentTurn !== null && currentTurn.nativeThreadId === sessionId) {
+            currentTurn.standardsDigest = undefined;
             currentTurn.appContextOffered = undefined;
             currentTurn.appContextCommittedSequence.clear();
           }
@@ -12113,19 +12120,26 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           return yield* runtimeTransitionPermit.withPermit(startTurnUnlocked(turnInput));
         });
 
-        const rememberSteerStandards = (context: ActiveAcpTurn, digest: string) => {
+        const rememberSteerStandards = Effect.fn("AcpAdapterV2.rememberSteerStandards")(function* (
+          context: ActiveAcpTurn,
+          { digest, marker }: { digest: string; marker: symbol | undefined },
+        ) {
+          if ((yield* Ref.get(compactionMarkers)).get(context.nativeThreadId) !== marker) return;
           context.standardsDigest = digest;
-          return Ref.update(promptRuntimeInstructions, (current) =>
+          yield* Ref.update(promptRuntimeInstructions, (current) =>
             new Map(current).set(context.nativeThreadId, { text: undefined, digest }),
           );
-        };
+        });
         const steerStandards = Effect.fn("AcpAdapterV2.steerStandards")(function* (
           context: ActiveAcpTurn,
           input: ProviderAdapter.ProviderAdapterV2SteerInput,
         ) {
           if (context.standardsDigest === input.standards?.digest) return;
           if (input.standards && !input.message.text.trimStart().startsWith("/"))
-            return input.standards;
+            return {
+              ...input.standards,
+              marker: (yield* Ref.get(compactionMarkers)).get(context.nativeThreadId),
+            };
           yield* emitNotice(context, {
             severity: "warning",
             title:
@@ -12400,8 +12414,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               ).pipe(
                 Effect.tap((accepted) =>
                   Effect.gen(function* () {
-                    if (accepted && standards)
-                      yield* rememberSteerStandards(context, standards.digest);
+                    if (accepted && standards) yield* rememberSteerStandards(context, standards);
                     if (accepted) yield* Deferred.succeed(promptDispatched, undefined);
                     if (pendingSteer === undefined) return;
                     const steer = pendingSteer;
@@ -12810,8 +12823,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 // A steer still unread at the bound may yet be dropped, so its notes stay unsent.
                 steerConfirmed = yield* Deferred.isDone(injected);
               }
-              if (steerConfirmed && standards)
-                yield* rememberSteerStandards(context, standards.digest);
+              if (steerConfirmed && standards) yield* rememberSteerStandards(context, standards);
               if (
                 steerConfirmed &&
                 appContextEntries.length > 0 &&
