@@ -339,6 +339,13 @@ export function useComposerMenuItems({
                 label: "/design",
                 description: gt`Ask the agent to draw on the design canvas`,
               },
+              {
+                id: "slash:recreate",
+                type: "slash-command",
+                command: "recreate",
+                label: "/recreate",
+                description: gt`Turn an attached screenshot into an editable design board`,
+              },
             ] as const)
           : []),
       ] satisfies ReadonlyArray<Extract<ComposerCommandItem, { type: "slash-command" }>>;
@@ -370,12 +377,13 @@ export function useComposerMenuItems({
           (skill.scope ? gt`${{ scope: skill.scope }} skill` : ""),
       }));
       // T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live.
-      // K2's `/design` is caught at send, so the provider's own `/design` could never run here.
+      // K2's `/design` and `/recreate` are caught at send, so a provider's own could never run here.
       const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
         (item) =>
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
           (item.command.name !== "clear" || !freshSessionAvailable) &&
-          (item.command.name !== "design" || !designAvailable),
+          ((item.command.name !== "design" && item.command.name !== "recreate") ||
+            !designAvailable),
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
         [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],

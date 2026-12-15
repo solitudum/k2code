@@ -4,12 +4,15 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { m } from "~/i18n/messages";
 import {
+  formatRecreateDesignPrompt,
   isClearComposerCommand,
   isCrossReviewComposerCommand,
   parseDesignCommand,
   parseFullAuditCommand,
+  parseRecreateCommand,
   parseSideChatCommand,
 } from "@t3tools/shared/composerTrigger";
+import { imageMimeType } from "@t3tools/shared/image";
 import { readWorktreeBaseBranch } from "../../worktreeRepositoryChoiceStore";
 import { armFreshSession, disarmFreshSession, readFreshSessionArm } from "./freshSessionArms";
 import {
@@ -522,6 +525,40 @@ export function useComposerSend(input: ComposerSendInput) {
         });
       }
       if (designCommand.brief === "") return;
+    }
+
+    const recreateCommand =
+      onOpenDesign && !directAnnotation && !detachedOverride && !activePendingUserInput
+        ? parseRecreateCommand(promptAtSend)
+        : null;
+    if (onOpenDesign && recreateCommand) {
+      const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+      const images = draft?.images ?? composerImagesRef.current;
+      const files = draft?.files ?? composerFilesRef.current;
+      const hasImage =
+        images.length > 0 ||
+        files.some((file) => imageMimeType(file) !== null) ||
+        countPreparingComposerImages(composerTargetKey(composerDraftTarget)) > 0;
+      if (!hasImage) {
+        toastManager.add(
+          stackedThreadToast({
+            type: "error",
+            title: m(msg("Attach a screenshot to recreate")),
+          }),
+        );
+        return;
+      }
+      onOpenDesign();
+      // Rewritten in the draft, not only here, so the sent text matches what the composer clears.
+      promptAtSend = formatRecreateDesignPrompt(recreateCommand.note);
+      setComposerDraftPrompt(composerDraftTarget, promptAtSend);
+      if (currentRouteThreadKeyRef.current === routeThreadKey) {
+        promptRef.current = promptAtSend;
+        composerRef.current?.resetCursorState({
+          prompt: promptAtSend,
+          cursor: promptAtSend.length,
+        });
+      }
     }
 
     // Read before any wait; the composer on screen may belong to another thread after it.

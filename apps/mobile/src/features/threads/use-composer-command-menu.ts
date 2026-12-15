@@ -126,7 +126,7 @@ export function buildComposerSlashCommandItems(
     /** T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live. */
     readonly offersFreshSession?: boolean;
     readonly offersSideChat?: boolean;
-    /** K2's `/design` is caught at send, so the provider's own `/design` could never run. */
+    /** K2's `/design` and `/recreate` are caught at send, so a provider's own could never run. */
     readonly offersDesign?: boolean;
     readonly selectedProviderStatus: Pick<ServerProvider, "driver" | "slashCommands"> | null;
   },
@@ -172,19 +172,30 @@ export function buildComposerSlashCommandItems(
       description: resolve(msg("Start a fresh session")),
     });
   }
-  if (input.offersDesign && "design".includes(query)) {
-    items.push({
-      id: "cmd:design",
-      type: "slash-command",
-      command: "design",
-      label: "/design",
-      description: resolve(msg("Ask the agent to draw on the design canvas")),
-    });
+  if (input.offersDesign) {
+    if ("design".includes(query)) {
+      items.push({
+        id: "cmd:design",
+        type: "slash-command",
+        command: "design",
+        label: "/design",
+        description: resolve(msg("Ask the agent to draw on the design canvas")),
+      });
+    }
+    if ("recreate".includes(query)) {
+      items.push({
+        id: "cmd:recreate",
+        type: "slash-command",
+        command: "recreate",
+        label: "/recreate",
+        description: resolve(msg("Turn an attached screenshot into an editable design board")),
+      });
+    }
   }
   for (const command of input.selectedProviderStatus?.slashCommands ?? []) {
     if (!command.name.toLowerCase().includes(query)) continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
-    if (command.name === "design" && input.offersDesign) continue;
+    if ((command.name === "design" || command.name === "recreate") && input.offersDesign) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
     if (command.name === USAGE_LIMITS_COMMAND.name && input.offersUsageLimits && !input.hasThread) {
       continue;
