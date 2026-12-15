@@ -35,7 +35,8 @@ export function DesignCanvasScreen({ route }: DesignCanvasScreenProps) {
   if (board !== null) {
     return (
       <FullScreenBoard
-        key={JSON.stringify([environmentId, threadId, board.id])}
+        // A board drawn again under a deleted one's id is another board, even at the same revision.
+        key={JSON.stringify([environmentId, threadId, board.id, board.createdAt])}
         environmentId={environmentId}
         board={board}
       />
@@ -159,7 +160,7 @@ function DesignBoardList(props: {
             const cardWidth = Math.min(width, board.width);
             return (
               <Pressable
-                key={board.id}
+                key={`${board.id}:${board.createdAt}`}
                 accessibilityRole="button"
                 accessibilityLabel={board.title}
                 className="gap-2 self-center"

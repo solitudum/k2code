@@ -172,6 +172,7 @@ function DesignCanvas(props: {
     return (
       current?.boardId === picked.boardId &&
       current.createdAt === picked.createdAt &&
+      current.revision === picked.revision &&
       current.element.id === picked.element.id
     );
   });
@@ -295,6 +296,18 @@ function DesignCanvas(props: {
       return new Map(current).set(key, next);
     });
 
+  // A reload drops the user's unsaved change, which may have been what made the document taller.
+  const forgetSizes = (board: DesignBoard) =>
+    setReportedSizes((current) => {
+      const keys = (["canvas", "fullscreen"] as const).map((surface) =>
+        ownRevisionKey(surface, board),
+      );
+      if (!keys.some((key) => current.has(key))) return current;
+      const next = new Map(current);
+      for (const key of keys) next.delete(key);
+      return next;
+    });
+
   const reportFailure = (title: string, description: string) =>
     toastManager.add({ type: "error", title, description });
 
@@ -327,6 +340,7 @@ function DesignCanvas(props: {
         return;
       }
       markOwn(surface, board, revision + 1, false);
+      forgetSizes(board);
       setReloads((current) => new Map(current).set(boardId, (current.get(boardId) ?? 0) + 1));
       if (isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
