@@ -92,14 +92,14 @@ describe("mobile slash commands", () => {
         offersDesign,
         selectedProviderStatus: {
           driver: ProviderDriverKind.make("claudeAgent"),
-          slashCommands: [{ name: "design" }, { name: "recreate" }],
+          slashCommands: [{ name: "Design" }, { name: "Recreate" }],
         },
       }).map((item) => item.id);
     expect(build("des", true)).toEqual(["cmd:design"]);
-    expect(build("des", false)).toEqual(["pcmd:design"]);
+    expect(build("des", false)).toEqual(["pcmd:Design"]);
     expect(build("des", true, false)).toEqual([]);
     expect(build("rec", true)).toEqual(["cmd:recreate"]);
-    expect(build("rec", false)).toEqual(["pcmd:recreate"]);
+    expect(build("rec", false)).toEqual(["pcmd:Recreate"]);
     expect(build("rec", true, false)).toEqual([]);
   });
 });

@@ -378,13 +378,14 @@ export function useComposerMenuItems({
       }));
       // T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live.
       // K2's `/design` and `/recreate` are caught at send, so a provider's own could never run here.
-      const visibleProviderSlashCommandItems = providerSlashCommandItems.filter(
-        (item) =>
+      const visibleProviderSlashCommandItems = providerSlashCommandItems.filter((item) => {
+        const designCommand = /^(design|recreate)$/i.test(item.command.name);
+        return (
           (item.command.name !== "compact" || compactSlashCommandAvailable) &&
           (item.command.name !== "clear" || !freshSessionAvailable) &&
-          ((item.command.name !== "design" && item.command.name !== "recreate") ||
-            !designAvailable),
-      );
+          (!designCommand || !designAvailable)
+        );
+      });
       const slashCommandItems = slashCommandItemsForPromptPosition(
         [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],
         composerTrigger.rangeStart === 0,
