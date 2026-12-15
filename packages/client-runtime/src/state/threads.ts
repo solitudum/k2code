@@ -227,6 +227,7 @@ function cachedThreadState(value: EnvironmentThreadState): EnvironmentThreadStat
   return {
     ...value,
     data: Option.map(value.data, restoreCachedProjectionVisibility),
+    synchronized: false,
     status:
       value.status === "deleted" || (value.status === "live" && Option.isSome(value.data))
         ? value.status
@@ -439,6 +440,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       : {
           ...current,
           status: "synchronizing" as const,
+          synchronized: false,
           error: Option.none(),
         },
   );
@@ -455,6 +457,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     yield* Ref.set(awaitingCompletion, false);
     yield* SubscriptionRef.update(state, (current) => ({
       ...current,
+      synchronized: false,
       status: current.status === "deleted" ? current.status : statusWithoutLiveData(current.data),
     }));
   });
@@ -463,6 +466,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       Effect.andThen(
         SubscriptionRef.update(state, (current) => ({
           ...current,
+          synchronized: false,
           status:
             current.status === "deleted" ? current.status : statusWithoutLiveData(current.data),
           error: Option.some(message),
@@ -758,6 +762,7 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
             {
               ...current,
               status: liveAfterBatch ? ("live" as const) : ("synchronizing" as const),
+              synchronized: liveAfterBatch && (completeCatchUp || current.synchronized === true),
               sequence: committedSequence,
             },
           ];
@@ -845,9 +850,9 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
       yield* SubscriptionRef.updateSome(state, (current) =>
         Option.isSome(current.data) &&
         current.status !== "deleted" &&
-        current.status !== "live" &&
+        (current.status !== "live" || !current.synchronized) &&
         Option.isNone(current.error)
-          ? Option.some({ ...current, status: "live" as const })
+          ? Option.some({ ...current, status: "live" as const, synchronized: true })
           : Option.none(),
       );
       return;
@@ -1462,7 +1467,12 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
     yield* SubscriptionRef.update(state, (current) =>
       current.status === "deleted"
         ? current
-        : { ...current, status: "synchronizing" as const, error: Option.none() },
+        : {
+            ...current,
+            status: "synchronizing" as const,
+            synchronized: false,
+            error: Option.none(),
+          },
     );
   });
 
@@ -1492,10 +1502,10 @@ export const makeEnvironmentThreadState = Effect.fn("EnvironmentThreadState.make
         // for an event-confirmed deletion, distinct from a cold open that got a 404.
         const recheckDeletion = current.status === "deleted" && httpMisses === 0;
 
-        const config = yield* Effect.option(session.initialConfig);
         yield* Ref.set(awaitingCompletion, true);
         yield* markSynchronizing;
         yield* Ref.set(resumingLive, false);
+        const config = yield* Effect.option(session.initialConfig);
 
         // A server that pages snapshots sends the same bounded window over the
         // socket, so a cold open can skip the HTTP round trip.

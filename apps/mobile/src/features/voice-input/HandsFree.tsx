@@ -27,7 +27,12 @@ import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentSession } from "../../state/session";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import { environmentShell } from "../../state/shell";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
 import { readAloudController } from "../read-aloud/playback";
 import { observeHandsFreeFocus } from "./voiceRecordingPermission";
 import { voiceRouteAtom } from "./voiceDestination";
@@ -126,14 +131,16 @@ export function useHandsFree(
       uuid: uuidv4,
       error: (message) => Dialog.alert(message),
       foreground,
-      thread: handsFreeThread(
-        appAtomRegistry,
-        threadEnvironment,
+      thread: handsFreeThread({
+        registry: appAtomRegistry,
+        commands: threadEnvironment,
         ref,
-        environmentThreadDetails,
+        stateAtom: environmentThreadDetails.stateAtom(ref),
+        shells: environmentThreadShells,
+        shellStatus: environmentShell.statusAtom(ref.environmentId),
         permissionAtom,
-        "mobile",
-      ),
+        creationSource: "mobile",
+      }),
       capture: (target) => session.start({ ...target, handsFree: target }),
       finish: () => (session.ownerKey === key ? session.controller.stop() : Promise.resolve()),
       cancel: () => session.cancel(key),

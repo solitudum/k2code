@@ -19,6 +19,8 @@ import {
 
 import { act, render, stubGlobal } from "../../test/render";
 import { useHandsFree } from "../components/chat/HandsFree";
+import { ReadAloudBar } from "../components/chat/ReadAloudBar";
+import { readAloudController } from "./readAloud";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { VoiceInputSetup } from "../components/chat/VoiceInputSetup";
 import type { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
@@ -68,7 +70,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../components/sidebar/mainAppLocation", () => ({
   useCloseAppModal: () => () => Promise.resolve(),
 }));
-vi.mock("../state/threads", () => ({ threadEnvironment: {}, environmentThreadDetails: {} }));
+vi.mock("../state/threads", () => ({
+  threadEnvironment: {},
+  environmentThreadDetails: { stateAtom: vi.fn() },
+  environmentThreadShells: {},
+}));
+vi.mock("../state/shell", () => ({ environmentShell: { statusAtom: () => Atom.make("live") } }));
 vi.mock("../state/session", () => ({
   environmentSession: { sessionStateAtom: vi.fn() },
   useEnvironmentScope: (id: string) => mocks.canDictate.has(id),
@@ -326,6 +333,7 @@ function HandsFreeProbe({ id }: { id: string }) {
   const environmentId = EnvironmentId.make(THREAD_ENV);
   const speechInput = useEnvironmentSpeechInput({
     environmentId,
+    projectId: "voice-project" as ProjectId,
     ownerKey: id,
     readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
     commitDraft: mocks.committed,
@@ -346,7 +354,11 @@ function HandsFreeProbe({ id }: { id: string }) {
 
 it("only records into the focused composer and discards capture when its panel becomes inert", async () => {
   setup({ destination: "env-a" });
-  mocks.settings = { readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" } };
+  mocks.settings = {
+    readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
+    speechCustomWords: [{ term: "Stop", aliases: ["Next"] }],
+  };
+  mocks.projectWords["voice-project"] = [{ term: "go on", aliases: ["Pause"] }];
   await using screen = await render(
     <>
       <section>
@@ -374,6 +386,7 @@ it("only records into the focused composer and discards capture when its panel b
   });
   await expect.element(screen.getByText("listening")).toBeInTheDocument();
   expect(panel.textContent).toBe("listening");
+  expect(mocks.recordingOptions[0]?.speechCustomWords).toEqual([]);
   expect(mocks.microphoneRequests).toEqual(["env-a"]);
   panel.inert = true;
   await expect.element(screen.getByText("listening")).not.toBeInTheDocument();
@@ -382,6 +395,21 @@ it("only records into the focused composer and discards capture when its panel b
   });
   expect(mocks.microphoneRequests).toEqual(["env-a"]);
   expect(mocks.transcribeCalls).toEqual([]);
+});
+
+it("keeps other composers off the hands-free playback meter", async () => {
+  setup();
+  using playback = vi.spyOn(readAloudController, "getSnapshot").mockReturnValue({
+    status: "playing",
+    id: "hands-free:answer",
+  });
+  using levels = vi.spyOn(readAloudController, "subscribeLevel");
+  await using screen = await render(<ReadAloudBar />);
+  expect(screen.container.childElementCount).toBe(0);
+  expect(levels).not.toHaveBeenCalled();
+  playback.mockReturnValue({ status: "playing", id: "answer" });
+  await screen.rerender(<ReadAloudBar />);
+  expect(levels).toHaveBeenCalledOnce();
 });
 
 function expectNoAudioSent() {

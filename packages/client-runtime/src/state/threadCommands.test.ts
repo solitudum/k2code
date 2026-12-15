@@ -209,6 +209,43 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
   };
 });
 
+it.effect(
+  "checks whether a queued voice message can still be dispatched when its turn arrives",
+  () =>
+    Effect.gen(function* () {
+      const h = yield* makeHarness();
+      const start = (text: string, canDispatch: () => boolean) =>
+        Effect.forkChild(
+          Effect.exit(
+            h.commands.startTurn.run(h.registry, {
+              environmentId: ENVIRONMENT_ID,
+              input: {
+                threadId: THREAD_ID,
+                message: { messageId: MessageId.make(text), role: "user", text, attachments: [] },
+                runtimeMode: "full-access",
+                interactionMode: "default",
+                dispatchMode: "queue",
+                canDispatch,
+              },
+            }),
+          ),
+          { startImmediately: true },
+        );
+      const first = yield* start("first", () => true);
+      const request = yield* Queue.take(h.requests);
+      let pending = false;
+      const voice = yield* start("private", () => !pending);
+      pending = true;
+      yield* Deferred.succeed(request.reply, { sequence: 1 });
+      expect((yield* Fiber.join(first))._tag).toBe("Success");
+      const result = yield* Effect.raceFirst(
+        Fiber.join(voice).pipe(Effect.map((exit) => exit._tag)),
+        Queue.take(h.requests).pipe(Effect.as("dispatched")),
+      );
+      expect(result).toBe("Failure");
+    }),
+);
+
 describe("history loading", () => {
   it.effect("sends a message on the thread while earlier history is loading", () =>
     Effect.gen(function* () {

@@ -471,6 +471,7 @@ describe("EnvironmentThreads", () => {
                       ...EMPTY_ENVIRONMENT_THREAD_STATE,
                       data: Option.some(projection),
                       status: "live",
+                      synchronized: true,
                     },
                     sequence: CACHED_SNAPSHOT_SEQUENCE,
                     persisted: true,
@@ -487,8 +488,11 @@ describe("EnvironmentThreads", () => {
           },
           completionMarker: true,
         });
+        yield* awaitSubscriptionCount(h, 1);
+        expect((yield* SubscriptionRef.get(h.threadState)).synchronized).toBeFalsy();
         yield* Queue.offer(h.inputs, synchronized());
-        const state = yield* awaitThreadState(h.observed, (value) => value.status === "live");
+        const state = yield* awaitThreadState(h.observed, (value) => value.synchronized === true);
+        expect(state.status).toBe("live");
         expect(yield* Ref.get(h.loaderCalls)).toBe(hasCard ? 0 : 1);
         expect(Option.getOrThrow(state.data)).toEqual(PROJECTION_WITH_QUESTION);
         expect(yield* Ref.get(h.lastSubscribeAfterSequence)).toBe(CACHED_SNAPSHOT_SEQUENCE);

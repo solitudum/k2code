@@ -22,7 +22,12 @@ import { registerCommands } from "../../shortcuts/dispatcher";
 import { readAloudController } from "../../speech/readAloud";
 import type { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
 import { environmentSession } from "../../state/session";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import { environmentShell } from "../../state/shell";
+import {
+  environmentThreadDetails,
+  environmentThreadShells,
+  threadEnvironment,
+} from "../../state/threads";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { ComposerBanner } from "./ComposerBanner";
@@ -79,14 +84,16 @@ export function useHandsFree(input: {
       uuid: randomUUID,
       error,
       foreground: () => !view.document.hidden && view.document.hasFocus() && visibleComposer(form),
-      thread: handsFreeThread(
-        appAtomRegistry,
-        threadEnvironment,
-        input.ref,
-        environmentThreadDetails,
+      thread: handsFreeThread({
+        registry: appAtomRegistry,
+        commands: threadEnvironment,
+        ref: input.ref,
+        stateAtom: environmentThreadDetails.stateAtom(input.ref),
+        shells: environmentThreadShells,
+        shellStatus: environmentShell.statusAtom(input.ref.environmentId),
         permissionAtom,
-        "web",
-      ),
+        creationSource: "web",
+      }),
       capture: (target) =>
         session.start({
           ...target,

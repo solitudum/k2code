@@ -575,11 +575,16 @@ function ThreadDetailBody(
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
+  const handedOff = threadHandoffClosesComposer(props.selectedThread.handoff);
   const handsFree = useHandsFree(
     props.environmentId,
     props.selectedThread.id,
     voiceInputSession,
-    props.canOperateThread && !props.draftMode && !isProviderSubagent && !props.creationState,
+    props.canOperateThread &&
+      !props.draftMode &&
+      !isProviderSubagent &&
+      !props.creationState &&
+      !handedOff,
   );
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
@@ -1113,9 +1118,7 @@ function ThreadDetailBody(
   const activeUserInputRequestId = props.activePendingUserInput?.requestId ?? null;
   const questionInFlow = Platform.OS === "android" && activeUserInputRequestId !== null;
   const composerSlotHidden =
-    activeUserInputRequestId !== null ||
-    props.creationState?.kind === "failed" ||
-    threadHandoffClosesComposer(props.selectedThread.handoff);
+    activeUserInputRequestId !== null || props.creationState?.kind === "failed" || handedOff;
   const pendingMessageEditBlocked =
     composerSlotHidden ||
     queuedRunEditBlockedReason(
@@ -1914,11 +1917,7 @@ function ThreadDetailBody(
                     ) : null}
                     <View
                       // With the composer closed, the card pads the home indicator itself.
-                      style={
-                        threadHandoffClosesComposer(props.selectedThread.handoff)
-                          ? { paddingBottom: composerBottomInset }
-                          : undefined
-                      }
+                      style={handedOff ? { paddingBottom: composerBottomInset } : undefined}
                     >
                       <ThreadHandoffCard thread={props.selectedThread} />
                     </View>

@@ -4,6 +4,7 @@ import {
   type MessageId,
   isProviderNativeSubagentThread,
   latestProviderTurnForAttempt,
+  pendingGuestMessageCount,
   sessionGrantsScope,
   type AuthSessionState,
   type OrchestrationV2RunStatus,
@@ -15,18 +16,24 @@ import {
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { threadHandoffClosesComposer } from "../state/peerLinks.ts";
 import { runAtomCommand } from "../state/runtime.ts";
+import type { EnvironmentShellStatus } from "../state/shell.ts";
 import type { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
-import type { createEnvironmentThreadDetailAtoms } from "../state/threadDetail.ts";
+import { sameThreadStructure } from "../state/threadDetail.ts";
+import type { createEnvironmentThreadShellAtoms } from "../state/threadShell.ts";
+import type { EnvironmentThreadState } from "../state/threadState.ts";
 
 export type HandsFreeTurn = {
   messageId: MessageId;
+  unconfirmed?: boolean;
   runId?: RunId;
   attemptId?: RunAttemptId;
 };
 
 type Turn = {
   pending: boolean;
+  notice: boolean;
   target: HandsFreeTurn | null;
   status: OrchestrationV2RunStatus | "superseded" | null;
   answer: string | null;
@@ -48,9 +55,6 @@ function pendingCard(item: OrchestrationV2TurnItem) {
       return item.handoffStatus === "pending";
     case "feedback_request":
       return item.feedbackStatus === "pending";
-    case "system_notice":
-      if (item.level === "info") return false;
-      break;
     case "approval_request":
     case "user_input_request":
       break;
@@ -60,20 +64,20 @@ function pendingCard(item: OrchestrationV2TurnItem) {
   return item.status === "pending" || item.status === "waiting" || item.status === "running";
 }
 
-function needsAttention(projection: OrchestrationV2ThreadProjection) {
+function actionableNotice(item: OrchestrationV2TurnItem) {
   return (
-    projection.runtimeRequests.some((request) => request.status === "pending") ||
-    projection.turnItems.some(pendingCard) ||
-    projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active")
+    item.type === "error" ||
+    (item.type === "system_notice" && (item.level !== "info" || item.mcpSignIn !== undefined))
   );
 }
 
-export function handsFreeTurn(
+function handsFreeTurn(
   projection: OrchestrationV2ThreadProjection,
   target: HandsFreeTurn | null,
+  pending: boolean,
+  notice: boolean,
 ): Turn {
-  const pending = needsAttention(projection);
-  const idle = { pending, target, status: null, answer: null };
+  const idle = { pending, notice, target, status: null, answer: null };
   if (!target) return idle;
   const run = projection.runs.findLast((candidate) =>
     target.runId ? candidate.id === target.runId : candidate.userMessageId === target.messageId,
@@ -89,7 +93,13 @@ export function handsFreeTurn(
           item.runId &&
           projection.runs.some((candidate) => candidate.id === item.runId),
       );
-    return replaced ? { ...idle, status: "superseded" } : idle;
+    if (replaced) return { ...idle, status: "superseded" };
+    if (
+      target.unconfirmed &&
+      !projection.messages.some((message) => message.id === target.messageId)
+    )
+      return { ...idle, target: null };
+    return idle;
   }
   const attemptId = run.activeAttemptId ?? target.attemptId;
   const attempt = attemptId && projection.attempts.find((candidate) => candidate.id === attemptId);
@@ -135,51 +145,130 @@ export function handsFreePermissionAtom(
   });
 }
 
-export function handsFreeThread(
-  registry: AtomRegistry.AtomRegistry,
-  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn">,
-  ref: ScopedThreadRef,
-  details: Pick<
-    ReturnType<typeof createEnvironmentThreadDetailAtoms>,
-    "stateAtom" | "quietThreadAtom" | "statusAtom"
-  >,
-  permissionAtom: Atom.Atom<boolean>,
-  creationSource: "mobile" | "web",
-): HandsFreeThread {
+function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
+  const seen = new Set<string>();
+  let previous: EnvironmentThreadState | undefined;
+  let activity: { notice: string | undefined; pending: boolean } = {
+    notice: undefined,
+    pending: false,
+  };
+  return Atom.make((get) => {
+    const state = get(stateAtom);
+    const before = previous && Option.getOrNull(previous.data);
+    const projection = Option.getOrNull(state.data);
+    // Loading history keeps the sequence. A queued run can deliver a new notice below the latest ordinal.
+    const delivered = previous && state.sequence > previous.sequence;
+    previous = state;
+    if (before && projection && sameThreadStructure(before, projection)) return activity;
+    let { notice } = activity;
+    let pending =
+      !!projection &&
+      (projection.runtimeRequests.some((request) => request.status === "pending") ||
+        pendingGuestMessageCount(projection.thread.guestShare) > 0 ||
+        projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active"));
+    for (const item of projection?.turnItems ?? []) {
+      pending ||= pendingCard(item);
+      if (!actionableNotice(item) || seen.has(item.id)) continue;
+      seen.add(item.id);
+      if (delivered) notice = item.id;
+    }
+    activity = { notice, pending };
+    return activity;
+  });
+}
+
+export function handsFreeThread({
+  registry,
+  commands,
+  ref,
+  stateAtom,
+  shells,
+  shellStatus,
+  permissionAtom,
+  creationSource,
+}: {
+  registry: AtomRegistry.AtomRegistry;
+  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn">;
+  ref: ScopedThreadRef;
+  stateAtom: Atom.Atom<EnvironmentThreadState>;
+  shells: Pick<
+    ReturnType<typeof createEnvironmentThreadShellAtoms>,
+    "threadShellAtom" | "childThreadInputsAtom"
+  >;
+  shellStatus: Atom.Atom<EnvironmentShellStatus>;
+  permissionAtom: Atom.Atom<boolean>;
+  creationSource: "mobile" | "web";
+}): HandsFreeThread {
   const { environmentId, threadId } = ref;
+  const shellAtom = shells.threadShellAtom(ref);
+  const childrenAtom = shells.childThreadInputsAtom(ref);
+  const eligibility = Atom.make((get) => {
+    const state = get(stateAtom);
+    const shell = get(shellAtom);
+    if (
+      !get(permissionAtom) ||
+      get(shellStatus) !== "live" ||
+      state.status !== "live" ||
+      !state.synchronized ||
+      !shell ||
+      shell.deletedAt ||
+      shell.archivedAt ||
+      threadHandoffClosesComposer(shell.handoff)
+    )
+      return "unavailable";
+    return shell.source.pendingRuntimeRequest ||
+      shell.hasPendingUserInput ||
+      shell.hasActionableProposedPlan ||
+      (shell.pendingGuestMessageCount ?? 0) > 0 ||
+      get(childrenAtom).length > 0
+      ? "pending"
+      : "ready";
+  });
+
+  const activity = handsFreeActivityAtom(stateAtom);
+  let announced: string | undefined;
   const live = () => {
-    const state = registry.get(details.stateAtom(ref));
+    const status = registry.get(eligibility);
+    const state = registry.get(stateAtom);
     const projection = Option.getOrNull(state.data);
     if (
-      !registry.get(permissionAtom) ||
-      state.status !== "live" ||
+      status === "unavailable" ||
       !projection ||
       projection.thread.id !== threadId ||
       projection.thread.deletedAt ||
       projection.thread.archivedAt ||
+      threadHandoffClosesComposer(projection.thread.handoff) ||
       isProviderNativeSubagentThread(projection.thread)
     )
       return null;
-    return projection;
+
+    const { notice, pending } = registry.get(activity);
+    return { projection, pending: status === "pending" || pending, notice };
+  };
+  const ready = () => {
+    const current = live();
+    return current && !current.pending && current.notice === announced ? current.projection : null;
   };
   return {
     read: (target) => {
-      const projection = live();
-      return projection ? handsFreeTurn(projection, target) : null;
+      const current = live();
+      if (!current) return null;
+      const { projection, pending, notice } = current;
+      const fresh = notice !== announced;
+      announced = notice;
+      return handsFreeTurn(projection, target, pending, fresh);
     },
     subscribe: (listener) => {
-      const unwatch = registry.subscribe(details.quietThreadAtom(ref), listener);
-      const unwatchStatus = registry.subscribe(details.statusAtom(ref), listener);
-      const unsubscribe = registry.subscribe(permissionAtom, listener);
+      const unwatch = registry.subscribe(activity, listener);
+      const unsubscribe = registry.subscribe(eligibility, listener);
       return () => {
         unwatch();
-        unwatchStatus();
         unsubscribe();
       };
     },
     send: async (messageId, text, signal) => {
-      const projection = live();
-      if (!projection || needsAttention(projection)) return false;
+      const projection = ready();
+      if (!projection || signal.aborted || text.trimStart().startsWith("/")) return false;
       const { runtimeMode, interactionMode } = projection.thread;
       const result = await runAtomCommand(
         registry,
@@ -194,6 +283,8 @@ export function handsFreeThread(
             commandId: CommandId.make(`hands-free:${messageId}`),
             message: { messageId, role: "user", text, attachments: [] },
             dispatchMode: "queue",
+            resendAfterSocketLoss: false,
+            canDispatch: () => !signal.aborted && ready() !== null,
           },
         },
         { signal },

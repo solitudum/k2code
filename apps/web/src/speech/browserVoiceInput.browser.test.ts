@@ -8,7 +8,7 @@ import {
 import { decodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import { expect, it, vi } from "vite-plus/test";
 
-import { stubGlobal } from "../../test/render";
+import { fakeTimers, stubGlobal } from "../../test/render";
 import { createBrowserPcmCapture } from "./browserPcmCapture";
 import { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
 
@@ -24,20 +24,28 @@ vi.mock("../connection/runtime", async () => {
   };
 });
 
-function capture() {
+function capture(block?: "module" | "resume" | "stop") {
+  const blocked = Promise.withResolvers<void>();
+  const waitAt = (step: typeof block) => {
+    if (step !== block) return Promise.resolve();
+    blocked.resolve();
+    return new Promise<void>(() => {});
+  };
   let receive: ((event: { data: Float32Array | "stopped" }) => void) | undefined;
   const stopTrack = vi.fn();
+  const close = vi.fn(async () => {});
+  const disconnect = vi.fn();
   const resources = new DisposableStack();
   resources.use(
     stubGlobal(
       "AudioContext",
       class {
-        audioWorklet = { addModule: async () => {} };
+        audioWorklet = { addModule: () => waitAt("module") };
         createMediaStreamSource() {
           return { connect() {} };
         }
-        resume = async () => {};
-        close = async () => {};
+        resume = () => waitAt("resume");
+        close = close;
       },
     ),
   );
@@ -50,12 +58,14 @@ function capture() {
             receive = handler;
           },
           postMessage(message: string) {
-            if (message === "stop") receive?.({ data: "stopped" });
+            if (message !== "stop") return;
+            if (block === "stop") blocked.resolve();
+            else receive?.({ data: "stopped" });
           },
           close() {},
         };
         connect() {}
-        disconnect() {}
+        disconnect = disconnect;
       },
     ),
   );
@@ -66,10 +76,47 @@ function capture() {
   );
   return {
     feed: (data: Float32Array) => receive?.({ data }),
+    blocked: blocked.promise,
+    close,
+    disconnect,
     stopTrack,
     [Symbol.dispose]: () => resources.dispose(),
   };
 }
+
+it.each(["module", "resume", "stop"] as const)(
+  "releases the microphone immediately when cancelled during %s",
+  async (stage) => {
+    using _timers = fakeTimers();
+    using microphone = capture(stage);
+    const platform = createBrowserPcmCapture(
+      { getMicrophoneId: () => "", onLevel: vi.fn(), onDurationLimit: vi.fn(), onError: vi.fn() },
+      async () => ({ locale: "en", transcribe: async () => "" }),
+    );
+    const controller = new VoiceInputController({
+      recorder: platform.recorder,
+      getTranscriber: () => platform.transcriber,
+      requestPermission: async () => ({ granted: true, canAskAgain: true }),
+      configureRecording: async () => {},
+      releaseRecording: async () => platform.cancelRecording(),
+      deleteRecording: platform.deleteRecording,
+      readDraft: () => ({ ownerKey: "voice", text: "", selection: { start: 0, end: 0 } }),
+      commitDraft: vi.fn(),
+      onStateChange: vi.fn(),
+    });
+    using _controller = { [Symbol.dispose]: () => controller.dispose() };
+    const starting = controller.start();
+    const operation = stage === "stop" ? starting.then(() => controller.stop()) : starting;
+    await microphone.blocked;
+    controller.cancel();
+    expect(microphone.stopTrack).toHaveBeenCalledOnce();
+    expect(microphone.close).toHaveBeenCalledOnce();
+    if (stage !== "module") expect(microphone.disconnect).toHaveBeenCalledOnce();
+    await operation;
+    expect(controller.currentState.phase).toBe("idle");
+    expect(platform.recorder.uri).toBeNull();
+  },
+);
 
 const target = new BearerConnectionTarget({
   environmentId: EnvironmentId.make("remote-transcription"),

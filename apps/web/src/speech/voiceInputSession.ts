@@ -150,8 +150,8 @@ export class VoiceInputSession {
         const cleanupEnabled = cleanupGrant !== null;
         const cue = cleanupEnabled && context.cleanupPrepared ? settings.speechCorrectionWord : "";
         const { speechCustomWords, speechHints } = resolveSpeechVocabulary({
-          personal: settings.speechCustomWords,
-          project: context.projectWords,
+          personal: this.target?.handsFree ? [] : settings.speechCustomWords,
+          project: this.target?.handsFree ? [] : context.projectWords,
           hints: [cue, context.projectName ?? ""],
         });
         recordingPreferences = {

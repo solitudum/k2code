@@ -99,6 +99,7 @@ export class HandsFreeController {
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private lastActivity = 0;
   private target: HandsFreeTurn | null = null;
+  private submitting: MessageId | null = null;
   private playbackId: string | null = null;
 
   readonly getSnapshot = () => this.snapshot;
@@ -134,6 +135,7 @@ export class HandsFreeController {
     this.interrupt();
     this.options = null;
     this.target = null;
+    this.submitting = null;
     this.publish(null);
   };
 
@@ -145,9 +147,16 @@ export class HandsFreeController {
 
   readonly resume = () => {
     if (!this.options || (this.snapshot && this.snapshot.phase !== "paused")) return;
-    this.publish(this.target ? "thinking" : "preparing");
+    if (this.snapshot) this.interrupt();
+    if (this.submitting) {
+      this.target = { messageId: this.submitting, unconfirmed: true };
+      this.submitting = null;
+    }
+    this.publish("preparing");
     this.refresh();
-    if (this.snapshot?.phase === "preparing") this.listen();
+    if (this.snapshot?.phase !== "preparing") return;
+    if (this.target) this.publish("thinking");
+    else this.listen();
   };
 
   private publish(phase: Phase | null) {
@@ -192,16 +201,15 @@ export class HandsFreeController {
       return null;
     }
     this.target = turn.target;
-    if (turn.pending) {
-      if (this.snapshot?.phase !== "attention") {
+    if (turn.pending || turn.notice) {
+      if (turn.notice || this.snapshot?.phase !== "attention") {
         this.interrupt();
-        this.publish("attention");
+        this.publish(turn.pending ? "attention" : "paused");
         void this.speak(options.resolve(labels.attention), true);
       }
       return null;
     }
     if (this.snapshot?.phase === "attention") {
-      this.interrupt();
       this.publish("paused");
     }
     return turn;
@@ -325,10 +333,21 @@ export class HandsFreeController {
     if (signal.aborted || !this.current()) return;
     if (command === "stop") return this.stop();
     if (command === "pause") return this.pause();
+    if (text.startsWith("/")) {
+      this.publish("speaking");
+      return this.speak(options.resolve(msg("Send commands from the screen.")), false);
+    }
     const messageId = MessageId.make(options.uuid());
-    this.target = { messageId };
+    this.submitting = messageId;
     this.publish("thinking");
     const accepted = await options.thread.send(messageId, text, signal);
-    if (!signal.aborted && !accepted) this.fail();
+    if (signal.aborted) return;
+    this.submitting = null;
+    if (!accepted) {
+      if (this.current()) this.fail();
+      return;
+    }
+    this.target = { messageId };
+    this.refresh();
   }
 }

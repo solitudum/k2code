@@ -238,6 +238,8 @@ export interface LaunchThreadInput extends ThreadCommandInput {
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
+  /** Recheck volatile client state after waiting in the thread's serial command queue. */
+  readonly canDispatch?: () => boolean;
   readonly manualContinuationOfRunId?: RunId;
   readonly message: {
     readonly messageId: MessageId;
@@ -1007,6 +1009,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
     return yield* resend ? resendAfterSocketLoss(launch, maxResends) : launch;
   }
 
+  if (input.canDispatch && !input.canDispatch()) return yield* Effect.interrupt;
   const requestedMode = input.dispatchMode ?? "auto";
   if (requestedMode === "start") {
     return yield* dispatchMessage(
