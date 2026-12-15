@@ -20,10 +20,52 @@ export interface ProviderTotals {
   readonly provider: UsageProviderKind;
   readonly costUsd: number;
   readonly totalTokens: number;
+  readonly tokens: UsageTokenTotals;
   readonly records: number;
   readonly sessions: number;
   readonly costShare: number;
   readonly tokenShare: number;
+}
+
+export type CacheHitRateInput =
+  | {
+      readonly inputTokens?: number | undefined;
+      readonly cachedInputTokens?: number | undefined;
+      readonly cacheCreationTokens?: number | undefined;
+      readonly cacheReportedInputTokens?: number | undefined;
+      readonly uncachedInputTokens?: never;
+    }
+  | {
+      readonly uncachedInputTokens?: number | undefined;
+      readonly cachedInputTokens?: number | undefined;
+      readonly cacheCreationTokens?: number | undefined;
+      readonly inputTokens?: never;
+      readonly cacheReportedInputTokens?: never;
+    };
+
+/** Share of total input read from cache for folded (thread) or split (bucket) token totals. */
+export function cacheHitRate(counts: CacheHitRateInput): number | null {
+  const cached = counts.cachedInputTokens;
+  if (cached === undefined || !Number.isFinite(cached) || cached < 0) return null;
+  let input: number | undefined;
+  if (counts.uncachedInputTokens !== undefined) {
+    const writes = counts.cacheCreationTokens ?? 0;
+    if (
+      !Number.isFinite(counts.uncachedInputTokens) ||
+      counts.uncachedInputTokens < 0 ||
+      !Number.isFinite(writes) ||
+      writes < 0
+    ) {
+      return null;
+    }
+    // Usage logs record a cache counter they never saw as 0, so no cache traffic at all reads as unreported.
+    if (cached === 0 && writes === 0) return null;
+    input = counts.uncachedInputTokens + cached + writes;
+  } else {
+    input = counts.cacheReportedInputTokens ?? counts.inputTokens;
+  }
+  if (input === undefined || !Number.isFinite(input) || input <= 0) return null;
+  return Math.min(1, Math.max(0, cached / input));
 }
 
 export interface ModelTotals {
@@ -292,6 +334,26 @@ function ownedContribution(
   };
 }
 
+function emptyTokenTotals(): UsageTokenTotals {
+  return {
+    uncachedInputTokens: 0,
+    cachedInputTokens: 0,
+    cacheCreationTokens: 0,
+    outputTokens: 0,
+    reasoningTokens: 0,
+  };
+}
+
+function addTokenTotals(target: UsageTokenTotals, part: UsageTokenTotals): UsageTokenTotals {
+  return {
+    uncachedInputTokens: target.uncachedInputTokens + part.uncachedInputTokens,
+    cachedInputTokens: target.cachedInputTokens + part.cachedInputTokens,
+    cacheCreationTokens: target.cacheCreationTokens + part.cacheCreationTokens,
+    outputTokens: target.outputTokens + part.outputTokens,
+    reasoningTokens: target.reasoningTokens + part.reasoningTokens,
+  };
+}
+
 function bucketTokens(bucket: UsageBucket): number {
   // reasoningTokens is a subset of outputTokens and must not be added again.
   return (
@@ -387,7 +449,13 @@ export function mergeUsage(
 
   const providerAccumulator = new Map<
     UsageProviderKind,
-    { costUsd: number; totalTokens: number; records: number; sessions: number }
+    {
+      costUsd: number;
+      totalTokens: number;
+      tokens: UsageTokenTotals;
+      records: number;
+      sessions: number;
+    }
   >();
   const codexAccounts = new Map<string, CodexAccountTotals>();
   const modelAccumulator = new Map<
@@ -438,6 +506,7 @@ export function mergeUsage(
       const provider = providerAccumulator.get(providerKind) ?? {
         costUsd: 0,
         totalTokens: 0,
+        tokens: emptyTokenTotals(),
         records: 0,
         sessions: 0,
       };
@@ -496,11 +565,13 @@ export function mergeUsage(
       const provider = providerAccumulator.get(bucket.provider) ?? {
         costUsd: 0,
         totalTokens: 0,
+        tokens: emptyTokenTotals(),
         records: 0,
         sessions: 0,
       };
       provider.costUsd += bucket.costUsd;
       provider.totalTokens += tokens;
+      provider.tokens = addTokenTotals(provider.tokens, bucket.totals);
       provider.records += bucket.records;
       providerAccumulator.set(bucket.provider, provider);
 
@@ -509,26 +580,14 @@ export function mergeUsage(
         provider: bucket.provider,
         costUsd: 0,
         totalTokens: 0,
-        tokens: {
-          uncachedInputTokens: 0,
-          cachedInputTokens: 0,
-          cacheCreationTokens: 0,
-          outputTokens: 0,
-          reasoningTokens: 0,
-        },
+        tokens: emptyTokenTotals(),
         records: 0,
         unpricedRecords: 0,
         unpricedTokens: 0,
       };
       model.costUsd += bucket.costUsd;
       model.totalTokens += tokens;
-      model.tokens = {
-        uncachedInputTokens: model.tokens.uncachedInputTokens + bucket.totals.uncachedInputTokens,
-        cachedInputTokens: model.tokens.cachedInputTokens + bucket.totals.cachedInputTokens,
-        cacheCreationTokens: model.tokens.cacheCreationTokens + bucket.totals.cacheCreationTokens,
-        outputTokens: model.tokens.outputTokens + bucket.totals.outputTokens,
-        reasoningTokens: model.tokens.reasoningTokens + bucket.totals.reasoningTokens,
-      };
+      model.tokens = addTokenTotals(model.tokens, bucket.totals);
       model.records += bucket.records;
       model.unpricedRecords += bucket.unpricedRecords;
       if (bucket.unpricedTokens !== undefined) {
@@ -580,6 +639,7 @@ export function mergeUsage(
       provider,
       costUsd: totals.costUsd,
       totalTokens: totals.totalTokens,
+      tokens: totals.tokens,
       records: totals.records,
       sessions: totals.sessions,
       costShare: costUsd === 0 ? 0 : totals.costUsd / costUsd,

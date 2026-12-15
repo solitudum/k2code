@@ -24,6 +24,7 @@ import {
 } from "@t3tools/client-runtime/state/usage-progress";
 
 import {
+  cacheHitRate,
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
   type DailyTotals,
@@ -696,6 +697,7 @@ function UsageOverview({
     0,
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const overallHitRate = cacheHitRate(merged);
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -769,6 +771,7 @@ function UsageOverview({
             )}`;
             const providerLoading = loadingProviders.has(provider);
             const awaitingData = providerLoading && !providersWithData.has(provider);
+            const providerHitRate = totals ? cacheHitRate(totals.tokens) : null;
             return (
               <div key={provider} className="flex flex-col gap-1">
                 <dl className="flex items-baseline justify-between gap-4">
@@ -814,15 +817,23 @@ function UsageOverview({
                     awaitingData && "invisible",
                   )}
                 >
-                  {metric === "cost"
-                    ? gt`${{ share: formatPercent(share, undefined, locale) }} of cost · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
-                        { n: Math.round(totals?.totalTokens ?? 0) },
-                        {
-                          one: "token",
-                          other: "tokens",
-                        },
-                      )}`
-                    : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                  <span>
+                    {metric === "cost"
+                      ? gt`${{ share: formatPercent(share, undefined, locale) }} of cost · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
+                          { n: Math.round(totals?.totalTokens ?? 0) },
+                          {
+                            one: "token",
+                            other: "tokens",
+                          },
+                        )}`
+                      : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                  </span>
+                  {" · "}
+                  <span className="whitespace-nowrap">
+                    {providerHitRate === null
+                      ? gt`Cache hit not reported`
+                      : gt`${{ rate: formatPercent(providerHitRate, undefined, locale) }} cache hit`}
+                  </span>
                 </p>
               </div>
             );
@@ -860,7 +871,7 @@ function UsageOverview({
         <h2 className="text-sm font-medium text-foreground">
           <T>Totals</T>
         </h2>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-6">
           <Metric
             loading={loadingPartial}
             label={gt`Processed tokens`}
@@ -885,6 +896,16 @@ function UsageOverview({
             loading={loadingPartial}
             label={gt`Cache savings`}
             value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
+          />
+          <Metric
+            loading={loadingPartial}
+            label={gt`Cache hit`}
+            value={
+              overallHitRate === null
+                ? gt`Not reported`
+                : formatPercent(overallHitRate, undefined, locale)
+            }
+            muted={overallHitRate === null}
           />
         </dl>
       </section>
@@ -960,6 +981,9 @@ function UsageOverview({
                 <th className="hidden py-2 pl-6 font-normal sm:table-cell">
                   <T context="column heading, percentage share">Share</T>
                 </th>
+                <th className="hidden py-2 pl-6 font-normal whitespace-nowrap sm:table-cell">
+                  <T>Cache hit</T>
+                </th>
                 <th className="py-2 pr-2 pl-6 font-normal">
                   <T>Tokens</T>
                 </th>
@@ -968,7 +992,7 @@ function UsageOverview({
             <tbody>
               {breakdownModels.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-6 text-center text-muted-foreground">
+                  <td colSpan={6} className="py-6 text-center text-muted-foreground">
                     <T>No activity in this window.</T>
                   </td>
                 </tr>
@@ -978,6 +1002,7 @@ function UsageOverview({
                   const value = metric === "tokens" ? model.totalTokens : model.costUsd;
                   const hasBar = value > 0 && breakdownPeak > 0;
                   const share = modelShare(model, metric === "tokens" ? "tokens" : "cost");
+                  const hitRate = cacheHitRate(model.tokens);
                   const rowFigures = figureClass(loadingProviders.has(model.provider));
                   return (
                     <tr
@@ -1020,6 +1045,11 @@ function UsageOverview({
                       </td>
                       <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
                         {share === null ? "" : formatPercent(share, undefined, locale)}
+                      </td>
+                      <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
+                        {hitRate === null
+                          ? gt`Not reported`
+                          : formatPercent(hitRate, undefined, locale)}
                       </td>
                       <td className={cn("py-2.5 pr-2 pl-6", rowFigures)}>
                         {formatTokens(model.totalTokens, locale)}
@@ -1198,16 +1228,22 @@ function Metric({
   label,
   value,
   loading,
+  muted = false,
 }: {
   readonly label: string;
   readonly value: string;
   readonly loading: boolean;
+  readonly muted?: boolean;
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd
-        className={cn("text-base font-medium text-foreground tabular-nums", figureClass(loading))}
+        className={cn(
+          "text-base font-medium tabular-nums",
+          muted ? "text-muted-foreground" : "text-foreground",
+          figureClass(loading),
+        )}
       >
         {value}
       </dd>
@@ -1552,6 +1588,7 @@ function UsageSkeleton() {
             gt`Uncached input`,
             gt({ context: "output tokens" })`Output`,
             gt`Cache savings`,
+            gt`Cache hit`,
           ]}
         />
       </section>
@@ -1579,7 +1616,7 @@ function UsageSkeleton() {
 
 function MetricSkeletons({ labels }: { readonly labels: readonly string[] }) {
   return (
-    <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-5">
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 py-1 md:grid-cols-6">
       {labels.map((label) => (
         <div key={label} className="flex flex-col gap-0.5">
           <span className="text-xs text-muted-foreground">{label}</span>

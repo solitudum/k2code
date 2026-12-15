@@ -4,7 +4,9 @@ import {
   type CrossReviewApply,
   type CrossReviewDecision,
   type CrossReviewEndReason,
+  type CrossReviewFalseAlarm,
   type CrossReviewFinding,
+  type CrossReviewTrackRecord,
   type CrossReviewLoop,
   type CrossReviewMaxRounds,
   type CrossReviewReport,
@@ -56,6 +58,44 @@ const findingCount = (loop: Pick<CrossReviewLoop, "rounds">, reviewerKey: string
 
 export const MAX_FINDINGS_PER_REVIEW = 40;
 
+const findingTitle = (title: string) => clip(title.trim() || "Untitled finding", 300);
+
+const alarmKey = (finding: {
+  readonly file?: string | null | undefined;
+  readonly title: string;
+}) => {
+  const normalize = (text: string) => text.toLowerCase().replace(/\s+/gu, " ").trim();
+  const file = normalize(finding.file ?? "")
+    .replace(/^[`'“"‘ ]+|[`'”"’.,:;!? ]+$/gu, "")
+    .replace(/:\d+(?::\d+)?$/u, "")
+    .split(/[\\/]/u)
+    .filter((segment) => segment !== "" && segment !== ".")
+    .join("/");
+  if (!file) return null;
+  const title = normalize(findingTitle(finding.title)).replace(/^[\p{P}` ]+|[\p{P}` ]+$/gu, "");
+  return JSON.stringify([file, title]);
+};
+
+export const filterFalseAlarms = (
+  report: CrossReviewReport,
+  alarms: ReadonlyArray<CrossReviewFalseAlarm>,
+) => {
+  if (!alarms.length) return { report, hidden: 0, hiddenTitles: [] };
+  const hiddenTitles = new Set<string>();
+  const keys = new Set(alarms.map(alarmKey));
+  const findings = report.findings.filter((finding) => {
+    const key = alarmKey(finding);
+    if (key === null || !keys.has(key)) return true;
+    if (hiddenTitles.size < MAX_FINDINGS_PER_REVIEW) hiddenTitles.add(findingTitle(finding.title));
+    return false;
+  });
+  return {
+    report: { ...report, findings },
+    hidden: report.findings.length - findings.length,
+    hiddenTitles: [...hiddenTitles],
+  };
+};
+
 /** Ids keep counting across rounds, so a finding is never confused with an earlier one. */
 export const assignFindingIds = (
   loop: Pick<CrossReviewLoop, "rounds">,
@@ -74,7 +114,7 @@ export const assignFindingIds = (
   return kept.map((finding, index) => ({
     id: `${review.findingPrefix}${start + index + 1}`,
     severity: finding.severity,
-    title: finding.title.trim() === "" ? "Untitled finding" : clip(finding.title.trim(), 300),
+    title: findingTitle(finding.title),
     ...(finding.file === undefined || finding.file.trim() === ""
       ? {}
       : { file: finding.file.trim() }),
@@ -91,9 +131,80 @@ const roundFindings = (round: Pick<CrossReviewRound, "reviews">) =>
     review.findings.map((finding) => ({ finding, reviewerLabel: review.label })),
   );
 
-export const sentFindings = (round: CrossReviewRound) => {
+export const sentFindings = (loop: CrossReviewLoop, round: CrossReviewRound) => {
   const excluded = new Set(round.apply?.excludedFindingIds ?? []);
-  return roundFindings(round).filter(({ finding }) => !excluded.has(finding.id));
+  const rulings = new Set(round.apply?.rulings?.map((ruling) => ruling.findingId));
+  const current = roundFindings(round).filter(({ finding }) => !excluded.has(finding.id));
+  if (rulings.size === 0) return current;
+  return [
+    ...loop.rounds
+      .filter((entry) => entry.number < round.number)
+      .flatMap(roundFindings)
+      .filter(({ finding }) => rulings.has(finding.id)),
+    ...current,
+  ];
+};
+
+function emptyRecord({ instanceId, model }: ModelSelection) {
+  return {
+    modelSelection: { instanceId, model },
+    rounds: 0,
+    blocker: 0,
+    major: 0,
+    minor: 0,
+    nit: 0,
+    accepted: 0,
+    rejected: 0,
+    deferred: 0,
+    falseAlarms: 0,
+  };
+}
+
+export const reviewerTrackRecords = (
+  loops: ReadonlyArray<CrossReviewLoop>,
+  alarms: ReadonlyArray<Pick<CrossReviewFalseAlarm, "loopId" | "findingId">>,
+): ReadonlyArray<CrossReviewTrackRecord> => {
+  const records = new Map<string, ReturnType<typeof emptyRecord>>();
+  const marked = new Set(
+    alarms.map(({ loopId, findingId }) => JSON.stringify([loopId, findingId])),
+  );
+  for (const loop of loops) {
+    const decisions = new Map(
+      loop.rounds.flatMap(
+        (round) =>
+          round.apply?.decisions.map(({ findingId, decision }) => [findingId, decision] as const) ??
+          [],
+      ),
+    );
+    for (const { findingId } of loop.pendingRulings ?? []) decisions.set(findingId, "accepted");
+    for (const { apply } of loop.rounds) {
+      if (apply?.status === "failed" || apply?.status === "stopped") continue;
+      for (const { findingId } of apply?.rulings ?? []) decisions.set(findingId, "accepted");
+    }
+    for (const round of loop.rounds) {
+      const counted = new Set<string>();
+      for (const review of round.reviews) {
+        if (review.status !== "completed") continue;
+        const { instanceId, model } = review.modelSelection;
+        const key = JSON.stringify([instanceId, model]);
+        const record = records.get(key) ?? emptyRecord(review.modelSelection);
+        records.set(key, record);
+        if (!counted.has(key)) record.rounds++;
+        counted.add(key);
+        for (const finding of review.findings) {
+          record[finding.severity]++;
+          const outcome = marked.has(JSON.stringify([loop.id, finding.id]))
+            ? "falseAlarms"
+            : decisions.get(finding.id);
+          if (outcome !== undefined) record[outcome]++;
+        }
+      }
+    }
+  }
+  return Array.from(records.values(), (record) => {
+    const decided = record.accepted + record.rejected + record.falseAlarms;
+    return { ...record, signalRate: decided === 0 ? null : record.accepted / decided };
+  });
 };
 
 /** Keeps one decision per finding that was sent, in the order the findings were. */

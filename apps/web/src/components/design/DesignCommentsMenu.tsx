@@ -21,13 +21,15 @@ export function DesignCommentsMenu(props: {
   readonly showPins: boolean;
   readonly onShowPinsChange: (show: boolean) => void;
   readonly onFocus: (comment: DesignComment) => void;
-  readonly onSendOpen: (comments: ReadonlyArray<DesignComment>) => void;
+  /** Resolves false when nothing was sent, so the menu stays open on the refreshed list. */
+  readonly onSendOpen: () => Promise<boolean>;
   /** Comments change on other devices without a board changing, so the list reloads when shown. */
   readonly onOpen: () => void;
 }) {
   const gt = useGT();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<CommentFilter>("open");
+  const [sending, setSending] = useState(false);
   const openComments = props.comments.filter((comment) => comment.status === "open");
   const shown = sortComments(
     props.comments.filter((comment) => filter === "all" || comment.status === filter),
@@ -131,10 +133,12 @@ export function DesignCommentsMenu(props: {
           </label>
           <Button
             size="xs"
-            disabled={openComments.length === 0}
-            onClick={() => {
-              setOpen(false);
-              props.onSendOpen(openComments);
+            disabled={openComments.length === 0 || sending}
+            onClick={async () => {
+              setSending(true);
+              const sent = await props.onSendOpen();
+              setSending(false);
+              if (sent) setOpen(false);
             }}
           >
             <SendIcon />

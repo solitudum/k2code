@@ -25,6 +25,7 @@ import { getCustomModelOptionsByInstance } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders } from "../../state/environments";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
+import { ProjectFalseAlarms } from "../chat/CrossReviewProject";
 import { CrossReviewerPicker, withCrossReviewer } from "../chat/CrossReviewReviewer";
 import { PickerProviderName } from "../chat/ModelPickerSidebar";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
@@ -84,9 +85,32 @@ const CHOICE_FIELDS: Record<
 
 export function CrossReviewSettingsSection() {
   const { scope, connectedEnvironments, environment } = useSettingsScope();
+  const gt = useGT();
+  if (scope.kind === "project" || scope.kind === "checkout") {
+    const members = scope.members.filter((member) =>
+      connectedEnvironments.some(
+        (candidate) =>
+          candidate.environmentId === member.environmentId &&
+          candidate.serverConfig?.environment.capabilities.crossReviewRulings === true,
+      ),
+    );
+    if (!members.length) return null;
+    return (
+      <SettingsSection id="cross-review" title={gt`Cross-review`}>
+        {members.map((member) => (
+          <div className="space-y-1 p-3" key={member.physicalProjectKey}>
+            {members.length > 1 ? (
+              <p className="text-xs text-muted-foreground">
+                {member.environmentLabel} · {member.workspaceRoot}
+              </p>
+            ) : null}
+            <ProjectFalseAlarms environmentId={member.environmentId} projectId={member.id} />
+          </div>
+        ))}
+      </SettingsSection>
+    );
+  }
   if (
-    scope.kind === "project" ||
-    scope.kind === "checkout" ||
     connectedEnvironments.length === 0 ||
     connectedEnvironments.some(
       (candidate) => candidate.serverConfig?.environment.capabilities.crossReview !== true,

@@ -8,6 +8,7 @@ import {
   PREVIEW_HEIGHT_MAX,
   PREVIEW_HEIGHT_MIN,
   type PreviewableBoard,
+  reportedSizeOf,
 } from "./designPreview.logic";
 
 const board = (id: string, x: number, y: number, width = 1440, height = 900): PreviewableBoard => ({
@@ -155,5 +156,21 @@ describe("layoutPreviewBoards", () => {
       gap: 120,
     });
     expect(spaced.map((item) => item.x)).toEqual([0, 1400]);
+  });
+});
+
+describe("reportedSizeOf", () => {
+  const size: DesignFrameSize = { width: 390, height: 2400, viewportWidth: 390 };
+
+  it.each([
+    { measured: 4, board: 4, own: [], current: true },
+    { measured: 4, board: 5, own: [5], current: true },
+    { measured: 5, board: 4, own: [5], current: true },
+    { measured: 4, board: 5, own: [], current: false },
+    { measured: 5, board: 6, own: [5], current: false },
+  ])("a size measured at $measured sizes revision $board with own $own: $current", (input) => {
+    expect(
+      reportedSizeOf({ size, revision: input.measured }, input.board, new Set(input.own)),
+    ).toBe(input.current ? size : undefined);
   });
 });

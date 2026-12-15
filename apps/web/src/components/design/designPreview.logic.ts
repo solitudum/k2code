@@ -16,6 +16,25 @@ export interface DesignFrameSize {
   readonly viewportWidth: number;
 }
 
+export interface ReportedFrameSize {
+  readonly size: DesignFrameSize;
+  /** The revision of the document that was measured. */
+  readonly revision: number;
+}
+
+/** A frame keeps its document through the user's own edits but reloads for anyone else's, and a
+ * reloaded document can't measure smaller than the frame it opens in, so an older size must not size it. */
+export function reportedSizeOf(
+  reported: ReportedFrameSize | undefined,
+  revision: number,
+  own: ReadonlySet<number> | undefined,
+): DesignFrameSize | undefined {
+  if (reported === undefined) return undefined;
+  const current =
+    reported.revision === revision || own?.has(Math.max(reported.revision, revision)) === true;
+  return current ? reported.size : undefined;
+}
+
 /** A size measured at another width says nothing about how the board fits this one. */
 export function reportedSizeAt(
   reported: DesignFrameSize | undefined,

@@ -23611,6 +23611,199 @@
   "70a42a3f65b6941b": "Elige modelos de cualquier cuenta. El modelo del hilo solo participa si lo activas abajo y queda sitio.",
   "dee460b3f9cef9b9": "Elige un revisor o incluye el modelo del hilo más abajo.",
   "d0c983c7b74ecb0f": "Lista personalizada",
+  "54692e4f7a640dde": "Decisiones de la revisión",
+  "457aac5651da687e": ["Decisiones pendientes · ", ["findings"]],
+  "05d19aff8fd51e14": "Todos los hallazgos",
+  "7f4798993226cce3": ["Desacuerdos (", ["count"], ")"],
+  "86e119d62bc97ac9": "Envía las decisiones para iniciar un turno de seguimiento sin otra revisión.",
+  "824ba6ad670c5054": "El agente debe corregir estos hallazgos en su próxima pasada.",
+  "e552f6f624380f41": "Enviar hallazgos y decisiones",
+  "26555f065a151e77": "Decisiones del usuario",
+  "14a8bc2dd3366749": ["Correcciones obligatorias · ", ["findings"]],
+  "e09940e112f689d6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " falsa alarma conocida oculta"],
+        "other": [["count"], " falsas alarmas conocidas ocultas"]
+      }
+    ]
+  ],
+  "2990ce74cf936851": ["Corrección obligatoria en la ronda ", ["round"]],
+  "c5c96d1b7936fcaa": "Falsa alarma",
+  "8b37fddf8e4005e2": "Corrección obligatoria",
+  "ad803ebd9ea19a41": "Nota opcional",
+  "fbbc066c2d542174": "Dar la razón al implementador",
+  "450565c8cac81414": "Marcar como falsa alarma",
+  "5afeaef239aef9db": "Enviar decisiones",
+  "fff32c5914169f7b": "Los revisores no coinciden",
+  "40b01f28134fedf7": "Desacuerdo",
+  "6b045039bc649d09": "Aún no hay decisión.",
+  "bd16c3cd756bf47f": "No se dio ningún motivo.",
+  "f510356291976f4f": "Deshacer",
+  "9ad23d92d2f3150a": "Dar la razón al revisor",
+  "63bc305010c49b4e": "Dar la razón al implementador marca esto como falsa alarma en el proyecto.",
+  "c82a96714ae64d75": ["Precisión ", ["rate"]],
+  "da5cafd943534474": [
+    "Bloqueante ",
+    ["blocker"],
+    " · Mayor ",
+    ["major"],
+    " · Menor ",
+    ["minor"],
+    " · Detalle ",
+    ["nit"]
+  ],
+  "6c8dfda9f81f0482": [
+    "Aceptados ",
+    ["accepted"],
+    " · Rechazados ",
+    ["rejected"],
+    " · Aplazados ",
+    ["deferred"],
+    " · Falsas alarmas ",
+    ["alarms"]
+  ],
+  "ad87bab0e30a8811": "Falsas alarmas del proyecto",
+  "e0e9f5307f0978a4": "No hay falsas alarmas en este proyecto.",
+  "eb9e39f79d861f0b": "Las próximas revisiones y auditorías ocultan los hallazgos con el mismo archivo y título.",
+  "ca952590a8d0794a": "Historial",
+  "966180261b0d506a": "Aún no hay revisiones en este proyecto.",
+  "109a6d6697e850d7": "La precisión es la proporción de hallazgos aceptados por ti o por el agente en las últimas 200 revisiones y auditorías de este proyecto. Se excluyen los hallazgos aplazados y los que siguen sin decisión.",
+  "46112fd002da2ab2": "Uso del hilo",
+  "5f7d87dc3bcc66c8": "Abrir el uso del hilo",
+  "6b5c60f82205f9de": "Tokens y coste de este hilo y de todos los agentes que inició.",
+  "c5af00824a000878": "No se pudo cargar el uso",
+  "936306390e479f0c": "Las cifras son las que informó cada proveedor. Las lecturas y escrituras de caché forman parte de la entrada; el razonamiento, de la salida.",
+  "a8ec4f2f95ff817e": "Todo el uso",
+  "78f383cadb87f83c": "Aún no hay turnos",
+  "e3a1b81697950b4c": "El uso aparecerá aquí cuando el agente termine un turno.",
+  "d87f14c8d9a1e099": "Resumen",
+  "50a2f436f8ecece3": "Agentes",
+  "0a5c2d1a03876bbb": "Turnos",
+  "ea16491818ddb535": "Modelo desconocido",
+  "a1092f0a29a8c941": "Filtrar por rol",
+  "3d88ce70032be90c": "Todos los roles",
+  "4ba0ca78c7902547": "Filtrar por agente",
+  "ebc91ff0756f0e11": "Todos los agentes",
+  "4b44c376683cf775": "Filtrar por modelo",
+  "3a6cc2ccead5e6d8": "Todos los modelos",
+  "dae2efc15c9112fa": "Ordenar por",
+  "2b16afbfedf72146": "Por tokens",
+  "944e5be516aa157e": "Por coste",
+  "c298f16f40f8eff0": ["Quitar el filtro ", ["filter"]],
+  "edbf20fd9c940163": "Quitar filtros",
+  "d6359aaf6acc84fc": ["No informados: ", ["turns"]],
+  "1ba4f7926b5c8754": ["Parciales: ", ["turns"]],
+  "069bc0abbf87f8fe": "Ningún turno informó tokens",
+  "85d73d0446c14c1a": [["input"], " de entrada · ", ["output"], " de salida"],
+  "6ed38b42c450d104": ["Turnos sin precio excluidos: ", ["turns"]],
+  "c020931296603a97": [["cost"], " por 1 M de tokens"],
+  "14c05ab4658d3d5a": "Según los precios del modelo",
+  "b278b8d8aabe84d5": "Todos los turnos informaron su uso",
+  "6b3a4e06672d4b1b": [["tokens"], " leídos de la caché"],
+  "c2118baa1c571fef": ["La salida incluye ", ["tokens"], " de razonamiento"],
+  "9a17516c4a6c3002": "Por rol",
+  "c9fcca1df675cabf": "Agentes principales",
+  "94ac578ff082253d": ["Ver los ", ["count"]],
+  "6c9aa89730dc32f3": "Por modelo",
+  "ae30f0809b364851": "Las llamadas a herramientas no se separan por modelo. Quita el filtro de modelo para verlas.",
+  "e3c7758a67ce98f8": "Llamadas, no tokens",
+  "b2d1838b1cd65f87": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tool"], ": ", ["count"], " llamada"],
+        "other": [["tool"], ": ", ["count"], " llamadas"]
+      }
+    ]
+  ],
+  "8d4caef53a380b12": [
+    "Los proveedores también informaron ",
+    ["input"],
+    " de entrada y ",
+    ["output"],
+    " de salida que no pudieron asignar a ningún agente, como la compactación. No se incluyen en los totales anteriores."
+  ],
+  "6ca33d45ddf60604": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["shown"], " de ", ["total"], " turno"],
+        "other": [["shown"], " de ", ["total"], " turnos"]
+      }
+    ]
+  ],
+  "b9ba3cfdfdf97f4f": "En orden",
+  "285dcd81290910e8": "Mayores primero",
+  "cedec9a701c4af1b": "Cargar turnos posteriores",
+  "6feb332257fe8084": "Hilo principal",
+  "ed2a8951ea9da9d8": "Delegado",
+  "9d644b1aec5d5fec": "Auditoría",
+  "962e471aebf164c4": "Revisión",
+  "526fd1dcfe5f21ab": "Otros",
+  "f413927847f89e5f": "Shell",
+  "ca87360de8c1c633": "Edición de archivo",
+  "06acce16beceb940": "Tokens: no informados",
+  "759897dc53719df2": ["Tokens: ", ["tokens"]],
+  "0ccdbecac669fea5": ["Lectura de caché: ", ["tokens"]],
+  "b44e2b7e37ce7473": ["Razonamiento: ", ["tokens"]],
+  "5cf732225f268498": "Coste: sin precio",
+  "25aae502d34ab757": ["Coste: ", ["cost"]],
+  "6868269eb4616e11": ["Turnos: ", ["turns"]],
+  "a1bda96147eb3c4e": ["Sin uso: ", ["turns"]],
+  "86eb68e6ad719018": "Agente",
+  "4905a6a9792f67a7": "Rol",
+  "9aa3e40f27f169eb": "Proporción",
+  "df471e2f4387bdab": ["+", ["rest"]],
+  "da1b4738f5560596": "Inicio",
+  "22d680d4f85a9ca9": ["Duró ", ["duration"]],
+  "fd0a7c2b18ce228b": "Sin iniciar",
+  "6df22c16187266fc": "Parcial",
+  "4dae88ca16e3fd24": "El modelo solicitado. El proveedor no informó cuál se ejecutó.",
+  "9141300a476d41c6": "Caché no informada",
+  "c0bdd7e7a085c8b8": [["rate"], " de aciertos"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["count"], " fallo de caché"],
+        "other": [["count"], " fallos de caché"]
+      }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token sin caché leído a precio completo"],
+        "other": [["tokens"], " tokens sin caché leídos a precio completo"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Ver turnos",
+  "860798f402197f67": "Fallos de caché",
+  "19505e71b0a1d025": "Aciertos de caché: no informado",
+  "acea8b9b23f1eba6": ["Aciertos de caché: ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Fallo de caché: ", ["tokens"], " token leído a precio completo"],
+        "other": ["Fallo de caché: ", ["tokens"], " tokens leídos a precio completo"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Fallo de caché",
+  "726c7d628a58fd9f": "Aciertos de caché no informados",
+  "19d90e766fec0f20": [["rate"], " de aciertos de caché"],
+  "d816bc7b833146bd": "Aciertos de caché",
   "869650dfa5798e8f": [
     [
       "status",

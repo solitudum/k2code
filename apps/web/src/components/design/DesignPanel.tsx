@@ -34,6 +34,7 @@ import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from 
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import { type ComposerThreadTarget, useComposerDraftStore } from "~/composerDraftStore";
 import { setTimeTravelThread } from "~/diffPanelStore";
+import { useStableCallback } from "~/hooks/useStableCallback";
 import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
@@ -106,6 +107,8 @@ import {
   layoutPreviewBoards,
   previewBoardHeight,
   reportedSizeAt,
+  type ReportedFrameSize,
+  reportedSizeOf,
 } from "./designPreview.logic";
 import { DesignSnapGuides } from "./DesignSnapGuides";
 import { DesignStylesButton } from "./DesignStylesDialog";
@@ -214,12 +217,22 @@ function DesignCanvas(props: {
   const [fullscreenBoardId, setFullscreenBoardId] = useState<DesignBoardId | null>(null);
   const [fullscreenSelection, setFullscreenSelection] = useState<DesignSelection | null>(null);
   const [fullscreenPreviewWidth, setFullscreenPreviewWidth] = useState<number | null>(null);
-  const [reportedSizes, setReportedSizes] = useState<ReadonlyMap<string, DesignFrameSize>>(
+  const [reportedSizes, setReportedSizes] = useState<ReadonlyMap<string, ReportedFrameSize>>(
     new Map(),
   );
   const [ownRevisions, setOwnRevisions] = useState<ReadonlyMap<string, ReadonlySet<number>>>(
     new Map(),
   );
+  // A pin saved after the user picked another element must leave that element's comment open.
+  const isStillSelected = useStableCallback((surface: DesignSurface, picked: DesignSelection) => {
+    const current = surface === "fullscreen" ? fullscreenSelection : selection;
+    return (
+      current?.boardId === picked.boardId &&
+      current.createdAt === picked.createdAt &&
+      current.revision === picked.revision &&
+      current.element.id === picked.element.id
+    );
+  });
   const [reloads, setReloads] = useState<ReadonlyMap<DesignBoardId, number>>(new Map());
   const [deleting, setDeleting] = useState<DesignBoard | null>(null);
   const [showPins, setShowPins] = useState(true);
@@ -249,13 +262,18 @@ function DesignCanvas(props: {
     useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId)) && !historical;
   const designComments = useDesignComments(threadRef, placed, canPin);
   const commentNumbersById = commentNumbers(designComments.comments);
-  const selectedBoard =
-    selection === null ? undefined : placed.find((board) => board.id === selection.boardId);
+  // A board deleted and drawn again under the same id is a different board.
+  const boardOf = (current: DesignSelection | null) =>
+    current === null
+      ? undefined
+      : placed.find(
+          (board) => board.id === current.boardId && board.createdAt === current.createdAt,
+        );
+  const selectedBoard = boardOf(selection);
   const canPreviewSelected = selectedBoard !== undefined;
   // Element ids are document positions, so they name other elements once someone else's revision loads.
   const inCurrentRevision = (surface: DesignSurface, current: DesignSelection | null) => {
-    const board =
-      current === null ? undefined : placed.find((candidate) => candidate.id === current.boardId);
+    const board = boardOf(current);
     return (
       current !== null &&
       board !== undefined &&
@@ -270,10 +288,14 @@ function DesignCanvas(props: {
   const effectivePreviewScope: DesignPreviewScope =
     previewScope === "selected" && canPreviewSelected ? "selected" : "all";
 
+  const currentReportedSize = (surface: DesignSurface, board: DesignBoard) => {
+    const key = ownRevisionKey(surface, board);
+    return reportedSizeOf(reportedSizes.get(key), board.revision, ownRevisions.get(key));
+  };
   const canvasReportedSizes = new Map<DesignBoardId, DesignFrameSize>();
   if (isPreview) {
     for (const board of placed) {
-      const reported = reportedSizes.get(ownRevisionKey("canvas", board));
+      const reported = currentReportedSize("canvas", board);
       if (reported !== undefined) canvasReportedSizes.set(board.id, reported);
     }
   }
@@ -306,10 +328,7 @@ function DesignCanvas(props: {
   const fullscreenReportedSize =
     fullscreenBoard === undefined || fullscreenPreviewWidth === null
       ? undefined
-      : reportedSizeAt(
-          reportedSizes.get(ownRevisionKey("fullscreen", fullscreenBoard)),
-          fullscreenPreviewWidth,
-        );
+      : reportedSizeAt(currentReportedSize("fullscreen", fullscreenBoard), fullscreenPreviewWidth);
   const fullscreenDisplayBoard =
     fullscreenBoard === undefined || fullscreenPreviewWidth === null
       ? fullscreenBoard
@@ -333,6 +352,18 @@ function DesignCanvas(props: {
       if (own) next.add(revision);
       else next.delete(revision);
       return new Map(current).set(key, next);
+    });
+
+  // A reload drops the user's unsaved change, which may have been what made the document taller.
+  const forgetSizes = (board: DesignBoard) =>
+    setReportedSizes((current) => {
+      const keys = (["canvas", "fullscreen"] as const).map((surface) =>
+        ownRevisionKey(surface, board),
+      );
+      if (!keys.some((key) => current.has(key))) return current;
+      const next = new Map(current);
+      for (const key of keys) next.delete(key);
+      return next;
     });
 
   const reportFailure = (title: string, description: string) =>
@@ -367,6 +398,7 @@ function DesignCanvas(props: {
         return;
       }
       markOwn(surface, board, revision + 1, false);
+      forgetSizes(board);
       setReloads((current) => new Map(current).set(boardId, (current.get(boardId) ?? 0) + 1));
       if (isAtomCommandInterrupted(result)) return;
       const error = squashAtomCommandFailure(result);
@@ -390,17 +422,20 @@ function DesignCanvas(props: {
         return;
       case "size": {
         const key = ownRevisionKey(entry.surface, board);
-        const { width, height, viewportWidth } = message;
+        const { width, height, viewportWidth, revision } = message;
         setReportedSizes((current) => {
           const existing = current.get(key);
+          // The outgoing document can still report after the next one has.
+          if (existing !== undefined && revision < existing.revision) return current;
           if (
-            existing?.width === width &&
-            existing.height === height &&
-            existing.viewportWidth === viewportWidth
+            existing?.revision === revision &&
+            existing.size.width === width &&
+            existing.size.height === height &&
+            existing.size.viewportWidth === viewportWidth
           ) {
             return current;
           }
-          return new Map(current).set(key, { width, height, viewportWidth });
+          return new Map(current).set(key, { size: { width, height, viewportWidth }, revision });
         });
         return;
       }
@@ -438,6 +473,7 @@ function DesignCanvas(props: {
           }
           setFullscreenSelection({
             boardId: board.id,
+            createdAt: board.createdAt,
             element: message.element,
             editing: message.editing,
             revision: message.revision,
@@ -456,6 +492,7 @@ function DesignCanvas(props: {
         }
         setSelection({
           boardId: board.id,
+          createdAt: board.createdAt,
           element: message.element,
           editing: message.editing,
           revision: message.revision,
@@ -696,8 +733,11 @@ function DesignCanvas(props: {
     });
     if (!pinned) return false;
     setShowPins(true);
-    if (surface === "fullscreen") cancelFullscreenSelection();
-    else clearCanvasSelection(activeBoard.id);
+    if (!isStillSelected(surface, activeSelection)) return true;
+    if (surface === "fullscreen") {
+      cancelFullscreenSelection();
+      fullscreenFocusRef.current?.();
+    } else clearCanvasSelection(activeBoard.id);
     return true;
   };
 
@@ -715,6 +755,15 @@ function DesignCanvas(props: {
       boardIds.size === 1 ? placed.find((candidate) => boardIds.has(candidate.id)) : undefined;
     attachToComposer(board ?? null, commentsRequest(comments), null);
     toastManager.add({ type: "success", title: gt`Comments added to your message` });
+  };
+
+  // Another device may have resolved some since the list was shown.
+  const sendOpenComments = async () => {
+    const latest = await designComments.latest();
+    const open = latest?.filter((comment) => comment.status === "open") ?? [];
+    if (open.length === 0) return false;
+    sendComments(open);
+    return true;
   };
 
   const focusComment = (comment: DesignComment) => {
@@ -757,7 +806,7 @@ function DesignCanvas(props: {
     setReportedSizes((current) => {
       const prefix = `${surface}:`;
       let changed = false;
-      const next = new Map<string, DesignFrameSize>();
+      const next = new Map<string, ReportedFrameSize>();
       for (const [key, value] of current) {
         if (key.startsWith(prefix)) changed = true;
         else next.set(key, value);
@@ -883,11 +932,11 @@ function DesignCanvas(props: {
       >
         {canvasItems.map(({ board, frame }) => (
           <DesignBoardFrame
-            key={board.id}
+            key={`${board.id}:${board.createdAt}`}
             environmentId={threadRef.environmentId}
             board={frame}
             snapshotId={props.snapshots?.get(board.id)?.snapshotId}
-            selected={selection?.boardId === board.id}
+            selected={selectedBoard === board}
             ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board))}
             reload={reloads.get(board.id) ?? 0}
             locked={!canWrite || isPreview}
@@ -912,7 +961,7 @@ function DesignCanvas(props: {
                 (draggingBoardId === board.id
                   ? "cursor-grabbing text-foreground"
                   : "cursor-grab hover:text-foreground"),
-              selection?.boardId === board.id && "text-foreground",
+              selectedBoard === board && "text-foreground",
             )}
             style={{
               left: corner.x,
@@ -1060,7 +1109,7 @@ function DesignCanvas(props: {
             showPins={showPins}
             onShowPinsChange={setShowPins}
             onFocus={focusComment}
-            onSendOpen={sendComments}
+            onSendOpen={sendOpenComments}
             onOpen={designComments.reload}
           />
         ) : null}
@@ -1146,7 +1195,7 @@ function DesignCanvas(props: {
           focusRef={fullscreenFocusRef}
           frame={
             <DesignBoardFrame
-              key={fullscreenBoard.id}
+              key={`${fullscreenBoard.id}:${fullscreenBoard.createdAt}`}
               environmentId={threadRef.environmentId}
               board={fullscreenDisplayBoard}
               selected={fullscreenPreviewWidth === null && editableFullscreenSelection !== null}
@@ -1171,15 +1220,7 @@ function DesignCanvas(props: {
                   addComment(comment, "fullscreen");
                   fullscreenFocusRef.current?.();
                 }}
-                onPin={
-                  canPin
-                    ? async (comment) => {
-                        const pinned = await pinComment(comment, "fullscreen");
-                        if (pinned) fullscreenFocusRef.current?.();
-                        return pinned;
-                      }
-                    : undefined
-                }
+                onPin={canPin ? (comment) => pinComment(comment, "fullscreen") : undefined}
                 onStyle={(changes) => applyStyle("fullscreen", changes)}
                 onCode={(target) => {
                   requestCode(fullscreenBoard, target, editableFullscreenSelection.element);

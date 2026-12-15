@@ -23719,6 +23719,199 @@
   "70a42a3f65b6941b": "Choisissez les modèles de vos différents comptes. Le modèle du fil participe si vous l’activez ci-dessous et qu’il reste une place.",
   "dee460b3f9cef9b9": "Choisissez un réviseur ou incluez le modèle du fil ci-dessous.",
   "d0c983c7b74ecb0f": "Liste personnalisée",
+  "54692e4f7a640dde": "Arbitrages de la revue",
+  "457aac5651da687e": ["Arbitrages en attente · ", ["findings"]],
+  "05d19aff8fd51e14": "Toutes les remarques",
+  "7f4798993226cce3": ["Désaccords (", ["count"], ")"],
+  "86e119d62bc97ac9": "Envoyez les arbitrages pour lancer un tour de suivi sans nouvelle revue.",
+  "824ba6ad670c5054": "L'agent doit corriger ces remarques lors de son prochain passage.",
+  "e552f6f624380f41": "Envoyer les remarques et les arbitrages",
+  "26555f065a151e77": "Arbitrages de l'utilisateur",
+  "14a8bc2dd3366749": ["Corrections obligatoires · ", ["findings"]],
+  "e09940e112f689d6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " fausse alerte connue masquée"],
+        "other": [["count"], " fausses alertes connues masquées"]
+      }
+    ]
+  ],
+  "2990ce74cf936851": ["Correction obligatoire au tour ", ["round"]],
+  "c5c96d1b7936fcaa": "Fausse alerte",
+  "8b37fddf8e4005e2": "Correction obligatoire",
+  "ad803ebd9ea19a41": "Note facultative",
+  "fbbc066c2d542174": "Donner raison à l'agent",
+  "450565c8cac81414": "Marquer comme fausse alerte",
+  "5afeaef239aef9db": "Envoyer les arbitrages",
+  "fff32c5914169f7b": "Les relecteurs ne sont pas d'accord",
+  "40b01f28134fedf7": "Désaccord",
+  "6b045039bc649d09": "Aucune décision pour l'instant.",
+  "bd16c3cd756bf47f": "Aucune raison donnée.",
+  "f510356291976f4f": "Annuler",
+  "9ad23d92d2f3150a": "Donner raison au relecteur",
+  "63bc305010c49b4e": "Donner raison à l'agent marque ceci comme fausse alerte pour le projet.",
+  "c82a96714ae64d75": ["Taux de pertinence ", ["rate"]],
+  "da5cafd943534474": [
+    "Bloquant ",
+    ["blocker"],
+    " · Majeur ",
+    ["major"],
+    " · Mineur ",
+    ["minor"],
+    " · Détail ",
+    ["nit"]
+  ],
+  "6c8dfda9f81f0482": [
+    "Acceptées ",
+    ["accepted"],
+    " · Rejetées ",
+    ["rejected"],
+    " · Reportées ",
+    ["deferred"],
+    " · Fausses alertes ",
+    ["alarms"]
+  ],
+  "ad87bab0e30a8811": "Fausses alertes du projet",
+  "e0e9f5307f0978a4": "Aucune fausse alerte dans ce projet.",
+  "eb9e39f79d861f0b": "Les prochaines revues et audits masquent les remarques avec le même fichier et le même titre.",
+  "ca952590a8d0794a": "Bilan",
+  "966180261b0d506a": "Aucune revue dans ce projet pour l'instant.",
+  "109a6d6697e850d7": "Le taux de pertinence correspond à la part des remarques que vous ou l’agent avez acceptées lors des 200 dernières revues et audits de ce projet. Les remarques reportées ou en attente de décision sont exclues.",
+  "46112fd002da2ab2": "Utilisation du fil",
+  "5f7d87dc3bcc66c8": "Ouvrir l’utilisation du fil",
+  "6b5c60f82205f9de": "Tokens et coût de ce fil et de tous les agents qu’il a lancés.",
+  "c5af00824a000878": "Impossible de charger l’utilisation",
+  "936306390e479f0c": "Les chiffres sont ceux communiqués par chaque fournisseur. Les lectures et écritures du cache font partie de l’entrée ; le raisonnement fait partie de la sortie.",
+  "a8ec4f2f95ff817e": "Toute l’utilisation",
+  "78f383cadb87f83c": "Aucun tour pour l’instant",
+  "e3a1b81697950b4c": "L’utilisation apparaît ici dès que l’agent termine un tour.",
+  "d87f14c8d9a1e099": "Vue d’ensemble",
+  "50a2f436f8ecece3": "Agents",
+  "0a5c2d1a03876bbb": "Tours",
+  "ea16491818ddb535": "Modèle inconnu",
+  "a1092f0a29a8c941": "Filtrer par rôle",
+  "3d88ce70032be90c": "Tous les rôles",
+  "4ba0ca78c7902547": "Filtrer par agent",
+  "ebc91ff0756f0e11": "Tous les agents",
+  "4b44c376683cf775": "Filtrer par modèle",
+  "3a6cc2ccead5e6d8": "Tous les modèles",
+  "dae2efc15c9112fa": "Classer par",
+  "2b16afbfedf72146": "Par tokens",
+  "944e5be516aa157e": "Par coût",
+  "c298f16f40f8eff0": ["Retirer le filtre ", ["filter"]],
+  "edbf20fd9c940163": "Effacer les filtres",
+  "d6359aaf6acc84fc": ["Non signalés : ", ["turns"]],
+  "1ba4f7926b5c8754": ["Partiels : ", ["turns"]],
+  "069bc0abbf87f8fe": "Aucun tour n’a signalé de tokens",
+  "85d73d0446c14c1a": [["input"], " en entrée · ", ["output"], " en sortie"],
+  "6ed38b42c450d104": ["Tours sans prix exclus : ", ["turns"]],
+  "c020931296603a97": [["cost"], " par million de tokens"],
+  "14c05ab4658d3d5a": "D’après les prix des modèles",
+  "b278b8d8aabe84d5": "Chaque tour a signalé son utilisation",
+  "6b3a4e06672d4b1b": [["tokens"], " lus depuis le cache"],
+  "c2118baa1c571fef": ["La sortie inclut ", ["tokens"], " de raisonnement"],
+  "9a17516c4a6c3002": "Par rôle",
+  "c9fcca1df675cabf": "Principaux agents",
+  "94ac578ff082253d": ["Voir les ", ["count"]],
+  "6c9aa89730dc32f3": "Par modèle",
+  "ae30f0809b364851": "Les appels d’outils ne sont pas répartis par modèle. Retirez le filtre de modèle pour les voir.",
+  "e3c7758a67ce98f8": "Appels, pas tokens",
+  "b2d1838b1cd65f87": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tool"], " : ", ["count"], " appel"],
+        "other": [["tool"], " : ", ["count"], " appels"]
+      }
+    ]
+  ],
+  "8d4caef53a380b12": [
+    "Les fournisseurs ont aussi signalé ",
+    ["input"],
+    " en entrée et ",
+    ["output"],
+    " en sortie qu’ils n’ont pas pu attribuer à un agent, comme la compaction. Ils ne figurent pas dans les totaux ci-dessus."
+  ],
+  "6ca33d45ddf60604": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["shown"], " sur ", ["total"], " tour"],
+        "other": [["shown"], " sur ", ["total"], " tours"]
+      }
+    ]
+  ],
+  "b9ba3cfdfdf97f4f": "Dans l’ordre",
+  "285dcd81290910e8": "Les plus gros d’abord",
+  "cedec9a701c4af1b": "Charger les tours suivants",
+  "6feb332257fe8084": "Fil principal",
+  "ed2a8951ea9da9d8": "Délégué",
+  "9d644b1aec5d5fec": "Audit",
+  "962e471aebf164c4": "Revue",
+  "526fd1dcfe5f21ab": "Autre",
+  "f413927847f89e5f": "Shell",
+  "ca87360de8c1c633": "Modification de fichier",
+  "06acce16beceb940": "Tokens : non signalés",
+  "759897dc53719df2": ["Tokens : ", ["tokens"]],
+  "0ccdbecac669fea5": ["Lecture du cache : ", ["tokens"]],
+  "b44e2b7e37ce7473": ["Raisonnement : ", ["tokens"]],
+  "5cf732225f268498": "Coût : sans prix",
+  "25aae502d34ab757": ["Coût : ", ["cost"]],
+  "6868269eb4616e11": ["Tours : ", ["turns"]],
+  "a1bda96147eb3c4e": ["Sans utilisation : ", ["turns"]],
+  "86eb68e6ad719018": "Agent",
+  "4905a6a9792f67a7": "Rôle",
+  "9aa3e40f27f169eb": "Part",
+  "df471e2f4387bdab": ["+", ["rest"]],
+  "da1b4738f5560596": "Début",
+  "22d680d4f85a9ca9": ["Durée : ", ["duration"]],
+  "fd0a7c2b18ce228b": "Pas commencé",
+  "6df22c16187266fc": "Partiel",
+  "4dae88ca16e3fd24": "Le modèle demandé. Le fournisseur n’a pas indiqué lequel a tourné.",
+  "9141300a476d41c6": "Cache non signalé",
+  "c0bdd7e7a085c8b8": [["rate"], " de succès"],
+  "d9273e15eeb6bc9f": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["count"], " défaut de cache"],
+        "other": [["count"], " défauts de cache"]
+      }
+    ]
+  ],
+  "0743d1aac6a1f98a": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token hors cache lu au prix plein"],
+        "other": [["tokens"], " tokens hors cache lus au prix plein"]
+      }
+    ]
+  ],
+  "ec9c3247d8e3690f": "Voir les tours",
+  "860798f402197f67": "Défauts de cache",
+  "19505e71b0a1d025": "Taux de succès du cache : non signalé",
+  "acea8b9b23f1eba6": ["Taux de succès du cache : ", ["rate"]],
+  "e40addd3bb6f7896": [
+    [
+      "n",
+      "plural",
+      {
+        "one": ["Défaut de cache : ", ["tokens"], " token lu au prix plein"],
+        "other": ["Défaut de cache : ", ["tokens"], " tokens lus au prix plein"]
+      }
+    ]
+  ],
+  "fcb9105ac0047603": "Défaut de cache",
+  "726c7d628a58fd9f": "Taux de succès du cache non signalé",
+  "19d90e766fec0f20": [["rate"], " de succès du cache"],
+  "d816bc7b833146bd": "Succès du cache",
   "869650dfa5798e8f": [
     [
       "status",

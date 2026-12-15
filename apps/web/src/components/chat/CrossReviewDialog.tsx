@@ -13,7 +13,10 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   CROSS_REVIEW_MAX_REVIEWERS,
+  CROSS_REVIEW_RULING_NOTE_MAX_LENGTH,
   crossReviewChoices,
+  crossReviewDisagreementIds,
+  crossReviewVerdictsSplit,
   crossReviewChoicesPatch,
   crossReviewersFor,
   isCrossReviewLoopActive,
@@ -25,6 +28,7 @@ import {
   type CrossReviewLoopId,
   type CrossReviewMaxRounds,
   type CrossReviewReview,
+  type CrossReviewRespondInput,
   type CrossReviewRound,
   type CrossReviewScope,
   type CrossReviewSeverity,
@@ -43,6 +47,7 @@ import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { useEnvironmentSettings, useUpdateEnvironmentSettings } from "~/hooks/useSettings";
 import { providerInstanceEntriesFor } from "~/providerInstances";
 import {
+  hasCrossReviewRulingsAtom,
   closeCrossReviewDialog,
   crossReviewDialogAtom,
   hasFullAuditSettingsAtom,
@@ -66,12 +71,18 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../ui/dialog";
+import { Input } from "../ui/input";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useCrossReviewLoops } from "./CrossReviewBanner";
+import {
+  ProjectFalseAlarms,
+  ReviewerTrackRecord,
+  useCrossReviewRulings,
+} from "./CrossReviewProject";
 import {
   CrossReviewerPicker,
   crossReviewerLabel,
@@ -139,7 +150,8 @@ function CrossReviewStartOrCurrent({
   readonly threadRef: ScopedThreadRef;
   readonly scope: CrossReviewScope;
 }) {
-  const latest = latestCrossReviewLoop(useCrossReviewLoops(threadRef));
+  const loops = useCrossReviewLoops(threadRef);
+  const latest = latestCrossReviewLoop(loops);
   const [shown, setShown] = useState<CrossReviewLoopId | null>(null);
   // Stays on that loop once it ends, rather than turning into a fresh start form under the cursor.
   if (latest !== null && isCrossReviewLoopActive(latest) && shown !== latest.id) {
@@ -148,17 +160,17 @@ function CrossReviewStartOrCurrent({
   return shown !== null ? (
     <CrossReviewDetailsDialog threadRef={threadRef} loopId={shown} />
   ) : (
-    <CrossReviewStartDialog threadRef={threadRef} previous={latest} scope={scope} />
+    <CrossReviewStartDialog threadRef={threadRef} loops={loops} scope={scope} />
   );
 }
 
 function CrossReviewStartDialog({
   threadRef,
-  previous,
+  loops,
   scope,
 }: {
   readonly threadRef: ScopedThreadRef;
-  readonly previous: CrossReviewLoop | null;
+  readonly loops: ReadonlyArray<CrossReviewLoop> | null;
   readonly scope: CrossReviewScope;
 }) {
   const audit = scope === "project";
@@ -170,6 +182,13 @@ function CrossReviewStartDialog({
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(threadRef.environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
+  const supportsRulings = useAtomValue(hasCrossReviewRulingsAtom(threadRef.environmentId));
+  const history = loops
+    ?.filter(
+      (loop, index) =>
+        index === loops.length - 1 || (supportsRulings && loop.pendingRulings?.length),
+    )
+    .toReversed();
   const hasAuditChoices = useAtomValue(hasFullAuditSettingsAtom(threadRef.environmentId));
   // Older servers keep no audit choices; an audit there starts as before and saves nothing.
   const sharedChoices = audit && !hasAuditChoices;
@@ -296,10 +315,15 @@ function CrossReviewStartDialog({
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-5">
-            {previous === null ? null : (
-              <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm">
+            {history?.map((previous) => (
+              <div
+                key={previous.id}
+                className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+              >
                 <span className="min-w-0 truncate text-muted-foreground">
-                  {gt`Last time: ${{ status: crossReviewStatus(previous, locale, m).title }}`}
+                  {supportsRulings && previous.pendingRulings?.length
+                    ? gt`Pending rulings · ${{ findings: previous.pendingRulings.map((entry) => entry.findingId).join(", ") }}`
+                    : gt`Last time: ${{ status: crossReviewStatus(previous, locale, m).title }}`}
                 </span>
                 <Button
                   size="xs"
@@ -311,7 +335,7 @@ function CrossReviewStartDialog({
                   <T>View</T>
                 </Button>
               </div>
-            )}
+            ))}
             {audit ? (
               <label className="block space-y-1.5 text-sm">
                 <span className="font-medium">
@@ -431,6 +455,12 @@ function CrossReviewStartDialog({
                   </Button>
                 ) : null}
               </div>
+              {shell ? (
+                <ReviewerTrackRecord
+                  environmentId={threadRef.environmentId}
+                  projectId={shell.projectId}
+                />
+              ) : null}
             </section>
 
             <div className="space-y-2">
@@ -503,6 +533,12 @@ function CrossReviewStartDialog({
                 onCheckedChange={setAskEachStep}
               />
             </label>
+            {shell ? (
+              <ProjectFalseAlarms
+                environmentId={threadRef.environmentId}
+                projectId={shell.projectId}
+              />
+            ) : null}
             {canSaveDefaults ? (
               <p className="text-muted-foreground text-xs">
                 {audit
@@ -552,6 +588,37 @@ const DECISION_LABELS: Record<CrossReviewDecisionKind, string | Msg> = {
   deferred: msg({ context: "finding decision" })`Deferred`,
 };
 
+function useFindingRulings(threadRef: ScopedThreadRef, loop: CrossReviewLoop | null) {
+  const controls = useCrossReviewRulings(threadRef.environmentId, loop?.projectId);
+  const alarms = new Map(
+    controls.alarms
+      ?.filter((alarm) => alarm.loopId === loop?.id)
+      .map((alarm) => [alarm.findingId, alarm]),
+  );
+  const pending = new Map(loop?.pendingRulings?.map((entry) => [entry.findingId, entry]));
+  const sent = new Map(
+    loop?.rounds.flatMap((round) => {
+      const apply = round.apply;
+      if (!apply?.rulings || apply.status === "failed" || apply.status === "stopped") return [];
+      return apply.rulings.map(
+        (entry) =>
+          [
+            entry.findingId,
+            { ...entry, round, outcome: crossReviewDecision(round, entry.findingId) },
+          ] as const,
+      );
+    }),
+  );
+  const disagreements = new Set(
+    loop?.rounds
+      .flatMap(crossReviewDisagreementIds)
+      .filter((id) => !alarms.has(id) && sent.get(id)?.outcome?.decision !== "accepted"),
+  );
+  return { ...controls, alarms, pending, sent, disagreements };
+}
+
+type FindingRulings = ReturnType<typeof useFindingRulings>;
+
 function CrossReviewDetailsDialog({
   threadRef,
   loopId,
@@ -574,17 +641,24 @@ function CrossReviewDetailsDialog({
   const stop = useAtomCommand(serverEnvironment.stopCrossReview, { reportFailure: false });
   const [excluded, setExcluded] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [answering, setAnswering] = useState(false);
+  const rulings = useFindingRulings(threadRef, loop);
+  const [onlyDisagreements, setOnlyDisagreements] = useState(false);
+  const filtering = rulings.enabled && onlyDisagreements && rulings.disagreements.size > 0;
+  const busy = answering || rulings.busy;
   const { copyToClipboard, isCopied } = useCopyToClipboard();
 
   const latest = loop?.rounds.at(-1);
   const choosing = canOperate && loop?.phase === "awaiting_send";
   const findingsInRound = latest?.reviews.flatMap((review) => review.findings) ?? [];
-  const sending = findingsInRound.filter((finding) => !excluded.has(finding.id)).length;
+  const sending = findingsInRound.filter(
+    ({ id }) => !rulings.alarms.has(id) && (!excluded.has(id) || rulings.pending.has(id)),
+  ).length;
+  const hasRulings = rulings.enabled && rulings.pending.size > 0;
 
-  const answer = (action: "send" | "next_round" | "finish") => {
+  const answer = (action: CrossReviewRespondInput["action"]) => {
     if (loop === null || latest === undefined) return;
-    setBusy(true);
+    setAnswering(true);
     void respond({
       environmentId: threadRef.environmentId,
       input: {
@@ -599,9 +673,14 @@ function CrossReviewDetailsDialog({
           : {}),
       },
     }).then((result) => {
-      setBusy(false);
+      setAnswering(false);
       failureToast(gt`Could not update the cross-review`)(result);
-      if (result._tag === "Success" && action !== "next_round") closeCrossReviewDialog();
+      if (
+        result._tag === "Success" &&
+        action !== "next_round" &&
+        !(hasRulings && action === "finish")
+      )
+        closeCrossReviewDialog();
     });
   };
 
@@ -622,29 +701,72 @@ function CrossReviewDetailsDialog({
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-6">
+            {loop !== null && rulings.enabled ? (
+              <div className="space-y-2">
+                <ProjectFalseAlarms
+                  environmentId={threadRef.environmentId}
+                  projectId={loop.projectId}
+                  action={
+                    rulings.disagreements.size > 0 ? (
+                      <Button
+                        size="xs"
+                        variant={filtering ? "secondary" : "outline"}
+                        onClick={() => setOnlyDisagreements(!filtering)}
+                      >
+                        {filtering
+                          ? gt`All findings`
+                          : gt`Disagreements (${{ count: rulings.disagreements.size }})`}
+                      </Button>
+                    ) : null
+                  }
+                />
+                {hasRulings ? (
+                  <div className="space-y-0.5 text-xs">
+                    <p className="font-medium">
+                      {gt`Pending rulings · ${{ findings: [...rulings.pending.keys()].join(", ") }}`}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {loop.phase === "finished"
+                        ? gt`Send rulings to start one follow-up turn without another review.`
+                        : gt`The agent must fix these findings on its next pass.`}
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {loop === null ? (
               loops === null ? (
                 <Spinner />
               ) : null
             ) : (
-              loop.rounds.map((round) => (
-                <RoundSection
-                  key={round.number}
-                  loop={loop}
-                  round={round}
-                  threadRef={threadRef}
-                  choosing={choosing && round.number === latest?.number}
-                  excluded={excluded}
-                  onToggle={(findingId, include) =>
-                    setExcluded((current) => {
-                      const next = new Set(current);
-                      if (include) next.delete(findingId);
-                      else next.add(findingId);
-                      return next;
-                    })
-                  }
-                />
-              ))
+              loop.rounds
+                .filter(
+                  (round) =>
+                    !filtering ||
+                    round.reviews.some((review) =>
+                      review.findings.some((finding) => rulings.disagreements.has(finding.id)),
+                    ),
+                )
+                .map((round) => (
+                  <RoundSection
+                    key={round.number}
+                    rulings={rulings}
+                    filtering={filtering}
+                    loop={loop}
+                    round={round}
+                    threadRef={threadRef}
+                    choosing={choosing && round.number === latest?.number}
+                    excluded={excluded}
+                    onToggle={(findingId, include) =>
+                      setExcluded((current) => {
+                        const next = new Set(current);
+                        if (include) next.delete(findingId);
+                        else next.add(findingId);
+                        return next;
+                      })
+                    }
+                  />
+                ))
             )}
             {choosing && loop !== null ? (
               <label className="block space-y-1.5 text-sm">
@@ -681,10 +803,15 @@ function CrossReviewDetailsDialog({
               <Button variant="outline" disabled={busy} onClick={() => answer("finish")}>
                 <T>Finish</T>
               </Button>
-              <Button disabled={busy || sending === 0} onClick={() => answer("send")}>
-                {sending === findingsInRound.length
-                  ? gt`Send all to ${{ agent: loop.implementer.label }}`
-                  : gt`Send ${{ count: sending }} of ${{ total: findingsInRound.length }} to ${{ agent: loop.implementer.label }}`}
+              <Button
+                disabled={busy || (sending === 0 && !hasRulings)}
+                onClick={() => answer("send")}
+              >
+                {hasRulings
+                  ? gt`Send findings and rulings`
+                  : sending === findingsInRound.length
+                    ? gt`Send all to ${{ agent: loop.implementer.label }}`
+                    : gt`Send ${{ count: sending }} of ${{ total: findingsInRound.length }} to ${{ agent: loop.implementer.label }}`}
               </Button>
             </>
           ) : loop.phase === "awaiting_next_round" ? (
@@ -696,17 +823,21 @@ function CrossReviewDetailsDialog({
                 <T>Review again</T>
               </Button>
             </>
+          ) : loop.phase === "finished" && hasRulings ? (
+            <Button disabled={busy} onClick={() => answer("send_rulings")}>
+              <T>Send rulings</T>
+            </Button>
           ) : isCrossReviewLoopActive(loop) ? (
             <Button
               variant="outline"
               disabled={busy}
               onClick={() => {
-                setBusy(true);
+                setAnswering(true);
                 void stop({
                   environmentId: threadRef.environmentId,
                   input: { loopId: loop.id },
                 }).then((result) => {
-                  setBusy(false);
+                  setAnswering(false);
                   failureToast(gt`Could not stop the cross-review`)(result);
                 });
               }}
@@ -720,21 +851,35 @@ function CrossReviewDetailsDialog({
   );
 }
 
-function RoundSection(props: {
+interface RoundProps {
+  readonly rulings: FindingRulings;
+  readonly filtering: boolean;
   readonly loop: CrossReviewLoop;
   readonly round: CrossReviewRound;
   readonly threadRef: ScopedThreadRef;
   readonly choosing: boolean;
   readonly excluded: ReadonlySet<string>;
   readonly onToggle: (findingId: string, include: boolean) => void;
-}) {
-  const { loop, round } = props;
+}
+
+function RoundSection(props: RoundProps) {
+  const { loop, round, rulings } = props;
   const gt = useGT();
   return (
     <section className="space-y-3" aria-label={gt`Round ${{ round: round.number }}`}>
       <h3 className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
-        {gt`Round ${{ round: round.number }}`}
+        {rulings.enabled && round.reviews.length === 0
+          ? gt`User rulings`
+          : gt`Round ${{ round: round.number }}`}
+        {rulings.enabled && crossReviewVerdictsSplit(round) ? (
+          <span className="ms-2 text-warning-foreground">
+            <T>Reviewers disagree</T>
+          </span>
+        ) : null}
       </h3>
+      {rulings.enabled && round.apply?.rulings?.length ? (
+        <p className="text-sm">{gt`Required fixes · ${{ findings: round.apply.rulings.map((entry) => entry.findingId).join(", ") }}`}</p>
+      ) : null}
       {round.reviews.map((review) => (
         <ReviewBlock key={review.reviewerKey} {...props} review={review} />
       ))}
@@ -777,23 +922,25 @@ function reviewState(review: CrossReviewReview, gt: ReturnType<typeof useGT>) {
   }
 }
 
-function ReviewBlock(props: {
-  readonly loop: CrossReviewLoop;
-  readonly round: CrossReviewRound;
-  readonly review: CrossReviewReview;
-  readonly threadRef: ScopedThreadRef;
-  readonly choosing: boolean;
-  readonly excluded: ReadonlySet<string>;
-  readonly onToggle: (findingId: string, include: boolean) => void;
-}) {
-  const { review, round } = props;
+function ReviewBlock(props: RoundProps & { readonly review: CrossReviewReview }) {
+  const { review, round, rulings } = props;
   const gt = useGT();
   const m = useMessages();
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(props.threadRef.environmentId)) ??
     EMPTY_SERVER_PROVIDERS;
   const state = reviewState(review, gt);
-  const findings = sortCrossReviewFindings(review.findings.map((finding) => ({ finding })));
+  const findings = sortCrossReviewFindings(
+    review.findings
+      .filter(({ id }) => !props.filtering || rulings.disagreements.has(id))
+      .map((finding) => ({ finding })),
+  );
+  const hidden = review.hiddenFalseAlarms ?? 0;
+  if (props.filtering && !findings.length) return null;
+  const hiddenLabel =
+    rulings.enabled && hidden > 0
+      ? gt`${plural({ count: hidden }, { one: part`${{ count: hidden }} known false alarm hidden`, other: part`${{ count: hidden }} known false alarms hidden` })}`
+      : null;
   return (
     <div className="space-y-2 rounded-lg border p-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -831,14 +978,32 @@ function ReviewBlock(props: {
           <CodeSpans text={review.summary.trim()} />
         </p>
       ) : null}
+      {hiddenLabel && review.hiddenFalseAlarmTitles?.length ? (
+        <details className="text-muted-foreground text-xs">
+          <summary className="cursor-pointer">{hiddenLabel}</summary>
+          <ul className="mt-1 list-disc space-y-1 ps-4 wrap-anywhere">
+            {review.hiddenFalseAlarmTitles.map((title) => (
+              <li key={title}>
+                <CodeSpans text={title} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : hiddenLabel ? (
+        <p className="text-muted-foreground text-xs">{hiddenLabel}</p>
+      ) : null}
       {findings.length === 0 ? null : (
         <ul className="divide-y rounded-md border">
           {findings.map(({ finding }) => (
             <FindingRow
               key={finding.id}
               finding={finding}
+              loop={props.loop}
+              rulings={rulings}
+              filtering={props.filtering}
               decision={crossReviewDecision(round, finding.id)}
               held={round.apply?.excludedFindingIds.includes(finding.id) === true}
+              applying={round.apply?.status === "starting" || round.apply?.status === "running"}
               choosing={props.choosing}
               included={!props.excluded.has(finding.id)}
               onToggle={(include) => props.onToggle(finding.id, include)}
@@ -852,16 +1017,31 @@ function ReviewBlock(props: {
 
 function FindingRow(props: {
   readonly finding: CrossReviewFinding;
+  readonly rulings: FindingRulings;
+  readonly loop: CrossReviewLoop;
+  readonly filtering: boolean;
   readonly decision: ReturnType<typeof crossReviewDecision>;
   readonly held: boolean;
+  readonly applying: boolean;
   readonly choosing: boolean;
   readonly included: boolean;
   readonly onToggle: (include: boolean) => void;
 }) {
-  const { finding, decision } = props;
+  const { finding, decision, loop, rulings } = props;
   const gt = useGT();
   const m = useMessages();
-  const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const open = expanded || props.filtering;
+  const disagreement = rulings.enabled && rulings.disagreements.has(finding.id);
+  const alarm = rulings.alarms.get(finding.id);
+  const pending = rulings.pending.get(finding.id);
+  const sent = rulings.sent.get(finding.id);
+  const outcome = sent?.outcome;
+  const canRequireFix = disagreement && !sent;
+  const canMarkFalseAlarm =
+    (!props.applying || props.held) &&
+    (!decision || decision.decision === "rejected") &&
+    (!sent || outcome?.decision === "rejected");
   const location =
     finding.file === undefined
       ? null
@@ -875,28 +1055,35 @@ function FindingRow(props: {
           <span className="flex h-5 items-center">
             <Checkbox
               aria-label={gt`Send ${{ finding: finding.id }} to the agent`}
-              checked={props.included}
+              checked={!!pending || (!alarm && props.included)}
+              disabled={!!alarm || !!pending}
               onCheckedChange={(checked) => props.onToggle(checked)}
             />
           </span>
         ) : null}
         <button
           type="button"
-          className="min-w-0 flex-1 cursor-pointer space-y-0.5 text-start focus-visible:outline-2 focus-visible:outline-ring"
+          className="min-w-0 flex-1 cursor-pointer space-y-0.5 text-start focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default"
           aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
+          disabled={props.filtering}
+          onClick={() => setExpanded((value) => !value)}
         >
           <span className="flex flex-wrap items-center gap-1.5">
             <Badge size="sm" variant={SEVERITY_VARIANTS[finding.severity]}>
               {m(SEVERITY_LABELS[finding.severity])}
             </Badge>
             <span className="font-mono text-muted-foreground text-xs">{finding.id}</span>
-            <span className="font-medium">
+            {disagreement ? (
+              <Badge size="sm" variant="warning">
+                <T>Disagreement</T>
+              </Badge>
+            ) : null}
+            <span className="font-medium wrap-anywhere">
               <CodeSpans text={finding.title} />
             </span>
           </span>
           {location === null ? null : (
-            <span className="block truncate font-mono text-muted-foreground text-xs">
+            <span className="block wrap-anywhere font-mono text-muted-foreground text-xs">
               {location}
             </span>
           )}
@@ -912,26 +1099,142 @@ function FindingRow(props: {
         ) : null}
       </div>
       {open ? (
-        <div className="space-y-1.5 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
-          <p>
-            <CodeSpans text={finding.detail} />
-          </p>
-          {finding.suggestion === undefined ? null : (
+        <div className={disagreement ? "grid gap-3 sm:grid-cols-2" : undefined}>
+          <div className="min-w-0 space-y-1.5 whitespace-pre-wrap wrap-anywhere text-muted-foreground">
             <p>
-              <span className="font-medium text-foreground">
-                <T>Suggestion:</T>{" "}
-              </span>
-              <CodeSpans text={finding.suggestion} />
+              <CodeSpans text={finding.detail} />
             </p>
-          )}
+            {finding.suggestion === undefined ? null : (
+              <p>
+                <span className="font-medium text-foreground">
+                  <T>Suggestion:</T>{" "}
+                </span>
+                <CodeSpans text={finding.suggestion} />
+              </p>
+            )}
+          </div>
+          {disagreement ? (
+            <div className="min-w-0 space-y-1 whitespace-pre-wrap wrap-anywhere text-muted-foreground sm:border-s sm:ps-3">
+              <p className="font-medium text-foreground">{loop.implementer.label}</p>
+              {decision === undefined ? (
+                <T>No decision yet.</T>
+              ) : decision.reason.trim() ? (
+                <p>
+                  <CodeSpans text={decision.reason} />
+                </p>
+              ) : (
+                <T>No reason given.</T>
+              )}
+            </div>
+          ) : null}
         </div>
       ) : null}
-      {decision === undefined || decision.reason.trim() === "" ? null : (
-        <p className="text-muted-foreground text-xs">
+      {(!open || !disagreement) && decision?.reason.trim() ? (
+        <p className="text-muted-foreground text-xs wrap-anywhere">
           <CodeSpans text={decision.reason} />
         </p>
-      )}
+      ) : null}
+      {rulings.enabled && sent ? (
+        <div className="space-y-1 text-xs wrap-anywhere">
+          <p className="font-medium">{gt`Required fix in round ${{ round: sent.round.number }}`}</p>
+          {sent.note ? <p>{sent.note}</p> : null}
+          {outcome && outcome !== decision ? (
+            <p>
+              {m(DECISION_LABELS[outcome.decision])} · <CodeSpans text={outcome.reason} />
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {rulings.enabled && (alarm || pending) ? (
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <div className="min-w-0 wrap-anywhere">
+            <p className="font-medium">{alarm ? gt`False alarm` : gt`Fix required`}</p>
+            {alarm?.note ?? pending?.note}
+          </div>
+          {rulings.canRule ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              disabled={rulings.busy}
+              onClick={() =>
+                void rulings.rule({
+                  loopId: loop.id,
+                  findingId: finding.id,
+                  action: alarm ? "remove_false_alarm" : "undo_fix",
+                })
+              }
+            >
+              <T>Undo</T>
+            </Button>
+          ) : null}
+        </div>
+      ) : rulings.enabled && rulings.canRule && open && (canRequireFix || canMarkFalseAlarm) ? (
+        <FindingActions
+          loopId={loop.id}
+          findingId={finding.id}
+          canRequireFix={canRequireFix}
+          canMarkFalseAlarm={canMarkFalseAlarm}
+          rulings={rulings}
+        />
+      ) : null}
     </li>
+  );
+}
+
+function FindingActions({
+  loopId,
+  findingId,
+  canRequireFix,
+  canMarkFalseAlarm,
+  rulings,
+}: {
+  readonly loopId: CrossReviewLoopId;
+  readonly findingId: string;
+  readonly canRequireFix: boolean;
+  readonly canMarkFalseAlarm: boolean;
+  readonly rulings: FindingRulings;
+}) {
+  const gt = useGT();
+  const [note, setNote] = useState("");
+  const label = gt`Optional note`;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+      <div className="min-w-32 flex-1">
+        <Input
+          size="compact"
+          value={note}
+          maxLength={CROSS_REVIEW_RULING_NOTE_MAX_LENGTH}
+          aria-label={label}
+          placeholder={label}
+          onChange={(event) => setNote(event.target.value)}
+        />
+      </div>
+      {canRequireFix ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={rulings.busy}
+          onClick={() => void rulings.rule({ loopId, findingId, action: "require_fix", note })}
+        >
+          <T>Side with reviewer</T>
+        </Button>
+      ) : null}
+      {canMarkFalseAlarm ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={rulings.busy}
+          onClick={() => void rulings.rule({ loopId, findingId, action: "false_alarm", note })}
+        >
+          {canRequireFix ? gt`Side with implementer` : gt`Mark false alarm`}
+        </Button>
+      ) : null}
+      {canRequireFix && canMarkFalseAlarm ? (
+        <p className="w-full text-xs text-muted-foreground">
+          <T>Siding with the implementer marks this as a false alarm for the project.</T>
+        </p>
+      ) : null}
+    </div>
   );
 }
 

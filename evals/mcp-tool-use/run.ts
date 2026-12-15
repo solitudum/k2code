@@ -38,6 +38,7 @@ import { Tool } from "effect/ai";
 import * as McpSchema from "effect/ai/McpSchema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
+import { firstReviewPrompt } from "../../apps/server/src/crossReview/crossReviewPrompts.ts";
 import { taskPrompt } from "../../apps/server/src/mcp/delegatedTaskModes.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
@@ -376,6 +377,15 @@ export const McpToolUseCase = Schema.Struct({
     /** delegate_task `role` for a delegated child. T3 builds the child's first message from it. */
     delegateRole: Schema.optional(OrchestratorMcpTaskRole),
     context: Schema.optional(Schema.String),
+    crossReview: Schema.optional(
+      Schema.Struct({
+        file: Schema.String,
+        diff: Schema.String,
+        falseAlarms: Schema.Array(
+          Schema.Struct({ file: Schema.String, title: Schema.String, note: Schema.String }),
+        ),
+      }),
+    ),
     priorTurns: Schema.optional(
       Schema.Array(
         Schema.Struct({
@@ -1291,10 +1301,26 @@ export const buildMessages = (sample: Sample) => {
     }
     if (turn.text) push(turn.role, text(turn.text));
   }
+  const review = testCase.setup.crossReview;
   const userText =
-    testCase.promptContext === undefined
-      ? testCase.prompt
-      : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
+    review !== undefined
+      ? firstReviewPrompt({
+          implementerLabel: "Acme",
+          reviewerCount: 1,
+          taskContext: testCase.prompt,
+          scope: {
+            baseLabel: "the start of this thread",
+            diffCommand: "git diff HEAD",
+            files: [{ path: review.file, additions: 1, deletions: 0 }],
+            omittedFiles: 0,
+            diff: review.diff,
+          },
+          reviewFolder: null,
+          falseAlarms: review.falseAlarms,
+        })
+      : testCase.promptContext === undefined
+        ? testCase.prompt
+        : projectComposerContextForProvider({ text: testCase.prompt, ...testCase.promptContext });
   const prompt =
     sideChatContext === undefined ? userText : withInlineContext(sideChatContext, userText);
   const childPrompt = () => taskPrompt({ task: prompt, role: delegateRole });

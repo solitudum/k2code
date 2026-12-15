@@ -22,6 +22,8 @@ export interface DesignFrameEntry {
 
 export interface DesignSelection {
   readonly boardId: DesignBoardId;
+  /** Tells a board apart from one drawn again later under the same id. */
+  readonly createdAt: string;
   readonly element: DesignSelectedElement;
   readonly editing: boolean;
   /** The board revision the element was picked in; element ids are only valid within it. */

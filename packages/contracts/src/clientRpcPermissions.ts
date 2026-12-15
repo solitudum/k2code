@@ -37,6 +37,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Listing models spends the stored API key, so only those who can choose a model may.
   [WS_METHODS.serverListTextGeneratorModels]: AuthSettingsWriteScope,
   [WS_METHODS.serverRefreshProviders]: AuthOrchestrationReadScope,
+  [WS_METHODS.serverGetThreadUsageReport]: AuthOrchestrationReadScope,
   [WS_METHODS.pullRequestsRunAction]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsUpdate]: AuthSourceControlWriteScope,
   [WS_METHODS.pullRequestsComment]: AuthSourceControlWriteScope,
@@ -97,6 +98,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   // Each starts or steers agent turns in the thread and in its reviewers' threads.
   [WS_METHODS.crossReviewStart]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewStop]: AuthOrchestrationOperateScope,
+  [WS_METHODS.crossReviewRule]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewRespond]: AuthOrchestrationOperateScope,
   [WS_METHODS.designBoardsAt]: AuthOrchestrationReadScope,
   [WS_METHODS.designEditText]: AuthOrchestrationOperateScope,

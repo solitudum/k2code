@@ -97,11 +97,25 @@ export function useDesignComments(
     } else report(gt`Comment not deleted`, result);
   };
 
+  /** The server's list as it is now, or null when it can't be read. */
+  const latest = async () => {
+    if (!enabled) return null;
+    const id = ++request.current;
+    const result = await list({ environmentId, input: { threadId } });
+    if (result._tag !== "Success") {
+      report(gt`Comments unavailable`, result);
+      return null;
+    }
+    if (id === request.current) setComments(result.value.comments);
+    return result.value.comments;
+  };
+
   return {
     comments: enabled ? comments : [],
     reload: () => {
       if (enabled) void load(environmentId, threadId);
     },
+    latest,
     addComment,
     setCommentStatus,
     removeComment,
