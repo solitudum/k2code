@@ -117,9 +117,9 @@ export function DesignCommentsMenu(props: {
           </ul>
         )}
         <div className="flex items-center gap-2 border-t px-3 py-2">
-          <label className="me-auto flex items-center gap-2 text-muted-foreground text-xs">
+          <label className="me-auto flex shrink-0 items-center gap-2 whitespace-nowrap text-muted-foreground text-xs">
             <Switch size="sm" checked={props.showPins} onCheckedChange={props.onShowPinsChange} />
-            {gt`Pins on the canvas`}
+            {gt`Show pins`}
           </label>
           <Button
             size="xs"
@@ -130,7 +130,7 @@ export function DesignCommentsMenu(props: {
             }}
           >
             <SendIcon />
-            {gt`Ask the agent to address them`}
+            {gt`Send open to the agent`}
           </Button>
         </div>
       </PopoverPopup>

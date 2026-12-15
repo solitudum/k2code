@@ -75,17 +75,23 @@ export function viewAtComment(
 
 // Read by the agent, so it stays English.
 export function commentsRequest(comments: ReadonlyArray<DesignComment>): string {
-  const lines = comments.map(
-    (comment) =>
-      `- ${comment.id} on board ${comment.boardId}${
-        comment.elementTag === null ? "" : `, <${comment.elementTag}>`
-      }${comment.elementText === "" ? "" : ` "${comment.elementText.slice(0, 60)}"`}: ${comment.text}`,
-  );
+  const place = (comment: DesignComment) =>
+    `${comment.id} on board ${comment.boardId}${
+      comment.elementTag === null ? "" : `, <${comment.elementTag}>`
+    }${comment.elementText === "" ? "" : ` "${comment.elementText.slice(0, 60)}"`}`;
+  const [only] = comments;
+  // A single comment leads with its own words, which the composer chip shows.
+  if (comments.length === 1 && only !== undefined) {
+    return [
+      only.text,
+      "",
+      `Pinned design comment: ${place(only)}.`,
+      "Pass its id in resolveComments when you change the board.",
+    ].join("\n");
+  }
   return [
-    comments.length === 1
-      ? "Address this pinned design comment."
-      : "Address these pinned design comments.",
-    ...lines,
+    "Address these pinned design comments.",
+    ...comments.map((comment) => `- ${place(comment)}: ${comment.text}`),
     "Pass their ids in resolveComments when you change the boards.",
   ].join("\n");
 }

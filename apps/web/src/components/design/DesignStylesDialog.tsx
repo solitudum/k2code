@@ -140,7 +140,10 @@ function DesignStyles(props: {
     );
   }
 
-  const set = sets.find((candidate) => candidate.name === selectedName) ?? sets[0];
+  const set =
+    sets.find((candidate) => candidate.name === selectedName) ??
+    sets.find((candidate) => candidate.boardIds.length > 0) ??
+    sets[0];
   if (set === undefined) {
     return (
       <Empty className="h-96">
@@ -216,7 +219,7 @@ function DesignStyles(props: {
           {gt`Colours, type and icons that boards share. A change here reaches every board using the set.`}
         </DialogDescription>
       </DialogHeader>
-      <div className="flex min-h-0 flex-1 gap-4 px-6 pb-4 max-sm:flex-col">
+      <div className="flex min-h-0 flex-1 gap-4 px-6 pb-4 sm:min-h-96 max-sm:flex-col">
         <nav className="flex shrink-0 flex-col gap-0.5 sm:w-48 max-sm:flex-row max-sm:overflow-x-auto">
           {sets.map((candidate) => (
             <button
@@ -284,6 +287,7 @@ function DesignStyles(props: {
             {view === "variables" ? (
               <StyleVariables
                 css={draft.css}
+                savedCss={set.css}
                 readOnly={!props.canWrite}
                 onChange={(css) => updateDraft((current) => ({ ...current, css }))}
               />
@@ -324,6 +328,7 @@ function DesignStyles(props: {
 
 function StyleVariables(props: {
   readonly css: string;
+  readonly savedCss: string;
   readonly readOnly: boolean;
   readonly onChange: (css: string) => void;
 }) {
@@ -342,14 +347,24 @@ function StyleVariables(props: {
       props.onChange(setCssVariable(props.css, current, value));
     }
   };
-  const colors = variables.filter((entry) => isCssColor(entry.variable.value));
-  const others = variables.filter((entry) => !isCssColor(entry.variable.value));
+  // Grouped by the saved values, so a colour being retyped keeps its row and focus.
+  const savedColors = new Set(
+    cssVariables(props.savedCss)
+      .filter((variable) => isCssColor(variable.value))
+      .map((variable) => variable.name),
+  );
+  const isColorRow = (variable: CssVariable) =>
+    savedColors.has(variable.name) || isCssColor(variable.value);
+  const colors = variables.filter((entry) => isColorRow(entry.variable));
+  const others = variables.filter((entry) => !isColorRow(entry.variable));
   const row = (entry: { variable: CssVariable; index: number }, color: boolean) => (
     <li
       key={entry.index}
       className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,14rem)] items-center gap-2"
     >
-      {color ? (
+      {!color ? (
+        <span />
+      ) : isCssColor(entry.variable.value) ? (
         <VariableColor
           name={entry.variable.name}
           value={entry.variable.value}
@@ -357,7 +372,7 @@ function StyleVariables(props: {
           onChange={(value) => change(entry, value)}
         />
       ) : (
-        <span />
+        <span className="block size-6 rounded-md border border-foreground/20 border-dashed" />
       )}
       <span className="truncate font-mono text-xs">{entry.variable.name}</span>
       <Input
@@ -466,7 +481,7 @@ function StyleIcons(props: { readonly css: string; readonly svg: string }) {
       title={gt`Icons in this set`}
       srcDoc={iconGalleryDocument(props.css, props.svg)}
       sandbox=""
-      className="block h-80 w-full rounded-lg border bg-white"
+      className="block h-72 w-full rounded-lg border bg-white"
     />
   );
 }

@@ -717,7 +717,7 @@ function DesignCanvas(props: {
           </div>
         );
       })}
-      {showPins ? (
+      {showPins && fullscreenBoard === undefined ? (
         <DesignCommentPins
           view={shown}
           boards={placed}

@@ -52,7 +52,7 @@ export function DesignCommentPins(
               type="button"
               aria-label={gt`Comment ${{ number }} on ${{ board: board.title }}`}
               className={cn(
-                "absolute flex size-6 -translate-y-full items-center justify-center rounded-full rounded-bl-none font-semibold text-2xs tabular-nums shadow-md ring-2 ring-background outline-none focus-visible:ring-ring",
+                "absolute flex size-6 -translate-y-full items-center justify-center rounded-full rounded-bl-none font-semibold text-2xs tabular-nums shadow-md ring-2 ring-white outline-none focus-visible:ring-ring",
                 comment.status === "open"
                   ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground",
