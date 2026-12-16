@@ -1,3 +1,4 @@
+import { MaintenanceTasks } from "./SettingsScheduledTasksRouteScreen";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
@@ -518,6 +519,17 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
 
             {props.page === "maintenance" ? (
               <>
+                {targets.map(
+                  ({ environment, projectId }) =>
+                    environment.serverConfig.environment.capabilities.maintenance && (
+                      <MaintenanceTasks
+                        key={environment.environmentId + projectId}
+                        environmentId={environment.environmentId}
+                        projectId={projectId}
+                        label={environment.label}
+                      />
+                    ),
+                )}
                 {!projectSelected ? (
                   <DatabaseStorageNotice
                     targets={selectedTargets.filter(

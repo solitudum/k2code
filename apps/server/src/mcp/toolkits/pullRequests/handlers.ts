@@ -1216,6 +1216,10 @@ const make = Effect.gen(function* () {
     pull_request_create: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
         const thread = yield* requireThread(PullRequestForgeError, undefined);
+        if (thread.maintenanceAction && thread.maintenanceAction !== "draft")
+          return yield* new PullRequestForgeError({
+            detail: GitManager.MAINTENANCE_PUBLISH_DENIED,
+          });
         const project = yield* projectOf(thread, PullRequestForgeError);
         if (project === undefined) {
           return yield* new PullRequestProjectNotFoundError({ repository: "" });
@@ -1229,13 +1233,13 @@ const make = Effect.gen(function* () {
           git
             .createPullRequest({
               cwd,
-              threadId: thread.id,
               headBranch: input.head,
               projectId: project.id,
               title: input.title,
               body: input.body,
               baseBranch: input.base,
-              draft: input.draft,
+              threadId: thread.id,
+              draft: thread.maintenanceAction === "draft" || input.draft,
               private: input.private,
               labels: input.labels,
               pushHooks,
@@ -1344,6 +1348,14 @@ const make = Effect.gen(function* () {
     ),
     pull_request_update: McpToolAccess.writesWithCapability((input) =>
       Effect.gen(function* () {
+        if (
+          input.ready &&
+          (yield* McpInvocationContext.requireMcpCapability("pull-requests")).thread &&
+          (yield* requireThread(PullRequestForgeError, undefined)).maintenanceAction
+        )
+          return yield* new PullRequestForgeError({
+            detail: "Maintenance cannot mark pull requests ready for review.",
+          });
         if (
           input.title === undefined &&
           input.body === undefined &&

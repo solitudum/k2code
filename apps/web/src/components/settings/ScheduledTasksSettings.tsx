@@ -1,3 +1,24 @@
+import {
+  maintenanceCatalog,
+  maintenanceRows,
+  maintenanceWorkspaceWarning,
+  maintenanceWorktreeUnavailable,
+  scheduledTaskTitle,
+  maintenanceActions,
+  maintenanceNotifications,
+  maintenanceStatus,
+} from "@t3tools/client-runtime/maintenance";
+import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
+import type { MaintenanceOptions, MaintenanceTemplateId } from "@t3tools/contracts";
+import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
+import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
+import { RecipeChoice, RecipeInputs } from "./RecipeFields";
+import {
+  currentRecipeValues,
+  recipeSupportsPlan,
+  renderRecipe,
+  type RecipeReference,
+} from "@t3tools/contracts";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
@@ -97,6 +118,8 @@ import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from ".
 import {
   WEBHOOK_SIGNATURE_DEFAULTS,
   changeDraftProject,
+  changeDraftEnvironment,
+  supportsDraftSource,
   moveDraftToThread,
   scheduleDraftErrors,
   scheduledTaskDestinationThreads,
@@ -373,6 +396,168 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
   if (status === "succeeded") return "success";
   if (status === "running") return "info";
   return "outline";
+}
+
+export function MaintenanceSettings() {
+  const setting = useSearchableSetting();
+  const { connectedEnvironments } = useSettingsScope();
+  if (!connectedEnvironments.some((e) => e.serverConfig?.environment.capabilities.maintenance))
+    return null;
+  return (
+    <SettingsSection {...setting("maintenance-tasks")} variant="plain">
+      {connectedEnvironments
+        .filter((e) => e.serverConfig?.environment.capabilities.maintenance)
+        .map((e) => (
+          <MaintenanceEnvironment
+            key={e.environmentId}
+            environmentId={e.environmentId}
+            label={e.label}
+          />
+        ))}
+    </SettingsSection>
+  );
+}
+
+function MaintenanceEnvironment({
+  environmentId,
+  label,
+}: {
+  environmentId: EnvironmentId;
+  label: string;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { scope } = useSettingsScope();
+  const projects = useProjects().filter(
+    (p) =>
+      p.environmentId === environmentId &&
+      p.archivedAt == null &&
+      matchesScheduledTaskScope(scope, environmentId, p.id),
+  );
+  const [selected, setSelected] = useState<ProjectId>();
+  const project = projects.find((p) => p.id === selected) ?? projects[0];
+  const [editor, setEditor] = useState<ScheduledTask | null>(null);
+  const settings = useEnvironmentSettings(environmentId);
+  const providers =
+    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  const selection = scheduledTaskDefaultModel(
+    settings,
+    project ?? null,
+    providerInstanceEntriesFor(providers, settings, project?.id ?? null),
+  );
+  const tasks = useEnvironmentQuery(
+    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+  );
+  const upsert = useAtomCommand(serverEnvironment.upsertScheduledTask, { label: "maintenance" });
+  const canOperate = useAtomValue(
+    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
+  );
+  const [busy, setBusy] = useState(false);
+  const enable = async (id: MaintenanceTemplateId) => {
+    if (!project || !selection || busy || !canOperate) return;
+    setBusy(true);
+    const input = maintenanceDefaults(project.id, selection, id);
+    let result = await upsert({ environmentId, input });
+    if (
+      result._tag === "Failure" &&
+      maintenanceWorktreeUnavailable(squashAtomCommandFailure(result))
+    ) {
+      const warning = m(maintenanceWorkspaceWarning);
+      const confirmed =
+        (await requestConfirmDialog(warning, { variant: "destructive" })) ??
+        window.confirm(warning);
+      if (confirmed)
+        result = await upsert({
+          environmentId,
+          input: { ...input, workspaceStrategy: { type: "root" } },
+        });
+      else {
+        setBusy(false);
+        return;
+      }
+    }
+    setBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not save scheduled task`,
+          description: String(squashAtomCommandFailure(result)),
+        }),
+      );
+  };
+  const row = (task: ScheduledTask) => (
+    <ScheduledTaskRow
+      key={task.id}
+      task={task}
+      environmentId={environmentId}
+      timeZone={tasks.data?.timeZone}
+      onEdit={() => setEditor(task)}
+    />
+  );
+  return (
+    <SettingsSection title={label}>
+      {project ? (
+        <>
+          <SettingsRow
+            title={gt`Project`}
+            description={project.workspaceRoot}
+            control={
+              <RecipeChoice
+                label={gt`Choose project`}
+                value={project.id}
+                options={projects.map((p) => ({ id: p.id, label: p.title }))}
+                onChange={setSelected}
+              />
+            }
+          />
+          <SettingsRow
+            title={gt`Maintenance`}
+            description={gt`New tasks run daily at 03:00 and report findings. To use a recipe, select it in Scheduled tasks and turn on Maintenance.`}
+          />
+          {!selection && (
+            <SettingsRow title={gt`Provider or model unavailable. Choose another model.`} />
+          )}
+          {!tasks.data ? (
+            <SettingsRow title={tasks.error ?? gt`Loading tasks…`} />
+          ) : (
+            <>
+              {maintenanceRows(tasks.data.tasks, project.id).map(({ id, task }) => {
+                if (task) return row(task);
+                if (!id) return null;
+                const [name, description] = maintenanceCatalog[id];
+                const title = m(name);
+                return (
+                  <SettingsRow
+                    key={id}
+                    title={title}
+                    description={m(description)}
+                    control={
+                      <Switch
+                        checked={false}
+                        disabled={!canOperate || !selection || busy}
+                        aria-label={gt`Enable ${{ title }}`}
+                        onCheckedChange={() => void enable(id)}
+                      />
+                    }
+                  />
+                );
+              })}
+            </>
+          )}
+          {editor && (
+            <ScheduledTaskEditorDialog
+              initialEnvironmentId={environmentId}
+              task={editor}
+              onClose={() => setEditor(null)}
+            />
+          )}
+        </>
+      ) : (
+        <SettingsRow title={gt`No projects available`} />
+      )}
+    </SettingsSection>
+  );
 }
 
 export function ScheduledTasksSettings(target: {
@@ -797,6 +982,10 @@ function ScheduledTaskRow({
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
+  const title = scheduledTaskTitle(task, messages);
+  const maintenanceAt = task.maintenanceRun?.skippedAt ?? task.lastRunAt;
+  const templateId = task.maintenance?.templateId;
+  const templateName = templateId ? messages(maintenanceCatalog[templateId][0]) : undefined;
   const isWebhook = task.schedule.type === "webhook";
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
@@ -810,7 +999,7 @@ function ScheduledTaskRow({
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
-      const message = `${gt`Delete "${{ title: task.title }}"?`}\n${gt`This cannot be undone.`}`;
+      const message = `${gt`Delete "${{ title }}"?`}\n${gt`This cannot be undone.`}`;
       const confirmed =
         (await requestConfirmDialog(message, { variant: "destructive" })) ??
         window.confirm(message);
@@ -836,8 +1025,18 @@ function ScheduledTaskRow({
   };
   return (
     <SettingsRow
-      title={task.title}
-      description={<span className="line-clamp-2">{task.prompt}</span>}
+      title={title}
+      description={
+        <span className="line-clamp-2">
+          {task.recipeMissing ? (
+            <span className="text-destructive">{gt`Recipe deleted. Choose another recipe.`}</span>
+          ) : templateId ? (
+            messages(maintenanceCatalog[templateId][1])
+          ) : (
+            task.prompt
+          )}
+        </span>
+      }
       status={
         <div className="flex flex-wrap items-center gap-2">
           <span>
@@ -864,7 +1063,21 @@ function ScheduledTaskRow({
               gt`Not scheduled`
             )}
           </span>
-          {task.lastRunStatus !== "never" ? (
+          {task.maintenance ? (
+            <>
+              <Badge variant="secondary">
+                {gt`Maintenance`} · {templateName ?? task.prompt}
+              </Badge>
+              <span>{maintenanceStatus(task, messages)}</span>
+              {maintenanceAt && <ScheduledRelativeLabel value={maintenanceAt} />}
+              {task.maintenanceRun?.threadId && (
+                <ScheduledTaskThreadLink
+                  environmentId={environmentId}
+                  threadId={task.maintenanceRun.threadId}
+                />
+              )}
+            </>
+          ) : task.lastRunStatus !== "never" ? (
             <Badge variant={statusVariant(task.lastRunStatus)}>
               {messages(RUN_STATUS_LABELS[task.lastRunStatus])}
             </Badge>
@@ -880,7 +1093,7 @@ function ScheduledTaskRow({
           <Switch
             checked={task.enabled}
             disabled={busy || !canOperate}
-            aria-label={gt`Enable ${{ title: task.title }}`}
+            aria-label={gt`Enable ${{ title }}`}
             onCheckedChange={() => void act("toggle")}
           />
           <Menu>
@@ -890,7 +1103,7 @@ function ScheduledTaskRow({
                   size="icon-sm"
                   variant="ghost"
                   disabled={busy || !canOperate}
-                  aria-label={gt`Actions for ${{ title: task.title }}`}
+                  aria-label={gt`Actions for ${{ title }}`}
                 />
               }
             >
@@ -1482,6 +1695,7 @@ function ScheduledTaskEditorForm({
   const offersOnce =
     environment?.serverConfig?.environment.capabilities.oneTimeSchedules === true ||
     task?.schedule.type === "once";
+  const offersRecipes = environment?.serverConfig?.environment.capabilities.recipes === true;
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const connected =
@@ -1518,6 +1732,29 @@ function ScheduledTaskEditorForm({
           projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
+  const { maintenance, reference } = draft;
+  const setMaintenance = (value: ScheduledTask["maintenance"]) =>
+    setDraft((current) => ({ ...current, maintenance: value }));
+  const setReference = (value: RecipeReference | null) =>
+    setDraft((current) => ({ ...current, reference: value }));
+  const sourceSupported = supportsDraftSource(
+    draft,
+    environment?.serverConfig?.environment.capabilities,
+  );
+  const recipes = useEnvironmentQuery(
+    offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
+  );
+  const summary = reference ? recipes.data?.find((item) => item.id === reference.id) : undefined;
+  const detail = useEnvironmentQuery(
+    summary
+      ? serverEnvironment.getRecipe({
+          environmentId,
+          input: { id: summary.id, revision: summary.revision },
+        })
+      : null,
+  );
+  const recipe = detail.data;
+  const values = recipe && reference ? currentRecipeValues(recipe, reference.values) : {};
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects
     .filter(
@@ -1536,18 +1773,24 @@ function ScheduledTaskEditorForm({
   const liveTask = tasksQuery.data
     ? (tasksQuery.data.tasks.find((entry) => entry.id === draft.editingId) ?? null)
     : task;
-  const selectedProjectId = draft.projectId || projects[0]?.id || "";
+  const selectedProjectId = recipe?.projectId || draft.projectId || projects[0]?.id || "";
   const selectedProject = projects.find((project) => project.id === selectedProjectId);
   const automaticBaseRef =
-    draft.workspaceMode === "worktree" && !trimAsciiWhitespace(draft.baseRef);
+    (!reference || maintenance !== undefined) &&
+    draft.workspaceMode === "worktree" &&
+    (!trimAsciiWhitespace(draft.baseRef) || maintenance?.defaultBranch === true);
   const automaticBaseRefs = usePaginatedBranches({
     environmentId,
     cwd: automaticBaseRef ? (selectedProject?.workspaceRoot ?? null) : null,
     query: "",
   });
-  const worktreeBaseRef = scheduledTaskWorktreeBaseRef(draft.baseRef, automaticBaseRefs.refs);
+  const worktreeBaseRef = scheduledTaskWorktreeBaseRef(
+    maintenance?.defaultBranch ? "" : draft.baseRef,
+    automaticBaseRefs.refs,
+  );
   // Until the project's refs load, the automatic base would save as `main`. A failed lookup falls back to it.
   const automaticBaseRefLoading =
+    !maintenance?.defaultBranch &&
     automaticBaseRef &&
     selectedProject !== undefined &&
     automaticBaseRefs.data === null &&
@@ -1605,13 +1848,35 @@ function ScheduledTaskEditorForm({
       editingTaskMissing ||
       !connected ||
       tasksQuery.data === null ||
+      !sourceSupported ||
       automaticBaseRefLoading
     )
       return;
-    const selection = activeSelection;
+    const selection = maintenance ? activeSelection : (recipe?.modelSelection ?? activeSelection);
+    const rendered = recipe ? renderRecipe(recipe, values) : null;
+    if (recipe) {
+      const effective =
+        maintenance && selection
+          ? {
+              ...recipe,
+              modelSelection: selection,
+              runtimeMode: draft.runtimeMode,
+              interactionMode: draft.interactionMode,
+            }
+          : recipe;
+      const problem = recipeFormProblem(effective, values, messages, {
+        prompt: rendered?.prompt,
+        canManageProviders: false,
+        supportsPlan: recipeSupportsPlan(providers, effective.modelSelection),
+      });
+      if (problem) {
+        reportFailure(gt`Could not save scheduled task`, problem);
+        return;
+      }
+    }
     if (
       !draft.title.trim() ||
-      !draft.prompt.trim() ||
+      (reference ? !recipe || !!rendered?.error : !draft.prompt.trim()) ||
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
@@ -1652,7 +1917,11 @@ function ScheduledTaskEditorForm({
       );
       return;
     }
-    if (draft.workspaceMode === "existing_worktree" && !draft.existingWorktreePath.trim()) {
+    if (
+      (!recipe || maintenance) &&
+      draft.workspaceMode === "existing_worktree" &&
+      !draft.existingWorktreePath.trim()
+    ) {
       reportFailure(gt`Checkout path is required`, gt`Enter the path of the checkout to run in.`);
       return;
     }
@@ -1663,22 +1932,25 @@ function ScheduledTaskEditorForm({
           ? { type: "existing_worktree", worktreePath: draft.existingWorktreePath.trim() }
           : {
               type: "worktree",
-              baseRef: worktreeBaseRef,
+              baseRef: maintenance?.defaultBranch ? "HEAD" : worktreeBaseRef,
               startFromOrigin: draft.startFromOrigin,
             };
     const input: ScheduledTaskUpsertInput = {
       ...(draft.editingId ? { id: draft.editingId as ScheduledTaskId, requireExisting: true } : {}),
       title: draft.title.trim(),
-      prompt: draft.prompt.trim(),
+      ...(maintenance ? { maintenance } : {}),
+      ...(!recipe ? { prompt: draft.prompt.trim() } : {}),
+      ...(offersRecipes ? { recipe: recipe ? { id: recipe.id, values } : null } : {}),
       enabled: draft.enabled,
       schedule,
       projectId: selectedProjectId as ProjectId,
       threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
       ...(draft.threadId === "" && draft.savedThreadId !== "" ? { unbindThread: true } : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
-      workspaceStrategy,
+      workspaceStrategy: maintenance
+        ? workspaceStrategy
+        : (recipe?.workspaceStrategy ?? workspaceStrategy),
       modelSelection: selection,
-      // Tasks have no mode picker; a mode above the administrator's ceiling would fail every run.
       runtimeMode:
         clampManagedRuntimeMode(environment?.serverConfig?.managedPolicy, draft.runtimeMode) ??
         draft.runtimeMode,
@@ -1728,14 +2000,12 @@ function ScheduledTaskEditorForm({
                 const next = connectedEnvironments.find((entry) => entry.environmentId === id);
                 if (!next) return;
                 setEnvironmentId(next.environmentId);
-                setDraft((current) => ({
-                  ...unbindDraftFromThread(current),
-                  projectId: defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
-                  modelSelection: null,
-                  baseRef: "",
-                  startFromOrigin: true,
-                  existingWorktreePath: "",
-                }));
+                setDraft((current) =>
+                  changeDraftEnvironment(
+                    current,
+                    defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
+                  ),
+                );
               }}
             >
               <SelectTrigger id="scheduled-task-environment" size="sm">
@@ -1802,179 +2072,337 @@ function ScheduledTaskEditorForm({
             />
           </Field>
 
-          <ScheduledTaskDestination
-            environmentId={environmentId}
-            projectId={selectedProjectId}
-            threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
-            threadMode={draft.threadMode}
-            disabled={saving || !connected}
-            onSelect={(thread) =>
-              setDraft((current) =>
-                thread === null
-                  ? { ...unbindDraftFromThread(current), threadMode: "new_thread" }
-                  : moveDraftToThread(current, thread),
-              )
-            }
-            onThreadModeChange={
-              offersThreadModes
-                ? (threadMode) =>
-                    setDraft((current) => ({
-                      ...(threadMode === "new_thread" ? unbindDraftFromThread(current) : current),
-                      threadMode,
-                    }))
-                : undefined
-            }
-          />
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={gt`Project`} htmlFor="scheduled-task-project">
-              <Select
-                value={selectedProjectId}
-                onValueChange={(projectId) =>
-                  setDraft((current) => changeDraftProject(current, projectId ?? ""))
-                }
-              >
-                <SelectTrigger size="sm" id="scheduled-task-project">
-                  <SelectValue placeholder={gt`Select a project`}>
-                    {selectedProject?.title}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  {projects.map((project) => (
-                    <SelectItem key={project.id} value={project.id} label={project.title}>
-                      <span className="block truncate">{project.title}</span>
-                      {allProjects.some(
-                        (other) =>
-                          other.title === project.title &&
-                          (other.environmentId !== project.environmentId ||
-                            other.id !== project.id),
-                      ) ? (
-                        <span className="block max-w-72 truncate text-xs text-muted-foreground">
-                          {project.workspaceRoot}
-                        </span>
-                      ) : null}
-                    </SelectItem>
-                  ))}
-                </SelectPopup>
-              </Select>
-            </Field>
-
-            <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
-              <Select
-                value={draft.workspaceMode}
-                onValueChange={(value) =>
-                  setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
-                }
-              >
-                <SelectTrigger size="sm" id="scheduled-task-workspace">
-                  <SelectValue>{messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}</SelectValue>
-                </SelectTrigger>
-                <SelectPopup>
-                  <SelectItem value="worktree">
-                    <T>Create a new worktree</T>
-                  </SelectItem>
-                  <SelectItem value="root">
-                    <T>Use the project checkout</T>
-                  </SelectItem>
-                  <SelectItem value="existing_worktree">
-                    <T>Use a specific checkout</T>
-                  </SelectItem>
-                </SelectPopup>
-              </Select>
-            </Field>
-          </div>
-
-          {draft.workspaceMode === "worktree" ? (
-            <Field label={gt`Base branch`} htmlFor="scheduled-task-base-ref">
-              <WorktreeBaseBranchPicker
-                key={`${environmentId}:${selectedProjectId}`}
-                id="scheduled-task-base-ref"
-                environmentId={environmentId}
-                cwd={selectedProject?.workspaceRoot ?? null}
-                value={automaticBaseRefLoading ? "" : worktreeBaseRef}
-                onValueChange={(baseRef) => setDraft((current) => ({ ...current, baseRef }))}
-                startFromOrigin={draft.startFromOrigin}
-                onStartFromOriginChange={(startFromOrigin) =>
-                  setDraft((current) => ({ ...current, startFromOrigin }))
-                }
-                disabled={saving || !connected}
-              />
-            </Field>
-          ) : null}
-          {draft.workspaceMode === "existing_worktree" ? (
-            <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
-              <Input
-                id="scheduled-task-checkout"
-                value={draft.existingWorktreePath}
-                placeholder="/path/to/checkout"
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    existingWorktreePath: resolvePastedPath(
-                      current.existingWorktreePath,
-                      event.target.value,
-                    ),
-                  }))
-                }
-              />
-            </Field>
-          ) : null}
-
-          <Field label={gt`Prompt`} htmlFor="scheduled-task-prompt">
-            <Textarea
-              id="scheduled-task-prompt"
-              className="max-h-64 overflow-y-auto"
-              placeholder={gt`What should the agent do each time this runs?`}
-              value={draft.prompt}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, prompt: event.target.value }))
-              }
+          {!maintenance?.templateId &&
+          offersRecipes &&
+          draft.scheduleMode !== "webhook" &&
+          (reference || recipes.data?.length) ? (
+            <RecipeChoice
+              label={gt`Recipe`}
+              value={reference?.id ?? ""}
+              options={[
+                ...(task?.maintenance ? [] : [{ id: "", label: gt`Prompt` }]),
+                ...(recipes.data ?? [])
+                  .filter(
+                    (item) =>
+                      !item.projectId || projects.some((project) => project.id === item.projectId),
+                  )
+                  .map((item) => ({ id: item.id, label: item.name })),
+              ]}
+              onChange={(id) => {
+                setDraft((current) => ({
+                  ...unbindDraftFromThread(current),
+                  reference: id ? { id, values: {} } : null,
+                  maintenance: id ? current.maintenance : undefined,
+                  threadMode: "new_thread",
+                  prompt: current.prompt === task?.prompt && task.recipe ? "" : current.prompt,
+                }));
+              }}
             />
-          </Field>
-
-          <Field label={gt`Model`}>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <ProviderModelPicker
-                environmentId={environmentId}
-                // The saved selection only seeds new threads; bound runs ignore it.
-                disabled={saving || !connected || draft.threadId !== ""}
-                activeInstanceId={shownInstanceId}
-                model={shownModel}
-                lockedProvider={null}
-                instanceEntries={instanceEntries}
-                modelOptionsByInstance={modelOptionsByInstance}
-                isComposerOwned={false}
-                triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                onInstanceModelChange={(instanceId, model) => {
-                  if (instanceId === activeSelection?.instanceId && model === activeSelection.model)
-                    return;
-                  setDraft((current) => ({
-                    ...current,
-                    modelSelection: createModelSelection(instanceId, model),
-                  }));
-                }}
-              />
-              {!draft.threadId && activeSelection && activeEntry ? (
-                <TraitsPicker
-                  provider={activeEntry.driverKind}
-                  models={activeEntry.models}
-                  model={activeModel}
-                  modelOptions={activeSelection.options ?? []}
-                  allowPromptInjectedEffort={false}
-                  includePlanAgent={selectsPlanAgent(activeSelection.options)}
+          ) : null}
+          {reference ? (
+            <>
+              {recipe ? (
+                <>
+                  {!maintenance && (
+                    <RecipeChoice
+                      label={gt`Project`}
+                      disabled={!!recipe.projectId}
+                      options={projects.map((p) => ({ id: String(p.id), label: p.title }))}
+                      value={selectedProjectId}
+                      onChange={(id) => setDraft((current) => changeDraftProject(current, id))}
+                    />
+                  )}
+                  {!maintenance && (
+                    <p className="text-sm text-muted-foreground">
+                      {recipe.modelSelection.model} · {gt`Each run starts a new thread.`}
+                    </p>
+                  )}
+                  {!task?.maintenance &&
+                    environment?.serverConfig?.environment.capabilities.maintenance && (
+                      <label className="flex items-center justify-between text-sm">
+                        {gt`Maintenance`}{" "}
+                        <Switch
+                          checked={!!maintenance}
+                          onCheckedChange={(checked) => {
+                            if (!checked || !reference || !activeSelection || !selectedProject) {
+                              setMaintenance(undefined);
+                              return;
+                            }
+                            const defaults = maintenanceDefaults(
+                              selectedProject.id,
+                              activeSelection,
+                              reference,
+                            );
+                            setDraft((current) => ({
+                              ...current,
+                              maintenance: defaults.maintenance,
+                              title: current.title || recipe.name,
+                              scheduleMode: "fixed",
+                              weekdays: new Set([0, 1, 2, 3, 4, 5, 6]),
+                              timeOfDay: defaults.schedule.timeOfDay,
+                              workspaceMode: "worktree",
+                              baseRef: "",
+                              startFromOrigin: true,
+                              runtimeMode: defaults.runtimeMode,
+                              interactionMode: defaults.interactionMode,
+                              modelSelection: null,
+                            }));
+                          }}
+                        />
+                      </label>
+                    )}
+                  <RecipeInputs
+                    recipe={recipe}
+                    values={values}
+                    onChange={(values) => setReference({ ...reference, values })}
+                  />
+                </>
+              ) : (
+                <p role="alert">
+                  {detail.error ??
+                    recipes.error ??
+                    (recipes.isPending || detail.isPending
+                      ? gt`Loading…`
+                      : gt`Recipe deleted. Choose another recipe.`)}
+                </p>
+              )}
+            </>
+          ) : null}
+          {(!reference || maintenance) && (
+            <>
+              {!maintenance && (
+                <ScheduledTaskDestination
+                  environmentId={environmentId}
+                  projectId={selectedProjectId}
+                  threadId={draft.threadId ? (draft.threadId as ThreadId) : null}
+                  threadMode={draft.threadMode}
                   disabled={saving || !connected}
-                  triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-                  onModelOptionsChange={(options) =>
-                    setDraft((current) => ({
-                      ...current,
-                      modelSelection: createModelSelection(activeInstanceId, activeModel, options),
-                    }))
+                  onSelect={(thread) =>
+                    setDraft((current) =>
+                      thread === null
+                        ? { ...unbindDraftFromThread(current), threadMode: "new_thread" }
+                        : moveDraftToThread(current, thread),
+                    )
+                  }
+                  onThreadModeChange={
+                    offersThreadModes
+                      ? (threadMode) =>
+                          setDraft((current) => ({
+                            ...(threadMode === "new_thread"
+                              ? unbindDraftFromThread(current)
+                              : current),
+                            threadMode,
+                          }))
+                      : undefined
                   }
                 />
-              ) : null}
-            </div>
-          </Field>
+              )}
 
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={gt`Project`} htmlFor="scheduled-task-project">
+                  <Select
+                    value={selectedProjectId}
+                    disabled={!!recipe?.projectId}
+                    onValueChange={(projectId) =>
+                      setDraft((current) => changeDraftProject(current, projectId ?? ""))
+                    }
+                  >
+                    <SelectTrigger size="sm" id="scheduled-task-project">
+                      <SelectValue placeholder={gt`Select a project`}>
+                        {selectedProject?.title}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      {projects.map((project) => (
+                        <SelectItem key={project.id} value={project.id} label={project.title}>
+                          <span className="block truncate">{project.title}</span>
+                          {allProjects.some(
+                            (other) =>
+                              other.title === project.title &&
+                              (other.environmentId !== project.environmentId ||
+                                other.id !== project.id),
+                          ) ? (
+                            <span className="block max-w-72 truncate text-xs text-muted-foreground">
+                              {project.workspaceRoot}
+                            </span>
+                          ) : null}
+                        </SelectItem>
+                      ))}
+                    </SelectPopup>
+                  </Select>
+                </Field>
+
+                <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
+                  <Select
+                    value={draft.workspaceMode}
+                    onValueChange={(value) =>
+                      setDraft((current) => ({ ...current, workspaceMode: value as WorkspaceMode }))
+                    }
+                  >
+                    <SelectTrigger size="sm" id="scheduled-task-workspace">
+                      <SelectValue>
+                        {messages(WORKSPACE_MODE_LABELS[draft.workspaceMode])}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectPopup>
+                      <SelectItem value="worktree">
+                        <T>Create a new worktree</T>
+                      </SelectItem>
+                      <SelectItem value="root">
+                        <T>Use the project checkout</T>
+                      </SelectItem>
+                      <SelectItem value="existing_worktree">
+                        <T>Use a specific checkout</T>
+                      </SelectItem>
+                    </SelectPopup>
+                  </Select>
+                </Field>
+              </div>
+
+              {maintenance && draft.workspaceMode === "root" && (
+                <p className="text-sm text-destructive">{messages(maintenanceWorkspaceWarning)}</p>
+              )}
+              {draft.workspaceMode === "worktree" ? (
+                <Field label={gt`Base branch`} htmlFor="scheduled-task-base-ref">
+                  <WorktreeBaseBranchPicker
+                    key={`${environmentId}:${selectedProjectId}`}
+                    id="scheduled-task-base-ref"
+                    environmentId={environmentId}
+                    cwd={selectedProject?.workspaceRoot ?? null}
+                    value={automaticBaseRefLoading ? "" : worktreeBaseRef}
+                    onValueChange={(baseRef) => {
+                      if (maintenance) setMaintenance({ ...maintenance, defaultBranch: false });
+                      setDraft((current) => ({ ...current, baseRef }));
+                    }}
+                    startFromOrigin={draft.startFromOrigin}
+                    onStartFromOriginChange={(startFromOrigin) => {
+                      if (maintenance) setMaintenance({ ...maintenance, defaultBranch: false });
+                      setDraft((current) => ({
+                        ...current,
+                        baseRef: worktreeBaseRef,
+                        startFromOrigin,
+                      }));
+                    }}
+                    disabled={saving || !connected}
+                  />
+                </Field>
+              ) : null}
+              {draft.workspaceMode === "existing_worktree" ? (
+                <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
+                  <Input
+                    id="scheduled-task-checkout"
+                    value={draft.existingWorktreePath}
+                    placeholder="/path/to/checkout"
+                    onChange={(event) =>
+                      setDraft((current) => ({
+                        ...current,
+                        existingWorktreePath: resolvePastedPath(
+                          current.existingWorktreePath,
+                          event.target.value,
+                        ),
+                      }))
+                    }
+                  />
+                </Field>
+              ) : null}
+
+              {maintenance ? (
+                <MaintenanceFields
+                  options={maintenance}
+                  onChange={setMaintenance}
+                  mode={draft.runtimeMode}
+                  onMode={(runtimeMode) => setDraft((current) => ({ ...current, runtimeMode }))}
+                  onReset={() => {
+                    if (!task || !selectedProject) return;
+                    const model = scheduledTaskDefaultModel(
+                      settings,
+                      selectedProject,
+                      instanceEntries,
+                    );
+                    if (!model) return;
+                    const defaults = resetMaintenance(task, model);
+                    setDraft({
+                      ...draft,
+                      maintenance: defaults.maintenance,
+                      title: defaults.title,
+                      modelSelection: model,
+                      runtimeMode: defaults.runtimeMode,
+                      interactionMode: defaults.interactionMode,
+                      scheduleMode: "fixed",
+                      timeOfDay: "03:00",
+                      weekdays: new Set([0, 1, 2, 3, 4, 5, 6]),
+                      workspaceMode: "worktree",
+                      baseRef: "",
+                      startFromOrigin: true,
+                    });
+                  }}
+                  canReset={!!task?.maintenance}
+                />
+              ) : (
+                <Field label={gt`Prompt`} htmlFor="scheduled-task-prompt">
+                  <Textarea
+                    id="scheduled-task-prompt"
+                    className="max-h-64 overflow-y-auto"
+                    placeholder={gt`What should the agent do each time this runs?`}
+                    value={draft.prompt}
+                    onChange={(event) =>
+                      setDraft((current) => ({ ...current, prompt: event.target.value }))
+                    }
+                  />
+                </Field>
+              )}
+
+              <Field label={gt`Model`}>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ProviderModelPicker
+                    environmentId={environmentId}
+                    // The saved selection only seeds new threads; bound runs ignore it.
+                    disabled={saving || !connected || draft.threadId !== ""}
+                    activeInstanceId={shownInstanceId}
+                    model={shownModel}
+                    lockedProvider={null}
+                    instanceEntries={instanceEntries}
+                    modelOptionsByInstance={modelOptionsByInstance}
+                    isComposerOwned={false}
+                    triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                    onInstanceModelChange={(instanceId, model) => {
+                      if (
+                        instanceId === activeSelection?.instanceId &&
+                        model === activeSelection.model
+                      )
+                        return;
+                      setDraft((current) => ({
+                        ...current,
+                        modelSelection: createModelSelection(instanceId, model),
+                      }));
+                    }}
+                  />
+                  {!draft.threadId && activeSelection && activeEntry ? (
+                    <TraitsPicker
+                      provider={activeEntry.driverKind}
+                      models={activeEntry.models}
+                      model={activeModel}
+                      modelOptions={activeSelection.options ?? []}
+                      allowPromptInjectedEffort={false}
+                      includePlanAgent={selectsPlanAgent(activeSelection.options)}
+                      disabled={saving || !connected}
+                      triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+                      onModelOptionsChange={(options) =>
+                        setDraft((current) => ({
+                          ...current,
+                          modelSelection: createModelSelection(
+                            activeInstanceId,
+                            activeModel,
+                            options,
+                          ),
+                        }))
+                      }
+                    />
+                  ) : null}
+                </div>
+              </Field>
+            </>
+          )}
           <div className="space-y-3">
             {task?.schedule.type === "interval" &&
             task.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS ? (
@@ -1990,61 +2418,66 @@ function ScheduledTaskEditorForm({
               <Label>
                 <T>Schedule</T>
               </Label>
-              <ToggleGroup
-                aria-label={gt`Schedule type`}
-                value={[draft.scheduleMode]}
-                onValueChange={(values) => {
-                  const mode = values[0] as ScheduleMode | undefined;
-                  if (
-                    mode === "fixed" ||
-                    mode === "once" ||
-                    mode === "interval" ||
-                    mode === "webhook"
-                  )
-                    setDraft((current) => {
-                      const suggested =
-                        mode === "once" && !current.runAt
-                          ? new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000)
-                          : null;
-                      return {
-                        ...current,
-                        scheduleMode: mode,
-                        // Keep the instant too, so an hour that repeats when clocks go back stays exact.
-                        ...(suggested === null
-                          ? {}
-                          : {
-                              runAt: toDateTimeLocalValue(suggested),
-                              savedRunAt: suggested.toISOString(),
-                            }),
-                        prompt:
-                          mode === "webhook" && !current.prompt.trim()
-                            ? DEFAULT_WEBHOOK_PROMPT
-                            : current.prompt,
-                      };
-                    });
-                }}
-              >
-                <Toggle value="fixed">
-                  <T>At a time</T>
-                </Toggle>
-                {offersOnce || draft.scheduleMode === "once" ? (
-                  <Toggle value="once">
-                    <T>Once</T>
-                  </Toggle>
-                ) : null}
-                <Toggle value="interval">
-                  <T>Every interval</T>
-                </Toggle>
-                <Toggle
-                  value="webhook"
-                  disabled={webhookDenial !== undefined && draft.scheduleMode !== "webhook"}
+              {!maintenance && (
+                <ToggleGroup
+                  aria-label={gt`Schedule type`}
+                  value={[draft.scheduleMode]}
+                  onValueChange={(values) => {
+                    const mode = values[0] as ScheduleMode | undefined;
+                    if (
+                      mode === "fixed" ||
+                      mode === "once" ||
+                      mode === "interval" ||
+                      mode === "webhook"
+                    )
+                      setDraft((current) => {
+                        const suggested =
+                          mode === "once" && !current.runAt
+                            ? new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000)
+                            : null;
+                        return {
+                          ...current,
+                          scheduleMode: mode,
+                          // Keep the instant too, so an hour that repeats when clocks go back stays exact.
+                          ...(suggested === null
+                            ? {}
+                            : {
+                                runAt: toDateTimeLocalValue(suggested),
+                                savedRunAt: suggested.toISOString(),
+                              }),
+                          prompt:
+                            mode === "webhook" && !current.prompt.trim()
+                              ? DEFAULT_WEBHOOK_PROMPT
+                              : current.prompt,
+                        };
+                      });
+                  }}
                 >
-                  <T>On webhook</T>
-                </Toggle>
-              </ToggleGroup>
+                  <Toggle value="fixed">
+                    <T>At a time</T>
+                  </Toggle>
+                  {offersOnce || draft.scheduleMode === "once" ? (
+                    <Toggle value="once">
+                      <T>Once</T>
+                    </Toggle>
+                  ) : null}
+                  <Toggle value="interval">
+                    <T>Every interval</T>
+                  </Toggle>
+                  <Toggle
+                    value="webhook"
+                    disabled={
+                      !!reference ||
+                      (webhookDenial !== undefined && draft.scheduleMode !== "webhook")
+                    }
+                  >
+                    <T>On webhook</T>
+                  </Toggle>
+                </ToggleGroup>
+              )}
             </div>
 
-            {webhookDenial !== undefined ? (
+            {!maintenance && webhookDenial !== undefined ? (
               <ManagedNotice>
                 {draft.scheduleMode === "webhook"
                   ? gt`${{ webhookDenial }} Switch this task to a time or an interval, or turn it off, to save it.`
@@ -2360,6 +2793,7 @@ function ScheduledTaskEditorForm({
             editingTaskMissing ||
             !connected ||
             !tasksQuery.data ||
+            !sourceSupported ||
             automaticBaseRefLoading ||
             (draft.enabled && draft.scheduleMode === "webhook" && webhookDenial !== undefined)
           }
@@ -2368,6 +2802,87 @@ function ScheduledTaskEditorForm({
           {draft.editingId ? gt`Save task` : gt`Create task`}
         </Button>
       </DialogFooter>
+    </>
+  );
+}
+
+function MaintenanceFields({
+  options,
+  onChange,
+  mode,
+  onMode,
+  canReset,
+  onReset,
+}: {
+  options: MaintenanceOptions;
+  onChange: (value: MaintenanceOptions) => void;
+  mode: ScheduledTask["runtimeMode"];
+  onMode: (value: ScheduledTask["runtimeMode"]) => void;
+  canReset: boolean;
+  onReset: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  return (
+    <>
+      {options.templateId && (
+        <Field label={gt`Scope`} htmlFor="maintenance-scope">
+          <Input
+            id="maintenance-scope"
+            placeholder={gt`Entire project`}
+            value={options.scope ?? ""}
+            onChange={(e) => onChange({ ...options, scope: e.target.value })}
+          />
+        </Field>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <RecipeChoice
+          label={gt`What it may do`}
+          value={options.action}
+          options={(Object.keys(maintenanceActions) as MaintenanceOptions["action"][]).map(
+            (id) => ({ id, label: m(maintenanceActions[id]) }),
+          )}
+          onChange={(action) => onChange({ ...options, action })}
+        />
+        <RecipeChoice
+          label={gt`Permissions`}
+          value={mode}
+          options={runtimeModeOptions.map((id) => ({ id, label: m(runtimeModeConfig[id].label) }))}
+          onChange={onMode}
+        />
+        <RecipeChoice
+          label={gt`Notify`}
+          value={options.notify}
+          options={(Object.keys(maintenanceNotifications) as MaintenanceOptions["notify"][]).map(
+            (id) => ({ id, label: m(maintenanceNotifications[id]) }),
+          )}
+          onChange={(notify) => onChange({ ...options, notify })}
+        />
+        <Field label={gt`Time limit (minutes)`} htmlFor="maintenance-minutes">
+          <Input
+            id="maintenance-minutes"
+            type="number"
+            min={1}
+            max={1440}
+            value={options.maxMinutes || ""}
+            onChange={(e) => onChange({ ...options, maxMinutes: Number(e.target.value) })}
+          />
+        </Field>
+      </div>
+      <label className="flex items-center justify-between gap-2 text-sm">
+        {gt`Skip when the default branch is unchanged`}
+        <Switch
+          checked={options.skipUnchanged}
+          onCheckedChange={(skipUnchanged) => onChange({ ...options, skipUnchanged })}
+        />
+      </label>
+      {canReset && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onReset}
+        >{gt`Reset to template defaults`}</Button>
+      )}
     </>
   );
 }

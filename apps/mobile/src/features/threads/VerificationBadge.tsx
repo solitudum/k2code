@@ -196,8 +196,11 @@ export function StandardsSheet({
                   className="text-foreground"
                   selectable
                 >
-                  {check.name} · {check.required ? gt`Required` : gt`Optional`} ·{" "}
-                  {check.phase === "fast" ? gt`Fast` : gt`Expensive`} · {check.timeoutSeconds}s
+                  {check.name} ·{" "}
+                  {check.required
+                    ? gt({ context: "required verification check" })`Required`
+                    : gt`Optional`}{" "}
+                  · {check.phase === "fast" ? gt`Fast` : gt`Expensive`} · {check.timeoutSeconds}s
                   {"\n"}
                   {check.cwd} → {check.command || gt`Unconfigured`}
                 </Text>

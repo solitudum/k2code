@@ -1,3 +1,4 @@
+import * as ScheduledTasksTest from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
@@ -396,7 +397,7 @@ const layerLegacyImportTest = Layer.merge(RuntimeLayer.layer, layerProjectionRep
   Layer.provide(layerPlatformTest),
 );
 
-const layerScheduledTasksTest = ScheduledTaskService.layer.pipe(
+const layerScheduledTasksTest = ScheduledTasksTest.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       ManagedPolicy.layerTest(),

@@ -145,6 +145,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   environmentThemes: Schema.optionalKey(Schema.Boolean),
   usageLimitSources: Schema.optionalKey(Schema.Boolean),
   /** Honors `workspaceSnapshotsOnDemand`; older servers send every snapshot and drop them in the stream. */
+  maintenance: Schema.optionalKey(Schema.Boolean),
+  recipes: Schema.optionalKey(Schema.Boolean),
   providerWorkspaceSnapshotsOnDemand: Schema.optionalKey(Schema.Boolean),
   /** Honors `modelCatalogOnly`; older servers drop the field and probe every provider. */
   modelCatalogRefresh: Schema.optionalKey(Schema.Boolean),
@@ -266,6 +268,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   design: Schema.optionalKey(Schema.Boolean),
   /** Serves past design boards with the shared styles they used at the time. */
   designHistory: Schema.optionalKey(Schema.Boolean),
+  designRevisions: Schema.optionalKey(Schema.Boolean),
   /** Keeps comments pinned to design boards. Older servers can only add a comment to a message. */
   designComments: Schema.optionalKey(Schema.Boolean),
   /** Lets users read and save a thread's shared style sets. Older servers leave them to the agent. */

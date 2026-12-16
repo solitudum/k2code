@@ -9,6 +9,18 @@ import {
   VerificationDetails,
 } from "./verification.ts";
 import {
+  Recipe,
+  RecipeDraft,
+  RecipeCaptureInput,
+  RecipeSummary,
+  RecipeGetInput,
+  RecipeSaveInput,
+  RecipeDeleteInput,
+  RecipeRunInput,
+  RecipeRunResult,
+  RecipeError,
+} from "./recipe.ts";
+import {
   StandardsScope,
   StandardsUpdate,
   StandardsSaveInput,
@@ -527,6 +539,9 @@ import {
   DesignAddCommentInput,
   DesignBoard,
   DesignBoardsAtInput,
+  DesignBoardRevision,
+  DesignListRevisionsInput,
+  DesignRestoreRevisionInput,
   DesignBoardSnapshot,
   DesignComment,
   DesignEditStyleInput,
@@ -771,6 +786,8 @@ export const WS_METHODS = {
   crossReviewTrackRecord: "crossReview.trackRecord",
 
   designBoardsAt: "design.boardsAt",
+  designListRevisions: "design.listRevisions",
+  designRestoreRevision: "design.restoreRevision",
   designSubscribeThread: "design.subscribeThread",
   designEditText: "design.editText",
   designEditStyle: "design.editStyle",
@@ -784,6 +801,12 @@ export const WS_METHODS = {
   designMoveBoard: "design.moveBoard",
   designRemoveBoard: "design.removeBoard",
 
+  recipesSubscribe: "recipes.subscribe",
+  recipesGet: "recipes.get",
+  recipesCapture: "recipes.capture",
+  recipesSave: "recipes.save",
+  recipesDelete: "recipes.delete",
+  recipesRun: "recipes.run",
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
@@ -2811,6 +2834,18 @@ const WsDesignBoardsAtRpc = Rpc.make(WS_METHODS.designBoardsAt, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignListRevisionsRpc = Rpc.make(WS_METHODS.designListRevisions, {
+  payload: DesignListRevisionsInput,
+  success: Schema.Array(DesignBoardRevision),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignRestoreRevisionRpc = Rpc.make(WS_METHODS.designRestoreRevision, {
+  payload: DesignRestoreRevisionInput,
+  success: DesignBoard,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsDesignSubscribeThreadRpc = Rpc.make(WS_METHODS.designSubscribeThread, {
   payload: DesignThreadInput,
   success: DesignThreadEvent,
@@ -2882,6 +2917,43 @@ const WsDesignRemoveBoardRpc = Rpc.make(WS_METHODS.designRemoveBoard, {
   payload: DesignRemoveBoardInput,
   success: Schema.Void,
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesSubscribeRpc = Rpc.make(WS_METHODS.recipesSubscribe, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(RecipeSummary),
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsRecipesGetRpc = Rpc.make(WS_METHODS.recipesGet, {
+  payload: RecipeGetInput,
+  success: Recipe,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesCaptureRpc = Rpc.make(WS_METHODS.recipesCapture, {
+  payload: RecipeCaptureInput,
+  success: RecipeDraft,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesSaveRpc = Rpc.make(WS_METHODS.recipesSave, {
+  payload: RecipeSaveInput,
+  success: Recipe,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesDeleteRpc = Rpc.make(WS_METHODS.recipesDelete, {
+  payload: RecipeDeleteInput,
+  success: Schema.Void,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesRunRpc = Rpc.make(WS_METHODS.recipesRun, {
+  payload: RecipeRunInput,
+  success: RecipeRunResult,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
 });
 
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
@@ -3085,6 +3157,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewSubscribeFalseAlarmsRpc,
   WsCrossReviewTrackRecordRpc,
   WsDesignBoardsAtRpc,
+  WsDesignListRevisionsRpc,
+  WsDesignRestoreRevisionRpc,
   WsDesignSubscribeThreadRpc,
   WsDesignEditTextRpc,
   WsDesignEditStyleRpc,
@@ -3097,6 +3171,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignRemoveCommentRpc,
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
+  WsRecipesSubscribeRpc,
+  WsRecipesGetRpc,
+  WsRecipesCaptureRpc,
+  WsRecipesSaveRpc,
+  WsRecipesDeleteRpc,
+  WsRecipesRunRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,

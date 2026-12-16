@@ -1,3 +1,4 @@
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts";
 import {
   effectiveSnoozed,
   type ThreadSnoozeShell,
@@ -8,6 +9,10 @@ export type ThreadNotificationKind = "input" | "completion";
 export interface ThreadNotificationObservation {
   /** Status and request key, or status and run without a request, while the thread needs attention. */
   readonly attention: string | null;
+  readonly needsInput?: boolean;
+  readonly maintenanceOutcome?: OrchestrationV2ThreadShell["latestMaintenanceOutcome"];
+  /** Scheduled maintenance can wait for approval while no client is connected. */
+  readonly maintenance?: boolean;
   /** The pending request's id, when it has one; null whenever attention is. */
   readonly requestId: string | null;
   /** The thread is idle and its latest run completed. */
@@ -84,7 +89,12 @@ export function createThreadNotificationGate<Key>(
       key: Key,
       prior: ThreadNotificationObservation | undefined,
       next: ThreadNotificationObservation,
-      options: { readonly archived: boolean; readonly quiet: boolean; readonly snoozed: boolean },
+      options: {
+        readonly archived: boolean;
+        readonly quiet: boolean;
+        readonly snoozed: boolean;
+        readonly arrivedLive?: boolean;
+      },
     ): void {
       // The grace survives updates that keep the wake's completion; anything else cancels it.
       const pending = releases.get(key);
@@ -94,11 +104,24 @@ export function createThreadNotificationGate<Key>(
         return;
       }
       cancel(key);
+      const needsInput = next.needsInput ?? next.requestId !== null;
+      if (next.maintenanceOutcome && !needsInput && next.completedAt !== null) {
+        const at = next.completedAt;
+        if (at <= (handled.get(key) ?? -Infinity)) return;
+        handled.set(key, at);
+        if ((prior || options.arrivedLive) && !silenced && next.maintenanceOutcome !== "quiet")
+          notify(key, next.maintenanceOutcome === "failed" ? "input" : "completion");
+        return;
+      }
       // The first sighting, archived or snoozed threads, and stopped or silent runs never notify completion.
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
-      if (!prior || options.archived) return;
-      if (fresh) {
+      if (
+        options.archived ||
+        (!prior && (!needsInput || (!options.arrivedLive && !next.maintenance)))
+      )
+        return;
+      if (fresh && (!options.quiet || needsInput)) {
         notify(key, "input");
         return;
       }
@@ -118,9 +141,12 @@ export function createThreadNotificationGate<Key>(
         releases.set(key, { at, timer: undefined });
       }
     },
-    /** Forgets threads that left the snapshot. */
+    /** Keep recent completion times across eviction so returning threads do not replay reports. */
     retain(keys: ReadonlySet<Key>): void {
-      for (const key of handled.keys()) if (!keys.has(key)) handled.delete(key);
+      for (const key of handled.keys()) {
+        if (handled.size <= 4096) break;
+        if (!keys.has(key)) handled.delete(key);
+      }
       for (const key of releases.keys()) if (!keys.has(key)) cancel(key);
       for (const key of attended.keys()) if (!keys.has(key)) attended.delete(key);
     },

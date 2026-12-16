@@ -200,7 +200,10 @@ const make = Effect.gen(function* () {
       environmentId,
       tool: toolName,
       arguments: args,
-      limits,
+      limits:
+        toolName === "t3_thread_launch" && caller?.maintenanceAction
+          ? { ...limits, maintenanceAction: caller.maintenanceAction }
+          : limits,
       ...(sender === undefined ? {} : { sender }),
       success: success as Schema.Decoder<A>,
     });

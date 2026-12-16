@@ -67,7 +67,7 @@ it.effect("refuses thread-owned capabilities to a caller signed in from outside 
 it("acts at an administrator's ceiling for a client approved above it", () => {
   const scope = (
     access: McpInvocationContext.McpClientCaller["access"],
-    narrowedTo?: McpInvocationContext.ClientModes,
+    narrowedTo?: McpInvocationContext.McpClientCaller["narrowedTo"],
   ): McpInvocationContext.McpInvocationScope => ({
     environmentId: EnvironmentId.make("environment-1"),
     requestNamespace: "client:session-1",
@@ -94,6 +94,16 @@ it("acts at an administrator's ceiling for a client approved above it", () => {
   ).toEqual({ runtimeMode: "approval-required", interactionMode: "plan" });
   expect(modes(scope("auto-accept-edits"), "auto").runtimeMode).toBe("auto-accept-edits");
   expect(modes(scope("full-access")).runtimeMode).toBe("full-access");
+  for (const maintenanceAction of ["report", undefined] as const) {
+    const caller = scope("full-access", {
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      maintenanceAction,
+    });
+    const limited = McpInvocationContext.withRuntimeModeCeiling(caller, "approval-required");
+    expect(limited.client?.narrowedTo?.runtimeMode).toBe("approval-required");
+    expect(limited.client?.narrowedTo?.maintenanceAction).toBe(maintenanceAction);
+  }
   // The scope says what the ceiling is, for a thread caller too.
   expect(
     McpInvocationContext.withRuntimeModeCeiling(scope("full-access"), "auto").runtimeModeCeiling,

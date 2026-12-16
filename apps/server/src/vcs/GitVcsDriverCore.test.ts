@@ -8705,7 +8705,11 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
         yield* driver.fetchRemote({ cwd, remoteName: "origin" });
         assert.equal(yield* reflog(), reflogBefore);
 
+        yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/missing"]);
+        assert.isNull(yield* driver.readRemoteHead(cwd, "origin"));
         yield* git(remote, ["--git-dir=.", "symbolic-ref", "HEAD", "refs/heads/develop"]);
+        assert.equal(yield* driver.readRemoteHead(cwd, "origin"), "develop");
+        assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "main");
         yield* driver.fetchRemote({ cwd, remoteName: "origin" });
         assert.equal(yield* driver.resolveDefaultBranchName(cwd, "origin"), "develop");
       }),

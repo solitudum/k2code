@@ -2241,6 +2241,22 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     };
   });
 
+  const readRemoteHead = Effect.fn("GitVcsDriver.readRemoteHead")(function* (
+    cwd: string,
+    remoteName: string,
+  ) {
+    const { stdout } = yield* executeGit(
+      "GitVcsDriver.readRemoteHead",
+      cwd,
+      ["ls-remote", "--symref", "--", remoteName, "HEAD"],
+      {
+        env: STATUS_UPSTREAM_REFRESH_ENV,
+        timeoutMs: Duration.toMillis(STATUS_UPSTREAM_REFRESH_TIMEOUT),
+      },
+    );
+    return /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(stdout)?.[1] ?? null;
+  });
+
   // Fetch never moves an existing `<remote>/HEAD` (before Git 2.48 nothing can make it), so a
   // remote that changed its default branch kept the old one here. Only the background poll is
   // throttled; an explicit fetch always asks.
@@ -10173,6 +10189,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     }),
     resolvePrimaryRemoteName,
     resolvePublishedBranchRef,
+    readRemoteHead,
     resolveDefaultBranchName,
     fetchRemote: Effect.fnUntraced(function* (input) {
       return yield* withListRefsInvalidation(

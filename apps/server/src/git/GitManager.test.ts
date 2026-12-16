@@ -3176,6 +3176,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
 
   const prThreadProject = ProjectId.make("project:pr-thread-model");
   const seedPrThread = Effect.fnUntraced(function* (input: {
+    readonly maintenanceAction?: "report" | "fix" | "draft";
     readonly threadId: ThreadId;
     readonly worktreePath: string;
     readonly forkedFrom?: { readonly threadId: ThreadId; readonly runId: RunId };
@@ -3201,6 +3202,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         id: threadId,
         projectId: prThreadProject,
         title: "PR thread model",
+        ...(input.maintenanceAction ? { maintenanceAction: input.maintenanceAction } : {}),
         providerInstanceId: modelSelection.instanceId,
         modelSelection,
         runtimeMode: "full-access",
@@ -4578,6 +4580,43 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const localHead = () =>
         runGit(repoDir, ["rev-parse", "HEAD"]).pipe(Effect.map((result) => result.stdout.trim()));
 
+      for (const maintenanceAction of ["report", "fix"] as const) {
+        const threadId = ThreadId.make("thread:" + maintenanceAction);
+        const { manager } = yield* makeManager({
+          providerScenario: { prListSequence: [[], []] },
+          seed: seedPrThread({
+            threadId,
+            maintenanceAction,
+            worktreePath: repoDir,
+            runs: [
+              {
+                modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
+                text: "Maintenance",
+              },
+            ],
+          }),
+        });
+        const create = manager.createPullRequest({
+          cwd: repoDir,
+          projectId: ProjectId.make("project-1"),
+          threadId,
+          title: "Feature",
+          body: "Body",
+          draft: false,
+        });
+        expect((yield* Effect.flip(create)).message).toContain("cannot push");
+        expect(
+          (yield* Effect.flip(
+            manager.runStackedAction({
+              action: "push",
+              actionId: "push",
+              cwd: repoDir,
+              threadId,
+            }),
+          )).message,
+        ).toContain("cannot push");
+        expect(yield* remoteHead("feature/unpushed")).toBe("");
+      }
       // A branch without an upstream is published first.
       const unpublished = yield* makeManager({ providerScenario: { prListSequence: [[], []] } });
       yield* unpublished.manager.createPullRequest({
@@ -4749,7 +4788,19 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
 
       // A new PR asked for as a draft is opened as one, never ready first.
       const newActions: Array<PullRequestActionInput> = [];
+      const draftThreadId = ThreadId.make("thread:draft");
       const fresh = yield* makeManager({
+        seed: seedPrThread({
+          threadId: draftThreadId,
+          maintenanceAction: "draft",
+          worktreePath: repoDir,
+          runs: [
+            {
+              modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
+              text: "Maintenance",
+            },
+          ],
+        }),
         providerScenario: { prListSequence: [[], [open]] },
         pullRequests: {
           summary: () => Effect.succeed({ isDraft: false } as never),
@@ -4761,7 +4812,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         projectId: ProjectId.make("project-1"),
         title: "Feature",
         body: "Body",
-        draft: true,
+        draft: false,
+        threadId: draftThreadId,
       });
       expect(
         fresh.providerCalls.flatMap((call) =>

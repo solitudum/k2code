@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   DEFAULT_SERVER_SETTINGS,
+  type RecipeDraft,
   type ScopedProjectRef,
   type T3ProjectFile,
   type ThreadGroup,
@@ -114,6 +115,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       replace?: boolean;
       /** Composer text for the draft, set before it shows. A draft with user text keeps it. */
       prompt?: string;
+      launchSettings?: Pick<RecipeDraft, "modelSelection" | "runtimeMode" | "interactionMode">;
       /**
        * Opens the project's draft for this thread group, which joins the group when sent. It is
        * never the project's ordinary draft, and an ordinary call never opens or changes it.
@@ -137,12 +139,21 @@ export function createNewThreadHandler(router: AnyRouter) {
       setLogicalProjectDraftThreadId,
       setModelSelection,
       setPrompt,
+      setRuntimeMode,
+      setInteractionMode,
     } = useComposerDraftStore.getState();
     // Never over text the user wrote: a draft can gain some while this awaits.
     const seedPrompt = (draftId: DraftId) => {
       if (options?.prompt === undefined) return;
       if (composerDraftHasUserContent(getComposerDraft(draftId))) return;
       setPrompt(draftId, options.prompt);
+      if (options.launchSettings) {
+        const { modelSelection, runtimeMode, interactionMode } = options.launchSettings;
+        setModelSelection(draftId, modelSelection, { explicit: true, replaceOptions: true });
+        setDraftThreadContext(draftId, { runtimeMode, interactionMode });
+        setRuntimeMode(draftId, runtimeMode);
+        setInteractionMode(draftId, interactionMode);
+      }
     };
     const currentRouteTarget = getCurrentRouteTarget();
     const carrySourceShell =

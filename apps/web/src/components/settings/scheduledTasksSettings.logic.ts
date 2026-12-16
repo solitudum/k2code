@@ -133,6 +133,8 @@ export type ScheduleMode = "fixed" | "once" | "interval" | "webhook";
 export type WorkspaceMode = "root" | "worktree" | "existing_worktree";
 
 export interface DraftState {
+  readonly reference?: ScheduledTask["recipe"] | null;
+  readonly maintenance?: ScheduledTask["maintenance"];
   readonly editingId: string | null;
   readonly title: string;
   readonly prompt: string;
@@ -333,6 +335,8 @@ export function taskToDraft(task: ScheduledTask): DraftState {
       : new Set([0, 1, 2, 3, 4, 5, 6]);
   return {
     editingId: task.id,
+    reference: task.recipe,
+    maintenance: task.maintenance,
     title: task.title,
     prompt: task.prompt,
     enabled: task.enabled,
@@ -407,6 +411,33 @@ export function unbindDraftFromThread(draft: DraftState): DraftState {
       ? { workspaceMode: "worktree" as const, startFromOrigin: true }
       : {}),
   };
+}
+
+export function changeDraftEnvironment(draft: DraftState, projectId: string): DraftState {
+  return {
+    ...unbindDraftFromThread(draft),
+    projectId,
+    modelSelection: null,
+    reference: null,
+    maintenance: undefined,
+    baseRef: "",
+    startFromOrigin: true,
+    existingWorktreePath: "",
+  };
+}
+
+export function supportsDraftSource(
+  draft: DraftState,
+  capabilities?: {
+    readonly maintenance?: boolean | undefined;
+    readonly recipes?: boolean | undefined;
+  },
+) {
+  return (
+    (!draft.reference || capabilities?.recipes === true) &&
+    (!draft.maintenance ||
+      (capabilities?.maintenance === true && !!(draft.maintenance.templateId || draft.reference)))
+  );
 }
 
 export function changeDraftProject(draft: DraftState, projectId: string): DraftState {
