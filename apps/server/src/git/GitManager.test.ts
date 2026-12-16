@@ -3164,6 +3164,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     skills: [],
   };
 
+  const prThreadProject = ProjectId.make("project:pr-thread-model");
   const seedPrThread = Effect.fnUntraced(function* (input: {
     readonly threadId: ThreadId;
     readonly worktreePath: string;
@@ -3188,7 +3189,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         createdBy: "user",
         creationSource: "web",
         id: threadId,
-        projectId: ProjectId.make("project:pr-thread-model"),
+        projectId: prThreadProject,
         title: "PR thread model",
         providerInstanceId: modelSelection.instanceId,
         modelSelection,
@@ -3439,6 +3440,30 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     });
   });
 
+  const seedWorktreeThread = (worktreePath: string, threadId = ThreadId.make("linked-thread")) =>
+    seedPrThread({
+      threadId,
+      worktreePath,
+      runs: [
+        {
+          modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
+          text: "Test",
+        },
+      ],
+    });
+
+  const linkedPrRepo = Effect.fn("test.linkedPrRepo")(function* () {
+    const cwd = yield* makeTempDir("k2-registered-owner-");
+    yield* initRepo(cwd);
+    const remote = yield* createBareRemote();
+    yield* runGit(cwd, ["remote", "add", "origin", remote]);
+    yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+    const linked = NodePath.join(yield* makeTempDir("k2-linked-"), "linked");
+    yield* runGit(cwd, ["worktree", "add", "-b", "feature/linked", linked]);
+    yield* runGit(linked, ["commit", "--allow-empty", "-m", "Feature"]);
+    return { cwd, remote, linked };
+  });
+
   it.effect("keeps the nested project's policy when a named head resolves to a checkout root", () =>
     Effect.gen(function* () {
       const cwd = yield* makeTempDir("k2-named-project-");
@@ -3451,24 +3476,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const headBranch = "feature/nested";
       yield* runGit(cwd, ["checkout", "-b", headBranch]);
       yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Feature"]);
-      const projectId = ProjectId.make("project:pr-thread-model");
+      const projectId = prThreadProject;
       const threadId = ThreadId.make("nested-thread");
       const parentId = ProjectId.make("parent");
+      const seed = Effect.gen(function* () {
+        yield* registerProject(parentId, cwd);
+        yield* registerProject(projectId, nested);
+        yield* seedWorktreeThread(cwd, threadId);
+      });
       const { manager, providerCalls } = yield* makeManager({
-        seed: Effect.gen(function* () {
-          yield* registerProject(parentId, cwd);
-          yield* registerProject(projectId, nested);
-          yield* seedPrThread({
-            threadId,
-            worktreePath: cwd,
-            runs: [
-              {
-                modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
-                text: "Test",
-              },
-            ],
-          });
-        }),
+        seed,
         strictProjects: [projectId],
         beforePr: (id, _, directory) => {
           if (id !== projectId) return Effect.succeed(true);
@@ -3480,87 +3497,166 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       for (const origin of [
         { cwd, threadId, projectId },
         { cwd: nested, projectId },
+        { cwd, threadId, projectId: parentId },
       ]) {
         const error = yield* manager.createPullRequest({ ...input, ...origin }).pipe(Effect.flip);
         expect(error.message).toContain("Required verification");
       }
-      const mismatch = yield* manager
-        .createPullRequest({ ...input, cwd, threadId, projectId: parentId })
+      const both = yield* makeManager({
+        seed,
+        strictProjects: [parentId, projectId],
+        beforePr: () => Effect.succeed(true),
+      });
+      const ambiguous = yield* both.manager
+        .createPullRequest({ ...input, cwd: nested, projectId })
         .pipe(Effect.flip);
-      expect(mismatch).toMatchObject({ verificationRefusal: "project" });
+      expect(ambiguous).toMatchObject({ verificationRefusal: "project" });
+      expect(created(both.providerCalls)).toHaveLength(0);
       expect(created(providerCalls)).toHaveLength(0);
       expect((yield* runGit(cwd, ["ls-remote", remote, headBranch])).stdout).toBe("");
     }),
   );
 
-  it.effect("refuses ambiguous linked projects and a missing strict project directory", () =>
-    Effect.gen(function* () {
-      const cwd = yield* makeTempDir("k2-ambiguous-project-");
-      yield* initRepo(cwd);
-      const nested = NodePath.join(cwd, "nested");
-      yield* makeDirectory(nested);
-      const linked = NodePath.join(yield* makeTempDir("k2-verify-linked-"), "linked");
-      const headBranch = "feature/linked";
-      yield* runGit(cwd, ["worktree", "add", "-b", headBranch, linked]);
-      const projectId = ProjectId.make("nested");
-      const { manager, providerCalls } = yield* makeManager({
-        seed: registerProject(ProjectId.make("parent"), cwd).pipe(
-          Effect.andThen(registerProject(projectId, nested)),
-        ),
-        strictProjects: [projectId],
-        beforePr: () => Effect.succeed(true),
-      });
-      const ambiguous = yield* runStackedAction(manager, { cwd: linked, action: "create_pr" }).pipe(
-        Effect.flip,
-      );
-      expect(ambiguous).toMatchObject({ verificationRefusal: "project" });
-      const missing = yield* manager
-        .createPullRequest({ cwd: nested, projectId, headBranch, title: "Feature", body: "Body" })
-        .pipe(Effect.flip);
-      expect(missing).toMatchObject({ verificationRefusal: "project" });
-      expect(created(providerCalls)).toHaveLength(0);
-    }),
+  it.effect(
+    "allows an advisory root but refuses a missing strict folder in a linked checkout",
+    () =>
+      Effect.gen(function* () {
+        const { cwd, linked } = yield* linkedPrRepo();
+        const nested = NodePath.join(cwd, "nested");
+        yield* makeDirectory(nested);
+        const headBranch = "feature/linked";
+        const parentId = ProjectId.make("parent");
+        const projectId = ProjectId.make("nested");
+        const { manager, providerCalls } = yield* makeManager({
+          seed: registerProject(parentId, cwd).pipe(
+            Effect.andThen(registerProject(projectId, nested)),
+          ),
+          strictProjects: [projectId],
+          beforePr: (id) => {
+            expect(id).toBe(parentId);
+            return Effect.succeed(true);
+          },
+        });
+        const missing = yield* manager
+          .createPullRequest({ cwd: nested, projectId, headBranch, title: "Feature", body: "Body" })
+          .pipe(Effect.flip);
+        expect(missing).toMatchObject({ verificationRefusal: "project" });
+        expect(created(providerCalls)).toHaveLength(0);
+        const result = yield* runStackedAction(manager, { cwd: linked, action: "create_pr" });
+        expect(result.pr.status).toBe("created");
+      }),
   );
 
   it.effect("retains a linked thread's strict owner after its project folder moves", () =>
     Effect.gen(function* () {
-      const cwd = yield* makeTempDir("k2-registered-owner-");
-      yield* initRepo(cwd);
-      const remote = yield* createBareRemote();
-      yield* runGit(cwd, ["remote", "add", "origin", remote]);
-      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
-      const linked = NodePath.join(yield* makeTempDir("k2-linked-"), "linked");
-      yield* runGit(cwd, ["worktree", "add", "-b", "feature/linked", linked]);
-      yield* runGit(linked, ["commit", "--allow-empty", "-m", "Feature"]);
-      const owner = ProjectId.make("project:pr-thread-model");
+      const { cwd, remote, linked } = yield* linkedPrRepo();
+      const owner = prThreadProject;
       const moved = yield* makeTempDir("k2-moved-project-");
       const { manager, providerCalls } = yield* makeManager({
         seed: Effect.gen(function* () {
           yield* registerProject(owner, moved);
-          yield* seedPrThread({
-            threadId: ThreadId.make("linked-thread"),
-            worktreePath: linked,
-            runs: [
-              {
-                modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
-                text: "Test",
-              },
-            ],
-          });
+          yield* seedWorktreeThread(linked);
         }),
         strictProjects: [owner],
-        beforePr: (id) => Effect.succeed(id !== owner),
+        beforePr: (id, _, directory) => {
+          expect(id).toBe(owner);
+          expect(directory).toBe(NodeFS.realpathSync(linked));
+          return Effect.succeed(false);
+        },
       });
       const error = yield* runStackedAction(manager, { cwd: linked, action: "create_pr" }).pipe(
         Effect.flip,
       );
-      expect(error).toMatchObject({ verificationRefusal: "project" });
+      expect(error.message).toContain("Required verification");
       expect(created(providerCalls)).toHaveLength(0);
       expect((yield* runGit(cwd, ["ls-remote", remote, "feature/linked"])).stdout).toBe("");
     }),
   );
 
-  it.effect("refuses a project ID that does not own a subdirectory of a strict root", () =>
+  it.effect("enforces a strict root outside the linked thread's advisory folder without IDs", () =>
+    Effect.gen(function* () {
+      const { cwd, remote, linked } = yield* linkedPrRepo();
+      const root = ProjectId.make("root");
+      const pkg = NodePath.join(cwd, "pkg");
+      const requested = NodePath.join(linked, "nonmember");
+      yield* makeDirectory(pkg);
+      yield* makeDirectory(NodePath.join(linked, "pkg"));
+      yield* makeDirectory(requested);
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(root, cwd);
+          yield* registerProject(prThreadProject, pkg);
+          yield* seedWorktreeThread(linked);
+        }),
+        strictProjects: [root],
+        beforePr: (id) => Effect.succeed(id !== root),
+      });
+      const error = yield* runStackedAction(manager, { cwd: requested, action: "create_pr" }).pipe(
+        Effect.flip,
+      );
+      expect(error.message).toContain("Required verification");
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(cwd, ["ls-remote", remote, "feature/linked"])).stdout).toBe("");
+    }),
+  );
+
+  it.effect("enforces the strict worktree owner despite a sibling checkout's project ID", () =>
+    Effect.gen(function* () {
+      const { cwd, remote, linked } = yield* linkedPrRepo();
+      const sibling = NodePath.join(yield* makeTempDir("k2-sibling-"), "sibling");
+      yield* runGit(cwd, ["worktree", "add", "-b", "sibling", sibling]);
+      const projectId = ProjectId.make("sibling");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(prThreadProject, cwd);
+          yield* registerProject(projectId, sibling);
+          yield* seedWorktreeThread(linked);
+        }),
+        strictProjects: [prThreadProject],
+        beforePr: (id) => Effect.succeed(id !== prThreadProject),
+      });
+      const error = yield* manager
+        .runStackedAction({ cwd: linked, action: "create_pr", actionId: "pr", projectId })
+        .pipe(Effect.flip);
+      expect(error.message).toContain("Required verification");
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(cwd, ["ls-remote", remote, "feature/linked"])).stdout).toBe("");
+    }),
+  );
+
+  it.effect("enforces strict checks for the same advisory folder in another worktree", () =>
+    Effect.gen(function* () {
+      const { cwd, remote, linked } = yield* linkedPrRepo();
+      yield* runGit(cwd, ["checkout", "-b", "feature/main"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Feature"]);
+      const pkg = NodePath.join(cwd, "pkg");
+      const linkedPkg = NodePath.join(linked, "pkg");
+      yield* makeDirectory(pkg);
+      yield* makeDirectory(linkedPkg);
+      const strict = ProjectId.make("linked-pkg");
+      const threadId = ThreadId.make("main-thread");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(strict, linkedPkg);
+          yield* registerProject(prThreadProject, pkg);
+          yield* seedWorktreeThread(pkg, threadId);
+        }),
+        strictProjects: [strict],
+        beforePr: (id, _, directory) => {
+          expect(directory).toBe(NodeFS.realpathSync(pkg));
+          return Effect.succeed(id !== strict);
+        },
+      });
+      const error = yield* manager
+        .runStackedAction({ cwd: pkg, action: "create_pr", actionId: "pr", threadId })
+        .pipe(Effect.flip);
+      expect(error.message).toContain("Required verification");
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(cwd, ["ls-remote", remote, "feature/main"])).stdout).toBe("");
+    }),
+  );
+
+  it.effect("enforces a strict root even when a different project ID is supplied", () =>
     Effect.gen(function* () {
       const cwd = yield* makeTempDir("k2-root-owner-");
       yield* initRepo(cwd);
@@ -3587,11 +3683,15 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         strictProjects: [owner],
         beforePr: (id) => Effect.succeed(id !== owner),
       });
-      for (const projectId of [sibling, other]) {
+      for (const [directory, projectId] of [
+        [requested, sibling],
+        [requested, other],
+        [nested, sibling],
+      ] as const) {
         const error = yield* manager
-          .runStackedAction({ cwd: requested, action: "create_pr", actionId: "pr", projectId })
+          .runStackedAction({ cwd: directory, action: "create_pr", actionId: "pr", projectId })
           .pipe(Effect.flip);
-        expect(error).toMatchObject({ verificationRefusal: "project" });
+        expect(error.message).toContain("Required verification");
       }
       expect(created(providerCalls)).toHaveLength(0);
       expect((yield* runGit(cwd, ["ls-remote", remote, "feature/root"])).stdout).toBe("");
@@ -3682,11 +3782,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       yield* runGit(cwd, ["checkout", "-b", "feature/strict"]);
       yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
       const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
       const { manager, providerCalls } = yield* makeManager({
+        seed: registerProject(input.projectId, cwd),
         beforePr: () => Effect.succeed(commit),
         providerScenario: { originUrl: remote, prListSequence: [[], [], []] },
       });
-      const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
       yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Concurrent"]);
       yield* manager.createPullRequest(input).pipe(Effect.ignore);
       expect(
@@ -3704,6 +3805,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       yield* runGit(cwd, ["merge", "--ff-only", "origin/feature/strict"]);
       const latest = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
       const matching = yield* makeManager({
+        seed: registerProject(input.projectId, cwd),
         beforePr: () => Effect.succeed(latest),
         providerScenario: { originUrl: remote, prListSequence: [[], []] },
       });
@@ -3726,7 +3828,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         yield* runGit(cwd, ["checkout", "-b", "feature/strict"]);
         yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
         const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        const projectId = ProjectId.make("owner");
         const { manager, providerCalls } = yield* makeManager({
+          seed: registerProject(projectId, cwd),
           beforePr: () =>
             Effect.sync(() => {
               runGitSyncForFakeCheckout(cwd, ["checkout", "feature/unrelated"]);
@@ -3740,7 +3844,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const error = yield* manager
           .createPullRequest({
             cwd,
-            projectId: ProjectId.make("owner"),
+            projectId,
             title: "Feature",
             body: "Body",
             private: isPrivate,
@@ -3772,14 +3876,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         yield* runGit(cwd, ["checkout", "-b", "feature/auth"]);
         yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
         const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        const projectId = ProjectId.make("owner");
         const { manager, providerCalls } = yield* makeManager({
+          seed: registerProject(projectId, cwd),
           beforePr: () => Effect.succeed(commit),
           providerScenario: { originUrl },
         });
         const error = yield* manager
           .createPullRequest({
             cwd,
-            projectId: ProjectId.make("owner"),
+            projectId,
             title: "Feature",
             body: "Body",
           })
@@ -3815,6 +3921,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       ]);
       const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
       const { manager, providerCalls } = yield* makeManager({
+        seed: registerProject(input.projectId, cwd),
         beforePr: () => Effect.succeed(commit),
         providerScenario: { originUrl },
       });
@@ -3926,6 +4033,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
         const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
         const strict = yield* makeManager({
+          seed: registerProject(input.projectId, cwd),
           beforePr: () => Effect.succeed(commit),
           providerScenario: { originUrl: shared },
         });
@@ -3933,7 +4041,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         expect(error.message).toContain("Strict verification");
         expect(created(strict.providerCalls)).toHaveLength(0);
         expect((yield* runGit(cwd, ["ls-remote", pushUrl, "feature/split"])).stdout).toBe("");
-        const advisory = yield* makeManager({ beforePr: () => Effect.succeed(true) });
+        const advisory = yield* makeManager({
+          seed: registerProject(input.projectId, cwd),
+          beforePr: () => Effect.succeed(true),
+        });
         yield* advisory.manager.createPullRequest(input);
         expect(created(advisory.providerCalls)).toHaveLength(1);
         expect((yield* runGit(cwd, ["ls-remote", pushUrl, "feature/split"])).stdout).toContain(

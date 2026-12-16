@@ -991,8 +991,6 @@ export const make = Effect.gen(function* () {
       const checkout = yield* checkoutRoot(input.cwd);
       const requested = yield* fileSystem.realPath(input.requestingCwd ?? input.cwd);
       const thread = input.threadId ? yield* threads.getThreadShell(input.threadId) : undefined;
-      const threadProject = thread?.projectId;
-      const origin = threadProject ?? input.projectId;
       const listed = yield* readWorktreePaths(path, (args) =>
         gitCore.execute({ operation: "GitManager.verifyPr.worktrees", cwd: checkout, args }).pipe(
           Effect.map((result) => (result.stdoutTruncated ? null : result.stdout)),
@@ -1015,77 +1013,42 @@ export const make = Effect.gen(function* () {
         )
           continue;
         const directory = path.relative(home, workspace);
-        candidates.push({ id: project.id, workspace, directory });
+        candidates.push({ id: project.id, directory });
       }
 
-      const sourceRoot = roots.find((root) => contains(root, requested));
-      const enclosing = candidates
-        .filter(
-          ({ workspace, directory }) =>
-            sourceRoot &&
-            (directory !== "" || sourceRoot === workspace) &&
-            contains(path.join(sourceRoot, directory), requested),
-        )
-        .sort((a, b) => b.directory.length - a.directory.length);
-      const nearest = enclosing[0];
-      const byId = candidates.find(({ id }) => id === origin);
-      const registered = origin ? new Set<ProjectId>() : yield* worktreeOwners(checkout);
-      const selected =
-        byId ??
-        nearest ??
-        candidates.find(({ id }) => registered.has(id)) ??
-        (candidates.length === 1 ? candidates[0] : undefined);
-      const threadDirectory = thread?.worktreePath
-        ? yield* canonicalizeExistingPath(thread.worktreePath)
-        : byId?.workspace;
-      // A nested project's thread can run at its registered checkout root.
-      const fromThreadRoot =
-        thread?.worktreePath && requested === sourceRoot && threadDirectory === requested;
-      const wrongThread =
-        input.threadId &&
-        (!thread ||
-          (input.projectId && threadProject !== input.projectId) ||
-          !threadDirectory ||
-          !contains(threadDirectory, requested));
-      const wrongDirectory =
-        byId &&
-        !fromThreadRoot &&
-        (!sourceRoot ||
-          !contains(path.join(sourceRoot, byId.directory), requested) ||
-          (nearest?.directory !== undefined && nearest.id !== byId.id));
-      const ambiguous =
-        !listed ||
-        !selected ||
-        wrongThread ||
-        wrongDirectory ||
-        (origin && !byId) ||
-        registered.size > 1 ||
-        (registered.size === 1 && !registered.has(selected.id)) ||
-        (!origin && nearest && nearest.directory === enclosing[1]?.directory);
-      const cwd = selected ? path.join(checkout, selected.directory) : checkout;
+      const sourceRoot = roots.find((root) => contains(root, requested)) ?? checkout;
+      const requestedRel = path.relative(sourceRoot, requested);
+      const covering = candidates.filter(
+        ({ directory }) => directory === "" || contains(directory, requestedRel),
+      );
+      const possible = yield* worktreeOwners(checkout);
+      for (const { id } of listed ? covering : projectsInScope) possible.add(id);
+      for (const id of [thread?.projectId, input.projectId]) {
+        if (id && (!listed || candidates.some((candidate) => candidate.id === id)))
+          possible.add(id);
+      }
+
+      const strict = yield* Effect.filter(possible, verification.requiresChecks);
+      const projectId =
+        strict[0] ??
+        covering.sort((a, b) => b.directory.length - a.directory.length)[0]?.id ??
+        (candidates.length === 1 ? candidates[0]?.id : undefined);
+      if (!projectId) return;
+      const directory = candidates.find(({ id }) => id === projectId)?.directory;
+      const cwd = directory ? path.join(checkout, directory) : checkout;
       const missing =
         cwd !== checkout &&
         ((yield* fileSystem.realPath(cwd).pipe(Effect.orElseSucceed(() => null))) !== cwd ||
           (yield* checkoutRoot(cwd).pipe(Effect.orElseSucceed(() => null))) !== checkout);
-      if (ambiguous || missing) {
-        const possible = new Set(registered);
-        for (const { id } of listed ? candidates : projectsInScope) possible.add(id);
-        if (threadProject) possible.add(threadProject);
-        if (input.projectId) possible.add(input.projectId);
-        for (const id of possible) {
-          if (yield* verification.requiresChecks(id))
-            return yield* new GitManagerError({
-              operation: "createPullRequest",
-              cwd: input.cwd,
-              verificationRefusal: "project",
-              detail:
-                "Strict verification can't identify the project for this branch. Open the PR from the project's thread and make sure its folder exists in the branch's worktree.",
-            });
-        }
-        if (missing || (!selected && candidates.length > 1)) return;
-      }
-      const projectId = selected?.id ?? origin;
-      if (!projectId) return;
+      if (strict.length > 1 || (strict.length === 1 && (!listed || missing)))
+        return yield* new GitManagerError({
+          operation: "createPullRequest",
+          cwd: input.cwd,
+          verificationRefusal: "project",
+          detail:
+            "Strict verification can't identify the project for this branch. Open the PR from the project's thread and make sure its folder exists in the branch's worktree.",
+        });
+      if (missing) return;
       const receipt = yield* verification.beforePr(projectId, input.threadId, cwd);
       if (receipt === false)
         return yield* new GitManagerError({
