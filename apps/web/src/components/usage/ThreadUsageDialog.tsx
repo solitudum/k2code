@@ -565,7 +565,7 @@ function useStats(totals: ThreadUsageTotals, agents: number, roles: readonly str
       detail:
         tokens === null
           ? gt`No turn reported tokens`
-          : gt`${{ input: format.tokens(totals.inputTokens ?? 0) ?? "" }} in · ${{ output: format.tokens(totals.outputTokens ?? 0) ?? "" }} out`,
+          : gt`${{ input: format.tokens(totals.inputTokens ?? 0) ?? "" }} in, ${{ output: format.tokens(totals.outputTokens ?? 0) ?? "" }} out`,
     },
     {
       label: gt`Cost`,
@@ -580,7 +580,7 @@ function useStats(totals: ThreadUsageTotals, agents: number, roles: readonly str
     {
       label: gt`Turns`,
       value: format.count(totals.turnCount),
-      detail: turnNotes.length > 0 ? turnNotes.join(" · ") : gt`Every turn reported usage`,
+      detail: turnNotes.length > 0 ? turnNotes.join(", ") : gt`Every turn reported usage`,
     },
     {
       label: gt({ context: "agents in a thread" })`Agents`,
@@ -647,7 +647,7 @@ function Overview({
     return rate === null ? gt`Cache not reported` : gt`${{ rate: format.percent(rate) }} hit`;
   };
   const rowDetail = (row: { readonly totals: ThreadUsageTotals }) =>
-    [secondary(row), hitRateLabel(row)].filter((entry) => entry !== null).join(" · ");
+    [secondary(row), hitRateLabel(row)].filter((entry) => entry !== null).join(", ");
   const bar = (
     key: string,
     label: BarRow["label"],

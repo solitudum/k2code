@@ -29,7 +29,7 @@ import { createOverrideRateTable, lookupRate, priceUsage, type RateTable } from 
 const PAGE_SIZE = 500;
 const MAX_NODES = 1_024;
 const MAX_TURNS = 20_000;
-const MAX_TOOL_GROUPS = 8_192;
+const MAX_TOOL_GROUPS = 65_536;
 
 const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(TurnTokenUsage));
@@ -243,7 +243,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
   });
 
   const readRows = Effect.fn("UsageService.readThreadUsageRows")(
-    function* ({ threadId, turnOffset = 0 }: ThreadUsageReportInput) {
+    function* ({ threadId }: Pick<ThreadUsageReportInput, "threadId">) {
       const threads = yield* sql<NodeRow>`
         ${tree(threadId)}
         SELECT t.thread_id AS threadId, t.title, t.created_at AS createdAt,
@@ -282,32 +282,26 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         nodes.push({ ...node, parentThreadId: main ? null : node.parentThreadId, role, label });
       }
 
-      const page = rows.slice(turnOffset, turnOffset + PAGE_SIZE);
-      const tools = yield* sql<{ providerTurnId: ProviderTurnId; name: string; count: number }>`
-        SELECT provider_turn_id AS providerTurnId,
-          CASE WHEN type = 'dynamic_tool'
-            THEN COALESCE(substr(json_extract(payload_json, '$.toolName'), 1, 256), type)
-            ELSE type END AS name, COUNT(*) AS count
-        FROM orchestration_v2_projection_turn_items
-        WHERE provider_turn_id IN (SELECT value FROM json_each(${encodeIds(page.map((t) => t.providerTurnId))}))
-          AND type IN ('dynamic_tool', 'command_execution', 'file_change', 'file_search', 'web_search')
-        GROUP BY provider_turn_id, name
-        LIMIT ${MAX_TOOL_GROUPS + 1}
-      `;
-      const threadTools = yield* sql<{ threadId: ThreadId; name: string; count: number }>`
-        SELECT thread_id AS threadId,
+      // One pass: reading dynamic tool names loads whole payloads, which dominates the report.
+      const tools = yield* sql<{
+        threadId: ThreadId;
+        providerTurnId: ProviderTurnId | null;
+        name: string;
+        count: number;
+      }>`
+        SELECT thread_id AS threadId, provider_turn_id AS providerTurnId,
           CASE WHEN type = 'dynamic_tool'
             THEN COALESCE(substr(json_extract(payload_json, '$.toolName'), 1, 256), type)
             ELSE type END AS name, COUNT(*) AS count
         FROM orchestration_v2_projection_turn_items
         WHERE thread_id IN (SELECT value FROM json_each(${encodeIds(threads.map((t) => t.threadId))}))
           AND type IN ('dynamic_tool', 'command_execution', 'file_change', 'file_search', 'web_search')
-        GROUP BY thread_id, name
+        GROUP BY thread_id, provider_turn_id, name
         LIMIT ${MAX_TOOL_GROUPS + 1}
       `;
-      if (tools.length > MAX_TOOL_GROUPS || threadTools.length > MAX_TOOL_GROUPS)
+      if (tools.length > MAX_TOOL_GROUPS)
         return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
-      return { nodes, rows, tools, threadTools };
+      return { nodes, rows, tools };
     },
     sql.withTransaction,
     NodeSqliteClient.readOnly,
@@ -319,7 +313,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
     rates: RateTable,
   ): Effect.fn.Return<ThreadUsageReport, ThreadUsageReportError> {
     const { threadId, turnOffset = 0 } = input;
-    const { nodes, rows, tools, threadTools } = yield* readRows(input).pipe(
+    const { nodes, rows, tools } = yield* readRows(input).pipe(
       Effect.mapError((cause) =>
         cause._tag === "ThreadUsageReportError"
           ? cause
@@ -327,7 +321,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
       ),
     );
     const toolsByTurn = Map.groupBy(tools, (tool) => tool.providerTurnId);
-    const toolsByThread = Map.groupBy(threadTools, (tool) => tool.threadId);
+    const toolsByThread = Map.groupBy(tools, (tool) => tool.threadId);
     const byThread = new Map(
       nodes.map((node) => [
         node.threadId,

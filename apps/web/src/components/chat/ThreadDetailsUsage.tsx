@@ -240,7 +240,7 @@ export function ThreadDetailsTokens({
   if (data && !error) {
     const tokens = totalTokens(data);
     value = tokens === null ? "–" : formatTokens(tokens, locale);
-    if (tokens !== null && data.costUsd !== null) value += ` · ${formatUsd(data.costUsd, locale)}`;
+    if (tokens !== null && data.costUsd !== null) value += `, ${formatUsd(data.costUsd, locale)}`;
   }
   return (
     <ThreadDetailsSection

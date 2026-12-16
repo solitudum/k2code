@@ -23811,7 +23811,7 @@
   "d6359aaf6acc84fc": ["Não informados: ", ["turns"]],
   "1ba4f7926b5c8754": ["Parciais: ", ["turns"]],
   "069bc0abbf87f8fe": "Nenhum turno informou tokens",
-  "85d73d0446c14c1a": [["input"], " de entrada · ", ["output"], " de saída"],
+  "5fae800c47fade90": [["input"], " de entrada, ", ["output"], " de saída"],
   "6ed38b42c450d104": ["Turnos sem preço deixados de fora: ", ["turns"]],
   "c020931296603a97": [["cost"], " por 1 milhão de tokens"],
   "14c05ab4658d3d5a": "Pelos preços dos modelos",

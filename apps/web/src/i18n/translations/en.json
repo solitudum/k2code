@@ -23499,7 +23499,7 @@
   "d6359aaf6acc84fc": ["Not reported: ", ["turns"]],
   "1ba4f7926b5c8754": ["Partial: ", ["turns"]],
   "069bc0abbf87f8fe": "No turn reported tokens",
-  "85d73d0446c14c1a": [["input"], " in · ", ["output"], " out"],
+  "5fae800c47fade90": [["input"], " in, ", ["output"], " out"],
   "6ed38b42c450d104": ["Unpriced turns left out: ", ["turns"]],
   "c020931296603a97": [["cost"], " per 1M tokens"],
   "14c05ab4658d3d5a": "From model prices",
