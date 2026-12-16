@@ -91,7 +91,7 @@ export function pickerQuotaDetails(
   return {
     windows,
     limiting,
-    summary: windows.map((window) => window.description).join(". ") || undefined,
+    summary: windows.map((window) => window.description).join(", ") || undefined,
   };
 }
 

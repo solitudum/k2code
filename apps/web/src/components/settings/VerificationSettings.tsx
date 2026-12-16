@@ -122,11 +122,9 @@ export function CheckList({ checks }: { checks: readonly VerificationCheck[] }) 
           key={JSON.stringify([check.name, check.command, check.cwd])}
           className="rounded-md bg-muted/50 px-3 py-2 text-xs"
         >
-          <p className="flex flex-wrap gap-x-2">
-            <span>{check.name}</span>
-            <span>{check.phase === "fast" ? gt`Fast` : gt`Expensive`}</span>
-            <span>{check.required ? gt`Required` : gt`Optional`}</span>
-            <span>{check.timeoutSeconds}s</span>
+          <p>
+            {check.name}: {check.required ? gt`Required` : gt`Optional`} (
+            {check.phase === "fast" ? gt`Fast` : gt`Expensive`}, {check.timeoutSeconds}s)
           </p>
           <code className="block wrap-anywhere whitespace-pre-wrap" dir="ltr">
             {check.cwd} → {check.command.trim() ? check.command : gt`Unconfigured`}
