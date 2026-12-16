@@ -15398,5 +15398,10 @@
   "0bc09378e571be37": "Użyj gotowego zestawu",
   "993661922239afe1": "Użyj zapisanego profilu",
   "95a58ec7e4e4c390": "Brak zapisanych profili",
-  "e69429a848531f67": "Skonfiguruj z agentem"
+  "e69429a848531f67": "Skonfiguruj z agentem",
+  "de4f5287db6c1f70": "K2 Code nie mógł odczytać punktów kontrolnych Git projektu.",
+  "7b80050719140461": "K2 Code nie uzyskał dostępu do katalogu roboczego.",
+  "a2977064ea64f195": "K2 Code nie mógł uruchomić polecenia sprawdzającego.",
+  "e601bf45745e897e": "K2 Code nie uzyskał dostępu do danych weryfikacji.",
+  "163568e65f13c0c3": "Nieoczekiwany błąd przerwał weryfikację. Spróbuj ponownie."
 }

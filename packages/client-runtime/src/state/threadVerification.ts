@@ -1,5 +1,6 @@
 import type {
   VerificationStatus,
+  VerificationDetails,
   VerificationPreset,
   VerificationSummary,
   VerificationPolicy,
@@ -62,6 +63,24 @@ export function checkStatus(status: VerificationStatus, m: M = mFallback) {
       return m(msg("Timed out"));
   }
 }
+export function verificationReason(
+  reason: NonNullable<VerificationDetails["reason"]>,
+  m: M = mFallback,
+) {
+  switch (reason) {
+    case "checkpoint":
+      return m(msg("K2 Code couldn’t read the project’s Git checkpoints."));
+    case "directory":
+      return m(msg("K2 Code couldn’t access the working directory."));
+    case "command":
+      return m(msg("K2 Code couldn’t run the check command."));
+    case "storage":
+      return m(msg("K2 Code couldn’t access the verification data."));
+    case "internal":
+      return m(msg("An unexpected error stopped verification. Try again."));
+  }
+}
+
 export function verificationLabel(job: VerificationSummary, m: M = mFallback) {
   const status = checkStatus(job.status, m);
   const progress = job.completed + "/" + job.total;

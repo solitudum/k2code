@@ -14306,5 +14306,10 @@
   "0bc09378e571be37": "Usar un ajuste predefinido",
   "993661922239afe1": "Usar un perfil guardado",
   "95a58ec7e4e4c390": "No hay perfiles guardados",
-  "e69429a848531f67": "Configurar con el agente"
+  "e69429a848531f67": "Configurar con el agente",
+  "de4f5287db6c1f70": "K2 Code no pudo leer los puntos de control de Git del proyecto.",
+  "7b80050719140461": "K2 Code no pudo acceder al directorio de trabajo.",
+  "a2977064ea64f195": "K2 Code no pudo ejecutar el comando de verificación.",
+  "e601bf45745e897e": "K2 Code no pudo acceder a los datos de verificación.",
+  "163568e65f13c0c3": "Un error inesperado interrumpió la verificación. Vuelve a intentarlo."
 }

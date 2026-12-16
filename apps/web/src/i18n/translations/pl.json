@@ -25638,5 +25638,10 @@
   "3a2d43defe4a9c81": "Dodaj kontrolę",
   "0ae7a994d2432671": "Wymagaj kontroli przed otwarciem PR",
   "6b0af5113ecf9d19": "Automatyczne poprawki",
-  "cc768e03ff5c1269": "Zaufaj tym poleceniom i zezwól na ich automatyczne uruchamianie w tym projekcie"
+  "cc768e03ff5c1269": "Zaufaj tym poleceniom i zezwól na ich automatyczne uruchamianie w tym projekcie",
+  "de4f5287db6c1f70": "K2 Code nie mógł odczytać punktów kontrolnych Git projektu.",
+  "7b80050719140461": "K2 Code nie uzyskał dostępu do katalogu roboczego.",
+  "a2977064ea64f195": "K2 Code nie mógł uruchomić polecenia sprawdzającego.",
+  "e601bf45745e897e": "K2 Code nie uzyskał dostępu do danych weryfikacji.",
+  "163568e65f13c0c3": "Nieoczekiwany błąd przerwał weryfikację. Spróbuj ponownie."
 }

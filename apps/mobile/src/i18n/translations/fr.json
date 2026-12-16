@@ -14352,5 +14352,10 @@
   "0bc09378e571be37": "Utiliser un préréglage",
   "993661922239afe1": "Utiliser un profil enregistré",
   "95a58ec7e4e4c390": "Aucun profil enregistré",
-  "e69429a848531f67": "Configurer avec l’agent"
+  "e69429a848531f67": "Configurer avec l’agent",
+  "de4f5287db6c1f70": "K2 Code n’a pas pu lire les points de contrôle Git du projet.",
+  "7b80050719140461": "K2 Code n’a pas pu accéder au répertoire de travail.",
+  "a2977064ea64f195": "K2 Code n’a pas pu exécuter la commande de vérification.",
+  "e601bf45745e897e": "K2 Code n’a pas pu accéder aux données de vérification.",
+  "163568e65f13c0c3": "Une erreur inattendue a interrompu la vérification. Réessayez."
 }
