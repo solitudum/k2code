@@ -31,6 +31,7 @@ import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
 import * as GitManager from "../git/GitManager.ts";
+import * as Verification from "../project/VerificationService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
@@ -331,6 +332,7 @@ function autoSettlementSettingsKey(settings: import("@t3tools/contracts").Server
 
 export const make = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const gate = Option.getOrUndefined(yield* Effect.serviceOption(Verification.VerificationService));
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projectStore = yield* ProjectStore.ProjectStoreV2;
   const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -393,6 +395,7 @@ export const make = Effect.gen(function* () {
       function* (thread: (typeof candidates)[number], pullRequest: SettlementPullRequest | null) {
         if (isDelegatedAppThread(thread)) {
           if (isSnoozed(thread, nowMs)) return null;
+          if (gate && (yield* gate.pending(thread.id, thread.latestRunId))) return null;
           if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
           // The store returns a subagent once its parent is done, or once its own run ended and
           // the parent holds its result. A task delegated from a linked environment has no parent
@@ -421,6 +424,7 @@ export const make = Effect.gen(function* () {
           autoSettleKeepPullRequests: currentSettings.sidebarAutoSettleKeepPullRequests,
         });
         if (settledAt === null) return thread;
+        if (gate && (yield* gate.pending(thread.id, thread.latestRunId))) return null;
         // A terminal still running a program keeps its thread open; a later sweep settles it.
         if (yield* terminals.hasActiveSubprocess({ threadId: thread.id })) return null;
         const uuid = yield* random.uuidV4();

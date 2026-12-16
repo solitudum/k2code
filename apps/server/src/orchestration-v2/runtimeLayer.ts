@@ -2,6 +2,7 @@ import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
+import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as OrchestrationCommandReceipts from "../persistence/OrchestrationCommandReceipts.ts";
@@ -37,6 +38,7 @@ import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
+import * as Verification from "../project/VerificationService.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -237,6 +239,7 @@ const layerCheckpointRollbackServiceProvided = CheckpointRollbackService.layer.p
   ),
 );
 const layerCheckpointCaptureServiceProvided = CheckpointCaptureService.layer.pipe(
+  Layer.provide(Standards.layer),
   Layer.provide(
     Layer.mergeAll(
       layerCheckpointServiceProvided,
@@ -468,6 +471,12 @@ export const layer = Layer.mergeAll(
 );
 
 export const layerProduction = Layer.mergeAll(
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const verification = yield* Verification.VerificationService;
+      yield* verification.recover(yield* ThreadManagementService.ThreadManagementService);
+    }),
+  ).pipe(Layer.provide(layerThreadManagementProvided)),
   WorktreeBranchSync.layer.pipe(
     Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),
   ),

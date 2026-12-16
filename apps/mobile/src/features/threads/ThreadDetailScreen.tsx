@@ -238,6 +238,8 @@ import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
+import { isStandardsCommand } from "@t3tools/shared/composerTrigger";
+import { VerificationBadge, StandardsSheet } from "./VerificationBadge";
 import { ThreadCrossReviewBar } from "./ThreadCrossReviewBar";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
@@ -1414,12 +1416,27 @@ function ThreadDetailBody(
       : (appAtomRegistry.get(
           environmentThreadDetails.pendingRequestsAtom(props.selectedThreadDetailRef),
         )?.approvals ?? []);
+  const [standardsDraft, setStandardsDraft] = useState<string | null>(null);
   const handleSendMessage = async (
     followUp?: ActiveTurnComposerAction,
     stillSendable?: () => boolean,
   ) => {
     const scope = threadScope.current.signal;
     const targetThreadKey = selectedThreadKey;
+    if (
+      props.serverConfig?.environment.capabilities.verificationGate &&
+      props.composerDraftKey &&
+      !props.queuedRunEdit &&
+      !props.activePendingApprovals.length &&
+      !props.activePendingUserInput
+    ) {
+      const draft = getComposerDraftSnapshot(props.composerDraftKey);
+      if (!draft.context && !draft.attachments.length && isStandardsCommand(draft.text)) {
+        setStandardsDraft(props.composerDraftKey);
+        props.onChangeDraftMessage("");
+        return null;
+      }
+    }
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
     );
@@ -1928,6 +1945,22 @@ function ThreadDetailBody(
                       threadRef={props.selectedThreadDetailRef}
                       canOperateThread={props.canOperateThread}
                     />
+                    {standardsDraft && standardsDraft === props.composerDraftKey && (
+                      <StandardsSheet
+                        environmentId={props.environmentId}
+                        projectId={props.selectedThread.projectId}
+                        close={() => setStandardsDraft(null)}
+                        compose={props.onChangeDraftMessage}
+                      />
+                    )}
+                    {props.serverConfig?.environment.capabilities.verificationGate &&
+                      !props.draftMode &&
+                      props.selectedThreadDetailRef && (
+                        <VerificationBadge
+                          key={selectedThreadKey}
+                          thread={props.selectedThreadDetailRef}
+                        />
+                      )}
                     <ThreadCrossReviewBar
                       threadRef={props.draftMode ? null : props.selectedThreadDetailRef}
                       available={props.serverConfig?.environment.capabilities.crossReview === true}

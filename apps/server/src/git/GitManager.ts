@@ -94,6 +94,7 @@ import { createdPullRequestKey } from "./linkCreatedPullRequest.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
+import * as Verification from "../project/VerificationService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { GitManagerServiceError } from "@t3tools/contracts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -269,6 +270,7 @@ export class GitManager extends Context.Service<
     ) => Effect.Effect<GitRunStackedActionResult, GitManagerServiceError>;
     /** Pushes the checkout's branch when needed, then opens its PR or returns the one already open. */
     readonly createPullRequest: (input: {
+      readonly threadId?: ThreadId;
       readonly cwd: string;
       /**
        * Opens the PR from this branch's worktree of `cwd`'s repository instead of from `cwd`.
@@ -892,6 +894,7 @@ function toPullRequestHeadRemoteInfo(pr: {
   };
 }
 
+const isGitManagerError = Schema.is(GitManagerError);
 export const make = Effect.gen(function* () {
   const gitCore = yield* GitVcsDriver.GitVcsDriver;
   const sourceControlProviders = yield* SourceControlProviderRegistry.SourceControlProviderRegistry;
@@ -939,6 +942,61 @@ export const make = Effect.gen(function* () {
   const pullRequests = yield* PullRequestService.PullRequestService;
   const threads = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectStore.ProjectStoreV2;
+  const verification = Option.getOrUndefined(
+    yield* Effect.serviceOption(Verification.VerificationService),
+  );
+  const verifyPr = Effect.fn("GitManager.verifyPr")(
+    function* (input: {
+      cwd: string;
+      threadId?: ThreadId | undefined;
+      projectId?: ProjectId | undefined;
+    }) {
+      if (!verification) return;
+      const cwd = yield* canonicalizeExistingPath(input.cwd);
+      const owner = Option.getOrUndefined(yield* projects.findActiveByWorkspaceRoot(cwd));
+      const thread = input.threadId ? yield* threads.getThreadShell(input.threadId) : null;
+      let projectId = owner?.projectId ?? thread?.projectId ?? input.projectId;
+      if (
+        !owner &&
+        (!thread?.worktreePath || (yield* canonicalizeExistingPath(thread.worktreePath)) !== cwd)
+      ) {
+        const worktree = (yield* threads.getThreadWorktreePaths({ includeArchived: true })).find(
+          (item) => path.resolve(item.worktreePath) === cwd,
+        );
+        if (worktree)
+          projectId = (yield* threads.getThreadShell(worktree.threadId))?.projectId ?? projectId;
+        else if (!projectId) {
+          const roots = yield* projects.listShells();
+          for (const root of roots) {
+            if ((yield* canonicalizeExistingPath(root.workspaceRoot)) === cwd) {
+              projectId = root.id;
+              break;
+            }
+          }
+        }
+      }
+      if (projectId && !(yield* verification.beforePr(projectId, input.threadId, cwd)))
+        return yield* new GitManagerError({
+          operation: "createPullRequest",
+          cwd: input.cwd,
+          detail:
+            "Required verification is pending or failed. Run the approved checks for this checkout and retry after they pass. Nothing was pushed.",
+        });
+    },
+    (effect, input) =>
+      effect.pipe(
+        Effect.mapError((cause) =>
+          isGitManagerError(cause)
+            ? cause
+            : new GitManagerError({
+                operation: "createPullRequest",
+                cwd: input.cwd,
+                detail: "Could not verify required checks. Nothing was pushed.",
+                cause,
+              }),
+        ),
+      ),
+  );
   const projectSettingsFor = Effect.fnUntraced(function* (input: {
     readonly cwd: string;
     readonly threadId?: ThreadId | undefined;
@@ -3517,6 +3575,7 @@ export const make = Effect.gen(function* () {
       request.headBranch === undefined
         ? request
         : { ...request, cwd: yield* worktreeOfBranch(request.cwd, request.headBranch) };
+    yield* verifyPr(input);
     const opening =
       input.private === true ? openPrivatePullRequest(input) : pushAndOpenPullRequest(input);
     const opened = yield* input.pushHooks === undefined
@@ -4842,6 +4901,7 @@ export const make = Effect.gen(function* () {
           : { status: "skipped_not_requested" as const };
         const { indexSyncFailed, ...commit } = { indexSyncFailed: false, ...commitStep };
 
+        if (wantsPr) yield* verifyPr(input);
         const push = wantsPush
           ? yield* progress
               .emit({

@@ -928,6 +928,13 @@ function OpenCommandPaletteDialog(props: {
     currentProjectId,
   );
   const currentProjectCwd = currentProject?.workspaceRoot ?? null;
+  const verificationEnvironment = activeThread?.environmentId ?? primaryEnvironmentId;
+  const runVerification = useAtomCommand(serverEnvironment.verificationRun);
+  const canVerify = useAtomValue(
+    serverEnvironment.verificationRun.permissionAtom(verificationEnvironment),
+  );
+  const gateSupported = useAtomValue(serverEnvironment.configValueAtom(verificationEnvironment))
+    ?.environment?.capabilities?.verificationGate;
   const currentThreadActionItems = useCommandPaletteThreadActions({
     threadRef: activeThread ? scopeThreadRef(activeThread.environmentId, activeThread.id) : null,
     projectCwd: currentProjectCwd,
@@ -1834,6 +1841,21 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  if (activeThread && canVerify && gateSupported)
+    actionItems.push({
+      value: "thread-action:verification",
+      kind: "action",
+      searchTerms: ["verification", "standards"],
+      title: gt`Run checks`,
+      shortcutCommand: "verification.run",
+      icon: null,
+      run: async () => {
+        await runVerification({
+          environmentId: activeThread.environmentId,
+          input: { threadId: activeThread.id },
+        });
+      },
+    });
   actionItems.push(...currentThreadActionItems);
 
   actionItems.push({

@@ -1,15 +1,42 @@
 # Project standards
 
-Open **Settings → Projects → Project standards** or search for **Project standards** in the command palette on web or desktop. Choose a project and add an instruction, such as “Use pnpm for package changes.” Projects start without rules. To open the current project’s rules from chat, assign **Project standards** a shortcut in **Settings → Keybindings**.
+Open **Settings → Projects → Project standards** or search for **Project standards** in the command palette on web or desktop. Choose a project and add an instruction, such as “Use pnpm for package changes.” Projects start without rules or checks. To open the current project’s rules from chat, assign **Project standards** a shortcut in **Settings → Keybindings**.
 
 To reuse rules, select an environment with no project selected. Create a profile, add rules and optionally make it the environment default. In a project, pick a saved profile or **No profile**. Editing or disabling an inherited rule changes it only in that project. Disabling a saved profile pauses its rules in all projects using it. Local rules stay active. Reset one override to follow its profile again. Resetting the whole project removes local rules and restores the environment default. Each environment keeps its own approvals.
 
+## Set up checks
+
+Send `/standards` by itself in chat on web, desktop or mobile. It also works in a new thread before you send your first message.
+
+- **Use a preset** to preview checks for your stack. K2 Code reads project scripts, manifests and CI configuration. Detection runs no commands. Fill in or remove any unconfigured checks. An unconfigured required check blocks verification.
+- **Use a saved profile** to apply shared instructions and checks. On web or desktop, open **Verification checks** in Settings to customize the list for a project or edit the shared profile.
+- **Set up with the agent** prepares a message. Send it to ask the agent to inspect your project, discuss conventions and propose checks for review.
+
+Review each shell command, its working directory relative to the checkout, and its timeout. Commands run on the computer hosting the project. A command such as `npm test` can execute code from the checkout. Only trust projects whose code you are willing to run. Cancel setup to keep your current settings.
+
+Choose **Trust these commands to run automatically in this project** and approve to enable automatic checks. Each project needs its own trust, even when it inherits a profile. Changing the checks requires renewed trust. To turn automatic execution off, edit the project’s checks, choose **Review**, turn trust off and approve. You can still run approved checks manually with permission to run commands.
+
 ## Review a proposal
 
-Ask an agent to propose a rule. Open **Review** in the thread or choose the project in Settings. Compare the current and proposed instructions, edit the proposal if needed, then approve or reject it. Agents cannot approve their own changes. If the rules have changed, review the new version before approving. If the original rule is gone, reject the proposal and ask for a new one. On mobile you can read the rules, approve current proposals and reject proposals.
+Ask an agent to propose a rule. Open **Review** in the thread or choose the project in Settings. Compare the current and proposed instructions, edit the proposal if needed, then approve or reject it. Review the exact commands before approving a proposal that includes checks. Only people can approve changes or trust commands for automatic execution. If the rules have changed, review the new version before approving. If the original rule is gone, reject the proposal and ask for a new one. On mobile you can read the rules, approve current proposals and reject proposals.
 
 ## What agents receive
 
 K2 Code sends enabled rules to every agent it starts for the project, including reviewers and scheduled work. Changes apply on the next prompt. Native commands, work already in progress and subagents managed directly by a provider may miss updates. Start a new thread if the earlier rules still appear in conversation history.
 
-A model can miss an instruction. Project standards do not run checks or block changes. Deterministic checks belong to the verification gate, which is not available yet.
+A model can miss an instruction. The verification gate enforces the required checks you configure. A passing result covers only what those commands tested.
+
+## Run checks and read the result
+
+In **Full access** with the default interaction mode, trusted fast checks run after a completed turn changes files. Expensive checks run alongside fast checks before opening a pull request or when you choose **Run checks**. On web and desktop you can run checks from the command palette or assign a shortcut. In restricted modes, an authorized person can run checks manually.
+
+Expand the status in chat to see individual results, rerun or cancel. On web and desktop, expand a check for its log. Output is limited and redacted. Each command defaults to five minutes, and the entire job has a fifteen-minute limit.
+
+- **Stale** means the checkout or settings changed. Run the checks again.
+- **Unverified** means K2 Code couldn't establish what changed or finish verification. Check that the project has a Git baseline.
+- **Blocked** means a required command is missing or execution is restricted. Review the commands, trust and access mode.
+- **Interrupted** means the server stopped during execution. Review the output before rerunning. Queued checks resume when the server restarts.
+
+With **Require checks before opening a PR** enabled, K2 Code waits for the required checks to pass for the current checkout. Optional failures remain visible. If an agent asks to open a PR while it is still making changes, finish the turn, run the checks and retry.
+
+**Automatic repairs** are off by default. Choose one or two attempts to let the agent work on failed checks in the same thread. Repairs stop on repeated failures, new work, permission changes or infrastructure errors. Reviewer side chats never start automatic repairs. You can also choose **Fix** on a failed result on web or desktop.

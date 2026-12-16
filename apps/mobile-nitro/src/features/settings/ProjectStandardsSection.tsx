@@ -92,6 +92,7 @@ function ProjectStandards({ member, environmentLabel }: Props) {
                   proposal.value,
                   status(proposal.enabled),
                   proposal.rationale,
+                  ...(proposal.checks?.map((check) => check.cwd + " → " + check.command) ?? []),
                   stale
                     ? m(msg("Rules changed. Review this proposal on the web or desktop."))
                     : null,
@@ -106,7 +107,7 @@ function ProjectStandards({ member, environmentLabel }: Props) {
                   onPress={() => void decide(proposal, false)}
                 />
               ),
-              editable && !stale && (
+              editable && !stale && !proposal.checks && (
                 <ActionRow
                   key={proposal.id + "approve"}
                   icon="checkmark"

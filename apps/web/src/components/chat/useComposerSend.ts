@@ -7,6 +7,7 @@ import {
   formatRecreateDesignPrompt,
   isClearComposerCommand,
   isCrossReviewComposerCommand,
+  isStandardsCommand,
   parseDesignCommand,
   parseFullAuditCommand,
   parseRecreateCommand,
@@ -287,6 +288,7 @@ interface ComposerSendInput {
   readonly keepFullHistory: boolean;
   /** `/clear` can arm a fresh session on this thread. */
   readonly freshSessionAvailable: boolean;
+  readonly onStandards?: (() => void) | undefined;
   readonly onCrossReview: (() => void) | undefined;
   readonly onFullAudit: ((focus: string | undefined) => void) | undefined;
   /** Set where `/design` can ask for the design canvas; opens the Design tab where there is one. */
@@ -391,6 +393,7 @@ export function useComposerSend(input: ComposerSendInput) {
     keepFullHistory,
     freshSessionAvailable,
     onCrossReview,
+    onStandards,
     onFullAudit,
     onOpenDesign,
     resumeCompactionTokens,
@@ -1046,6 +1049,13 @@ export function useComposerSend(input: ComposerSendInput) {
       composerThreadContexts.length === 0 &&
       composerEnvironmentContexts.length === 0 &&
       replyTo === null;
+    if (onStandards && composerHoldsOnlyText && isStandardsCommand(trimmed)) {
+      clearComposerDraftContent(composerDraftTarget);
+      promptRef.current = "";
+      composerRef.current?.resetCursorState();
+      onStandards();
+      return;
+    }
     if (freshSessionAvailable && composerHoldsOnlyText && isClearComposerCommand(trimmed)) {
       armFreshSession(routeThreadKey);
       clearComposerDraftContent(composerDraftTarget);

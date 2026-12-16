@@ -1229,6 +1229,7 @@ const make = Effect.gen(function* () {
           git
             .createPullRequest({
               cwd,
+              threadId: thread.id,
               headBranch: input.head,
               projectId: project.id,
               title: input.title,

@@ -495,6 +495,7 @@ export interface ChatComposerProps {
   /** Arms a fresh session for the next message; absent where `/clear` is unavailable. */
   onFreshSession?: (() => void) | undefined;
   /** Starts a cross-review with the saved settings; set where this thread can run one. */
+  onStandards?: (() => void) | undefined;
   onCrossReview?: (() => void) | undefined;
   /** Starts a full audit with the saved settings and an optional focus note. */
   onFullAudit?: ((focus: string | undefined) => void) | undefined;
@@ -1432,6 +1433,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sideChatAvailable: props.sideChatAvailable === true,
     sideChatDisabledReason: props.sideChatDisabledReason ?? null,
     freshSessionAvailable: props.onFreshSession !== undefined,
+    standardsAvailable: props.onStandards !== undefined,
     crossReviewAvailable: props.onCrossReview !== undefined,
     fullAuditAvailable: props.onFullAudit !== undefined,
     designAvailable: props.onOpenDesign !== undefined,
@@ -2395,13 +2397,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         }
         return;
       }
-      if (item.command === "cross-review") {
+      if (item.command === "standards" || item.command === "cross-review") {
         const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
           expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
         });
         if (applied) {
           setComposerHighlightedItemId(null);
-          props.onCrossReview?.();
+          if (item.command === "standards") props.onStandards?.();
+          else props.onCrossReview?.();
         }
         return;
       }
@@ -3166,6 +3169,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     usageLimits: props.onUsageLimitsCommand !== undefined,
     codexFeedback: codexFeedbackOffered,
     freshSession: props.onFreshSession !== undefined,
+    standards: props.onStandards !== undefined,
     crossReview: props.onCrossReview !== undefined,
     fullAudit: props.onFullAudit !== undefined,
   });

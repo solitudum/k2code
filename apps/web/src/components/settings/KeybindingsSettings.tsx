@@ -1512,7 +1512,10 @@ function useKeybindingCatalog() {
   return {
     commandOptions: buildKeybindingCommandOptions(merged, m).filter(
       (command) =>
-        command !== "standards.open" || config?.environment.capabilities.projectStandards === true,
+        (command !== "verification.run" ||
+          config?.environment.capabilities.verificationGate === true) &&
+        (command !== "standards.open" ||
+          config?.environment.capabilities.projectStandards === true),
     ),
     allRows: buildKeybindingRows(merged, navigator.platform, sendShortcut, m),
   };

@@ -138,6 +138,31 @@ describe("RPC scope middleware", () => {
       ).toMatchObject({ requiredPermission: missing });
     }),
   );
+  it.effect("requires terminal access before a person can trust commands", () =>
+    Effect.gen(function* () {
+      const method = WS_METHODS.standardsSave;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+        ),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            group.toLayerHandler(method, () => Effect.die("must not trust")),
+            RpcAuthorization.layer([AuthSettingsWriteScope, AuthOrchestrationOperateScope]),
+          ),
+        ),
+      );
+      expect(
+        yield* client[method]({
+          projectId: ProjectId.make("app"),
+          revision: "0:0",
+          change: { type: "configure", verification: null, trust: true },
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: AuthTerminalOperateScope });
+    }),
+  );
   const tested = [WS_METHODS.serverProbe, WS_METHODS.serverRetryResourceTelemetry] as const;
   const group = WsRpcGroup.omit(
     ...[...WsRpcGroup.requests.keys()].filter(

@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationReadScope,
+  AuthTerminalOperateScope,
   currentProposalRule,
   type StandardsProfile,
   type StandardsSaveInput,
@@ -26,12 +27,16 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { SettingsSection } from "./settingsLayout";
 import type { ScopedSettingsTarget } from "./scopedSettings";
 
+import { VerificationSettings, CheckList } from "./VerificationSettings";
 function selection(profile: StandardsProfile | undefined) {
   return profile ? { id: profile.id, revision: profile.revision } : null;
 }
 
 type Change = StandardsSaveInput["change"];
 interface Editor {
+  readonly target: ScopedSettingsTarget;
+  readonly gate: boolean;
+  readonly terminal: boolean;
   readonly save: (change: Change) => Promise<boolean>;
   readonly busy: boolean;
   readonly editable: boolean;
@@ -80,6 +85,10 @@ function StandardsEditor({ target }: { readonly target: ScopedSettingsTarget }) 
   const gt = useGT();
   const { environmentId, projectId } = target;
   const read = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const terminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
+  const gate =
+    useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment.capabilities
+      .verificationGate === true;
   const editable = useAtomValue(serverEnvironment.saveStandards.permissionAtom(environmentId));
   const { data, error, refresh } = useEnvironmentQuery(
     read ? serverEnvironment.standards({ environmentId, input: { projectId } }) : null,
@@ -88,7 +97,7 @@ function StandardsEditor({ target }: { readonly target: ScopedSettingsTarget }) 
     read && projectId !== null
       ? serverEnvironment.standards({
           environmentId,
-          input: { projectId: null, summariesOnly: true },
+          input: { projectId: null, summariesOnly: !gate },
         })
       : null,
   );
@@ -112,7 +121,7 @@ function StandardsEditor({ target }: { readonly target: ScopedSettingsTarget }) 
     setBusy(false);
     return result._tag === "Success";
   };
-  const editor = { save, busy, editable };
+  const editor = { save, busy, editable, target, gate, terminal };
   return catalog.data ? (
     <ProjectRules
       data={{
@@ -173,6 +182,15 @@ function Profiles({ data, editor }: { readonly data: StandardsSnapshot; readonly
                 />
               )}
             </div>
+            {editor.gate && editor.editable && (
+              <VerificationSettings
+                key={profile.revision}
+                profile={profile}
+                data={data}
+                {...editor.target}
+                {...editor}
+              />
+            )}
             <Rules rules={profile.rules} profileId={profile.id} editor={editor} />
           </div>
         );
@@ -249,15 +267,22 @@ function ProjectRules({
         {binding.profileId === undefined && (
           <span className="text-xs text-muted-foreground">{gt`Environment default`}</span>
         )}
-        {editor.editable && (binding.profileId !== undefined || binding.rules.length > 0) && (
-          <ConfirmAction
-            label={gt`Reset to inherited`}
-            editor={editor}
-            key={JSON.stringify([data.revision, defaultProfile])}
-            change={{ type: "reset", defaultProfile }}
-          />
-        )}
+        {editor.editable &&
+          (binding.profileId !== undefined ||
+            binding.rules.length > 0 ||
+            binding.verification ||
+            binding.trustedDigest) && (
+            <ConfirmAction
+              label={gt`Reset to inherited`}
+              editor={editor}
+              key={JSON.stringify([data.revision, defaultProfile])}
+              change={{ type: "reset", defaultProfile }}
+            />
+          )}
       </div>
+      {editor.gate && editor.editable && (
+        <VerificationSettings key={data.revision} data={data} {...editor.target} {...editor} />
+      )}
       <Rules rules={data.rules} editor={editor} local={binding.rules} />
       {inactive.map((rule) => (
         <div key={rule.id} className="flex items-center gap-2 text-muted-foreground">
@@ -464,6 +489,7 @@ function Proposal({
   return (
     <div className="space-y-2 border-t pt-3">
       <h3 className="font-medium">{gt`Proposed rule`}</h3>
+      {proposal.checks && <CheckList checks={proposal.checks} />}
       <p className="wrap-anywhere whitespace-pre-wrap text-xs text-muted-foreground">
         {proposal.rationale}
       </p>
@@ -518,7 +544,9 @@ function Proposal({
           ) : (
             <Button
               size="sm"
-              disabled={removed || editor.busy || !value.trim()}
+              disabled={
+                removed || editor.busy || !value.trim() || (!!proposal.checks && !editor.terminal)
+              }
               onClick={() =>
                 void editor.save({
                   type: "approve",
@@ -526,6 +554,7 @@ function Proposal({
                   value: value.trim(),
                   enabled,
                   reconcile,
+                  ...(proposal.checks ? { checks: proposal.checks } : {}),
                 })
               }
             >{gt`Approve`}</Button>

@@ -179,6 +179,10 @@ export function isClearComposerCommand(text: string): boolean {
   return /^\/clear\s*$/i.test(text.trim());
 }
 
+export function isStandardsCommand(text: string) {
+  return text.trim().toLowerCase() === "/standards";
+}
+
 /** `/cross-review` as the whole message starts a cross-review instead of sending. */
 export function isCrossReviewComposerCommand(text: string): boolean {
   return /^\/cross-?review\s*$/i.test(text.trim());

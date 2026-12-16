@@ -163,6 +163,8 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovals from "./workspace/LayoutCommandApprovals.ts";
+import * as Verification from "./project/VerificationService.ts";
+import * as Detector from "./project/StandardsDetection.ts";
 import * as Standards from "./project/ProjectStandardsService.ts";
 import * as StandardsWrites from "./project/ProjectStandardsApprovalWrites.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -505,7 +507,14 @@ const layerIssueService = Layer.merge(IssueService.layer, IssueTrackerConnection
 // One instance serves MCP link calls and refreshes snapshots on thread events.
 const layerThreadIssueService = ThreadIssueService.layer;
 
+const layerCheckpointStore = CheckpointStore.layer.pipe(Layer.provide(layerVcsDriverRegistry));
+const layerVerification = Verification.layer.pipe(
+  Layer.provide(layerCheckpointStore),
+  Layer.provide(ProcessRunner.layer),
+  Layer.provide(ManagedPolicy.layer),
+);
 const layerGitManager = GitManager.layer.pipe(
+  Layer.provide(layerVerification),
   Layer.provide(Layer.merge(ProjectionStoreV2.layer, ProjectStore.layer)),
   Layer.provide(layerPullRequestService.pipe(Layer.provide(RuntimeLayer.layerProjectService))),
   Layer.provideMerge(RuntimeLayer.layerProjectSetupScriptRunner),
@@ -568,8 +577,6 @@ const layerVcs = Layer.empty.pipe(
     ),
   ),
 );
-
-const layerCheckpointStore = CheckpointStore.layer.pipe(Layer.provide(layerVcsDriverRegistry));
 
 const layerPortScanner = PortScanner.layer.pipe(
   Layer.provide(ProcessRunner.layer),
@@ -828,6 +835,8 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       LayoutCommandApprovalWrites.layer,
       Standards.layer,
       StandardsWrites.layer,
+      Detector.layer.pipe(Layer.provide(Standards.layer), Layer.provide(ProjectStore.layer)),
+      layerVerification,
     ),
   ),
   Layer.provideMerge(RuntimeLayer.layerEventInfrastructure),

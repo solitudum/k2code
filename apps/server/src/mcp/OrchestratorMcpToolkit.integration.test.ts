@@ -46,6 +46,8 @@ import {
   materializeReplayTranscriptWorkspace,
 } from "@t3tools/provider-testing/replayTranscript";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
+import * as Verification from "../project/VerificationService.ts";
+import * as Detector from "../project/StandardsDetection.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
@@ -281,8 +283,10 @@ describe("orchestrator MCP toolkit", () => {
         Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
         Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
         Layer.provide(
-          Layer.merge(
+          Layer.mergeAll(
             Layer.mock(Standards.ProjectStandardsService)({}),
+            Layer.mock(Verification.VerificationService)({ active: () => false }),
+            Layer.mock(Detector.StandardsDetector)({}),
             Layer.mock(ProjectService.ProjectService)({ workspaceScanDirectory: Effect.succeed }),
           ),
         ),

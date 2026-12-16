@@ -279,6 +279,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   crossReviewRulings: Schema.optionalKey(Schema.Boolean),
   /** Reports reviewer track records for a project on request. */
   crossReviewTrackRecord: Schema.optionalKey(Schema.Boolean),
+  verificationGate: Schema.optionalKey(Schema.Boolean),
   projectStandards: Schema.optionalKey(Schema.Boolean),
   /** Keeps a thread's team and tells its agent to lead it. Older servers drop the team. */
   threadTeam: Schema.optionalKey(Schema.Boolean),

@@ -45,6 +45,8 @@ import { Workflows } from "../workflows/Workflows.ts";
 import { PreviewBrowser } from "../preview/PreviewBrowser.ts";
 import { ManagedProjectFolders } from "../project/ManagedProjectFolders.ts";
 import { ProjectCloneTracker } from "../project/ProjectCloneTracker.ts";
+import * as Verification from "../project/VerificationService.ts";
+import * as Detector from "../project/StandardsDetection.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import { ProjectService } from "../project/ProjectService.ts";
 import { ProjectSetupScriptRunner } from "../project/ProjectSetupScriptRunner.ts";
@@ -97,6 +99,8 @@ const toolHandlerServices = Layer.mergeAll(
   Layer.mock(ProjectCloneTracker)({}),
   Layer.mock(ProjectService)({}),
   Layer.mock(Standards.ProjectStandardsService)({}),
+  Layer.mock(Verification.VerificationService)({ active: () => false }),
+  Layer.mock(Detector.StandardsDetector)({}),
   Layer.mock(ProjectSetupScriptRunner)({}),
   Layer.mock(ProviderAdapterRegistryV2)({}),
   Layer.mock(ProviderRegistry)({}),

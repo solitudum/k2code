@@ -216,6 +216,7 @@ export interface CheckpointServiceV2Shape {
     readonly forceMissing?: boolean;
   }) => Effect.Effect<OrchestrationV2Checkpoint, CheckpointServiceV2Error>;
   readonly capture: (input: {
+    readonly onSummaryFailure?: () => void;
     readonly scope: OrchestrationV2CheckpointScope;
     readonly runId: RunId | null;
     readonly nodeId: NodeId;
@@ -246,6 +247,7 @@ export interface CheckpointServiceV2Shape {
     readonly excludePaths?: ReadonlyArray<string>;
   }) => Effect.Effect<
     Option.Option<{
+      readonly summaryFailed?: boolean;
       readonly baseline: OrchestrationV2Checkpoint | null;
       readonly checkpoint: OrchestrationV2Checkpoint;
     }>,
@@ -856,7 +858,7 @@ export const layer: Layer.Layer<
               files: files ?? [],
               capturedAt: input.capturedAt,
             }),
-            summaryFailed: files === null,
+            summaryFailed: !previousExists || files === null,
           };
         }),
       ).pipe(
@@ -870,7 +872,12 @@ export const layer: Layer.Layer<
       );
 
     const capture = (input: Parameters<typeof captureSummarized>[0]) =>
-      captureSummarized(input).pipe(Effect.map((captured) => captured.checkpoint));
+      captureSummarized(input).pipe(
+        Effect.map((captured) => {
+          if (captured.summaryFailed) input.onSummaryFailure?.();
+          return captured.checkpoint;
+        }),
+      );
 
     const resolveNestedScopePaths: CheckpointServiceV2Shape["nestedScopePaths"] = (scopes) =>
       nestedScopePaths(scopes).pipe(
@@ -1155,7 +1162,7 @@ export const layer: Layer.Layer<
       });
       if (checkpoint.status !== "ready") {
         repositoryStates.delete(id);
-        return Option.some({ baseline, checkpoint });
+        return Option.some({ baseline, checkpoint, summaryFailed });
       }
       yield* noteRepositoryState(id, settled);
       // A pull or a commit of what was already there moves the snapshot and lists no file.
@@ -1163,7 +1170,7 @@ export const layer: Layer.Layer<
         checkpoint.files.length === 0 &&
         (baseline === null || baseline.status === "ready")
         ? Option.none()
-        : Option.some({ baseline, checkpoint });
+        : Option.some({ baseline, checkpoint, summaryFailed });
     });
 
     const discardRepositorySnapshots: CheckpointServiceV2Shape["discardRepositorySnapshots"] =

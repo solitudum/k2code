@@ -31,6 +31,7 @@ export type ComposerSlashCommand =
   | "side"
   | "btw"
   | "clear"
+  | "standards"
   | "cross-review"
   | "audit"
   | "design"

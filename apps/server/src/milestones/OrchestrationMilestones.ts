@@ -17,6 +17,9 @@ import * as Layer from "effect/Layer";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
+import * as Verification from "../project/VerificationService.ts";
+import * as Option from "effect/Option";
+import * as FiberSet from "effect/FiberSet";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -47,6 +50,8 @@ export class OrchestrationMilestones extends Context.Service<
 >()("t3/milestones/OrchestrationMilestones") {}
 
 const make = Effect.gen(function* () {
+  const gate = Option.getOrUndefined(yield* Effect.serviceOption(Verification.VerificationService));
+  const pending = yield* FiberSet.make<void>();
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const hub = yield* MilestoneHub.MilestoneHub;
@@ -145,7 +150,7 @@ const make = Effect.gen(function* () {
             return;
           }
           const thread = yield* projections.getThread(event.threadId);
-          out.push({
+          const settled: MilestoneEvent = {
             ...envelope(`thread.run_settled:${run.id}`, thread, run.completedAt, {
               type: "agent",
               id: run.providerInstanceId,
@@ -153,7 +158,17 @@ const make = Effect.gen(function* () {
             type: "thread.run_settled",
             runId: run.id,
             outcome: run.status,
-          });
+          };
+          if (gate && run.status === "completed" && !thread.lineage.sideChat) {
+            if (!run.checkpointId && run.rootNodeId === null) {
+              out.push(settled);
+              break;
+            }
+            yield* gate.awaitTurn(thread.projectId, thread.id, run.id).pipe(
+              Effect.flatMap((ok) => hub.publish(ok ? settled : { ...settled, outcome: "failed" })),
+              FiberSet.run(pending),
+            );
+          } else out.push(settled);
           break;
         }
         case "runtime-request.updated": {

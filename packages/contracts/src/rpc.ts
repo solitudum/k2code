@@ -1,4 +1,14 @@
 import {
+  StandardsDetectInput,
+  StandardsDetection,
+  VerificationThread,
+  VerificationJob,
+  VerificationLogInput,
+  VerificationLog,
+  VerificationSummary,
+  VerificationDetails,
+} from "./verification.ts";
+import {
   StandardsScope,
   StandardsSnapshot,
   StandardsSaveInput,
@@ -576,6 +586,13 @@ export const WS_METHODS = {
   projectsEnsureScratch: "projects.ensureScratch",
   standardsSubscribe: "standards.subscribe",
   standardsSubscribePending: "standards.subscribePending",
+  standardsDetect: "standards.detect",
+  verificationSubscribeThread: "verification.subscribeThread",
+  verificationGet: "verification.get",
+  verificationRun: "verification.run",
+  verificationCancel: "verification.cancel",
+  verificationLogs: "verification.logs",
+  verificationFix: "verification.fix",
   standardsSave: "standards.save",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
@@ -1907,6 +1924,42 @@ const WsStandardsSubscribePendingRpc = Rpc.make(WS_METHODS.standardsSubscribePen
   stream: true,
   error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
 });
+const WsStandardsDetectRpc = Rpc.make(WS_METHODS.standardsDetect, {
+  payload: StandardsDetectInput,
+  success: StandardsDetection,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsVerificationSubscribeThreadRpc = Rpc.make(WS_METHODS.verificationSubscribeThread, {
+  payload: VerificationThread,
+  success: Schema.NullOr(VerificationSummary),
+  stream: true,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsVerificationGetRpc = Rpc.make(WS_METHODS.verificationGet, {
+  payload: VerificationJob,
+  success: VerificationDetails,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsVerificationRunRpc = Rpc.make(WS_METHODS.verificationRun, {
+  payload: VerificationThread,
+  success: VerificationSummary,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsVerificationCancelRpc = Rpc.make(WS_METHODS.verificationCancel, {
+  payload: VerificationJob,
+  success: Schema.Void,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsVerificationLogsRpc = Rpc.make(WS_METHODS.verificationLogs, {
+  payload: VerificationLogInput,
+  success: VerificationLog,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsVerificationFixRpc = Rpc.make(WS_METHODS.verificationFix, {
+  payload: VerificationJob,
+  success: Schema.Void,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
 const WsStandardsSaveRpc = Rpc.make(WS_METHODS.standardsSave, {
   payload: StandardsSaveInput,
   success: Schema.Void,
@@ -3109,6 +3162,13 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsEnsureScratchRpc,
   WsStandardsSubscribeRpc,
   WsStandardsSubscribePendingRpc,
+  WsStandardsDetectRpc,
+  WsVerificationSubscribeThreadRpc,
+  WsVerificationGetRpc,
+  WsVerificationRunRpc,
+  WsVerificationCancelRpc,
+  WsVerificationLogsRpc,
+  WsVerificationFixRpc,
   WsStandardsSaveRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,

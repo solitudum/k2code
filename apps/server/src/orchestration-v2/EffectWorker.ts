@@ -19,6 +19,7 @@ import {
   orchestrationEffectClaimsTotal,
   orchestrationEffectQueueWait,
 } from "../observability/Metrics.ts";
+import * as Verification from "../project/VerificationService.ts";
 import * as RunFinalizationService from "./RunFinalizationService.ts";
 import * as ResourceCleanupService from "./ResourceCleanupService.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -109,6 +110,9 @@ export const layerExecutor: Layer.Layer<
 > = Layer.effect(
   OrchestrationEffectExecutorV2,
   Effect.gen(function* () {
+    const gate = Option.getOrUndefined(
+      yield* Effect.serviceOption(Verification.VerificationService),
+    );
     const runFinalization = yield* RunFinalizationService.RunFinalizationService;
     const resourceCleanup = yield* ResourceCleanupService.ResourceCleanupService;
     const checkpointRollback = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
@@ -274,7 +278,8 @@ export const layerExecutor: Layer.Layer<
                 ),
               );
           case "provider-turn.start":
-            return startRun(effect, effect.request.runId, willRetry).pipe(
+            return (gate?.stop(effect.threadId) ?? Effect.void).pipe(
+              Effect.andThen(startRun(effect, effect.request.runId, willRetry)),
               Effect.mapError(
                 (cause) =>
                   new OrchestrationEffectExecutionError({
@@ -624,6 +629,20 @@ export const layerExecutor: Layer.Layer<
                     }),
                 ),
               );
+          case "verification.run":
+            return gate
+              ? gate.submit(effect.threadId, "turn", effect.request, threads).pipe(
+                  Effect.asVoid,
+                  Effect.mapError(
+                    (cause) =>
+                      new OrchestrationEffectExecutionError({
+                        effectId: effect.id,
+                        effectType: effect.request.type,
+                        cause,
+                      }),
+                  ),
+                )
+              : Effect.void;
           case "checkpoint.capture":
             return runFinalization
               .finalize({
