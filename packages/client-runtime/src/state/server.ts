@@ -28,6 +28,9 @@ import {
   applyDesignThreadEvent,
   type CrossReviewLoop,
   type DesignBoard,
+  type DesignBoardRevision,
+  DesignError,
+  type DesignListRevisionsInput,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
   resolveProviderInstanceEnabled,
@@ -103,6 +106,20 @@ import type { M } from "gt-i18n";
 import { bumpMcpGatewayRevision, mcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
+
+const isDesignError = Schema.is(DesignError);
+
+export function resolveDesignComparison(
+  revisions: ReadonlyArray<DesignBoardRevision>,
+  current: DesignBoardRevision,
+  beforeRevision: number | undefined,
+  afterRevision: number | undefined,
+) {
+  return {
+    before: revisions.find((item) => item.revision === beforeRevision) ?? revisions[1] ?? current,
+    after: revisions.find((item) => item.revision === afterRevision) ?? current,
+  };
+}
 
 export function diagnosticsHistorySinceTimestamp(
   previous: Option.Option<{
@@ -1967,6 +1984,14 @@ export function createServerEnvironmentAtoms<R, E>(
     },
   });
 
+  const listDesignRevisions = createEnvironmentRpcCommand(runtime, {
+    label: "environment-data:server:design:list-revisions",
+    tag: WS_METHODS.designListRevisions,
+  });
+  const designRevisions = Atom.family(
+    (target: { environmentId: EnvironmentId; input: DesignListRevisionsInput }) =>
+      Atom.make((get) => listDesignRevisions.run(get.registry, target)).pipe(Atom.setIdleTTL(0)),
+  );
   return {
     configValueAtom,
     runStorageCleanup: createEnvironmentRpcCommand(runtime, {
@@ -2680,6 +2705,20 @@ export function createServerEnvironmentAtoms<R, E>(
     designBoardsAt: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:boards-at",
       tag: WS_METHODS.designBoardsAt,
+    }),
+    listDesignRevisions,
+    designRevisions,
+    restoreDesignRevision: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:restore-revision",
+      tag: WS_METHODS.designRestoreRevision,
+      onSettled: ({ environmentId, input: { threadId, boardId } }, registry, exit) =>
+        Effect.sync(() => {
+          if (Exit.isSuccess(exit)) return;
+          const error = Cause.squash(exit.cause);
+          if (isDesignError(error) && error.reason === "snapshot-unavailable") {
+            registry.refresh(designRevisions({ environmentId, input: { threadId, boardId } }));
+          }
+        }),
     }),
     editDesignText: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:design:edit-text",

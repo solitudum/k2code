@@ -304,6 +304,7 @@ export const make = Effect.gen(function* () {
       fullAudit: true,
       design: true,
       designHistory: true,
+      designRevisions: true,
       designComments: true,
       designStyleSetEditing: true,
       designCodeSync: true,
