@@ -10,12 +10,11 @@ import {
   AuthSettingsWriteScope,
   type EnvironmentId,
   type OrchestrationV2TurnItem,
+  type ProviderThreadId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { T3UIKit } from "app-t3uikit";
-import {
-  mcpSignInTarget,
-  type McpSignInTarget,
-} from "@t3tools/client-runtime/work-log/presentation";
+import * as DateTime from "effect/DateTime";
 import { msg } from "gt-i18n";
 import { Atom } from "effect/reactivity";
 import { useRef, useState } from "react";
@@ -32,15 +31,39 @@ import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic } from "../../ui/uikit.ts";
 import { RequestError, RequestField } from "./RequestCards.tsx";
 
+interface McpSignInTarget {
+  readonly threadId: ThreadId;
+  readonly providerThreadId: ProviderThreadId;
+  readonly server: string;
+}
+
+const NOT_SIGNED_IN = Atom.make(false);
+
+/**
+ * apps/mobile's sign-in notice row: a system notice naming an MCP server that needs a sign-in
+ * opens the sign-in sheet, until the server is signed in. Null for any other row.
+ */
 export function useMcpSignIn(environmentId: EnvironmentId, item: OrchestrationV2TurnItem) {
   const canSignIn = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
-  const canDismiss = useAtomValue(threadEnvironment.mcpSignInDismiss.permissionAtom(environmentId));
-  const target = mcpSignInTarget(item, canSignIn, canDismiss);
-  if (!target) return null;
-  return {
-    canSignIn: target.signIn !== null,
-    open: () => openMcpSignInSheet({ environmentId, target }),
+  const notice = item.type === "system_notice" && item.mcpSignIn !== undefined ? item : null;
+  const signedIn = useAtomValue(
+    notice === null || notice.mcpSignIn === undefined
+      ? NOT_SIGNED_IN
+      : threadEnvironment.mcpSignedInAtom(environmentId, {
+          threadId: notice.threadId,
+          server: notice.mcpSignIn.server,
+          noticeAt: DateTime.toEpochMillis(notice.updatedAt),
+        }),
+  );
+  if (!canSignIn || notice?.mcpSignIn === undefined || notice.providerThreadId === null) {
+    return null;
+  }
+  const target: McpSignInTarget = {
+    threadId: notice.threadId,
+    providerThreadId: notice.providerThreadId,
+    server: notice.mcpSignIn.server,
   };
+  return { signedIn, open: () => openMcpSignInSheet({ environmentId, target }) };
 }
 
 type SheetTarget = { readonly environmentId: EnvironmentId; readonly target: McpSignInTarget };
@@ -68,9 +91,7 @@ function openMcpSignInSheet(target: SheetTarget) {
   }
   uikit().presentSheet(
     sheet,
-    target.target.signIn
-      ? mNow(msg`Sign in to ${{ server: target.target.server }}`)
-      : mNow(msg`Dismiss sign-in to ${{ server: target.target.server }}`),
+    mNow(msg`Sign in to ${{ server: target.target.server }}`),
     "",
     () => {},
     () => {
@@ -106,8 +127,7 @@ function McpSignIn(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { signIn, dismiss } = props.target;
-  const canMute = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
+  const canDismiss = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
   const dismissedServers = useAtomValue(
     serverEnvironment.settingsValueAtom(props.environmentId),
   )?.dismissedMcpSignIns;
@@ -130,12 +150,12 @@ function McpSignIn(props: {
         mNow(msg("The sign-in couldn't continue. Try again.")),
     );
   };
+  // The command marks the server signed in for the thread, which every notice about it shows.
   const signedIn = () => {
     impactHaptic();
     close();
   };
   const openSignInPage = async () => {
-    if (!signIn) return;
     setBusy(true);
     setError(null);
     let page = url;
@@ -143,7 +163,7 @@ function McpSignIn(props: {
       const result = await runAtomCommand(
         appAtomRegistry,
         threadEnvironment.mcpSignInStart,
-        { environmentId: props.environmentId, input: signIn },
+        { environmentId: props.environmentId, input: props.target },
         quiet,
       );
       if (closed()) return;
@@ -166,37 +186,18 @@ function McpSignIn(props: {
   };
   const finish = async () => {
     const pasted = callbackUrl.current.trim();
-    if (!signIn || pasted.length === 0) return;
+    if (pasted.length === 0) return;
     setBusy(true);
     setError(null);
     const result = await runAtomCommand(
       appAtomRegistry,
       threadEnvironment.mcpSignInComplete,
-      { environmentId: props.environmentId, input: { ...signIn, callbackUrl: pasted } },
+      { environmentId: props.environmentId, input: { ...props.target, callbackUrl: pasted } },
       quiet,
     );
     if (closed()) return;
     setBusy(false);
     if (result._tag === "Success") signedIn();
-    else failed(result);
-  };
-
-  const dismissNotice = async () => {
-    if (!dismiss) return close();
-    setBusy(true);
-    setError(null);
-    const result = await runAtomCommand(
-      appAtomRegistry,
-      threadEnvironment.mcpSignInDismiss,
-      {
-        environmentId: props.environmentId,
-        input: dismiss,
-      },
-      quiet,
-    );
-    if (closed()) return;
-    setBusy(false);
-    if (result._tag === "Success") close();
     else failed(result);
   };
 
@@ -208,25 +209,21 @@ function McpSignIn(props: {
       paddingHorizontal={20}
       background={theme.sheet}
     >
-      {signIn ? (
-        <>
-          <Text fontSize={14} lineHeight={20} color={theme.muted}>
-            {m(
-              msg(
-                "Approve access in your browser. It then opens a page that may not load: copy that page's address and paste it here.",
-              ),
-            )}
-          </Text>
-          <Button
-            label={m(msg("Open sign-in page"))}
-            icon="globe"
-            tone="secondary"
-            fullWidth
-            disabled={busy}
-            onPress={() => void openSignInPage()}
-          />
-        </>
-      ) : null}
+      <Text fontSize={14} lineHeight={20} color={theme.muted}>
+        {m(
+          msg(
+            "Approve access in your browser. It then opens a page that may not load: copy that page's address and paste it here.",
+          ),
+        )}
+      </Text>
+      <Button
+        label={m(msg("Open sign-in page"))}
+        icon="globe"
+        tone="secondary"
+        fullWidth
+        disabled={busy}
+        onPress={() => void openSignInPage()}
+      />
       {url !== null ? (
         <RequestField
           placeholder="http://127.0.0.1:…/callback?code=…"
@@ -247,17 +244,7 @@ function McpSignIn(props: {
           onPress={() => void finish()}
         />
       ) : null}
-      {dismiss ? (
-        <Button
-          label={m(msg("Dismiss"))}
-          tone="secondary"
-          fullWidth
-          disabled={busy}
-          onPress={() => void dismissNotice()}
-        />
-      ) : null}
-      {props.target.canMute &&
-      canMute &&
+      {canDismiss &&
       dismissedServers !== undefined &&
       !dismissedServers.includes(props.target.server) ? (
         <Button
@@ -281,7 +268,7 @@ function McpSignIn(props: {
             );
             if (closed()) return;
             setBusy(false);
-            if (result._tag === "Success") await dismissNotice();
+            if (result._tag === "Success") close();
             else failed(result);
           }}
         />

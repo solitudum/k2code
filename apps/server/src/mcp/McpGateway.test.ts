@@ -6,11 +6,14 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  EventId,
   type OrchestrationV2DomainEvent,
   ProviderInstanceId,
   ProviderThreadId,
   type ResolvedMcpServer,
+  RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
@@ -242,11 +245,15 @@ const projections = Layer.mock(ProjectionStore.ProjectionStoreV2)({
     ),
   getThreadRecords: () =>
     Effect.succeed({
-      thread: {
-        activeProviderThreadId: ProviderThreadId.make("provider-thread-a"),
-        providerInstanceId: claude,
-      },
-      runs: [],
+      runs: [
+        {
+          id: RunId.make("run-a"),
+          status: "running",
+          rootNodeId: null,
+          providerThreadId: ProviderThreadId.make("provider-thread-a"),
+          providerInstanceId: claude,
+        },
+      ],
     } as never),
 });
 
@@ -258,6 +265,13 @@ const eventSink = Layer.mock(EventSink.EventSinkV2)({
       written.push(...input.events);
       return [];
     }),
+});
+const ids = Layer.mock(IdAllocator.IdAllocatorV2)({
+  allocate: { event: () => Effect.succeed(EventId.make(`event-${written.length}`)) } as never,
+  derive: {
+    runSignalTurnItem: ({ runId, signal }: { runId: RunId; signal: string }) =>
+      TurnItemId.make(`${runId}:${signal}`),
+  } as never,
 });
 
 const shared = McpGateway.layer.pipe(
@@ -280,9 +294,7 @@ const handlerFor = (
           Layer.provide(registry),
           Layer.provide(projections),
           Layer.provide(
-            McpSignInNotices.layer.pipe(
-              Layer.provide(Layer.mergeAll(projections, eventSink, IdAllocator.layer)),
-            ),
+            McpSignInNotices.layer.pipe(Layer.provide(Layer.mergeAll(projections, eventSink, ids))),
           ),
           Layer.provide(
             ServerSettings.ServerSettingsService.layerTest({
@@ -708,25 +720,26 @@ it.live("asks for a sign-in when a routed grant is lost, and recovers without a 
     upstream.refused.add("first");
     upstream.refused.add("second");
 
+    // A failed handshake is the provider's startup failure: no notice from the relay, but the
+    // gateway tells the adapter, which shows the card.
     const startup = yield* call(handler, "/mcp/up/logs", { bearer: "session-a" });
     assert.strictEqual(startup.status, 401);
-    assert.lengthOf(written, 1);
+    assert.deepStrictEqual(written, []);
     assert.isTrue(yield* gateway.signInRequired(threadA, "logs"));
+    assert.isUndefined(yield* gateway.routedServers([threadB, threadA]));
+    assert.deepEqual(yield* gateway.routedServers([threadB]), []);
 
-    // A second failure on the same route must not create another prompt.
+    // A call mid-turn has no adapter to report it, so the relay posts the card itself.
     const lost = yield* call(handler, "/mcp/up/logs", {
       bearer: "session-a",
       body: rpc("tools/call", 5),
       headers: { "mcp-session-id": "upstream-session" },
     });
     assert.strictEqual(lost.status, 401);
-    assert.lengthOf(written, 1);
     const notice = written.find((event) => event.type === "turn-item.updated");
     assert.deepInclude(notice?.type === "turn-item.updated" ? notice.payload : {}, {
       type: "system_notice",
-      runId: null,
-      providerThreadId: ProviderThreadId.make("provider-thread-a"),
-      mcpSignIn: { server: "logs", gateway: true },
+      mcpSignIn: { server: "logs" },
     });
 
     // Signing in again through T3 serves the same routed session on its next request.
@@ -735,14 +748,9 @@ it.live("asks for a sign-in when a routed grant is lost, and recovers without a 
     const recovered = yield* call(handler, "/mcp/up/logs", { bearer: "session-a" });
     assert.strictEqual(recovered.status, 200);
     assert.isFalse(yield* gateway.signInRequired(threadA, "logs"));
-
-    upstream.refused.add("first");
-    upstream.refused.add("second");
-    const expired = yield* call(handler, "/mcp/up/logs", { bearer: "session-a" });
-    assert.strictEqual(expired.status, 401);
-    const ids = written
-      .filter((event) => event.type === "turn-item.updated")
-      .map((event) => event.payload.id);
-    assert.strictEqual(new Set(ids).size, 2);
+    assert.deepEqual(
+      (yield* gateway.routedServers([threadA]))?.map((server) => server.name),
+      ["logs"],
+    );
   }).pipe(Effect.scoped),
 );

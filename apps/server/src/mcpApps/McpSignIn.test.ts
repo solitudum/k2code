@@ -8,7 +8,6 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ThreadId,
-  TurnItemId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
@@ -27,16 +26,10 @@ const threadId = ThreadId.make("thread-a");
 const providerThreadId = ProviderThreadId.make("provider-thread-a");
 const providerSessionId = ProviderSessionId.make("provider-session-a");
 const claude = ProviderInstanceId.make("claudeAgent");
-const input = {
-  threadId,
-  providerThreadId,
-  server: McpServerName.make("logs"),
-  noticeId: TurnItemId.make("notice-a"),
-};
+const input = { threadId, providerThreadId, server: McpServerName.make("logs") };
 
 const harness = (options: {
   readonly enabled: boolean;
-  readonly alreadySignedIn?: boolean;
   /** T3's discovery finds no OAuth sign-in for the server. */
   readonly t3CantSignIn?: boolean;
   /** T3 refused where the server sends its sign-in. */
@@ -56,14 +49,13 @@ const harness = (options: {
   const calls = {
     t3Completed: [] as Array<string>,
     native: [] as Array<string>,
-    resolved: [] as Array<TurnItemId | undefined>,
     released: 0,
     reconnected: [] as Array<string>,
   };
   const layer = McpSignIn.layer.pipe(
     Layer.provide(
       Layer.mock(McpSignInNotices.McpSignInNotices)({
-        resolve: (target) => Effect.sync(() => void calls.resolved.push(target.noticeId)),
+        confirmNative: () => Effect.sync(() => void calls.native.push("confirm")),
       }),
     ),
     Layer.provide(
@@ -137,11 +129,7 @@ const harness = (options: {
               start: () =>
                 Effect.sync(() => {
                   calls.native.push("start");
-                  return {
-                    authorizationUrl: options.alreadySignedIn
-                      ? null
-                      : "https://agent.example/authorize",
-                  };
+                  return { authorizationUrl: "https://agent.example/authorize" };
                 }),
               complete: () => Effect.sync(() => void calls.native.push("complete")),
               ...(options.noReconnect
@@ -182,7 +170,6 @@ it.effect("signs a gateway server in through T3, then reopens the idle agent thr
       yield* service.complete({ ...input, callbackUrl });
       assert.deepStrictEqual(calls.t3Completed, [callbackUrl]);
       assert.deepStrictEqual(calls.native, []);
-      assert.deepStrictEqual(calls.resolved, [input.noticeId]);
       assert.strictEqual(calls.released, 1);
     }
   }),
@@ -196,37 +183,20 @@ it.effect("keeps the agent's own sign-in when Labs is off or T3 can't sign the s
       const started = yield* service.start(input);
       assert.strictEqual(started.authorizationUrl, "https://agent.example/authorize");
       yield* service.complete({ ...input, callbackUrl });
-      assert.deepStrictEqual(calls.native, ["start", "complete"]);
-      assert.deepStrictEqual(calls.resolved, [input.noticeId]);
+      assert.deepStrictEqual(calls.native, ["start", "complete", "confirm"]);
       assert.deepStrictEqual(calls.t3Completed, []);
       assert.strictEqual(calls.released, 0);
     }
   }),
 );
 
-it.effect("resolves the selected notice when the agent signs in without a callback", () =>
-  Effect.gen(function* () {
-    const { calls, signIn } = harness({ enabled: false, alreadySignedIn: true });
-    const started = yield* (yield* signIn).start(input);
-    assert.isNull(started.authorizationUrl);
-    assert.deepStrictEqual(calls.resolved, [input.noticeId]);
-  }),
-);
-
 it.effect("finishes a sign-in only with the owner that started it", () =>
   Effect.gen(function* () {
-    for (const enabled of [false, true]) {
-      const { calls, signIn } = harness({ enabled });
-      const service = yield* signIn;
-      yield* Effect.flip(service.complete({ ...input, callbackUrl }));
-      yield* service.start(input);
-      const other = { ...input, noticeId: TurnItemId.make("notice-b") };
-      yield* service.start(other);
-      yield* Effect.flip(service.complete({ ...input, callbackUrl }));
-      assert.deepStrictEqual(calls.resolved, []);
-      yield* service.complete({ ...other, callbackUrl });
-      assert.deepStrictEqual(calls.resolved, [other.noticeId]);
-    }
+    // Without a T3 start, a pasted address goes to the agent, never to T3's OAuth.
+    const unstarted = harness({ enabled: true });
+    yield* (yield* unstarted.signIn).complete({ ...input, callbackUrl });
+    assert.deepStrictEqual(unstarted.calls.t3Completed, []);
+    assert.deepStrictEqual(unstarted.calls.native, ["complete", "confirm"]);
   }),
 );
 

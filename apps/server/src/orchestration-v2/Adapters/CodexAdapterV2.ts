@@ -1099,7 +1099,6 @@ const codexMcpStartupNeedsSignIn = (payload: {
 
 /** A sign-in Codex started, waiting for its callback page on this machine to be opened. */
 interface CodexMcpSignIn {
-  readonly noticeId: TurnItemId | undefined;
   readonly redirectUri: string;
   readonly state: string;
   readonly succeeded: Deferred.Deferred<boolean>;
@@ -2940,9 +2939,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             shownMcpStartupFailures.set(nativeThreadId, shown);
             for (const [name, failure] of failures) {
               if (shown.get(name) === failure.message) continue;
-              // The gateway already posted the prompt before returning its handshake failure.
-              if (yield* gatewaySignInRequired(context.projectionThreadId, name)) continue;
-              const signIn = failure.signIn;
+              // A server T3 relays fails its handshake when T3 must sign it in again; Codex can't
+              // tell that from any other failure, so the gateway says.
+              const signIn =
+                failure.signIn || (yield* gatewaySignInRequired(context.projectionThreadId, name));
               // Only a sign-in stands between this server and starting: the user turned that off.
               if (
                 signIn &&
@@ -9943,7 +9943,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               );
             }),
             start: Effect.fn("CodexAdapterV2.mcpSignIn.start")(
-              function* ({ providerThread, server, noticeId }) {
+              function* ({ providerThread, server }) {
                 const threadId = yield* getNativeThreadId(providerThread);
                 // A notice can outlive its problem, as when another client signed the server in.
                 const status = yield* ensureInitialized.pipe(
@@ -9985,7 +9985,6 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 const state = params.get("state");
                 if (redirectUri !== null && state !== null) {
                   mcpSignIns.set(server, {
-                    noticeId,
                     redirectUri,
                     state,
                     succeeded: yield* Deferred.make<boolean>(),
@@ -10006,12 +10005,10 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
             complete: Effect.fn("CodexAdapterV2.mcpSignIn.complete")(function* ({
               server,
               callbackUrl,
-              noticeId,
             }) {
               const fail = (detail: string) => new ProviderMcpSignInError({ server, detail });
               const signIn = mcpSignIns.get(server);
-              if (signIn === undefined || signIn.noticeId !== noticeId)
-                return yield* fail(`Start the sign-in to ${server} again.`);
+              if (signIn === undefined) return yield* fail(`Start the sign-in to ${server} again.`);
               // A browser on this machine may already have opened Codex's callback page.
               let delivered = true;
               if (!(yield* Deferred.isDone(signIn.succeeded))) {

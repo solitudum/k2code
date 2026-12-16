@@ -6209,12 +6209,12 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     ),
   );
 
-  it.effect("does not repeat a sign-in notice the gateway already posted", () =>
+  it.effect("asks to sign in to a server T3 relays when it failed for want of T3's sign-in", () =>
     Effect.gen(function* () {
       const harness = yield* makeWakeHarnessWithOptions({
         mcp: {
           mcpServerStatus: Effect.succeed([
-            { name: "logs", status: "needs-auth" },
+            { name: "logs", status: "failed" },
             { name: "other", status: "failed" },
           ]),
           readMcpResource: () => Effect.die("unexpected MCP resource read"),
@@ -6249,7 +6249,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           uuid: "mcp-gateway-sign-in-init",
           session_id: WAKE_NATIVE_SESSION,
           mcp_servers: [
-            { name: "logs", status: "needs-auth" },
+            { name: "logs", status: "failed" },
             { name: "other", status: "failed" },
           ],
         }),
@@ -6266,7 +6266,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           ? [event.turnItem.mcpSignIn.server]
           : [],
       );
-      assert.deepEqual(signIns, []);
+      assert.deepEqual(signIns, ["logs"]);
     }).pipe(
       Effect.scoped,
       Effect.provide(

@@ -1,10 +1,9 @@
 import {
   AuthSettingsWriteScope,
   type EnvironmentId,
-  type OrchestrationV2TurnItem,
-  type ProviderMcpSignInStartInput,
+  type ProviderThreadId,
+  type ThreadId,
 } from "@t3tools/contracts";
-import { mcpSignInTarget } from "@t3tools/client-runtime/work-log/presentation";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT } from "gt-react";
 import { type KeyboardEvent } from "react";
@@ -14,25 +13,43 @@ import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { Button, InlineButton } from "../ui/button";
-import { toastManager } from "../ui/toast";
+import { InlineButton } from "../ui/button";
 import { useMcpSignInDialog } from "./McpSignInDialog";
 
 const stopRowToggle = (event: KeyboardEvent<HTMLElement>) => event.stopPropagation();
 
-function SignInButton({
+/**
+ * Signs an MCP server in from the notice that says it needs one. The agent keeps the
+ * credential, or T3 does when the Labs MCP gateway serves the server. "Don't ask again" stops
+ * the notice in new threads on this environment, until the server is signed in.
+ */
+export function McpSignInAction({
   environmentId,
-  input,
-  requested,
+  threadId,
+  providerThreadId,
+  server,
+  noticeAt,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly input: ProviderMcpSignInStartInput;
-  readonly requested: boolean;
+  readonly threadId: ThreadId;
+  readonly providerThreadId: ProviderThreadId;
+  readonly server: string;
+  /** When the environment raised the notice, in epoch milliseconds. */
+  readonly noticeAt: number;
 }) {
   const gt = useGT();
+  const allowed = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
+  const signedIn = useAtomValue(
+    threadEnvironment.mcpSignedInAtom(environmentId, { threadId, server, noticeAt }),
+  );
+  const canDismiss = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const dismissedServers = useAtomValue(
+    serverEnvironment.settingsValueAtom(environmentId),
+  )?.dismissedMcpSignIns;
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
   const start = useAtomCommand(threadEnvironment.mcpSignInStart, { reportFailure: false });
   const complete = useAtomCommand(threadEnvironment.mcpSignInComplete, { reportFailure: false });
-  const { server } = input;
+  const input = { threadId, providerThreadId, server };
   const { begin, dialog } = useMcpSignInDialog({
     server,
     start: async () => {
@@ -48,96 +65,44 @@ function SignInButton({
         : { ok: true, value: result.value };
     },
   });
+  if (!allowed) return null;
+
   return (
     <>
-      {requested ? (
-        <Button size="xs" onClick={() => void begin()}>
-          <T>Sign in</T>
-        </Button>
+      {signedIn ? (
+        <span className="shrink-0 text-sm text-success-foreground">
+          <T>Signed in</T>
+        </span>
       ) : (
-        <InlineButton
-          aria-label={gt`Sign in to ${{ server }}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            void begin();
-          }}
-          onKeyDown={stopRowToggle}
-        >
-          <T>Sign in</T>
-        </InlineButton>
+        <>
+          <InlineButton
+            aria-label={gt`Sign in to ${{ server }}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              void begin();
+            }}
+            onKeyDown={stopRowToggle}
+          >
+            <T>Sign in</T>
+          </InlineButton>
+          {canDismiss && dismissedServers !== undefined && !dismissedServers.includes(server) ? (
+            <InlineButton
+              aria-label={gt`Don't ask to sign in to ${{ server }} again`}
+              onClick={(event) => {
+                event.stopPropagation();
+                void updateSettings({
+                  environmentId,
+                  input: { patch: { dismissedMcpSignIns: [...dismissedServers, server] } },
+                });
+              }}
+              onKeyDown={stopRowToggle}
+            >
+              <T>Don't ask again</T>
+            </InlineButton>
+          ) : null}
+        </>
       )}
       {dialog}
-    </>
-  );
-}
-
-export function McpSignInAction({
-  environmentId,
-  notice,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly notice: Extract<OrchestrationV2TurnItem, { type: "system_notice" }>;
-}) {
-  const gt = useGT();
-  const canSignIn = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
-  const canDismiss = useAtomValue(threadEnvironment.mcpSignInDismiss.permissionAtom(environmentId));
-  const target = mcpSignInTarget(notice, canSignIn, canDismiss);
-  const canUpdateSettings = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const dismissedServers = useAtomValue(
-    serverEnvironment.settingsValueAtom(environmentId),
-  )?.dismissedMcpSignIns;
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings);
-  const dismiss = useAtomCommand(threadEnvironment.mcpSignInDismiss, { reportFailure: false });
-  if (!target) return null;
-  const { server, signIn, dismiss: input } = target;
-  const dismissNotice = async () => {
-    if (!input) return;
-    const result = await dismiss({ environmentId, input });
-    if (result._tag === "Failure") {
-      toastManager.add({ type: "error", title: formatEnvironmentQueryError(result.cause) });
-    }
-  };
-  return (
-    <>
-      {signIn ? (
-        <SignInButton
-          environmentId={environmentId}
-          input={signIn}
-          requested={notice.mcpSignIn?.requested === true}
-        />
-      ) : null}
-      {input ? (
-        <InlineButton
-          tone="muted"
-          aria-label={gt`Dismiss sign-in to ${{ server }}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            void dismissNotice();
-          }}
-          onKeyDown={stopRowToggle}
-        >
-          <T>Dismiss</T>
-        </InlineButton>
-      ) : null}
-      {target.canMute &&
-      canUpdateSettings &&
-      dismissedServers &&
-      !dismissedServers.includes(server) ? (
-        <InlineButton
-          aria-label={gt`Don't ask to sign in to ${{ server }} again`}
-          onClick={async (event) => {
-            event.stopPropagation();
-            const result = await updateSettings({
-              environmentId,
-              input: { patch: { dismissedMcpSignIns: [...dismissedServers, server] } },
-            });
-            if (result._tag === "Success") await dismissNotice();
-          }}
-          onKeyDown={stopRowToggle}
-        >
-          <T>Don't ask again</T>
-        </InlineButton>
-      ) : null}
     </>
   );
 }

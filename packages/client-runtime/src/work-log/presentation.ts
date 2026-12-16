@@ -40,25 +40,6 @@ import type { M } from "gt-i18n";
 
 export type WorkLogToolLifecycleStatus = RuntimeItemStatus | "stopped" | "idle";
 
-export function mcpSignInTarget(
-  item: OrchestrationV2TurnItem,
-  canSignIn: boolean,
-  canDismiss: boolean,
-) {
-  if (item.type !== "system_notice" || !item.mcpSignIn) return null;
-  const {
-    threadId,
-    providerThreadId,
-    mcpSignIn: { server, requested, gateway },
-  } = item;
-  const notice = { threadId, server, noticeId: item.id };
-  const signIn = canSignIn && providerThreadId !== null ? { ...notice, providerThreadId } : null;
-  if (!signIn && !canDismiss) return null;
-  return { server, signIn, dismiss: canDismiss ? notice : null, canMute: !requested && !gateway };
-}
-
-export type McpSignInTarget = NonNullable<ReturnType<typeof mcpSignInTarget>>;
-
 export function toolItemForDisplay(item: OrchestrationV2TurnItem): OrchestrationV2TurnItem {
   switch (item.type) {
     case "command_execution":

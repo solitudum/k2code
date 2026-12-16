@@ -27,6 +27,7 @@ import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
 import { environmentShell } from "../../state/shell";
 import {
@@ -147,6 +148,7 @@ export function useHandsFree(
         shellStatus: environmentShell.statusAtom(ref.environmentId),
         permissionAtom,
         supportedAtom,
+        server: serverEnvironment,
         creationSource: "mobile",
       }),
       capture: (target) => session.start({ ...target, handsFree: target }),

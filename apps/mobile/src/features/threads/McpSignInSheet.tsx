@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
-import { AuthSettingsWriteScope, type EnvironmentId } from "@t3tools/contracts";
-import type { McpSignInTarget } from "@t3tools/client-runtime/work-log/presentation";
+import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type ProviderThreadId,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   type AtomCommandResult,
@@ -22,6 +26,12 @@ import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 
+export interface McpSignInTarget {
+  readonly threadId: ThreadId;
+  readonly providerThreadId: ProviderThreadId;
+  readonly server: string;
+}
+
 /**
  * Signs an agent's MCP server in from the notice that says it needs one. The
  * agent keeps the credential; the user approves in a browser, then pastes back
@@ -35,7 +45,7 @@ export function McpSignInSheet(props: {
   const gt = useGT();
   const m = useMessages();
   const insets = useSafeAreaInsets();
-  const { server, signIn, dismiss } = props.target;
+  const { server } = props.target;
   const start = useAtomCommand(threadEnvironment.mcpSignInStart, {
     label: "start MCP sign-in",
     reportFailure: false,
@@ -46,12 +56,7 @@ export function McpSignInSheet(props: {
     reportFailure: false,
     reportDefect: false,
   });
-  const dismissSignIn = useAtomCommand(threadEnvironment.mcpSignInDismiss, {
-    label: "dismiss MCP sign-in",
-    reportFailure: false,
-    reportDefect: false,
-  });
-  const canMute = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
+  const canDismiss = useEnvironmentScope(props.environmentId, AuthSettingsWriteScope);
   const dismissedServers = useAtomValue(
     serverEnvironment.settingsValueAtom(props.environmentId),
   )?.dismissedMcpSignIns;
@@ -78,17 +83,17 @@ export function McpSignInSheet(props: {
         m(msg("The sign-in couldn't continue. Try again.")),
     );
   };
+  // The command marks the server signed in for the thread, which every notice about it shows.
   const signedIn = () => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     close();
   };
   const openSignInPage = async () => {
-    if (!signIn) return;
     setBusy(true);
     setError(null);
     let page = url;
     if (page === null) {
-      const result = await start({ environmentId: props.environmentId, input: signIn });
+      const result = await start({ environmentId: props.environmentId, input: props.target });
       if (closed.current) return;
       if (result._tag === "Failure") {
         setBusy(false);
@@ -110,12 +115,12 @@ export function McpSignInSheet(props: {
   };
   const finish = async () => {
     const pasted = callbackUrl.trim();
-    if (!signIn || pasted.length === 0) return;
+    if (pasted.length === 0) return;
     setBusy(true);
     setError(null);
     const result = await complete({
       environmentId: props.environmentId,
-      input: { ...signIn, callbackUrl: pasted },
+      input: { ...props.target, callbackUrl: pasted },
     });
     if (closed.current) return;
     setBusy(false);
@@ -123,22 +128,8 @@ export function McpSignInSheet(props: {
     else failed(result);
   };
 
-  const dismissNotice = async () => {
-    if (!dismiss) return close();
-    setBusy(true);
-    setError(null);
-    const result = await dismissSignIn({ environmentId: props.environmentId, input: dismiss });
-    if (closed.current) return;
-    setBusy(false);
-    if (result._tag === "Success") close();
-    else failed(result);
-  };
-
   return (
-    <Sheet
-      title={signIn ? gt`Sign in to ${{ server }}` : gt`Dismiss sign-in to ${{ server }}`}
-      onClose={close}
-    >
+    <Sheet title={gt`Sign in to ${{ server }}`} onClose={close}>
       <ScrollView
         className="flex-1 bg-sheet-solid"
         contentInsetAdjustmentBehavior="automatic"
@@ -146,24 +137,20 @@ export function McpSignInSheet(props: {
         contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
         keyboardShouldPersistTaps="handled"
       >
-        {signIn ? (
-          <>
-            <Text className="font-sans text-sm leading-5 text-foreground-muted">
-              <T>
-                Approve access in your browser. It then opens a page that may not load: copy that
-                page's address and paste it here.
-              </T>
-            </Text>
-            <Button
-              label={gt`Open sign-in page`}
-              icon="globe"
-              tone="secondary"
-              disabled={busy}
-              onPress={() => void openSignInPage()}
-              fullWidth
-            />
-          </>
-        ) : null}
+        <Text className="font-sans text-sm leading-5 text-foreground-muted">
+          <T>
+            Approve access in your browser. It then opens a page that may not load: copy that page's
+            address and paste it here.
+          </T>
+        </Text>
+        <Button
+          label={gt`Open sign-in page`}
+          icon="globe"
+          tone="secondary"
+          disabled={busy}
+          onPress={() => void openSignInPage()}
+          fullWidth
+        />
         {url !== null ? (
           <TextInput
             accessibilityLabel={gt`Address of the page your browser opened`}
@@ -198,19 +185,7 @@ export function McpSignInSheet(props: {
             fullWidth
           />
         ) : null}
-        {dismiss ? (
-          <Button
-            label={gt`Dismiss`}
-            tone="secondary"
-            fullWidth
-            disabled={busy}
-            onPress={() => void dismissNotice()}
-          />
-        ) : null}
-        {props.target.canMute &&
-        canMute &&
-        dismissedServers !== undefined &&
-        !dismissedServers.includes(server) ? (
+        {canDismiss && dismissedServers !== undefined && !dismissedServers.includes(server) ? (
           <Button
             label={gt`Don't ask again`}
             tone="secondary"
@@ -224,7 +199,7 @@ export function McpSignInSheet(props: {
               });
               if (closed.current) return;
               setBusy(false);
-              if (result._tag === "Success") await dismissNotice();
+              if (result._tag === "Success") close();
               else failed(result);
             }}
             fullWidth

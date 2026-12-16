@@ -1094,7 +1094,7 @@ const WorkRow = memo(function WorkRow(props: {
   const icon = item.type === "reasoning" ? "brain" : (toolIcon ?? ACTIVITY_SYMBOL[row.icon]);
   const tone = usageLimit ? theme.warningForeground : destructive ? theme.danger : undefined;
   // A sign-in notice opens its sheet instead; signed in, it is an ordinary row again.
-  const opensMcpSignIn = mcpSignIn !== null;
+  const opensMcpSignIn = mcpSignIn !== null && !mcpSignIn.signedIn;
   const canExpand = row.canExpand && notifiedThreadId === undefined && !opensMcpSignIn;
   const header = (
     <Pressable
@@ -1160,8 +1160,12 @@ const WorkRow = memo(function WorkRow(props: {
           {m(msg("Copied"))}
         </Text>
       ) : mcpSignIn !== null ? (
-        <Text fontSize={14} fontWeight="medium" color={theme.primary}>
-          {mcpSignIn.canSignIn ? m(msg("Sign in")) : m(msg("Dismiss"))}
+        <Text
+          fontSize={14}
+          fontWeight="medium"
+          color={mcpSignIn.signedIn ? theme.done : theme.primary}
+        >
+          {mcpSignIn.signedIn ? m(msg("Signed in")) : m(msg("Sign in"))}
         </Text>
       ) : null}
       {failed ? <Icon name="xmark" size={11} color={`${theme.danger}66`} /> : null}

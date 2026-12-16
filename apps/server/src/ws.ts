@@ -3517,7 +3517,6 @@ export const layerWsRpc = (
         [WS_METHODS.mcpAppsReadResource]: (input) => mcpAppRequests.readResource(input),
         [WS_METHODS.providerMcpSignInStart]: (input) => mcpSignIn.start(input),
         [WS_METHODS.providerMcpSignInComplete]: (input) => mcpSignIn.complete(input),
-        [WS_METHODS.providerMcpSignInDismiss]: (input) => mcpSignIn.dismiss(input),
         [WS_METHODS.mcpGatewayServers]: () => mcpSignIn.gatewayServers,
         [WS_METHODS.mcpServerIcons]: () => mcpSignIn.serverIcons,
         [WS_METHODS.mcpGatewaySignInStart]: (input) => mcpSignIn.gatewaySignInStart(input),

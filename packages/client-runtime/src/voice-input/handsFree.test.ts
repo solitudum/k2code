@@ -1,6 +1,7 @@
 import {
   DEFAULT_HANDS_FREE_SETTINGS,
   DEFAULT_READ_ALOUD_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   EnvironmentAuthorizationError,
   AuthOrchestrationOperateScope,
@@ -25,7 +26,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { initializeGT, mFallback } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
@@ -121,6 +122,7 @@ function setup({
   synchronized = true,
   shellStatus = "live" as EnvironmentShellStatus,
   supported = true,
+  dismissSignIn = false,
   reject = undefined as unknown,
 } = {}) {
   vi.useFakeTimers();
@@ -137,6 +139,7 @@ function setup({
   const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
   const shellSync = Atom.make(shellStatus);
   const capability = Atom.make(supported);
+  const signedInAt = Atom.make(0);
   registry.mount(shellSync);
   registry.mount(owner);
   let target: HandsFreeCapture;
@@ -156,7 +159,15 @@ function setup({
       permissionAtom: Atom.make(true),
       creationSource: "web",
       supportedAtom: capability,
+      server: {
+        settingsValueAtom: () =>
+          Atom.make(
+            dismissSignIn ? { ...DEFAULT_SERVER_SETTINGS, dismissedMcpSignIns: ["example"] } : null,
+          ),
+        mcpGatewayServers: () => Atom.make(AsyncResult.success({ enabled: false, servers: [] })),
+      },
       commands: {
+        mcpSignedInAtom: (_, { noticeAt }) => Atom.make((get) => get(signedInAt) >= noticeAt),
         reconcileHandsFree: {
           label: "receipt",
           run: (_, { input }) => receipt(input.messageId),
@@ -245,6 +256,7 @@ function setup({
     input,
     controller,
     start,
+    signIn: () => registry.set(signedInAt, DateTime.toEpochMillis(v2Now)),
     supported: (value: boolean) => registry.set(capability, value),
     level,
     say,
@@ -679,7 +691,7 @@ it("keeps requested sign-ins and waiting warnings blocked through start, Resume 
   expect(await h.send(messageId, "123456", new AbortController().signal)).toBe("cancelled");
   expect(h.record).not.toHaveBeenCalled();
   expect(h.heard).toEqual([announcement]);
-  h.update({ ...v2Projection, turnItems: [{ ...signIn, mcpSignIn: undefined, level: "info" }] });
+  h.signIn();
   expect(h.phase()).toBe("paused");
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);
@@ -701,16 +713,11 @@ it("keeps a requested sign-in distinct from a newer dismissed advisory for the s
     mcpSignIn: { server: "example" },
   };
   const h = setup({
+    dismissSignIn: true,
     projection: { ...v2Projection, turnItems: [request, advisory] },
   });
   expect(h.phase()).toBe("attention");
-  const dismissed = { ...advisory, mcpSignIn: undefined, level: "info" as const };
-  h.update({ ...v2Projection, turnItems: [request, dismissed] });
-  expect(h.phase()).toBe("attention");
-  h.update({
-    ...v2Projection,
-    turnItems: [{ ...request, mcpSignIn: undefined, level: "info" }, dismissed],
-  });
+  h.signIn();
   expect(h.phase()).toBe("paused");
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);

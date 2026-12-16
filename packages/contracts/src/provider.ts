@@ -1,11 +1,6 @@
 import * as Schema from "effect/Schema";
-import {
-  IsoDateTime,
-  ProviderThreadId,
-  ThreadId,
-  TrimmedNonEmptyString,
-  TurnItemId,
-} from "./baseSchemas.ts";
+import { IsoDateTime, ProviderThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { ThreadId } from "./baseSchemas.ts";
 import {
   getProviderAttachmentLimitError,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
@@ -50,16 +45,8 @@ export const ProviderMcpSignInStartInput = Schema.Struct({
   threadId: ThreadId,
   providerThreadId: ProviderThreadId,
   server: McpServerName,
-  noticeId: Schema.optionalKey(TurnItemId),
 });
 export type ProviderMcpSignInStartInput = typeof ProviderMcpSignInStartInput.Type;
-
-export const ProviderMcpSignInDismissInput = Schema.Struct({
-  threadId: ThreadId,
-  noticeId: TurnItemId,
-  server: Schema.String,
-});
-export type ProviderMcpSignInDismissInput = typeof ProviderMcpSignInDismissInput.Type;
 
 export const ProviderMcpSignInStartResult = Schema.Struct({
   /** The page to approve the sign-in on; null when the server needs none any more. */

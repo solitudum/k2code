@@ -17,11 +17,13 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { HandsFreeRefusal } from "./handsFreeRefusals.ts";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import type { createServerEnvironmentAtoms } from "../state/server.ts";
 import { runAtomCommand } from "../state/runtime.ts";
 import type { EnvironmentShellStatus } from "../state/shell.ts";
 import type { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
@@ -86,8 +88,7 @@ function pendingCard(item: OrchestrationV2TurnItem) {
     case "feedback_request":
       return item.feedbackStatus === "pending";
     case "system_notice":
-      if (item.mcpSignIn) return true;
-      if (item.level === "info") return false;
+      if (item.level === "info" && !item.mcpSignIn) return false;
       break;
     case "error":
     case "approval_request":
@@ -174,10 +175,12 @@ export function handsFreePermissionAtom(
 
 function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
   const seen = new Set<string>();
+  const signIns = new Map<string, { server: string; noticeAt: number; requested: boolean }>();
   let previous: EnvironmentThreadState | undefined;
-  let activity: { notice: string | undefined; pending: boolean } = {
+  let activity: { notice: string | undefined; pending: boolean; signIns: typeof signIns } = {
     notice: undefined,
     pending: false,
+    signIns,
   };
   return Atom.make((get) => {
     const state = get(stateAtom);
@@ -195,16 +198,23 @@ function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
         projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active"));
     for (const item of projection?.turnItems ?? []) {
       pending ||= pendingCard(item);
-      if (
-        item.type !== "error" &&
-        (item.type !== "system_notice" || item.level === "info" || item.mcpSignIn)
-      )
+      if (item.type === "system_notice" && !item.mcpSignIn) signIns.delete(item.id);
+      if (item.type === "system_notice" && item.mcpSignIn) {
+        const { server, requested = false } = item.mcpSignIn;
+        signIns.set(item.id, {
+          server,
+          noticeAt: DateTime.toEpochMillis(item.updatedAt),
+          requested,
+        });
+        continue;
+      }
+      if (item.type !== "error" && (item.type !== "system_notice" || item.level === "info"))
         continue;
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       if (delivered) notice = item.id;
     }
-    activity = { notice, pending };
+    activity = { notice, pending, signIns };
     return activity;
   });
 }
@@ -218,15 +228,23 @@ export function handsFreeThread({
   shellStatus,
   permissionAtom,
   supportedAtom,
+  server,
   creationSource,
 }: {
   registry: AtomRegistry.AtomRegistry;
-  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn"> & {
+  commands: Pick<
+    ReturnType<typeof createThreadEnvironmentAtoms>,
+    "startTurn" | "mcpSignedInAtom"
+  > & {
     reconcileHandsFree: Pick<
       ReturnType<typeof createThreadEnvironmentAtoms>["reconcileHandsFree"],
       "label" | "run"
     >;
   };
+  server: Pick<
+    ReturnType<typeof createServerEnvironmentAtoms>,
+    "mcpGatewayServers" | "settingsValueAtom"
+  >;
   supportedAtom: Atom.Atom<boolean>;
   ref: ScopedThreadRef;
   stateAtom: Atom.Atom<EnvironmentThreadState>;
@@ -257,6 +275,22 @@ export function handsFreeThread({
       (shell.handoff && shell.handoff.state !== "failed")
     )
       return "unavailable";
+    for (const { server: name, noticeAt, requested } of get(activity).signIns.values()) {
+      if (get(commands.mcpSignedInAtom(environmentId, { threadId, server: name, noticeAt })))
+        continue;
+      if (
+        !requested &&
+        get(server.settingsValueAtom(environmentId))?.dismissedMcpSignIns.includes(name)
+      )
+        continue;
+      const gateway = get(server.mcpGatewayServers({ environmentId, input: {} }));
+      if (
+        !AsyncResult.isSuccess(gateway) ||
+        !gateway.value.enabled ||
+        !gateway.value.servers.some((entry) => entry.name === name && entry.signIn === "signed-in")
+      )
+        return "pending";
+    }
     return shell.source.pendingRuntimeRequest ||
       shell.hasPendingUserInput ||
       shell.hasActionableProposedPlan ||

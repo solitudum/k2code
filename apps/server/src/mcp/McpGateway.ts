@@ -8,7 +8,6 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import type { McpProviderSessionTools } from "@t3tools/provider-core/server/mcpSession";
-import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -62,8 +61,8 @@ export interface McpGatewayRoute {
   readonly active: Effect.Effect<boolean>;
   readonly ownsSession: (sessionId: string) => boolean;
   readonly claimSession: (sessionId: string) => void;
-  readonly requireSignIn: <E>(announce: Effect.Effect<void, E>) => Effect.Effect<void, E>;
-  readonly signedIn: () => void;
+  /** Records whether the upstream needs T3 to sign it in again. */
+  readonly setSignInRequired: (required: boolean) => void;
   readonly dropSession: (sessionId: string) => void;
 }
 
@@ -88,6 +87,10 @@ export class McpGateway extends Context.Service<
     ) => Effect.Effect<McpGatewayRoute | undefined>;
     /** Whether the thread's routed server waits on a T3 sign-in. */
     readonly signInRequired: (threadId: ThreadId, name: string) => Effect.Effect<boolean>;
+    /** Routed upstreams that need a local grant check, or undefined if a route already needs sign-in. */
+    readonly routedServers: (
+      threadIds: ReadonlyArray<ThreadId>,
+    ) => Effect.Effect<ReadonlyArray<McpGatewayUpstream> | undefined>;
     /** Whether the thread's current route sends this server through the gateway. */
     readonly routes: (threadId: ThreadId, name: string) => Effect.Effect<boolean>;
     readonly forgetThread: (threadId: ThreadId) => Effect.Effect<void>;
@@ -120,7 +123,6 @@ const withoutConfiguredSecret = (server: ResolvedMcpServer): ResolvedMcpServer =
 
 const make = Effect.gen(function* () {
   const oauth = yield* McpClientOAuth.McpClientOAuth;
-  const announcements = yield* KeyedLock.make<McpGatewayUpstream>();
   const bindings = yield* Ref.make(new Map<ThreadId, ThreadBinding>());
   const policyEpoch = yield* Ref.make(yield* Deferred.make<void>());
   const serverEpochs = yield* Ref.make(new Map<string, Deferred.Deferred<void>>());
@@ -245,16 +247,8 @@ const make = Effect.gen(function* () {
       ]).pipe(Effect.map((done) => !done.some(Boolean))),
       ownsSession: (sessionId: string) => sessions.has(sessionId),
       claimSession: (sessionId: string) => void sessions.add(sessionId),
-      requireSignIn: <E>(announce: Effect.Effect<void, E>) =>
-        announcements.withLock(
-          target,
-          Effect.gen(function* () {
-            if (binding.signInRequired.has(name)) return;
-            yield* announce;
-            binding.signInRequired.add(name);
-          }).pipe(Effect.uninterruptible),
-        ),
-      signedIn: () => void binding.signInRequired.delete(name),
+      setSignInRequired: (required: boolean) =>
+        void (required ? binding.signInRequired.add(name) : binding.signInRequired.delete(name)),
       dropSession: (sessionId: string) => void sessions.delete(sessionId),
     } satisfies McpGatewayRoute;
   });
@@ -275,6 +269,20 @@ const make = Effect.gen(function* () {
     ) {
       const binding = (yield* Ref.get(bindings)).get(threadId);
       return binding?.routed.has(name) === true && binding.signInRequired.has(name);
+    }),
+    routedServers: Effect.fn("McpGateway.routedServers")(function* (threadIds) {
+      const current = yield* Ref.get(bindings);
+      const servers: McpGatewayUpstream[] = [];
+      for (const id of threadIds) {
+        const binding = current.get(id);
+        if (!binding) continue;
+        for (const name of binding.routed) {
+          const upstream = binding.candidates.get(name);
+          if (!upstream || binding.signInRequired.has(name)) return undefined;
+          servers.push(upstream);
+        }
+      }
+      return servers;
     }),
     routes: Effect.fn("McpGateway.routes")(function* (threadId: ThreadId, name: string) {
       return (yield* Ref.get(bindings)).get(threadId)?.routed.has(name) === true;

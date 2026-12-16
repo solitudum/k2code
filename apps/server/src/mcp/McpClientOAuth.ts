@@ -1,7 +1,7 @@
 // K2 Code signs agents' MCP servers in itself and keeps the tokens in its secret store.
 // Only the MCP gateway reads them, to add them to the upstream request; they never reach
 // provider config, logs, transcripts or tool output.
-import type { ResolvedMcpServer, TurnItemId } from "@t3tools/contracts";
+import type { ResolvedMcpServer } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
@@ -38,6 +38,7 @@ const StoredToken = Schema.fromJsonString(
     refreshToken: Schema.optional(Schema.String),
     /** Epoch milliseconds. */
     expiresAt: Schema.optional(Schema.Number),
+    issuedAt: Schema.optional(Schema.Number),
     tokenEndpoint: Schema.String,
     clientId: Schema.String,
     /** Only a secret the server issued at registration; a registered client's stays in settings. */
@@ -72,7 +73,6 @@ interface Discovery {
 }
 
 interface PendingSignIn {
-  readonly noticeId: TurnItemId | undefined;
   readonly startedAt: number;
   readonly configuredClient: boolean;
   readonly state: string;
@@ -237,18 +237,18 @@ function discoveryFrom(
   };
 }
 
+export type GrantRequirement = ResolvedMcpServer & { readonly issuedAfter?: number };
+
 export class McpClientOAuth extends Context.Service<
   McpClientOAuth,
   {
     /** The page to approve on. Its redirect is a loopback address the user pastes back. */
     readonly start: (
       server: ResolvedMcpServer,
-      noticeId?: TurnItemId,
     ) => Effect.Effect<{ readonly authorizationUrl: string }, McpClientOAuthError>;
     readonly complete: (
       server: ResolvedMcpServer,
       callbackUrl: string,
-      noticeId?: TurnItemId,
     ) => Effect.Effect<void, McpClientOAuthError>;
     /**
      * `noSignIn`: it answers but offers no OAuth sign-in; `unreachable`: nothing answered.
@@ -262,6 +262,11 @@ export class McpClientOAuth extends Context.Service<
       server: ResolvedMcpServer,
       refused?: string,
     ) => Effect.Effect<string | undefined>;
+    /** Keep sign-out and grant rotation serialized with a local decision. Never contacts upstreams. */
+    readonly withGrantSnapshot: <A, E, R>(
+      servers: ReadonlyArray<GrantRequirement>,
+      use: (validUntil: number) => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>;
     readonly holdsToken: (server: ResolvedMcpServer) => Effect.Effect<boolean>;
     /** Forgets T3's sign-in to the server, and any sign-in still waiting for its address. */
     readonly signOut: (server: ResolvedMcpServer) => Effect.Effect<void, McpClientOAuthError>;
@@ -446,6 +451,7 @@ const make = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       return {
         accessToken,
+        issuedAt: now,
         ...(refreshToken === undefined ? {} : { refreshToken }),
         ...(typeof expiresIn === "number" ? { expiresAt: now + expiresIn * 1000 } : {}),
       };
@@ -487,10 +493,7 @@ const make = Effect.gen(function* () {
     return { clientId, issuedClientSecret: stringOf(response.body?.client_secret) };
   });
 
-  const start = Effect.fn("McpClientOAuth.start")(function* (
-    server: ResolvedMcpServer,
-    noticeId?: TurnItemId,
-  ) {
+  const start = Effect.fn("McpClientOAuth.start")(function* (server: ResolvedMcpServer) {
     const key = yield* keyOf(server);
     const signOutsAtStart = signOuts.get(key) ?? 0;
     const url = urlOf(server);
@@ -547,7 +550,6 @@ const make = Effect.gen(function* () {
       return yield* fail(server, `Start the sign-in to ${server.name} again.`);
     }
     pending.set(key, {
-      noticeId,
       startedAt,
       configuredClient: registered !== undefined,
       state,
@@ -564,7 +566,6 @@ const make = Effect.gen(function* () {
   const complete = Effect.fn("McpClientOAuth.complete")(function* (
     server: ResolvedMcpServer,
     callbackUrl: string,
-    noticeId?: TurnItemId,
   ) {
     const key = yield* keyOf(server);
     const attempt = pending.get(key);
@@ -593,7 +594,6 @@ const make = Effect.gen(function* () {
       );
     }
     if (
-      attempt.noticeId !== noticeId ||
       `${callback.origin}${callback.pathname}` !== attempt.redirectUri ||
       callback.searchParams.get("state") !== attempt.state
     ) {
@@ -804,7 +804,42 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return McpClientOAuth.of({ start, complete, status, accessToken, holdsToken, signOut });
+  const withGrantSnapshot = Effect.fn("McpClientOAuth.withGrantSnapshot")(function* <A, E, R>(
+    servers: ReadonlyArray<GrantRequirement>,
+    use: (validUntil: number) => Effect.Effect<A, E, R>,
+  ) {
+    const keys = yield* Effect.forEach(servers, keyOf);
+    const read = Effect.gen(function* () {
+      let validUntil = Infinity;
+      for (const server of servers) {
+        const grant = yield* readStored(server);
+        if (Option.isNone(grant)) return yield* use(0);
+        // An upstream can refuse an unexpired token. A later sign-in notice supersedes it,
+        // including after the provider session and its in-memory route have gone away.
+        if (
+          server.issuedAfter !== undefined &&
+          (grant.value.issuedAt === undefined || grant.value.issuedAt <= server.issuedAfter)
+        ) {
+          return yield* use(0);
+        }
+        validUntil = Math.min(validUntil, grant.value.expiresAt ?? Infinity);
+      }
+      return yield* use(validUntil);
+    });
+    return yield* [...new Set(keys)]
+      .sort()
+      .reduceRight((effect, key) => refreshLock.withLock(key, effect), read);
+  });
+
+  return McpClientOAuth.of({
+    start,
+    complete,
+    status,
+    accessToken,
+    holdsToken,
+    signOut,
+    withGrantSnapshot,
+  });
 });
 
 export const layer = Layer.effect(McpClientOAuth, make).pipe(Layer.provide(FetchHttpClient.layer));

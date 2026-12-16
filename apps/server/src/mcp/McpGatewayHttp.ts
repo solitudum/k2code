@@ -3,6 +3,7 @@
 // as the upstream sent them. The session's T3 bearer stops here; the upstream's own token is
 // added here and goes nowhere else.
 import { mcpServerVariableRecord, type ThreadId } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -76,6 +77,15 @@ const readBounded = (request: HttpServerRequest.HttpServerRequest) =>
       }),
     );
   });
+
+const decodeMethod = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ method: Schema.String })),
+);
+/** The messages a client opens a session with, before it calls anything. */
+const isHandshake = (body: Uint8Array) => {
+  const message = decodeMethod(new TextDecoder().decode(body));
+  return Option.isSome(message) && ["initialize", "server/discover"].includes(message.value.method);
+};
 
 const makeHandler = Effect.gen(function* () {
   const settings = yield* ServerSettings.ServerSettingsService;
@@ -201,13 +211,15 @@ const makeHandler = Effect.gen(function* () {
       );
     };
 
-    const signInRequired = route
-      .requireSignIn(notices.announce(scope.thread.threadId, name))
-      .pipe(
-        Effect.as(
-          refuse(401, "mcp_sign_in_required", `Sign in to ${name} in K2 Code, then try again.`),
-        ),
-      );
+    // A handshake that fails is the provider's startup failure, which its adapter shows with a
+    // Sign in card (asking the gateway); a later call fails mid-turn, where only T3 can ask.
+    const handshake = body === undefined || isHandshake(body);
+    const signInRequired = Effect.sync(() => route.setSignInRequired(true)).pipe(
+      Effect.andThen(handshake ? Effect.void : notices.announce(scope.thread.threadId, name)),
+      Effect.as(
+        refuse(401, "mcp_sign_in_required", `Sign in to ${name} in K2 Code, then try again.`),
+      ),
+    );
     /**
      * Authorization as of now, checked right before anything goes upstream: the credential still
      * resolves to this session, the route is still current, and settings still allow it.
@@ -258,7 +270,7 @@ const makeHandler = Effect.gen(function* () {
     }
     const issued = response.headers[SESSION_HEADER];
     if (issued !== undefined && response.status < 300) route.claimSession(issued);
-    if (response.status < 300) route.signedIn();
+    if (response.status < 300) route.setSignInRequired(false);
     if (method === "DELETE" && sessionId !== undefined && response.status < 300) {
       route.dropSession(sessionId);
     }
