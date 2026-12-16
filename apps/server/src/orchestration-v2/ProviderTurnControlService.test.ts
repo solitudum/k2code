@@ -445,8 +445,12 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
           ),
           layerSessions(sessionId, runtime),
           Layer.mock(RuntimePolicy.RuntimePolicyV2)({
-            resolveGroupInstructions: (group) =>
-              Effect.succeed(group?.id === "release" ? groupInstructions : undefined),
+            resolveGroupInstructions: (input) =>
+              Effect.succeed(
+                input.threadId === threadId && input.group?.id === "release"
+                  ? groupInstructions
+                  : undefined,
+              ),
             resolveStandards: (id) =>
               Effect.succeed(id === projection.thread.projectId ? standards : undefined),
           }),

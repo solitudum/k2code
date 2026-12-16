@@ -213,7 +213,10 @@ export const layerFromProjectStore: Layer.Layer<
           .resolve(input.thread.projectId)
           .pipe(Effect.mapError(resolveError));
         const groupInstructions = yield* groups
-          .resolve(canJoinThreadGroup(input.thread) ? input.thread.group : undefined)
+          .resolve({
+            threadId: input.thread.id,
+            group: canJoinThreadGroup(input.thread) ? input.thread.group : undefined,
+          })
           .pipe(Effect.mapError(resolveError));
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           ...(groupInstructions ? { groupInstructions } : {}),

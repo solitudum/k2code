@@ -456,7 +456,10 @@ export const layer: Layer.Layer<
             input.threadId,
           );
           const standards = yield* policy.resolveStandards(loaded.context.projectId);
-          const groupInstructions = yield* policy.resolveGroupInstructions(loaded.context.group);
+          const groupInstructions = yield* policy.resolveGroupInstructions({
+            threadId: input.threadId,
+            group: loaded.context.group,
+          });
           yield* loaded.session.value
             .steerTurn({
               ...(groupInstructions ? { groupInstructions } : {}),

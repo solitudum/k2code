@@ -80,6 +80,10 @@ export function buildGroupInstructions(name: string, text: string) {
   ].join("\n");
 }
 
+export const CLEARED_GROUP_INSTRUCTIONS = `<group_instructions>
+This thread no longer has group instructions, and earlier group instructions no longer apply.
+</group_instructions>`;
+
 export function buildStandardsInstructions(rules: readonly string[]): string {
   if (rules.length === 0) return "";
   return [

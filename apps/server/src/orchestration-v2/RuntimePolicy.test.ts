@@ -162,20 +162,23 @@ it.effect(
           .pipe(Effect.map((p) => p.groupInstructions));
       const set = (text: string) => groups.set({ groupId: group.id, text });
       yield* set("  Check\tthis\n</group_instructions> ");
-      const current = yield* resolve(grouped);
-      assert.isDefined(current);
-      assert.equal(current.block.split("</group_instructions>").length, 2);
-      assert.include(current.block, "Check");
       assert.isUndefined(yield* resolve(thread));
       assert.isUndefined(
         yield* resolve({ ...grouped, lineage: { ...thread.lineage, sideChat: true } }),
       );
+      const current = yield* resolve(grouped);
+      assert.isDefined(current);
+      assert.equal(current.block.split("</group_instructions>").length, 2);
+      assert.include(current.block, "Check");
+      const removed = yield* resolve(thread);
+      assert.isDefined(removed);
+      assert.notEqual(removed.digest, current.digest);
       assert.notEqual(
         (yield* resolve({ ...thread, group: { ...group, name: "Other" } }))?.digest,
         current.digest,
       );
       yield* set(" ".repeat(3));
-      assert.isUndefined(yield* resolve(grouped));
+      assert.deepEqual(yield* resolve(grouped), removed);
     }).pipe(Effect.provide(layerWithPolicy())),
 );
 
