@@ -132,6 +132,7 @@ import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import {
   buildCodexAdditionalContext,
+  codexGroupContext,
   codexStandardsContext,
 } from "../../provider/CodexDeveloperInstructions.ts";
 import {
@@ -1032,14 +1033,22 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       workspaceInstructions === ""
         ? undefined
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+    const groupContext = codexGroupContext(input.runtimePolicy.groupInstructions?.block);
     const standardsContext = codexStandardsContext(input.runtimePolicy.standards?.block);
     const additionalContext =
+      groupContext === undefined &&
       standardsContext === undefined &&
       t3Context === undefined &&
       workspaceContext === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext, ...standardsContext };
+        : {
+            ...t3Context,
+            ...workspaceContext,
+            ...appContext,
+            ...standardsContext,
+            ...groupContext,
+          };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,
@@ -2341,12 +2350,27 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const additionalContextByThread = yield* Ref.make(
           new Map<string, NonNullable<CodexTurnStartParams["additionalContext"]>>(),
         );
-        const refreshStandardsContext = (threadId: string, block: string | undefined) =>
+        const refreshInstructions = (
+          threadId: string,
+          {
+            standards,
+            groupInstructions,
+          }: Pick<
+            ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+            "standards" | "groupInstructions"
+          >,
+        ) =>
           Ref.update(additionalContextByThread, (current) => {
             const context = { ...current.get(threadId) };
-            if (context.t3_code_standards?.value === block) return current;
             delete context.t3_code_standards;
-            const updated = { ...context, ...codexStandardsContext(block) };
+            for (const key of Object.keys(context)) {
+              if (key.startsWith("t3_code_group_")) delete context[key];
+            }
+            const updated = {
+              ...context,
+              ...codexStandardsContext(standards?.block),
+              ...codexGroupContext(groupInstructions?.block),
+            };
             const next = new Map(current);
             if (Object.keys(updated).length) next.set(threadId, updated);
             else next.delete(threadId);
@@ -9148,7 +9172,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               yield* Ref.update(pendingRootTurns, (current) =>
                 new Map(current).set(threadId, { turnInput }),
               );
-              yield* refreshStandardsContext(threadId, turnInput.runtimePolicy.standards?.block);
+              yield* refreshInstructions(threadId, turnInput.runtimePolicy);
               // Clear on interruption; a late turn/started must not be adopted after an interrupted start.
               yield* client.request("thread/compact/start", { threadId }).pipe(
                 Effect.onError(() =>
@@ -9285,6 +9309,11 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               // turn/steer takes no additionalContext, so notes the thread has not been sent go
               // as quoted user input, the way restoreAdditionalContext resends them.
               const sentContext = (yield* Ref.get(additionalContextByThread)).get(threadId);
+              const groupBlock = turnInput.groupInstructions?.block;
+              const sentGroup = Object.entries(sentContext ?? {})
+                .filter(([key]) => key.startsWith("t3_code_group_"))
+                .map(([, entry]) => entry.value)
+                .join("");
               const unsentNotes = (turnInput.appContext ?? []).filter(
                 (entry) => sentContext?.[entry.key]?.value !== entry.text,
               );
@@ -9306,6 +9335,9 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                   clientUserMessageId,
                   expectedTurnId: activeTurn.nativeTurnId,
                   input: [
+                    ...(groupBlock && groupBlock !== sentGroup
+                      ? [{ type: "text" as const, text: groupBlock }]
+                      : []),
                     ...unsentNotes.map((entry) => ({
                       type: "text" as const,
                       text: `<external_${entry.key}>${entry.text}</external_${entry.key}>`,
@@ -9322,7 +9354,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       : Effect.void,
                   ),
                 );
-              yield* refreshStandardsContext(threadId, turnInput.standards?.block);
+              yield* refreshInstructions(threadId, turnInput);
               if (
                 turnInput.standards?.digest !== activeTurn.input.runtimePolicy.standards?.digest
               ) {

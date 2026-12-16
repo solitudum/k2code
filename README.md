@@ -28,6 +28,8 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 ### Teams and reviews
 
+**Group instructions.** Choose **New group** in the sidebar, select threads across projects or machines, and write instructions once. New threads in the group get them from their first turn. [Thread groups](./docs/user/thread-sidebar.md#thread-groups-beta)
+
 **Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. [Teams](./docs/user/subagents.md#teams)
 
 **Cross-review and audits.** In the thread menu, choose **Cross-review…** to have other models review the thread's changes, or **Full audit…** to review the whole project. Pick reviewers and rounds, or send `/cross-review` or `/audit` to reuse your saved choices (`/audit sign-in` focuses on one area). The agent fixes the findings it accepts and explains the rest. [Cross-review and audits](./docs/user/cross-review.md)

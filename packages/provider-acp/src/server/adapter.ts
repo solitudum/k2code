@@ -148,7 +148,10 @@ import {
   t3AcpPromptWithInstructions,
   type T3AcpInstructionState,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  sessionInstructions,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -11394,7 +11397,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       if (
                         promptParts?.runtimeInstructions === undefined ||
                         context.standardsInvalidated ||
-                        context.standardsDigest !== context.input.runtimePolicy.standards?.digest
+                        context.standardsDigest !==
+                          sessionInstructions(context.input.runtimePolicy)?.digest
                       )
                         return current;
                       return new Map(current).set(context.nativeThreadId, {
@@ -11794,7 +11798,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               standardsDigest:
                 promptParts?.runtimeInstructions === undefined
                   ? (yield* Ref.get(promptRuntimeInstructions)).get(requestedSessionId)?.digest
-                  : turnInput.runtimePolicy.standards?.digest,
+                  : sessionInstructions(turnInput.runtimePolicy)?.digest,
               standardsInvalidated:
                 promptParts?.runtimeInstructions === undefined &&
                 (yield* Ref.get(compactionMarkers)).has(requestedSessionId),
@@ -11946,7 +11950,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             });
             yield* emitSkippedMcpServersNotice(context);
             if (
-              (turnInput.runtimePolicy.standards || context.standardsDigest) &&
+              (sessionInstructions(turnInput.runtimePolicy) || context.standardsDigest) &&
               (isContinuationTurn || turnInput.message.text.trimStart().startsWith("/"))
             ) {
               yield* emitNotice(context, {
@@ -12142,14 +12146,15 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           context: ActiveAcpTurn,
           input: ProviderAdapter.ProviderAdapterV2SteerInput,
         ) {
+          const instructions = sessionInstructions(input);
           if (
-            context.standardsDigest === input.standards?.digest &&
-            !(context.standardsInvalidated && input.standards)
+            context.standardsDigest === instructions?.digest &&
+            !(context.standardsInvalidated && instructions)
           )
             return;
-          if (input.standards && !input.message.text.trimStart().startsWith("/"))
+          if (instructions && !input.message.text.trimStart().startsWith("/"))
             return {
-              ...input.standards,
+              ...instructions,
               marker: (yield* Ref.get(compactionMarkers)).get(context.nativeThreadId),
             };
           yield* emitNotice(context, {

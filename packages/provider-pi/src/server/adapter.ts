@@ -1,3 +1,4 @@
+import { sessionInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeUtil from "node:util";
@@ -3597,7 +3598,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             const continuation =
               turnInput.message.createdBy === "agent" &&
               turnInput.message.creationSource === "provider";
-            const changedStandards = yield* updateStandards(turnInput.runtimePolicy.standards);
+            const changedStandards = yield* updateStandards(
+              sessionInstructions(turnInput.runtimePolicy),
+            );
             if (!continuation) yield* applySelection(turnInput.modelSelection);
             if (turnInput.appThread.title !== appliedSessionName) {
               yield* request({
@@ -3799,7 +3802,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                 if (threadState?.activeTurn !== turn) {
                   return yield* protocolError(`Pi turn ${steerInput.providerTurnId} is not active`);
                 }
-                if (yield* updateStandards(steerInput.standards)) {
+                if (yield* updateStandards(sessionInstructions(steerInput))) {
                   yield* emitSystemNotice(
                     turn,
                     `${turn.providerTurn.id}:standards`,

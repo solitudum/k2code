@@ -743,6 +743,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   const options = (input: {
     readonly mcp: boolean;
     readonly standards?: { block: string; digest: string };
+    readonly groupInstructions?: { block: string; digest: string };
     readonly deviceToolsAvailable: boolean;
     readonly browserToolsAvailable?: boolean;
     readonly agentFeedback?: "off" | "on-request" | "auto";
@@ -756,6 +757,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       resume: false,
       cwd: "/workspace",
       standards: input.standards,
+      groupInstructions: input.groupInstructions,
       ...(input.mcp
         ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
         : {}),
@@ -812,7 +814,9 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         ),
       );
     const standards = { block: "Use pnpm", digest: "revision-1" };
-    const noMcp = { mcp: false, deviceToolsAvailable: false, standards };
+    const groupInstructions = { block: "Summarize changes for customers.", digest: "group-1" };
+    const noMcp = { mcp: false, deviceToolsAvailable: false, standards, groupInstructions };
+    assert.include(append(noMcp), groupInstructions.block);
     assert.include(append(noMcp), standards.block);
     assert.deepEqual(await subagentContext(noMcp), [
       {

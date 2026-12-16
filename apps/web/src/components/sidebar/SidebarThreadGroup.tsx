@@ -26,6 +26,7 @@ import {
   ClockIcon,
   ChevronDownIcon,
   CircleCheckIcon,
+  FileTextIcon,
   EllipsisIcon,
   PencilIcon,
   PinIcon,
@@ -46,6 +47,8 @@ import {
   SIDEBAR_SORTABLE_DRAG_DISABLED,
   SIDEBAR_SORTABLE_DRAG_ENABLED,
 } from "./SidebarThreadRow";
+import { useGroupHasInstructions } from "../../state/groupInstructions";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import {
   Menu,
@@ -188,7 +191,9 @@ export function useSidebarOutlines(input: {
 
 export function SidebarThreadGroup(props: {
   outline: Outline;
+  dropTarget?: boolean;
   canEdit: boolean;
+  canDissolve: boolean;
   canSettle: boolean;
   canPin: boolean;
   /** Pins the threads under the heading, or in Pinned unpins every pinned thread of the group. */
@@ -210,6 +215,7 @@ export function SidebarThreadGroup(props: {
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
+  const hasInstructions = useGroupHasInstructions(group.id, members);
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   // Pinning promotes snoozed and settled threads, so those sections do not offer it.
@@ -292,6 +298,7 @@ export function SidebarThreadGroup(props: {
         onClick={props.onToggle}
         className={cn(
           "flex h-full min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left text-sm font-medium outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+          props.dropTarget && "bg-primary/10 ring-1 ring-primary/45 ring-inset hover:bg-primary/10",
           active
             ? "text-sidebar-foreground"
             : "text-sidebar-foreground/75 hover:text-sidebar-foreground",
@@ -301,6 +308,20 @@ export function SidebarThreadGroup(props: {
           className={cn("size-3 shrink-0 text-icon-muted", collapsed && "-rotate-90")}
         />
         <span className="min-w-0 flex-1 truncate">{group.name}</span>
+        {hasInstructions && (
+          <SharedTooltipTrigger
+            label={gt`Group instructions`}
+            render={
+              <span
+                className="shrink-0 text-icon-muted"
+                aria-label={gt`Group instructions`}
+                role="img"
+              />
+            }
+          >
+            <FileTextIcon className="size-3.5" />
+          </SharedTooltipTrigger>
+        )}
         {dot ? (
           <span
             className={cn(
@@ -450,9 +471,9 @@ export function SidebarThreadGroup(props: {
           <MenuSeparator />
           <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("rename")}>
             <PencilIcon />
-            <T>Rename group</T>
+            <T>Edit group…</T>
           </MenuItem>
-          <MenuItem disabled={!props.canEdit} onClick={() => props.onEdit("dissolve")}>
+          <MenuItem disabled={!props.canDissolve} onClick={() => props.onEdit("dissolve")}>
             <UngroupIcon />
             <T>Ungroup threads</T>
           </MenuItem>

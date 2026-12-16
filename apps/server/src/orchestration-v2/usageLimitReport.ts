@@ -257,7 +257,9 @@ export const make = Effect.gen(function* () {
     if (!caps.supportsActiveSteering || caps.activeSteeringInterruptsTools || !(yield* enabled))
       return;
     const afterSequence = yield* sink.latestSequence({ threadId });
+    const groupInstructions = yield* policy.resolveGroupInstructions(current.group);
     yield* session.value.steerTurn({
+      ...(groupInstructions ? { groupInstructions } : {}),
       standards: yield* policy.resolveStandards(current.projectId),
       threadId,
       runId: run.id,

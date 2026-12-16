@@ -1,6 +1,7 @@
 import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
+  canJoinThreadGroup,
   isIntermediateCheckpointBaseline,
   findProviderHandoffAtRewindBoundary,
   applyOrchestrationV2ThreadVisit,
@@ -408,6 +409,7 @@ export interface ProjectionCheckpointRollbackContext {
 }
 
 export interface ProjectionProviderControlContext {
+  readonly group?: OrchestrationV2AppThread["group"];
   readonly projectId: ProjectId;
   readonly providerThread: OrchestrationV2ThreadProjection["providerThreads"][number] | undefined;
   readonly providerTurn: OrchestrationV2ProviderTurn | undefined;
@@ -946,7 +948,10 @@ export interface ProjectionStoreV2Shape {
   readonly getRunningTurnContext: (
     threadId: ThreadId,
   ) => Effect.Effect<
-    Pick<ProjectionProviderControlContext, "projectId" | "run" | "providerThread" | "providerTurn">,
+    Pick<
+      ProjectionProviderControlContext,
+      "projectId" | "group" | "run" | "providerThread" | "providerTurn"
+    >,
     ProjectionStoreV2Error
   >;
   readonly getThreadProviderContext: (
@@ -7467,7 +7472,9 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
       sql
         .withTransaction(
           Effect.gen(function* () {
-            const projectId = yield* requireThread(threadId);
+            const thread = yield* getThread(threadId);
+            const { projectId } = thread;
+            const group = canJoinThreadGroup(thread) ? thread.group : undefined;
             const [threadRows, turnRows, attemptRows, messageRows] = yield* Effect.all([
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads
             WHERE provider_thread_id = ${target.providerThreadId} AND (
@@ -7510,7 +7517,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
             ORDER BY ordinal ASC LIMIT 1`;
               if (rows[0] !== undefined) run = yield* decodeRunPayload(rows[0].payload_json);
             }
-            return { projectId, providerThread, providerTurn, attempt, message, run };
+            return { projectId, group, providerThread, providerTurn, attempt, message, run };
           }),
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
@@ -7519,14 +7526,16 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
       sql
         .withTransaction(
           Effect.gen(function* () {
-            const projectId = yield* requireThread(threadId);
+            const thread = yield* getThread(threadId);
+            const { projectId } = thread;
+            const group = canJoinThreadGroup(thread) ? thread.group : undefined;
             const rows =
               yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_runs
           WHERE thread_id = ${threadId} AND status = 'running' ORDER BY ordinal ASC LIMIT 1`;
             const run =
               rows[0] === undefined ? undefined : yield* decodeRunPayload(rows[0].payload_json);
             if (run === undefined)
-              return { projectId, run, providerThread: undefined, providerTurn: undefined };
+              return { projectId, group, run, providerThread: undefined, providerTurn: undefined };
             const threadRows =
               yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id = ${run.providerThreadId}`;
             const turnRows =
@@ -7537,6 +7546,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
             AND status = 'running'`;
             return {
               projectId,
+              group,
               run,
               providerThread:
                 threadRows[0] === undefined

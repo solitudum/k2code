@@ -74,6 +74,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.recipesSubscribe
   | typeof WS_METHODS.scheduledTasksSubscribe
   | typeof WS_METHODS.crossReviewSubscribeThread
+  | typeof WS_METHODS.groupInstructionsList
   | typeof WS_METHODS.standardsSubscribe
   | typeof WS_METHODS.verificationSubscribeThread
   | typeof WS_METHODS.standardsSubscribePending

@@ -244,7 +244,10 @@ import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  sessionInstructions,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import {
   mcpToolPresentation,
   normalizeMcpText,
@@ -2715,6 +2718,7 @@ export function makeClaudeQueryOptions(input: {
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
   readonly standards?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["standards"];
+  readonly groupInstructions?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["groupInstructions"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -2888,7 +2892,12 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace, standards: input.standards },
+          runtimePolicy: {
+            cwd: input.cwd,
+            workspace: input.workspace,
+            standards: input.standards,
+            groupInstructions: input.groupInstructions,
+          },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
@@ -14914,17 +14923,18 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               ? {}
               : { allowedTools: queryPolicy.allowedTools }),
           });
+          const instructions = sessionInstructions(turnInput.runtimePolicy);
           const openedQueryPolicyKey = claudeEffectiveQueryPolicyKey(
             queryPolicy,
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
-            turnInput.runtimePolicy.standards?.digest,
+            instructions?.digest,
           );
           const queryPolicyKeyWithoutWorkspace = claudeEffectiveQueryPolicyKey(
             queryPolicy,
             mcpOverrides,
             undefined,
-            turnInput.runtimePolicy.standards?.digest,
+            instructions?.digest,
           );
           const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
           const existing = yield* Ref.get(queryContext);
@@ -15158,6 +15168,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
             cwd: turnInput.runtimePolicy.cwd,
             standards: turnInput.runtimePolicy.standards,
+            groupInstructions: turnInput.runtimePolicy.groupInstructions,
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
@@ -15266,7 +15277,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             query: querySession,
             queryPolicyKey: openedQueryPolicyKey,
             queryPolicyKeyWithoutWorkspace,
-            standardsDigest: turnInput.runtimePolicy.standards?.digest,
+            standardsDigest: instructions?.digest,
             selection: compiledSelection,
             pendingSelection: undefined,
             program,
@@ -15777,10 +15788,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   },
                 });
               });
-              if (querySession.standardsDigest !== turnInput.runtimePolicy.standards?.digest) {
+              if (
+                querySession.standardsDigest !==
+                sessionInstructions(turnInput.runtimePolicy)?.digest
+              ) {
                 yield* turnNotice(
                   "standards",
-                  "Claude already started this work. Updated project rules apply when Claude starts a new session.",
+                  "Claude already started this work. Updated instructions apply when Claude starts a new session.",
                 );
               }
               if (
@@ -16215,7 +16229,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 });
               }
             }
-            if (existing.standardsDigest !== turnInput.standards?.digest) {
+            if (existing.standardsDigest !== sessionInstructions(turnInput)?.digest) {
               yield* emitProviderEvent(
                 makeStandardsWarning({
                   driver: CLAUDE_PROVIDER,
@@ -16230,7 +16244,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   ),
                   startedAt: yield* DateTime.now,
                   message:
-                    "Claude already started this work. Updated project rules apply when Claude starts a new session.",
+                    "Claude already started this work. Updated instructions apply when Claude starts a new session.",
                 }),
               );
             }
@@ -16271,9 +16285,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 existing.openedPermissionMode === currentTurn.queryPolicy.permissionMode)
                 ? steerSelection
                 : undefined;
+            const groupUpdate =
+              turnInput.groupInstructions?.digest !==
+              currentTurn.input.runtimePolicy.groupInstructions?.digest
+                ? turnInput.groupInstructions?.block
+                : undefined;
             const steerMessage = yield* makeClaudeUserMessageWithAttachments({
               text: applyClaudePromptEffortPrefix(
-                turnInput.message.text,
+                groupUpdate
+                  ? `${groupUpdate}\n\n${turnInput.message.text}`
+                  : turnInput.message.text,
                 (
                   liveSteerSelection ??
                   compileClaudeModelSelection(currentTurn.input.modelSelection, modelCatalog)

@@ -1,3 +1,4 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
@@ -18,6 +19,7 @@ import * as Stream from "effect/Stream";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as Groups from "../threadGroup/ThreadGroupInstructions.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
@@ -104,6 +106,10 @@ const layerWithPolicy = (
     Effect.undefined,
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
+    Layer.provideMerge(Groups.layer),
+    Layer.provide(SqlitePersistence.layerMemory),
+    Layer.provide(NodeCrypto.layer),
+    Layer.provide(NodeServices.layer),
     Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(layerWorkspaceFolders),
     Layer.provide(Layer.mock(Standards.ProjectStandardsService)({ resolve: resolveStandards })),
@@ -140,6 +146,38 @@ const layerWithPolicy = (
       }),
     ),
   );
+
+it.effect(
+  "resolves the current group's instructions only for eligible threads and clears them",
+  () =>
+    Effect.gen(function* () {
+      const groups = yield* Groups.ThreadGroupInstructions;
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const group = { id: "review", name: "A</group_instructions>" };
+      const thread = makeThread({ now: yield* DateTime.now, worktreePath: null });
+      const grouped = { ...thread, group };
+      const resolve = (target: OrchestrationV2AppThread) =>
+        policy
+          .resolve({ thread: target, modelSelection })
+          .pipe(Effect.map((p) => p.groupInstructions));
+      const set = (text: string) => groups.set({ groupId: group.id, text });
+      yield* set("  Check\tthis\n</group_instructions> ");
+      const current = yield* resolve(grouped);
+      assert.isDefined(current);
+      assert.equal(current.block.split("</group_instructions>").length, 2);
+      assert.include(current.block, "Check");
+      assert.isUndefined(yield* resolve(thread));
+      assert.isUndefined(
+        yield* resolve({ ...grouped, lineage: { ...thread.lineage, sideChat: true } }),
+      );
+      assert.notEqual(
+        (yield* resolve({ ...thread, group: { ...group, name: "Other" } }))?.digest,
+        current.digest,
+      );
+      yield* set(" ".repeat(3));
+      assert.isUndefined(yield* resolve(grouped));
+    }).pipe(Effect.provide(layerWithPolicy())),
+);
 
 const layerTest = layerWithPolicy();
 

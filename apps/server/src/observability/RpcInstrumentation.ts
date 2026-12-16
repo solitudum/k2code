@@ -240,6 +240,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsSearchEntries]: "workspace",
   [WS_METHODS.projectsWriteFile]: "workspace",
   [WS_METHODS.projectsEnsureScratch]: "orchestration",
+  [WS_METHODS.groupInstructionsList]: "orchestration",
+  [WS_METHODS.groupInstructionsSet]: "orchestration",
   [WS_METHODS.standardsSubscribe]: "orchestration",
   [WS_METHODS.standardsSubscribePending]: "orchestration",
   [WS_METHODS.standardsDetect]: "orchestration",

@@ -240,7 +240,10 @@ interface TurnOwner {
   readonly runOrdinal: number;
   readonly rootNodeId: ProviderAdapter.ProviderAdapterV2TurnInput["rootNodeId"];
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: Pick<ProviderAdapter.ProviderAdapterV2RuntimePolicy, "cwd">;
+  readonly runtimePolicy: Pick<
+    ProviderAdapter.ProviderAdapterV2RuntimePolicy,
+    "cwd" | "groupInstructions"
+  >;
 }
 
 interface ActiveTurn {
@@ -2387,7 +2390,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           runOrdinal: subagent.call.turn.input.runOrdinal,
           rootNodeId,
           modelSelection: subagent.appThread.modelSelection,
-          runtimePolicy: subagent.call.turn.input.runtimePolicy,
+          runtimePolicy: { cwd: subagent.call.turn.input.runtimePolicy.cwd },
         },
         providerTurn,
         { scope: `${child.sessionId}:`, awaitingStart: false },
@@ -5538,11 +5541,16 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               detail: `OpenCode turn ${steerInput.providerTurnId} is not active`,
             });
           }
+          const groupUpdate =
+            steerInput.groupInstructions?.digest !==
+            turn.input.runtimePolicy.groupInstructions?.digest
+              ? steerInput.groupInstructions?.block
+              : undefined;
           yield* client.session
             .prompt({
               sessionID: Session.ID.make(sessionId),
               id: inboxID,
-              text: messageText,
+              text: groupUpdate ? `${groupUpdate}\n\n${messageText}` : messageText,
               ...(files.length === 0 ? {} : { files }),
               ...(skills.length === 0
                 ? {}

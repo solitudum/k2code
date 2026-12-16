@@ -21,6 +21,11 @@ import {
   RecipeError,
 } from "./recipe.ts";
 import {
+  SetGroupInstructions,
+  GroupInstructionsText,
+  GroupInstructionsError,
+} from "./threadGroupInstructions.ts";
+import {
   StandardsScope,
   StandardsUpdate,
   StandardsSaveInput,
@@ -601,6 +606,8 @@ export const WS_METHODS = {
   projectsWriteFile: "projects.writeFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
+  groupInstructionsList: "groupInstructions.list",
+  groupInstructionsSet: "groupInstructions.set",
   standardsSubscribe: "standards.subscribe",
   standardsSubscribePending: "standards.subscribePending",
   standardsDetect: "standards.detect",
@@ -1941,6 +1948,16 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsGroupInstructionsListRpc = Rpc.make(WS_METHODS.groupInstructionsList, {
+  payload: Schema.Struct({}),
+  success: Schema.Record(Schema.String, GroupInstructionsText),
+  stream: true,
+  error: Schema.Union([GroupInstructionsError, EnvironmentAuthorizationError]),
+});
+const WsGroupInstructionsSetRpc = Rpc.make(WS_METHODS.groupInstructionsSet, {
+  payload: SetGroupInstructions,
+  error: Schema.Union([GroupInstructionsError, EnvironmentAuthorizationError]),
+});
 const WsStandardsSubscribeRpc = Rpc.make(WS_METHODS.standardsSubscribe, {
   payload: Schema.Struct({
     ...StandardsScope.fields,
@@ -3264,6 +3281,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,
+  WsGroupInstructionsListRpc,
+  WsGroupInstructionsSetRpc,
   WsStandardsSubscribeRpc,
   WsStandardsSubscribePendingRpc,
   WsStandardsDetectRpc,

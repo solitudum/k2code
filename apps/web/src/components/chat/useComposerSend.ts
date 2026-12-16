@@ -1256,7 +1256,7 @@ export function useComposerSend(input: ComposerSendInput) {
         promptRef.current = "";
         composerRef.current?.resetCursorState();
       }
-      const sendGroup = draftSendGroup(draftThread?.group, environmentId);
+      const sendGroup = await draftSendGroup(draftThread?.group, environmentId);
       const draftTeam = appAtomRegistry.get(draftTeamAtom(routeThreadKey));
       const checkoutPullRequestUrl = checkoutPullRequestUrlToLink(
         draftId === null ? null : useComposerDraftStore.getState().getDraftSession(draftId),
@@ -1983,7 +1983,7 @@ export function useComposerSend(input: ComposerSendInput) {
     let backgroundDraftOpened = false;
     let turnStartSucceeded = false;
     if (failure === null && turnAttachmentsResult._tag === "Success") {
-      const sendGroup = draftSendGroup(draftThread?.group, environmentId);
+      const sendGroup = await draftSendGroup(draftThread?.group, environmentId);
       const draftTeam = isLocalDraftThread
         ? appAtomRegistry.get(draftTeamAtom(routeThreadKey))
         : [];

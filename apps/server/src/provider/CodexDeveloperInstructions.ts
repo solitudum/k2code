@@ -8,7 +8,7 @@ import {
   t3CodeOrchestrationSections,
 } from "@t3tools/provider-core/server/orchestrationInstructions";
 
-/** Codex silently truncates additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
+/** Older Codex versions silently truncate additionalContext values over 1,000 tokens, counted as UTF-8 bytes / 4. */
 export const CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES = 4_000;
 
 export interface T3CodeToolAvailability {
@@ -33,6 +33,30 @@ const toolInstructions = (tools: T3CodeToolAvailability): string =>
 
 export function codexStandardsContext(block: string | undefined) {
   return block ? { t3_code_standards: { kind: "application" as const, value: block } } : undefined;
+}
+
+export function codexGroupContext(block: string | undefined) {
+  if (!block) return undefined;
+  const entries: Record<string, V2TurnStartParams__AdditionalContextEntry> = {};
+  let index = 0;
+  let chunk = "";
+  let bytes = 0;
+  const flush = () => {
+    entries[`t3_code_group_${String(++index).padStart(2, "0")}`] = {
+      kind: "application",
+      value: chunk,
+    };
+    chunk = "";
+    bytes = 0;
+  };
+  for (const character of block) {
+    const size = Buffer.byteLength(character);
+    if (bytes + size > 3_600) flush();
+    chunk += character;
+    bytes += size;
+  }
+  flush();
+  return entries;
 }
 
 export interface CodexRuntimeInfo {

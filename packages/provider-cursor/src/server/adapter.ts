@@ -64,7 +64,10 @@ import {
 } from "./skills.ts";
 import { cursorWorkspaceMcpServers } from "./workspaceMcpServers.ts";
 import { t3OrchestrationPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  sessionInstructions,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -2794,7 +2797,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             const deliveredRuntime =
               input.status === "completed" &&
               !input.context.compactionMarker &&
-              input.context.standardsDigest === input.context.input.runtimePolicy.standards?.digest
+              input.context.standardsDigest ===
+                sessionInstructions(input.context.input.runtimePolicy)?.digest
                 ? input.context.runtimeInstructions
                 : undefined;
             yield* Ref.update(told, (current) =>
@@ -3067,7 +3071,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           // Resend only on a new/compacted/rewound conversation or when the instructions change.
           const sendRuntimeInstructions =
             delivered.runtime !== runtimeInstructions &&
-            !(turnInput.runtimePolicy.standards && userText.trimStart().startsWith("/"));
+            !(sessionInstructions(turnInput.runtimePolicy) && userText.trimStart().startsWith("/"));
           const text = sendRuntimeInstructions
             ? userText.length === 0
               ? runtimeInstructions
@@ -3269,7 +3273,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             // A resume sends no new instructions, and a native one still continues the stopped request.
             const sentRuntime = resume === undefined && runtimeInstructions !== undefined;
             const standardsDigest = sentRuntime
-              ? turnInput.runtimePolicy.standards?.digest
+              ? sessionInstructions(turnInput.runtimePolicy)?.digest
               : delivered.standardsDigest;
             const standardsInvalidated =
               compacted || (!sentRuntime && delivered.standardsInvalidated);
@@ -3346,7 +3350,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               updatedAt: startedAt,
             });
             if (
-              (turnInput.runtimePolicy.standards || delivered.standardsDigest) &&
+              (sessionInstructions(turnInput.runtimePolicy) || delivered.standardsDigest) &&
               (resume !== undefined || turnInput.message.text.trimStart().startsWith("/"))
             ) {
               yield* emitNotice(
@@ -3649,20 +3653,19 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 });
               }
               const marker = context.compactionMarker;
+              const instructions = sessionInstructions(turnInput);
               const changed =
-                context.standardsDigest !== turnInput.standards?.digest ||
-                (context.standardsInvalidated && turnInput.standards !== undefined);
+                context.standardsDigest !== instructions?.digest ||
+                (context.standardsInvalidated && instructions !== undefined);
               const block =
-                changed && !text.trimStart().startsWith("/")
-                  ? turnInput.standards?.block
-                  : undefined;
+                changed && !text.trimStart().startsWith("/") ? instructions?.block : undefined;
               const outcome =
                 context.run.steer === undefined
                   ? "revert_to_followup"
                   : yield* context.run.steer(block ? `${text}\n\n${block}` : text);
               if (outcome === "complete_delivered") {
                 if (block && marker === context.compactionMarker) {
-                  context.standardsDigest = turnInput.standards?.digest;
+                  context.standardsDigest = instructions?.digest;
                   context.standardsInvalidated = false;
                   yield* Ref.update(told, (current) =>
                     current?.agent === context.run.agentId

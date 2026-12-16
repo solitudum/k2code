@@ -1,5 +1,7 @@
 import { useGT } from "gt-react";
-import { HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
+import { useCanCreateGroup } from "../../state/groupInstructions";
+import { openThreadGroupDialog } from "../ThreadGroupDialog";
+import { ListPlusIcon, HistoryIcon, SearchIcon, SquarePenIcon, XIcon } from "lucide-react";
 import {
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -51,6 +53,7 @@ export function SidebarThreadHeader({
   onClearSearch,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
+  const canGroup = useCanCreateGroup();
   const history = useSearchQueryHistoryStore();
   const resultsVisible = isSearching && searchResultCount > 0;
   // Shrinking results can remove the active option; never leave aria-activedescendant pointing at it.
@@ -128,6 +131,14 @@ export function SidebarThreadHeader({
       </div>
       <div className="flex shrink-0 items-center">
         {hasProjects ? projectScope : null}
+        {canGroup && (
+          <SidebarHeaderIconButton
+            label={gt`New group`}
+            onClick={() => openThreadGroupDialog({ kind: "add", threads: [] })}
+          >
+            <ListPlusIcon />
+          </SidebarHeaderIconButton>
+        )}
         <SidebarHeaderIconButton
           label={gt`New thread`}
           tooltip={

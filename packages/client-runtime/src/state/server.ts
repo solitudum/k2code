@@ -1716,9 +1716,11 @@ export function createServerEnvironmentAtoms<R, E>(
   );
   /** Whether the environment's Labs → Thread groups setting is on. Off until its config loads. */
   const threadGroupsEnabledAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => get(settingsValueAtom(environmentId))?.threadGroupsEnabled === true).pipe(
-      Atom.withLabel(`environment-data:server:thread-groups-enabled:${environmentId}`),
-    ),
+    Atom.make(
+      (get) =>
+        get(configValueAtom(environmentId))?.environment.capabilities.threadGroups === true &&
+        get(settingsValueAtom(environmentId))?.threadGroupsEnabled === true,
+    ).pipe(Atom.withLabel(`environment-data:server:thread-groups-enabled:${environmentId}`)),
   );
   const usagePricesAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
@@ -2224,6 +2226,14 @@ export function createServerEnvironmentAtoms<R, E>(
         const snapshot = liveWorkflowSnapshot(environmentId);
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
+    }),
+    groupInstructions: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:group-instructions",
+      tag: WS_METHODS.groupInstructionsList,
+    }),
+    setGroupInstructions: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:group-instructions-set",
+      tag: WS_METHODS.groupInstructionsSet,
     }),
     standards: createEnvironmentSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:standards",

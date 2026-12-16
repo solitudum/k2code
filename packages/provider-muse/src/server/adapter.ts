@@ -44,7 +44,10 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { T3_CODE_BROWSER_TOOL_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  sessionInstructions,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import { museModelCapabilities, resolveMuseReasoningEffort } from "./modelCatalog.ts";
 import {
   MuseApproval,
@@ -1514,7 +1517,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           (method === "turn/started" ||
             (method === "turn/completed" && params.terminal === "completed"))
         ) {
-          rememberStandards(turn.input.runtimePolicy.standards?.digest);
+          rememberStandards(sessionInstructions(turn.input.runtimePolicy)?.digest);
           turn.pendingStandardsGeneration = undefined;
         }
         switch (method) {
@@ -2165,7 +2168,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         const continuation =
           turnInput.message.createdBy === "agent" &&
           turnInput.message.creationSource === "provider";
-        const standards = turnInput.runtimePolicy.standards;
+        const standards = sessionInstructions(turnInput.runtimePolicy);
         const adopted = continuation ? wake : undefined;
         const effort = continuation ? undefined : yield* selectionEffort(turnInput.modelSelection);
         const parts = compact || continuation ? [] : yield* prompt(turnInput.message);
@@ -2274,6 +2277,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                         reasoningEffort: effort,
                         runtimePolicy: {
                           ...turnInput.runtimePolicy,
+                          groupInstructions: undefined,
                           standards: needsStandards(standards?.digest) ? standards : undefined,
                         },
                       }) +
@@ -2421,19 +2425,19 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               return yield* protocolError("This Muse turn cannot be steered");
             const parts = yield* prompt(args.message);
             const before = compactions;
-            const changed = needsStandards(args.standards?.digest);
-            if (changed && args.standards)
-              parts.unshift({ type: "text", text: args.standards.block });
+            const instructions = sessionInstructions(args);
+            const changed = needsStandards(instructions?.digest);
+            if (changed && instructions) parts.unshift({ type: "text", text: instructions.block });
             const result = yield* request("turn/steer", {
               expectedTurnId: turn.nativeId,
               input: parts,
             }).pipe(Effect.flatMap((value) => decode(MuseTurnStartResult, value)));
             if (result.turnId !== turn.nativeId)
               return yield* protocolError("Muse steering targeted a different turn");
-            if (changed && !args.standards) yield* warnStandards(turn);
+            if (changed && !instructions) yield* warnStandards(turn);
             else if (before === compactions) {
               turn.pendingStandardsGeneration = undefined;
-              rememberStandards(args.standards?.digest);
+              rememberStandards(instructions?.digest);
             }
           },
           (effect, args) =>
