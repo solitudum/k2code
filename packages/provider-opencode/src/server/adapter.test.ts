@@ -2480,17 +2480,7 @@ describe("OpenCodeAdapterV2", () => {
           yield* awaitTerminal;
           if (end === "sequential") yield* secondResult;
           assert.equal(offers.length, 2, "completed sequential wakes each offer once");
-          yield* harness.startTurn(
-            "",
-            undefined,
-            {
-              ...harness.policy,
-              standards: { block: "Updated rules", digest: "v2" },
-            },
-            false,
-            "wake-two",
-            {},
-          );
+          yield* harness.startTurn("", undefined, undefined, false, "wake-two", {});
           const events = yield* harness.events.pipe(
             Stream.takeUntil((event) => event.type === "turn.terminal"),
             Stream.runCollect,
@@ -2503,15 +2493,6 @@ describe("OpenCodeAdapterV2", () => {
                 event.turnItem.type === "assistant_message" &&
                 event.turnItem.text === "SECOND_WAKE_OK" &&
                 event.turnItem.providerTurnId === terminal?.providerTurnId,
-            ),
-          );
-          assert.isTrue(
-            events.some(
-              (event) =>
-                event.type === "turn_item.updated" &&
-                event.turnItem.type === "system_notice" &&
-                event.turnItem.level === "warning" &&
-                event.turnItem.message.includes("project rules"),
             ),
           );
           assert.equal(promptIds.length, 1, "continuations never submit another prompt");
@@ -3598,7 +3579,6 @@ describe("OpenCodeAdapterV2", () => {
         runId: harness.runId,
         providerThread: harness.providerThread,
         providerTurnId: turn.id,
-        standards: { block: "Updated rules", digest: "v2" },
         message: {
           messageId: MessageId.make("message-opencode-steer-agent"),
           text: "also cover the README",
@@ -3614,11 +3594,7 @@ describe("OpenCodeAdapterV2", () => {
       assert.include(start?.system ?? "", "OpenCode");
       assert.deepEqual(
         { agent: steer?.agent, variant: steer?.variant, system: steer?.system },
-        {
-          agent: start?.agent,
-          variant: start?.variant,
-          system: `${start?.system}\n\nUpdated rules`,
-        },
+        { agent: start?.agent, variant: start?.variant, system: start?.system },
       );
     }).pipe(Effect.provide(Layer.merge(IdAllocator.layer, McpProviderSessions.layer))),
   );

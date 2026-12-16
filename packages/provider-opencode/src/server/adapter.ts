@@ -74,7 +74,7 @@ import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
-import { makeProviderFailure, makeStandardsWarning } from "@t3tools/provider-core/server/failure";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -298,7 +298,7 @@ interface ActiveOpenCodeTurn {
   readonly rootNodeId: ProviderAdapter.ProviderAdapterV2TurnInput["rootNodeId"];
   readonly appThread: OrchestrationV2AppThread;
   readonly modelSelection: ModelSelection;
-  runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
+  readonly runtimePolicy: ProviderAdapter.ProviderAdapterV2RuntimePolicy;
   readonly agentFeedback: AgentFeedbackMode;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly providerThreadId: OrchestrationV2ProviderTurn["providerThreadId"];
@@ -435,7 +435,6 @@ interface OpenCodeThreadState {
   // null: a child resumed after a restart, whose next ordinal is recovered from OpenCode.
   nextChildTurnOrdinal: number | null;
   nextAdmissionGeneration: number;
-  standardsDigest?: string | undefined;
   wake: OpenCodeWake | null;
   readonly lifecyclePermit: Semaphore.Semaphore;
   permission: PermissionRuleset;
@@ -3619,24 +3618,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           };
         });
 
-        const warnStandards = Effect.fn("OpenCode.warnStandards")(function* (
-          turn: ActiveOpenCodeTurn,
-          message: string,
-        ) {
-          yield* emitProviderEvent(
-            makeStandardsWarning({
-              driver: OPENCODE_PROVIDER,
-              threadId: turn.threadId,
-              runId: turn.runId,
-              nodeId: turn.rootNodeId,
-              providerThreadId: turn.providerThreadId,
-              providerTurnId: turn.providerTurnId,
-              ordinal: itemOrdinal(turn, `standards:${turn.providerTurnId}`),
-              startedAt: yield* DateTime.now,
-              message,
-            }),
-          );
-        });
         // OpenCode runs each step with the agent and system prompt of the latest
         // user message, so every prompt in a turn, steers included, repeats them.
         const turnPromptOptions = (turn: ActiveOpenCodeTurn) => {
@@ -3672,7 +3653,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           abortController: AbortController,
           messageText: string,
         ) {
-          const digest = turn.runtimePolicy.standards?.digest;
           const sendIfLive =
             <A>(send: (signal: AbortSignal) => Promise<A>) =>
             async (signal: AbortSignal) => {
@@ -3703,19 +3683,11 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
               )).find((entry) => entry.name === match[1])
             : undefined;
           if (!command) {
-            const result = yield* sdkCall(
+            return yield* sdkCall(
               "session.promptAsync",
               payload,
               sendIfLive((signal) => client.session.promptAsync(payload, { signal })),
-            );
-            if (result !== undefined) state.standardsDigest = digest;
-            return;
-          }
-          if (turn.runtimePolicy.standards || state.standardsDigest) {
-            yield* warnStandards(
-              turn,
-              "OpenCode cannot receive project rules with a native command. K2 Code sends them with the next regular prompt.",
-            );
+            ).pipe(Effect.asVoid);
           }
           const receipt = Deferred.makeUnsafe<void>();
           commandReceipts.set(payload.messageID, receipt);
@@ -4042,16 +4014,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                         lastRunOrdinal: turnInput.runOrdinal,
                       });
                       yield* updateProviderSession("running", null);
-                      if (
-                        continuation &&
-                        wake &&
-                        state.standardsDigest !== turn.runtimePolicy.standards?.digest
-                      ) {
-                        yield* warnStandards(
-                          turn,
-                          "OpenCode already started this continuation. Updated project rules apply on the next regular prompt.",
-                        );
-                      }
                       if (!continuation) {
                         for (const event of wake?.events ?? []) {
                           if (
@@ -4262,7 +4224,6 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                   `OpenCode turn ${steerInput.providerTurnId} is not active`,
                 );
               }
-              turn.runtimePolicy = { ...turn.runtimePolicy, standards: steerInput.standards };
               // A retry of a steer whose earlier attempt may have reached OpenCode stays uncertain.
               if (!turn.admissionPending) turn.admissionUncertain = false;
               turn.admissionGeneration = state.nextAdmissionGeneration++;
