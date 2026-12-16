@@ -1,3 +1,4 @@
+import { copyGroupInstructions } from "../state/groupInstructions";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -71,6 +72,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import {
+  canJoinThreadGroup,
   AuthOrchestrationOperateScope,
   type ContextMenuSource,
   type ScopedThreadRef,
@@ -2439,6 +2441,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       target.group === from ||
       (listed !== "pinned" && listed !== "active") ||
       !reorderableKeys.has(activeKey) ||
+      !canJoinThreadGroup(thread) ||
       !readEnvironmentThreadGroupsEnabled(thread.environmentId)
         ? undefined
         : { from, to };
@@ -2607,6 +2610,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
       }
       if (group) {
+        if (group.to) await copyGroupInstructions(group.to.id, [activeThread.environmentId]);
         await run(
           setThreadGroup({
             environmentId: activeThread.environmentId,
@@ -3901,7 +3905,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
-                            canEdit={canOperateThreads(outline.members)}
+                            dropTarget={
+                              dragState?.targetGroup === outline.group.id &&
+                              dragState.targetSection === outline.section &&
+                              dragState.activeKey !== outline.id
+                            }
+                            canEdit={outline.members.some(
+                              (t) =>
+                                connectedEnvironmentIds.includes(t.environmentId) &&
+                                canOperateThreads([t]),
+                            )}
+                            canDissolve={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}
                             canPin={
                               pinTargets.length > 0 &&
@@ -3966,7 +3980,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               const members = threads.filter(
                                 (t) => t.group?.id === outline.group.id && t.archivedAt === null,
                               );
-                              if (checkThreadOperations(members))
+                              if (kind === "rename" || checkThreadOperations(members))
                                 openThreadGroupDialog({
                                   kind,
                                   group: outline.group,

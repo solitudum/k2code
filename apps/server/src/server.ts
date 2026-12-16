@@ -165,6 +165,7 @@ import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as LayoutCommandApprovals from "./workspace/LayoutCommandApprovals.ts";
 import * as Verification from "./project/VerificationService.ts";
 import * as Detector from "./project/StandardsDetection.ts";
+import * as Groups from "./threadGroup/ThreadGroupInstructions.ts";
 import * as Standards from "./project/ProjectStandardsService.ts";
 import * as StandardsWrites from "./project/ProjectStandardsApprovalWrites.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -835,6 +836,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     Layer.mergeAll(
       layerTaskFolders,
       LayoutCommandApprovalWrites.layer,
+      Groups.layer,
       Standards.layer,
       StandardsWrites.layer,
       Detector.layer.pipe(Layer.provide(Standards.layer), Layer.provide(ProjectStore.layer)),

@@ -69,7 +69,10 @@ import {
 } from "@t3tools/provider-core/server/nativeProtocolLogging";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orchestrationInstructions";
-import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import {
+  buildRuntimeInstructions,
+  sessionInstructions,
+} from "@t3tools/provider-core/server/runtimeInstructions";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 import { readableProviderErrorMessage } from "./providerErrorMessage.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -3672,7 +3675,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
           abortController: AbortController,
           messageText: string,
         ) {
-          const digest = turn.runtimePolicy.standards?.digest;
+          const digest = sessionInstructions(turn.runtimePolicy)?.digest;
           const sendIfLive =
             <A>(send: (signal: AbortSignal) => Promise<A>) =>
             async (signal: AbortSignal) => {
@@ -3711,7 +3714,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
             if (result !== undefined) state.standardsDigest = digest;
             return;
           }
-          if (turn.runtimePolicy.standards || state.standardsDigest) {
+          if (sessionInstructions(turn.runtimePolicy) || state.standardsDigest) {
             yield* warnStandards(
               turn,
               "OpenCode cannot receive project rules with a native command. K2 Code sends them with the next regular prompt.",
@@ -4045,7 +4048,7 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                       if (
                         continuation &&
                         wake &&
-                        state.standardsDigest !== turn.runtimePolicy.standards?.digest
+                        state.standardsDigest !== sessionInstructions(turn.runtimePolicy)?.digest
                       ) {
                         yield* warnStandards(
                           turn,
@@ -4262,7 +4265,11 @@ export const makeOpenCodeAdapterV2 = Effect.fn("makeOpenCodeAdapterV2")(function
                   `OpenCode turn ${steerInput.providerTurnId} is not active`,
                 );
               }
-              turn.runtimePolicy = { ...turn.runtimePolicy, standards: steerInput.standards };
+              turn.runtimePolicy = {
+                ...turn.runtimePolicy,
+                standards: steerInput.standards,
+                groupInstructions: steerInput.groupInstructions,
+              };
               // A retry of a steer whose earlier attempt may have reached OpenCode stays uncertain.
               if (!turn.admissionPending) turn.admissionUncertain = false;
               turn.admissionGeneration = state.nextAdmissionGeneration++;

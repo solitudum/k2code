@@ -336,6 +336,7 @@ export function layerWithRegistry<Error>(
         scenario.name.replace(/[^a-z0-9_-]+/gi, "-"),
       ).pipe(Effect.orDie);
       return {
+        resolveGroupInstructions: () => Effect.undefined,
         resolveStandards: () => Effect.undefined,
         resolve: (input) =>
           Effect.succeed({

@@ -4269,6 +4269,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const runtimePolicy = {
         ...CODEX_TEST_RUNTIME_POLICY,
         standards: { block: "Old rules", digest: "v1" },
+        groupInstructions: { block: "Old prompt" + "例".repeat(1700), digest: "group-v1" },
       };
       const first = codexReplayPreamble({ nativeThreadId, nativeTurnId: "before", prompt: "work" });
       const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
@@ -4278,6 +4279,19 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         modelSelection: CODEX_TEST_MODEL_SELECTION,
         hasT3Mcp: false,
       });
+      const chunks = Object.entries(params.additionalContext ?? {}).filter(([key]) =>
+        key.startsWith("t3_code_group_"),
+      );
+      assert.equal(chunks.length, 2);
+      assert.equal(
+        chunks.map(([, entry]) => entry.value).join(""),
+        runtimePolicy.groupInstructions.block,
+      );
+      assert.isTrue(
+        chunks.every(
+          ([, entry]) => entry.kind === "application" && Buffer.byteLength(entry.value) <= 3600,
+        ),
+      );
       const transcript = makeCodexReplayTranscript({
         scenario: "native-compaction",
         entries: [
@@ -4355,6 +4369,16 @@ describe("CodexAdapterV2 post-settle continuation", () => {
                       },
                     ],
                   },
+                  {
+                    type: "message",
+                    role: "developer",
+                    content: [
+                      {
+                        type: "input_text",
+                        text: "<t3_code_group_01>New prompt</t3_code_group_01>",
+                      },
+                    ],
+                  },
                 ],
               },
             },
@@ -4388,7 +4412,11 @@ describe("CodexAdapterV2 post-settle continuation", () => {
           attemptId: RunAttemptId.make("compact-attempt"),
           text: "/compact",
         }),
-        runtimePolicy: { ...runtimePolicy, standards: { block: "New rules", digest: "v2" } },
+        runtimePolicy: {
+          ...runtimePolicy,
+          standards: { block: "New rules", digest: "v2" },
+          groupInstructions: { block: "New prompt", digest: "group-v2" },
+        },
         runOrdinal: 2,
         providerTurnOrdinal: 2,
       });
@@ -4396,6 +4424,8 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       const injected = JSON.stringify(yield* Deferred.await(restored));
       assert.include(injected, "New rules");
       assert.notInclude(injected, "Old rules");
+      assert.include(injected, "New prompt");
+      assert.notInclude(injected, "Old prompt");
       const items = harness.events.flatMap((event) =>
         event.type === "turn_item.updated" && event.turnItem.type === "compaction"
           ? [event.turnItem]

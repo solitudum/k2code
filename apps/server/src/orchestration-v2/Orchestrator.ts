@@ -38,6 +38,7 @@ import {
   isCompactionCommandMessage,
   isDeliveredProviderTurn,
   isOrchestrationV2WorkActive,
+  canJoinThreadGroup,
   isProviderNativeSubagentThread,
   MessageId,
   type NodeId,
@@ -4444,6 +4445,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // Clients hide groups while the setting is off. A thread one still asks to group starts ungrouped.
     const group =
       command.group !== undefined &&
+      command.sideChatOf === undefined &&
+      command.delegatedFrom === undefined &&
+      command.workflowRun === undefined &&
       (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
         ? command.group
         : undefined;
@@ -4929,6 +4933,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           commandId: command.commandId,
           commandType: command.type,
           cause: "Thread groups is off on this machine. Turn it on in its Settings → Labs.",
+        });
+      }
+      if (command.group && !canJoinThreadGroup(thread)) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Only independent threads can join a group.",
         });
       }
       if (command.expectedGroup !== undefined && !sameGroup(command.expectedGroup)) {

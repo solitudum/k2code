@@ -405,6 +405,7 @@ it.effect.each(storageCases)(
                 layerEvents,
                 McpAppModelContext.layerEmpty,
                 Layer.mock(RuntimePolicy.RuntimePolicyV2)({
+                  resolveGroupInstructions: () => Effect.undefined,
                   resolveStandards: () => Effect.undefined,
                 }),
               ),

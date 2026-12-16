@@ -1,4 +1,5 @@
 import {
+  canJoinThreadGroup,
   isRuntimeModeAbove,
   managedRuntimeModeCeilingMessage,
   ModelSelection,
@@ -18,6 +19,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
+import * as Groups from "../threadGroup/ThreadGroupInstructions.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
@@ -70,6 +72,7 @@ export const RuntimePolicyV2Override = Schema.Struct({
 export type RuntimePolicyV2Override = typeof RuntimePolicyV2Override.Type;
 
 export interface RuntimePolicyV2Shape {
+  readonly resolveGroupInstructions: Groups.ThreadGroupInstructions["Service"]["resolve"];
   readonly resolveStandards: Standards.ProjectStandardsService["Service"]["resolve"];
   readonly resolve: (input: {
     readonly thread: OrchestrationV2AppThread;
@@ -122,6 +125,7 @@ export const layerEnforcingCeiling: Layer.Layer<
     const base = yield* RuntimePolicyV2;
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     return RuntimePolicyV2.of({
+      resolveGroupInstructions: base.resolveGroupInstructions,
       resolveStandards: base.resolveStandards,
       resolve: Effect.fn("RuntimePolicyV2.resolveWithinCeiling")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
@@ -134,6 +138,7 @@ export const layerEnforcingCeiling: Layer.Layer<
 export const layerFromProjectStore: Layer.Layer<
   RuntimePolicyV2,
   never,
+  | Groups.ThreadGroupInstructions
   | Standards.ProjectStandardsService
   | ProjectStore.ProjectStoreV2
   | ProviderInstanceRegistry.ProviderInstanceRegistry
@@ -142,6 +147,7 @@ export const layerFromProjectStore: Layer.Layer<
 > = Layer.effect(
   RuntimePolicyV2,
   Effect.gen(function* () {
+    const groups = yield* Groups.ThreadGroupInstructions;
     const standards = yield* Standards.ProjectStandardsService;
     const projects = yield* ProjectStore.ProjectStoreV2;
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
@@ -150,6 +156,7 @@ export const layerFromProjectStore: Layer.Layer<
     const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
+      resolveGroupInstructions: groups.resolve,
       resolveStandards: standards.resolve,
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
         yield* refuseAboveCeiling(managedPolicy, input.thread);
@@ -196,17 +203,23 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
-        const requirements = yield* standards.resolve(input.thread.projectId).pipe(
-          Effect.mapError(
-            (cause) =>
-              new RuntimePolicyResolveError({
-                projectId: input.thread.projectId,
-                providerInstanceId: input.modelSelection.instanceId,
-                cause,
-              }),
-          ),
-        );
+        const resolveError = (cause: unknown) =>
+          new RuntimePolicyResolveError({
+            projectId: input.thread.projectId,
+            providerInstanceId: input.modelSelection.instanceId,
+            cause,
+          });
+        const requirements = yield* standards
+          .resolve(input.thread.projectId)
+          .pipe(Effect.mapError(resolveError));
+        const groupInstructions = yield* groups
+          .resolve({
+            threadId: input.thread.id,
+            group: canJoinThreadGroup(input.thread) ? input.thread.group : undefined,
+          })
+          .pipe(Effect.mapError(resolveError));
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          ...(groupInstructions ? { groupInstructions } : {}),
           ...(requirements ? { standards: requirements } : {}),
           runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
           interactionMode: input.thread.interactionMode,
@@ -227,6 +240,7 @@ export function layerWithOverride(
     Effect.gen(function* () {
       const base = yield* RuntimePolicyV2;
       return {
+        resolveGroupInstructions: base.resolveGroupInstructions,
         resolveStandards: base.resolveStandards,
         resolve: (input) =>
           base.resolve(input).pipe(

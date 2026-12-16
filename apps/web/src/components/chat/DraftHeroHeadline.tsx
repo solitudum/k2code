@@ -93,9 +93,12 @@ export function DraftHeroHeadline({
     draftId ? (store.getDraftSession(draftId)?.group?.name ?? null) : null,
   );
   // A machine with Thread groups off starts the thread ungrouped, so the draft names no group.
+  const draftServer = environments.find(
+    (entry) => entry.environmentId === activeProjectRef?.environmentId,
+  )?.serverConfig;
   const sendsToGroup =
-    environments.find((entry) => entry.environmentId === activeProjectRef?.environmentId)
-      ?.serverConfig?.settings.threadGroupsEnabled === true;
+    draftServer?.environment.capabilities.threadGroups === true &&
+    draftServer.settings.threadGroupsEnabled;
   const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
   const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();

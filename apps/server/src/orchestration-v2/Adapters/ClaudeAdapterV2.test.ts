@@ -743,6 +743,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
   const options = (input: {
     readonly mcp: boolean;
     readonly standards?: { block: string; digest: string };
+    readonly groupInstructions?: { block: string; digest: string };
     readonly deviceToolsAvailable: boolean;
     readonly browserToolsAvailable?: boolean;
     readonly agentFeedback?: "off" | "on-request" | "auto";
@@ -756,6 +757,7 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
       resume: false,
       cwd: "/workspace",
       standards: input.standards,
+      groupInstructions: input.groupInstructions,
       ...(input.mcp
         ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
         : {}),
@@ -812,7 +814,9 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         ),
       );
     const standards = { block: "Use pnpm", digest: "revision-1" };
-    const noMcp = { mcp: false, deviceToolsAvailable: false, standards };
+    const groupInstructions = { block: "Summarize changes for customers.", digest: "group-1" };
+    const noMcp = { mcp: false, deviceToolsAvailable: false, standards, groupInstructions };
+    assert.include(append(noMcp), groupInstructions.block);
     assert.include(append(noMcp), standards.block);
     assert.deepEqual(await subagentContext(noMcp), [
       {
@@ -6381,6 +6385,143 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         assert.deepEqual(noticesAfterTurn, [1, 1, 1, 2]);
       }).pipe(
         Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect(
+    "refreshes Claude's recorded instructions once per change, including after restart",
+    () =>
+      Effect.gen(function* () {
+        const open = makeWakeHarnessWithOptions({
+          close: Queue.shutdown,
+          freshQueueOnReopen: true,
+        });
+        let harness = yield* open;
+        let providerThread = harness.providerThread;
+        const runTurn = Effect.fnUntraced(function* (
+          ordinal: number,
+          groupInstructions?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["groupInstructions"],
+          text = "Hello",
+        ) {
+          yield* harness.runtime.startTurn(
+            makeClaudeTestTurnInput({
+              threadId: harness.threadId,
+              providerThread,
+              now: yield* DateTime.now,
+              attemptId: RunAttemptId.make(`instructions-${ordinal}`),
+              providerTurnOrdinal: ordinal,
+              text,
+              attachments: [],
+              runtimePolicy: { ...CLAUDE_TEST_RUNTIME_POLICY, groupInstructions },
+            }),
+          );
+          yield* harness.offerAndWait(
+            makeResultFrame({ uuid: `instructions-result-${ordinal}`, result: "Done." }),
+          );
+          yield* Queue.take(harness.terminalReceipts);
+          const content = harness.offeredMessages.at(-1)!.message.content;
+          return typeof content === "string"
+            ? content
+            : content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+        });
+        const group = {
+          block: "<group_instructions>Use Turkish</group_instructions>",
+          digest: "tr",
+        };
+        const edited = {
+          block: "<group_instructions>Use French</group_instructions>",
+          digest: "fr",
+        };
+        const plain = yield* runTurn(1);
+        assert.include(yield* runTurn(2, group), `${group.block}\n${plain}`);
+        assert.equal(yield* runTurn(3, group), plain);
+
+        const persisted = harness.events.findLast(
+          (event) => event.type === "provider_thread.updated",
+        )!;
+        harness = yield* open;
+        providerThread = yield* harness.runtime.resumeThread({
+          providerThread: yield* decodeProviderThreadJson(
+            yield* encodeProviderThreadJson(persisted.providerThread),
+          ),
+        });
+        assert.equal(yield* runTurn(4, group), plain);
+        assert.equal(yield* runTurn(5, edited, "/help"), "/help");
+        const replacement = yield* runTurn(6, edited);
+        assert.include(replacement, "replace");
+        assert.include(replacement, `${edited.block}\n${plain}`);
+        assert.notInclude(replacement, group.block);
+        assert.include(yield* runTurn(7), "no longer apply");
+        assert.equal(yield* runTurn(8), plain);
+      }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            IdAllocator.layer,
+            McpProviderSessions.layer,
+            NodeServices.layer,
+            NodeCrypto.layer,
+          ),
+        ),
+      ),
+  );
+
+  it.effect.each(["fresh", "legacy"])(
+    "updates project standards and group instructions on steers in a %s session",
+    (session) =>
+      Effect.gen(function* () {
+        const harness = yield* makeWakeHarness;
+        const groupInstructions = { block: "Use Turkish", digest: "tr" };
+        const standards = { block: "Use pnpm", digest: "pnpm" };
+        const input = makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("instructions-steer"),
+          nativeThreadHasTurns: session === "legacy",
+          text: "Begin",
+          attachments: [],
+          runtimePolicy: { ...CLAUDE_TEST_RUNTIME_POLICY, groupInstructions },
+        });
+        yield* harness.runtime.startTurn(input);
+        const latest = () => JSON.stringify(harness.offeredMessages.at(-1)!.message.content);
+        assert.equal(latest().includes(groupInstructions.block), session === "legacy");
+        const providerTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+          driver: ClaudeAdapterV2.CLAUDE_PROVIDER,
+          nativeTurnId: `turn:${input.attemptId}`,
+        });
+        const steer = (
+          policy: Pick<
+            ProviderAdapter.ProviderAdapterV2SteerInput,
+            "standards" | "groupInstructions"
+          >,
+        ) =>
+          harness.runtime.steerTurn({
+            ...input,
+            ...policy,
+            providerTurnId,
+            message: {
+              ...input.message,
+              messageId: MessageId.make(`steer-${harness.offeredMessages.length}`),
+            },
+          });
+        yield* steer({ groupInstructions });
+        assert.notInclude(latest(), groupInstructions.block);
+        yield* steer({ groupInstructions, standards });
+        assert.include(latest(), standards.block);
+        assert.include(latest(), groupInstructions.block);
+        yield* steer({ groupInstructions, standards });
+        assert.notInclude(latest(), standards.block);
+        yield* steer({});
+        assert.include(latest(), "no longer apply");
+      }).pipe(
         Effect.provide(
           Layer.mergeAll(
             IdAllocator.layer,

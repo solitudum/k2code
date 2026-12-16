@@ -406,6 +406,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
       providerSessionId: sessionId,
     } as OrchestrationV2ProviderThread;
     const projection = makeProjection({ now, threadId, providerThread, providerTurnId, attemptId });
+    const groupInstructions = { digest: "group-2", block: "Flag changes to the release date." };
     const standards = { digest: "revision-2", block: "Use pnpm" };
     const steered: Array<ProviderAdapter.ProviderAdapterV2SteerInput> = [];
     const runtime = {
@@ -421,6 +422,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
           layerProjectionStore(() =>
             Effect.succeed({
               projectId: projection.thread.projectId,
+              group: { id: "release", name: "Release" },
               providerThread,
               providerTurn: projection.providerTurns[0],
               attempt: projection.attempts[0],
@@ -443,6 +445,12 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
           ),
           layerSessions(sessionId, runtime),
           Layer.mock(RuntimePolicy.RuntimePolicyV2)({
+            resolveGroupInstructions: (input) =>
+              Effect.succeed(
+                input.threadId === threadId && input.group?.id === "release"
+                  ? groupInstructions
+                  : undefined,
+              ),
             resolveStandards: (id) =>
               Effect.succeed(id === projection.thread.projectId ? standards : undefined),
           }),
@@ -476,6 +484,7 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
 
     assert.equal(steered.length, 1);
     assert.deepEqual(steered[0]?.standards, standards);
+    assert.deepEqual(steered[0]?.groupInstructions, groupInstructions);
     assert.equal(
       steered[0]!.message.text,
       '[K2 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nWhat did the app report?',

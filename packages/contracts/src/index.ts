@@ -56,6 +56,7 @@ export * from "./threadTitle.ts";
 export * from "./t3ProjectFile.ts";
 export * from "./editor.ts";
 export * from "./project.ts";
+export * from "./threadGroupInstructions.ts";
 export * from "./standards.ts";
 export * from "./verification.ts";
 export * from "./workspaceFolders.ts";

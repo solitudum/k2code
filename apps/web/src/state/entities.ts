@@ -422,9 +422,9 @@ export function readEnvironmentSupportsAutoSettleOptOut(environmentId: Environme
 
 /** Whether the environment's Labs → Thread groups setting is on. */
 export function readEnvironmentThreadGroupsEnabled(environmentId: EnvironmentId): boolean {
+  const config = appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId);
   return (
-    appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.settings
-      .threadGroupsEnabled === true
+    config?.environment.capabilities.threadGroups === true && config.settings.threadGroupsEnabled
   );
 }
 

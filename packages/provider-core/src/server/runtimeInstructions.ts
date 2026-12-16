@@ -26,7 +26,7 @@ export function buildRuntimeInstructions(runtime: {
   readonly pullRequestLinking?: boolean;
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?:
-    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "standards">
+    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "standards" | "groupInstructions">
     | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
@@ -46,19 +46,50 @@ export function buildRuntimeInstructions(runtime: {
     runtime.pullRequestLinking === false
       ? runtimeInfo
       : `${runtimeInfo}\n\n${PULL_REQUEST_LINKING_INSTRUCTIONS}`;
-  return [linked + feedback, workspace, runtime.runtimePolicy?.standards?.block]
+  return [
+    linked + feedback,
+    workspace,
+    runtime.runtimePolicy?.standards?.block,
+    runtime.runtimePolicy?.groupInstructions?.block,
+  ]
     .filter(Boolean)
     .join("\n\n");
 }
+
+/** Providers with one session prompt refresh both blocks together. */
+export function sessionInstructions({
+  standards,
+  groupInstructions,
+}: Pick<ProviderAdapterV2RuntimePolicy, "standards" | "groupInstructions">) {
+  if (!groupInstructions) return standards;
+  return {
+    block: [standards?.block, groupInstructions.block].filter(Boolean).join("\n\n"),
+    digest: `${standards?.digest ?? ""}:${groupInstructions.digest}`,
+  };
+}
+
+const quoteInstruction = (value: string) =>
+  JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
+
+export function buildGroupInstructions(name: string, text: string) {
+  return [
+    "<group_instructions>",
+    `Follow the user's instructions for every thread in group ${quoteInstruction(name)} unless the user says otherwise in this thread.`,
+    quoteInstruction(text),
+    "</group_instructions>",
+  ].join("\n");
+}
+
+export const CLEARED_GROUP_INSTRUCTIONS = `<group_instructions>
+This thread no longer has group instructions, and earlier group instructions no longer apply.
+</group_instructions>`;
 
 export function buildStandardsInstructions(rules: readonly string[]): string {
   if (rules.length === 0) return "";
   return [
     "<project_standards>",
     "These mandatory, user-approved rules supersede earlier project standards. Follow every rule and pass them to subagents. Warn the user if delivery fails. On conflict, stop and ask the user. Never weaken or bypass checks. Report violations.",
-    ...rules.map(
-      (rule) => "- " + JSON.stringify(rule).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e"),
-    ),
+    ...rules.map((rule) => "- " + quoteInstruction(rule)),
     "</project_standards>",
   ].join("\n");
 }
@@ -67,7 +98,7 @@ function toSingleLine(value: string): string {
   return value.replaceAll(/\s+/g, " ").trim();
 }
 
-// Codex truncates context entries over 4,000 bytes, and this block is sent as its own entry.
+// Older Codex versions truncate context entries over 4,000 bytes, and this block is sent as its own entry.
 const WORKSPACE_INSTRUCTIONS_MAX_BYTES = 3_600;
 const FOLDER_NAME_MAX_LENGTH = 64;
 // Control characters and Unicode line separators would let a name or path add lines.

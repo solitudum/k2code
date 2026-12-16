@@ -75,6 +75,9 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
   maxRuntimeMode: Schema.optional(RuntimeMode),
   workspace: Schema.optional(ProviderAdapterV2RuntimeWorkspace),
   standards: Schema.optional(Schema.Struct({ block: Schema.String, digest: Schema.String })),
+  groupInstructions: Schema.optional(
+    Schema.Struct({ block: Schema.String, digest: Schema.String }),
+  ),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 
@@ -640,6 +643,7 @@ export function resumeTurnInput(
 
 export interface ProviderAdapterV2SteerInput {
   readonly standards?: ProviderAdapterV2RuntimePolicy["standards"];
+  readonly groupInstructions?: ProviderAdapterV2RuntimePolicy["groupInstructions"];
   readonly threadId: ThreadId;
   readonly runId: RunId;
   readonly providerThread: OrchestrationV2ProviderThread;

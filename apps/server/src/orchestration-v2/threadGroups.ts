@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import {
-  isListedThreadLineage,
+  canJoinThreadGroup,
   type OrchestrationV2ThreadShell,
   type ThreadGroup,
 } from "@t3tools/contracts";
@@ -30,8 +30,6 @@ const groupName = (title: string) => {
 export const newGroupFor = (
   thread: Pick<OrchestrationV2ThreadShell, "title" | "lineage" | "delegatedFrom" | "workflowRun">,
 ): ThreadGroup | undefined =>
-  isListedThreadLineage(thread.lineage) &&
-  thread.delegatedFrom == null &&
-  thread.workflowRun == null
+  canJoinThreadGroup(thread)
     ? { id: NodeCrypto.randomUUID(), name: groupName(thread.title) }
     : undefined;

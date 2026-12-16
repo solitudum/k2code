@@ -1,3 +1,5 @@
+import { useCanCreateGroup } from "../state/groupInstructions";
+import { openThreadGroupDialog } from "./ThreadGroupDialog";
 import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
 import { BookOpenIcon, Clock3Icon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -91,6 +93,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  ListPlusIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -596,6 +599,7 @@ function OpenCommandPaletteDialog(props: {
     activeThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
   );
+  const canCreateGroup = useCanCreateGroup();
   const projects = useProjects();
   const referenceThreadRef =
     pathname === "/pull-requests"
@@ -1628,6 +1632,16 @@ function OpenCommandPaletteDialog(props: {
       groups: [{ value: NEW_THREAD_IN_GROUP, label: gt`Projects`, items: projectThreadItems }],
     });
   }
+
+  if (canCreateGroup)
+    actionItems.push({
+      kind: "action",
+      value: "action:new-group",
+      searchTerms: ["new group", "create", "threads"],
+      title: gt`New group…`,
+      icon: <ListPlusIcon className={ITEM_ICON_CLASS} />,
+      run: async () => openThreadGroupDialog({ kind: "add", threads: [] }),
+    });
 
   if (scratchTargetEnvironmentId !== null) {
     actionItems.push({

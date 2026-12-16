@@ -1,10 +1,11 @@
-import { randomUUID } from "../lib/utils";
+import { GroupEditor } from "./sidebar/GroupEditor";
+import { copyGroupInstructions } from "../state/groupInstructions";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
 import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
-import type { ThreadGroup } from "@t3tools/contracts";
+import { canJoinThreadGroup, type ThreadGroup } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { ListTreeIcon } from "lucide-react";
 import { useState } from "react";
@@ -14,7 +15,6 @@ import {
   readEnvironmentThreadGroupsEnabled,
   readThreadShells,
   useThreadShells,
-  useDelegatedUnderParent,
 } from "../state/entities";
 import { threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -25,10 +25,8 @@ import {
   DialogHeader,
   DialogTitle,
   DialogDescription,
-  DialogPanel,
   DialogFooter,
 } from "./ui/dialog";
-import { Input } from "./ui/input";
 import { toastManager } from "./ui/toast";
 
 type Thread = EnvironmentThreadShell;
@@ -62,7 +60,12 @@ export function ungrouped(threads: readonly Thread[]): GroupChange[] {
  * Null when a thread's machine has Thread groups off, so the menu has no group items.
  */
 export function joinableGroups(threads: readonly Thread[]): ThreadGroup[] | null {
-  if (!threads.every((thread) => readEnvironmentThreadGroupsEnabled(thread.environmentId)))
+  if (
+    !threads.every(
+      (thread) =>
+        canJoinThreadGroup(thread) && readEnvironmentThreadGroupsEnabled(thread.environmentId),
+    )
+  )
     return null;
   return [...threadGroups(filterVisibleThreadListThreads(readThreadShells())).values()]
     .map((members) => members[0]!.group!)
@@ -78,7 +81,14 @@ export function useSetThreadGroups() {
   const gt = useGT();
   const m = useMessages();
   const setGroup = useOrchestrationCommand(threadEnvironment.setGroup, { reportFailure: false });
-  return async (changes: readonly GroupChange[]) => {
+  return async (changes: readonly GroupChange[], copy = true) => {
+    const destination = changes[0]?.group;
+    if (copy && destination) {
+      await copyGroupInstructions(
+        destination.id,
+        changes.map(({ thread }) => thread.environmentId),
+      );
+    }
     const results = await Promise.all(
       changes.map(({ thread, group }) =>
         setGroup({
@@ -103,47 +113,30 @@ export function useSetThreadGroups() {
 function ThreadGroupDialog({ request }: { request: Request }) {
   const gt = useGT();
   const shells = useThreadShells();
-  const all = filterVisibleThreadListThreads(shells, {
-    delegatedUnderParent: useDelegatedUnderParent(),
-  });
-  const groups = [...threadGroups(all).values()].map((members) => members[0]!.group!);
-  const [name, setName] = useState(request.kind === "rename" ? request.group.name : "");
   const [busy, setBusy] = useState(false);
   const setGroups = useSetThreadGroups();
-  const removing = request.kind === "dissolve";
-  // Typing an existing name joins that group. Two groups with one name are hard to tell apart.
-  const namedGroup =
-    request.kind === "add"
-      ? groups.find((g) => g.name.toLowerCase() === name.trim().toLowerCase())
-      : undefined;
-
-  const apply = async (target: ThreadGroup | null) => {
+  if (request.kind !== "dissolve") {
+    return (
+      <GroupEditor
+        group={request.kind === "rename" ? request.group : undefined}
+        initialThreads={request.threads}
+        close={close}
+        onApply={(group, targets, copy) =>
+          setGroups(
+            targets.map((thread) => ({ thread, group })),
+            copy,
+          )
+        }
+      />
+    );
+  }
+  const submit = async () => {
+    if (busy) return;
     setBusy(true);
-    // A rename or ungroup covers every member, including threads a filter or the archive hides.
-    const targets =
-      request.kind === "add"
-        ? request.threads
-        : shells.filter((thread) => thread.group?.id === request.group.id);
-    await setGroups(targets.map((thread) => ({ thread, group: target })));
+    await setGroups(ungrouped(shells.filter((t) => t.group?.id === request.group.id)));
     close();
   };
-
-  const title =
-    request.kind === "rename"
-      ? gt`Rename group`
-      : removing
-        ? gt`Ungroup threads`
-        : gt`Add to group`;
-  const submit = () => {
-    if (busy) return;
-    if (removing) return void apply(null);
-    if (!name.trim()) return;
-    void apply(
-      request.kind === "rename"
-        ? { id: request.group.id, name: name.trim() }
-        : (namedGroup ?? { id: randomUUID(), name: name.trim() }),
-    );
-  };
+  const title = gt`Ungroup threads`;
   return (
     <Dialog
       open
@@ -156,7 +149,7 @@ function ThreadGroupDialog({ request }: { request: Request }) {
           className="flex min-h-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault();
-            submit();
+            void submit();
           }}
         >
           <DialogHeader>
@@ -166,58 +159,16 @@ function ThreadGroupDialog({ request }: { request: Request }) {
                 {title}
               </span>
             </DialogTitle>
-            {removing ? (
-              <DialogDescription>
-                <T>Threads stay in their current lists.</T>
-              </DialogDescription>
-            ) : null}
+            <DialogDescription>
+              <T>Threads stay in their current lists.</T>
+            </DialogDescription>
           </DialogHeader>
-          <DialogPanel>
-            {removing ? null : (
-              <Input
-                aria-label={gt`Group name`}
-                autoFocus
-                placeholder={gt`Group name`}
-                value={name}
-                maxLength={80}
-                onChange={(event) => setName(event.target.value)}
-              />
-            )}
-            {request.kind === "add" && groups.length > 0 ? (
-              <div className="mt-3 flex flex-col">
-                {groups
-                  .filter(
-                    (g) =>
-                      request.threads.some((t) => t.group?.id !== g.id) &&
-                      g.name.toLowerCase().includes(name.trim().toLowerCase()),
-                  )
-                  .map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void apply(g)}
-                      className="flex h-9 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-accent"
-                    >
-                      <ListTreeIcon className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{g.name}</span>
-                    </button>
-                  ))}
-              </div>
-            ) : null}
-          </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
               <T>Cancel</T>
             </Button>
-            <Button type="submit" disabled={busy || (!removing && !name.trim())}>
-              {removing
-                ? title
-                : request.kind === "rename"
-                  ? gt`Save`
-                  : namedGroup
-                    ? gt`Add to group`
-                    : gt`Create group`}
+            <Button type="submit" disabled={busy}>
+              {title}
             </Button>
           </DialogFooter>
         </form>

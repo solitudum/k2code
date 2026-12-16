@@ -268,6 +268,7 @@ import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
 import * as Verification from "./project/VerificationService.ts";
 import * as Detector from "./project/StandardsDetection.ts";
+import * as Groups from "./threadGroup/ThreadGroupInstructions.ts";
 import * as Standards from "./project/ProjectStandardsService.ts";
 import * as StandardsWrites from "./project/ProjectStandardsApprovalWrites.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -2170,6 +2171,7 @@ export const layerWsRpc = (
       const taskFolders = yield* TaskFolders.TaskFolders;
       const verification = yield* Verification.VerificationService;
       const detector = yield* Detector.StandardsDetector;
+      const groupInstructions = yield* Groups.ThreadGroupInstructions;
       const standards = yield* Standards.ProjectStandardsService;
       const standardsWrites = yield* StandardsWrites.ProjectStandardsApprovalWrites;
       const layoutCommandApprovalWrites =
@@ -3235,6 +3237,8 @@ export const layerWsRpc = (
             Effect.andThen(crossReview.start(input)),
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
+        [WS_METHODS.groupInstructionsList]: () => groupInstructions.list,
+        [WS_METHODS.groupInstructionsSet]: (input) => groupInstructions.set(input),
         [WS_METHODS.standardsSubscribe]: (input) =>
           input.changes && input.projectId !== null
             ? standards.subscribeChanges(input.projectId)
