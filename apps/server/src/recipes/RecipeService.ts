@@ -184,7 +184,7 @@ const make = Effect.gen(function* () {
   const scheduleChanges = yield* PubSub.sliding<void>(1);
   const returningScheduled = (id: string) => sql`RETURNING EXISTS (
     SELECT 1 FROM scheduled_tasks
-    WHERE recipe_json IS NOT NULL AND json_extract(recipe_json, '$.id') = ${id}
+    WHERE CASE WHEN json_valid(recipe_json) THEN json_extract(recipe_json, '$.id') END = ${id}
   ) AS scheduled`;
   const commit = Effect.fn("RecipeService.commit")(function* (
     write: Statement.Statement<{ scheduled: number }>,
