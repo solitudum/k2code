@@ -37,6 +37,7 @@ import { projectCommandsForAgent } from "../workspace/TaskFolders.ts";
 import * as Repository from "./ProjectStandardsRepository.ts";
 import { storageError } from "./ProjectStandardsRepository.ts";
 import * as Standards from "./ProjectStandardsService.ts";
+import type { PrEvidence } from "./prVerification.ts";
 import * as Runner from "./VerificationRunner.ts";
 import * as Store from "./VerificationStore.ts";
 import type { Job } from "./VerificationStore.ts";
@@ -50,6 +51,16 @@ function requiresChecks(verification: VerificationPolicy | undefined) {
 }
 function failures(job: Job) {
   return job.results.flatMap((r, index) => (r.status === "failed" ? [index] : []));
+}
+function coversCheckout(job: Job, root: string) {
+  const input = job.inputs[0];
+  if (!input) return job.commit !== undefined || job.cwd === root;
+  return (
+    job.inputs.length === 1 &&
+    input.valid &&
+    !input.excludePaths.length &&
+    (job.cwd === root || input.cwd === root)
+  );
 }
 const make = Effect.gen(function* () {
   const outbox = yield* Outbox.EffectOutboxV2;
@@ -555,12 +566,61 @@ const make = Effect.gen(function* () {
         return !requiresChecks((yield* standards.get(projectId)).verification);
     }
   }, Effect.mapError(failure));
+  /** Undefined when the project has no checks, so its PR body stays as written. */
+  const prEvidence = Effect.fn("VerificationService.prEvidence")(function* (
+    projectId: ProjectId,
+    directory: string,
+    head: Effect.Effect<string | undefined>,
+  ) {
+    const state = yield* standards.verificationState(projectId);
+    if (!state.verification?.checks.length) return undefined;
+    const commit = yield* head;
+    const identity = state.identity;
+    const receipt =
+      commit && identity
+        ? yield* Effect.gen(function* () {
+            const cwd = yield* runner.projectDirectory(
+              identity.workspace,
+              yield* fs.realPath(directory),
+            );
+            if (!cwd) return null;
+            const key = { ...(yield* runner.checkout(cwd)), head: commit, digest: identity.digest };
+            const onHead = yield* store.latestForCheckout(key);
+            const job =
+              onHead?.commit === commit ? onHead : yield* store.latestForCheckout(key, "folder");
+            if (
+              !job ||
+              job.projectId !== projectId ||
+              job.cwd !== cwd ||
+              !coversCheckout(job, key.root)
+            )
+              return null;
+            if (job.commit === commit) return job;
+            if (
+              job.revision !== state.revision ||
+              !(yield* runner.matchesTree(key.root, job, commit))
+            )
+              return null;
+            return { ...job, sameTreeAs: commit };
+          }).pipe(Effect.orElseSucceed(() => null))
+        : null;
+    const current = receipt ? yield* standards.verificationState(projectId) : state;
+    const checks = current.verification?.checks;
+    if (!checks?.length) return undefined;
+    return {
+      checks,
+      revision: current.revision,
+      commit,
+      receipt: current.identity?.digest === identity?.digest ? receipt : null,
+    } satisfies PrEvidence;
+  });
   return {
     submit,
     cancel,
     recover,
     fix,
     beforePr,
+    prEvidence,
     requiresChecks: (projectId: ProjectId) =>
       standards.get(projectId).pipe(Effect.map(({ verification }) => requiresChecks(verification))),
     latest,

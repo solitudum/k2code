@@ -43,6 +43,8 @@ K2 Code can reuse the latest completed result across threads when it covers the 
 
 An agent can open a PR during a turn if the clean commit already passed the required checks. Otherwise, run the checks and retry. Keep the same branch checked out during verification. K2 Code pushes the verified commit and confirms the branch at the push URL before opening the PR. If the remote has advanced, reconcile the branch and verify the new commit.
 
+When K2 Code opens a pull request for a project with checks, it adds a **Checks run by K2 Code** table at the top of the description’s **Verification** section, adding that section if needed. The table lists results and durations for the published commit, notes when checks ran on identical content before you committed it, and shows **Not verified** if the content or project standards differ. With advisory checks, the table says how many required checks failed. Your own notes in that section stay below the table. The table isn’t updated if you edit the description later.
+
 **Automatic repairs** are off by default. Choose one or two attempts to let the agent work on failed checks in the same thread. Repairs stop on repeated failures, new work, permission changes or infrastructure errors. Reviewer side chats never start automatic repairs. You can also choose **Fix** on a failed result on web or desktop.
 
 ### Current limits for strict verification

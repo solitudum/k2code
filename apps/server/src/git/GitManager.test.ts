@@ -36,6 +36,7 @@ import type {
 
 import {
   AuthSessionId,
+  CheckpointScopeId,
   DEFAULT_SERVER_SETTINGS,
   EventId,
   GitCommandError,
@@ -52,6 +53,7 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Checkpoints from "../checkpointing/CheckpointStore.ts";
+import { checkpointRefForScopeOrdinal } from "../orchestration-v2/CheckpointService.ts";
 import * as Events from "../orchestration-v2/EventSink.ts";
 import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as Policy from "../policy/ManagedPolicy.ts";
@@ -142,6 +144,7 @@ type FakeProviderCall =
       readonly baseRefName: string;
       readonly headSelector: string;
       readonly title: string;
+      readonly body: string;
       readonly draft: unknown;
       readonly private?: boolean;
     }
@@ -153,6 +156,9 @@ type FakeProviderCall =
     }
   | { readonly operation: "getRepositoryCloneUrls"; readonly repository: string }
   | { readonly operation: "getDefaultBranch" };
+
+const bodies = (calls: ReadonlyArray<FakeProviderCall>) =>
+  calls.flatMap((call) => (call.operation === "createChangeRequest" ? [call.body] : []));
 
 const listed = (calls: ReadonlyArray<FakeProviderCall>) =>
   calls.flatMap((call) => (call.operation === "listChangeRequests" ? [call] : []));
@@ -528,6 +534,7 @@ function createFakeSourceControlProvider(scenario: FakeProviderScenario = {}): {
           baseRefName: input.baseRefName,
           headSelector: input.headSelector,
           title: input.title,
+          body: NodeFS.readFileSync(input.bodyFile, "utf8"),
           draft: "draft" in input ? input.draft : undefined,
           ...(input.private === undefined ? {} : { private: input.private }),
         }),
@@ -793,6 +800,7 @@ function makeManager(input?: {
       ? Layer.mock(Verification.VerificationService)({
           beforePr: input.beforePr,
           requiresChecks: (id) => Effect.succeed(input.strictProjects?.includes(id) ?? false),
+          prEvidence: () => Effect.undefined,
           active: () => false,
         })
       : Layer.empty,
@@ -3464,13 +3472,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       ],
     });
 
-  const stacked = { passing: 103, failing: 31, advisory: 91, unconfigured: 91 };
+  const stacked = { passing: 103, failing: 31, advisory: 92, unconfigured: 91 };
   const layouts = [
     { layout: "plain", ...stacked },
     { layout: "linked", ...stacked },
     { layout: "bare", ...stacked },
-    { layout: "named", passing: 96, failing: 10, advisory: 84, unconfigured: 84 },
-    { layout: "nested", passing: 107, failing: 35, advisory: 95, unconfigured: 95 },
+    { layout: "named", passing: 96, failing: 10, advisory: 85, unconfigured: 84 },
+    { layout: "nested", passing: 107, failing: 35, advisory: 96, unconfigured: 95 },
     { layout: "separate", ...stacked, passing: 31 },
   ] as const;
   const prRepo = Effect.fn("test.prRepo")(function* (
@@ -3505,7 +3513,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
   const prVerification = Effect.gen(function* () {
     const stores = yield* Layer.build(
       Layer.mergeAll(Verification.layer, Writes.layer, Standards.layer).pipe(
-        Layer.provide(
+        Layer.provideMerge(
           Layer.mergeAll(Checkpoints.layer, Events.layer, Policy.layerTest(), Processes.layer),
         ),
         Layer.provide(VcsDriverRegistry.layer),
@@ -3521,11 +3529,12 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       projectId: ProjectId,
       strict: boolean,
       command = "echo ok",
+      phase: "fast" | "expensive" = "expensive",
     ) {
       const check = {
         name: "test",
         command,
-        phase: "expensive",
+        phase,
         required: true,
         cwd: ".",
         timeoutSeconds: 30,
@@ -3583,7 +3592,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         } else {
           yield* request;
           expect(created(providerCalls)).toHaveLength(1);
-          expect(gitCommands).toHaveLength(84);
+          expect(gitCommands).toHaveLength(85);
         }
       }),
   );
@@ -3782,6 +3791,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       yield* request;
       expect(created(providerCalls)).toHaveLength(1);
       expect(gitCommands).toHaveLength(commands);
+      const written =
+        layout === "named"
+          ? "Body"
+          : "## Summary\n- Add stacked git workflow\n\n## Testing\n- Not run";
+      const head = (yield* runGit(linked, ["rev-parse", "--short=7", "HEAD"])).stdout.trim();
+      expect(bodies(providerCalls)).toEqual([
+        mode === "unconfigured"
+          ? written
+          : `${written}\n\n## Verification\n\n### Checks run by K2 Code\n\nCommit \`${head}\`: 1 of 1 required check passed\n\n| Check | Result | Duration |\n|---|---|---:|\n| test | Passed | 0.0s |`,
+      ]);
       const job = yield* verification.latest(threadId);
       if (mode === "unconfigured") return expect(job).toBeNull();
       expect(job).toMatchObject({ status: "verified", completed: 1 });
@@ -3791,6 +3810,103 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         cwd: NodeFS.realpathSync(directory),
       });
     }),
+  );
+
+  const advisoryPr = Effect.gen(function* () {
+    const { cwd, linked, remote } = yield* prRepo();
+    const { stores, configure, verification } = yield* prVerification;
+    const threadId = ThreadId.make("linked-thread");
+    const { manager, providerCalls } = yield* makeManager({
+      stores,
+      providerScenario: { originUrl: remote },
+      seed: registerProject(prThreadProject, cwd).pipe(
+        Effect.andThen(seedWorktreeThread(linked, threadId)),
+      ),
+    });
+    const publish = manager
+      .createPullRequest({
+        cwd: linked,
+        projectId: prThreadProject,
+        title: "Feature",
+        body: "Body",
+      })
+      .pipe(Effect.map(() => bodies(providerCalls)[0]!));
+    return { linked, stores, configure, verification, threadId, publish };
+  });
+
+  it.effect.each(["identical", "deleted file"] as const)(
+    "counts checks on an earlier clean commit only for the same tree (%s)",
+    (scenario) =>
+      Effect.gen(function* () {
+        const { linked, configure, verification, threadId, publish } = yield* advisoryPr;
+        yield* configure(prThreadProject, false);
+        expect(yield* verification.beforePr(prThreadProject, threadId, linked)).toBe(true);
+        expect(yield* verification.latest(threadId)).toMatchObject({ status: "verified" });
+        if (scenario === "deleted file") yield* runGit(linked, ["rm", "README.md"]);
+        yield* runGit(linked, ["commit", "--allow-empty", "-m", "Later"]);
+        const head = (yield* runGit(linked, ["rev-parse", "--short=7", "HEAD"])).stdout.trim();
+        expect(yield* publish).toContain(
+          scenario === "identical"
+            ? `Commit \`${head}\` (same content as a checked turn): 1 of 1 required check passed`
+            : `Commit \`${head}\`: not verified, no checks ran for this commit`,
+        );
+      }),
+  );
+
+  it.effect.each(["identical", "later edit", "excluded path"] as const)(
+    "reports a fast turn check only for the whole published tree (%s)",
+    (scenario) =>
+      Effect.gen(function* () {
+        const { linked, stores, configure, verification, threadId, publish } = yield* advisoryPr;
+        yield* configure(prThreadProject, false, "git grep -q checked -- README.md", "fast");
+        const checkpoints = Context.get(stores, Checkpoints.CheckpointStore);
+        const standards = Context.get(stores, Standards.ProjectStandardsService);
+        const scopeId = CheckpointScopeId.make("root");
+        const baseline = yield* checkpointRefForScopeOrdinal({ scopeId, ordinalWithinScope: 0 });
+        const ref = yield* checkpointRefForScopeOrdinal({ scopeId, ordinalWithinScope: 1 });
+        const excludePaths = scenario === "excluded path" ? ["extra.txt"] : [];
+        yield* checkpoints.captureCheckpoint({
+          cwd: linked,
+          checkpointRef: baseline,
+          excludePaths,
+        });
+        const fs = yield* FileSystem.FileSystem;
+        const extra = NodePath.join(linked, "extra.txt");
+        yield* fs.writeFileString(NodePath.join(linked, "README.md"), "checked\n");
+        yield* fs.writeFileString(extra, "original\n");
+        yield* checkpoints.captureCheckpoint({
+          cwd: linked,
+          checkpointRef: ref,
+          previousCheckpointRef: baseline,
+          excludePaths,
+        });
+        const runId = RunId.make(`run:${threadId}:1`);
+        yield* verification.submit(threadId, "turn", {
+          type: "verification.run",
+          projectId: prThreadProject,
+          runId,
+          messageId: MessageId.make(`message:${threadId}:1`),
+          revision: (yield* standards.get(prThreadProject)).revision,
+          inputs: [{ cwd: linked, baseline, ref, excludePaths, valid: true }],
+        });
+        expect(yield* verification.awaitTurn(prThreadProject, threadId, runId)).toBe(true);
+        expect(yield* verification.latest(threadId)).toMatchObject({ status: "verified" });
+        if (scenario === "later edit") yield* fs.writeFileString(extra, "later\n");
+        if (scenario === "excluded path") yield* fs.remove(extra);
+        yield* runGit(linked, ["add", "-A"]);
+        yield* runGit(linked, ["commit", "-m", "Feature files"]);
+        const head = (yield* runGit(linked, ["rev-parse", "--short=7", "HEAD"])).stdout.trim();
+        const body = yield* publish;
+        if (scenario === "identical") {
+          expect(body).toContain(
+            `Commit \`${head}\` (same content as a checked turn): 1 of 1 required check passed`,
+          );
+          expect(body).toContain("| test | Passed |");
+        } else {
+          expect(body).toContain(`Commit \`${head}\`: not verified`);
+          expect(body).toContain("| test | Not run |");
+        }
+      }),
   );
 
   it.effect("keeps the nested project's policy when a named head resolves to a checkout root", () =>
