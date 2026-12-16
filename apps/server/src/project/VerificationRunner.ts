@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -229,15 +230,18 @@ const make = Effect.gen(function* () {
         continue;
       }
       const cwd = yield* fs.realPath(path.resolve(job.cwd, check.cwd));
-      if (cwd !== job.cwd && !cwd.startsWith(job.cwd + path.sep)) return yield* persist("blocked");
+      if (cwd !== job.cwd && !cwd.startsWith(path.join(job.cwd, path.sep)))
+        return yield* persist("blocked");
       const began = yield* Clock.currentTimeMillis;
       update(index, { ...check, status: "checking" });
       yield* persist("checking");
       const denied = yield* validate(job);
       if (denied) return yield* persist(denied);
       const output = yield* processRunner.run({
-        command: windows ? "cmd.exe" : "/bin/sh",
-        args: windows ? ["/d", "/s", "/c", check.command] : ["-c", check.command],
+        // Node's cmd.exe shell mode preserves embedded quotes with /d /s /c and verbatim arguments.
+        ...(windows
+          ? { command: windowsSystem32Path(host, "cmd.exe"), args: [], shellScript: check.command }
+          : { command: "/bin/sh", args: ["-c", check.command] }),
         cwd,
         env,
         extendEnv: false,
