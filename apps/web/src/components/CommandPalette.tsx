@@ -94,7 +94,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { setTimeTravelThread } from "../diffPanelStore";
+import { setTimeTravelThread, useDiffPanelSessionStore } from "../diffPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -110,7 +110,7 @@ import {
   type ReactNode,
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
@@ -134,7 +134,7 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
-import { canDesignAtom } from "../state/design";
+import { canCompareDesignAtom, canDesignAtom, designComparisonAtom } from "../state/design";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
@@ -891,6 +891,13 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadKey = activeThread
     ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
     : null;
+  const canCompareDesign = useAtomValue(
+    canCompareDesignAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
+  );
+  const comparingTimeTravel = useDiffPanelSessionStore(
+    (state) => state.timeTravelThreadKey === activeThreadKey,
+  );
+  const setComparison = useAtomSet(designComparisonAtom(activeThreadKey ?? ""));
   const previewPanelThreadRef = activeThread
     ? scopeThreadRef(activeThread.environmentId, activeThread.id)
     : activeDraftThread
@@ -1782,6 +1789,19 @@ function OpenCommandPaletteDialog(props: {
         useRightPanelStore.getState().open(threadRef, "design");
       },
     });
+    if (canCompareDesign && !comparingTimeTravel) {
+      actionItems.push({
+        kind: "action",
+        value: "action:compare-design-revisions",
+        searchTerms: ["design", "board", "history", "compare", "restore"],
+        title: gt`Compare design revisions`,
+        icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          setComparison({});
+          useRightPanelStore.getState().open(threadRef, "design");
+        },
+      });
+    }
   }
 
   if (activeThread !== null && canShareActiveThreadWithGuest) {

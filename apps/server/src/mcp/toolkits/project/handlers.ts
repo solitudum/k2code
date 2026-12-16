@@ -7,6 +7,7 @@ import {
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
+  type StandardsError,
   type TaskFolderError,
   type Project as ProjectRecord,
   type ServerProvider,
@@ -27,6 +28,7 @@ import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
 import * as Recipes from "../../../recipes/RecipeService.ts";
+import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as Project from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import { mutateProjectWithClone } from "../../../project/ProjectMutation.ts";
@@ -50,6 +52,7 @@ import {
   resolveInteractionMode,
   resolveRuntimeMode,
 } from "../../delegatedTaskModes.ts";
+import { assertNotLinked } from "../../linkOrigin.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as OrchestrationMcp from "../../OrchestratorMcpService.ts";
@@ -634,7 +637,48 @@ const launchesThread = McpToolAccess.startsThreads(
       : undefined,
 );
 
+const standardsFailure = (error: StandardsError) =>
+  new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
+
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
+  t3_standards: McpToolAccess.either(
+    (input) => input.action === "get",
+    McpToolAccess.readsAsCaller(() =>
+      Effect.gen(function* () {
+        const { caller } = yield* readCaller();
+        if (!caller) return yield* unavailable();
+        const service = yield* Standards.ProjectStandardsService;
+        return yield* service.get(caller.projectId).pipe(Effect.mapError(standardsFailure));
+      }),
+    ),
+    McpToolAccess.actsAsCaller((input) =>
+      Effect.gen(function* () {
+        const context = yield* readCaller();
+        yield* assertNotLinked(context, "propose project standards");
+        const { caller } = context;
+        if (!caller) return yield* unavailable();
+        const { revision, ruleId, value, enabled, rationale } = input;
+        if (!revision || !value || !rationale)
+          return yield* new OrchestratorMcpFailure({
+            code: "invalid_request",
+            message: "Pass revision from get, value and rationale.",
+          });
+        const service = yield* Standards.ProjectStandardsService;
+        const pendingProposalId = yield* service
+          .propose({
+            projectId: caller.projectId,
+            threadId: caller.id,
+            revision,
+            ruleId,
+            value,
+            enabled: enabled ?? true,
+            rationale,
+          })
+          .pipe(Effect.mapError(standardsFailure));
+        return { pendingProposalId };
+      }),
+    ),
+  ),
   t3_thread_launch: McpToolAccess.afterForwarding(
     launchesThread,
     (input, environmentId, launched) =>

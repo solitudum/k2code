@@ -1462,6 +1462,8 @@ describe("AcpAdapterV2", () => {
       const instanceId = ProviderInstanceId.make("acp-test-concurrent-prompts");
       const threadId = ThreadId.make("thread-acp-concurrent-prompts");
       const sessionId = "concurrent-session";
+      const standards = { digest: "v2", block: "Use pnpm" };
+      let compact: Effect.Effect<void>;
       const update = (sessionUpdate: Record<string, unknown>) => ({
         type: "emit_inbound",
         frame: {
@@ -1510,7 +1512,17 @@ describe("AcpAdapterV2", () => {
             update({ sessionUpdate: "session_info_update", title: "before steer" }),
             {
               type: "expect_outbound",
-              frame: { kind: "request", method: "session/prompt", params: "<any>" },
+              frame: {
+                kind: "request",
+                method: "session/prompt",
+                params: {
+                  sessionId,
+                  prompt: [
+                    { type: "text", text: "steer message" },
+                    { type: "text", text: "Use pnpm" },
+                  ],
+                },
+              },
             },
             // In request order this cancelled response settles the original prompt, which
             // the steer already superseded. Mis-paired onto the steer, it would end the
@@ -1556,6 +1568,12 @@ describe("AcpAdapterV2", () => {
           driver: ACP_TEST_DRIVER,
           capabilities: AcpProviderCapabilitiesV2,
           steersWithPrompt: () => true,
+          registerExtensions: ({ markSessionCompacted }) =>
+            Effect.sync(() => {
+              compact = markSessionCompacted(sessionId);
+            }),
+          watchPromptOutcome: (_, turnStart) =>
+            turnStart ? compact.pipe(Effect.as(turnStart)) : Effect.succeed(() => Effect.undefined),
           makeRuntime: makeAcpReplayRuntime({
             transcript,
             statusPath,
@@ -1567,6 +1585,7 @@ describe("AcpAdapterV2", () => {
         },
       });
       const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        standards,
         runtimeMode: "full-access",
         interactionMode: "default",
         cwd: directory,
@@ -1619,6 +1638,7 @@ describe("AcpAdapterV2", () => {
         runId: RunId.make(`run:${threadId}:1`),
         providerThread,
         providerTurnId: running.providerTurn.id,
+        standards,
         message: {
           createdBy: "user",
           creationSource: "web",
@@ -10447,7 +10467,9 @@ describe("AcpAdapterV2", () => {
             }),
           },
         });
+        const standards = { digest: "v1", block: "Run the checks" };
         const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+          standards,
           runtimeMode: "full-access",
           interactionMode: "default",
           cwd: process.cwd(),
@@ -10474,12 +10496,13 @@ describe("AcpAdapterV2", () => {
             driver: ACP_TEST_DRIVER,
             nativeTurnId: acpScopedNativeId(instanceId, `${sessionId}:turn:${ordinal}`),
           });
-        const steer = (ordinal: number, text: string, note: string) =>
+        const steer = (ordinal: number, text: string, note: string, rules = true) =>
           runtime.steerTurn({
             threadId,
             runId: RunId.make(`run:${threadId}:${ordinal}`),
             providerThread,
             providerTurnId: providerTurnIdFor(ordinal),
+            standards: rules ? standards : undefined,
             message: {
               createdBy: "user",
               creationSource: "web",
@@ -10591,6 +10614,13 @@ describe("AcpAdapterV2", () => {
         yield* Deferred.await(turn3.started);
         assert.include(prompts.at(-1) ?? "", tag("Note C"));
 
+        const compact = (compactionId: string) =>
+          sessionUpdateHandler!({
+            sessionId,
+            update: { sessionUpdate: "compaction_update", compactionId, status: "completed" },
+          });
+        yield* compact("compact");
+        yield* steer(3, "After removing rules", "Note C", false);
         const injectedSteerSent = yield* Deferred.make<void>();
         steerOutcomes.push({
           _tag: "waitId",
@@ -10599,6 +10629,7 @@ describe("AcpAdapterV2", () => {
         });
         const injectedSteerFiber = yield* Effect.forkScoped(steer(3, "Injected steer", "Note D"));
         yield* Deferred.await(injectedSteerSent);
+        yield* compact("compact-again");
         yield* sessionUpdateHandler!({
           sessionId,
           update: {
@@ -10608,11 +10639,24 @@ describe("AcpAdapterV2", () => {
         });
         yield* Fiber.join(injectedSteerFiber);
         assert.include(steeredTexts.at(-1) ?? "", tag("Note D"));
+        assert.include(steeredTexts.at(-1) ?? "", standards.block);
+        yield* steer(3, "After late injection", "Note D");
+        assert.include(steeredTexts.at(-1) ?? "", standards.block);
+        yield* steer(3, "Already delivered", "Note D");
+        assert.equal(steeredTexts.at(-1), "Already delivered");
         yield* Deferred.succeed(turn3.gate, { stopReason: "end_turn" });
-        yield* runtime.events.pipe(
+        const notices = yield* runtime.events.pipe(
           Stream.takeUntil((event) => event.type === "turn.terminal"),
-          Stream.runDrain,
+          Stream.filter(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "system_notice" &&
+              event.turnItem.level === "warning" &&
+              event.turnItem.message.includes("project rules"),
+          ),
+          Stream.runCollect,
         );
+        assert.lengthOf(notices, 1);
 
         // Turn 4 sees Note D already delivered.
         yield* runtime.startTurn({

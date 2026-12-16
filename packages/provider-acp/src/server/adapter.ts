@@ -2055,6 +2055,8 @@ interface PendingPromptSteer {
 }
 
 interface ActiveAcpTurn {
+  standardsDigest: string | undefined;
+  standardsInvalidated: boolean;
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly nativeThreadId: string;
@@ -3085,7 +3087,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           ProviderAdapter.ProviderAdapterV2RuntimePolicy["runtimeMode"] | null
         >(null);
         const promptInstructionStates = yield* Ref.make(new Map<string, T3AcpInstructionState>());
-        const promptRuntimeInstructions = yield* Ref.make(new Map<string, string>());
+        const promptRuntimeInstructions = yield* Ref.make(
+          new Map<string, { text: string | undefined; digest: string | undefined }>(),
+        );
         const deliveredAppContext = yield* Ref.make(new Map<string, ReadonlyMap<string, string>>());
         // Unique markers keep delayed prompt completions from clearing later compactions.
         const compactionMarkers = yield* Ref.make(new Map<string, symbol>());
@@ -3109,16 +3113,25 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* Ref.update(compactionMarkers, (current) =>
             new Map(current).set(sessionId, Symbol()),
           );
+          const currentTurn = yield* Ref.get(activeTurn);
+          const turn = currentTurn?.nativeThreadId === sessionId ? currentTurn : undefined;
+          yield* Ref.update(promptRuntimeInstructions, (current) => {
+            if (!turn && !current.has(sessionId)) return current;
+            return new Map(current).set(sessionId, {
+              text: undefined,
+              digest: turn ? turn.standardsDigest : current.get(sessionId)?.digest,
+            });
+          });
           yield* Ref.update(deliveredAppContext, (current) => {
             if (!current.has(sessionId)) return current;
             const updated = new Map(current);
             updated.delete(sessionId);
             return updated;
           });
-          const currentTurn = yield* Ref.get(activeTurn);
-          if (currentTurn !== null && currentTurn.nativeThreadId === sessionId) {
-            currentTurn.appContextOffered = undefined;
-            currentTurn.appContextCommittedSequence.clear();
+          if (turn) {
+            turn.standardsInvalidated = true;
+            turn.appContextOffered = undefined;
+            turn.appContextCommittedSequence.clear();
           }
         });
         const advertisedCommandNames = yield* SubscriptionRef.make(
@@ -11221,7 +11234,8 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           const sendRuntimeInstructions =
             !isNativeSlashCommand &&
             (compactionMarker !== undefined ||
-              (yield* Ref.get(promptRuntimeInstructions)).get(sessionId) !== runtimeInstructions);
+              (yield* Ref.get(promptRuntimeInstructions)).get(sessionId)?.text !==
+                runtimeInstructions);
           const promptText = flavor.buildAttachmentPrompt ? trimMessageText(text) : text;
           const prompt: Array<EffectAcpSchema.ContentBlock> =
             promptText.length > 0 ? [{ type: "text", text: promptText }] : [];
@@ -11377,10 +11391,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                       return updated;
                     });
                     yield* Ref.update(promptRuntimeInstructions, (current) => {
-                      if (promptParts?.runtimeInstructions === undefined) return current;
-                      const updated = new Map(current);
-                      updated.set(context.nativeThreadId, promptParts.runtimeInstructions);
-                      return updated;
+                      if (
+                        promptParts?.runtimeInstructions === undefined ||
+                        context.standardsInvalidated ||
+                        context.standardsDigest !== context.input.runtimePolicy.standards?.digest
+                      )
+                        return current;
+                      return new Map(current).set(context.nativeThreadId, {
+                        text: promptParts.runtimeInstructions,
+                        digest: context.standardsDigest,
+                      });
                     });
                     if (
                       !context.interrupted &&
@@ -11771,6 +11791,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             }
             const context: ActiveAcpTurn = {
               input: turnInput,
+              standardsDigest:
+                promptParts?.runtimeInstructions === undefined
+                  ? (yield* Ref.get(promptRuntimeInstructions)).get(requestedSessionId)?.digest
+                  : turnInput.runtimePolicy.standards?.digest,
+              standardsInvalidated:
+                promptParts?.runtimeInstructions === undefined &&
+                (yield* Ref.get(compactionMarkers)).has(requestedSessionId),
               providerTurnId,
               nativeThreadId: requestedSessionId,
               nativeTurnId,
@@ -11918,6 +11945,16 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               updatedAt: startedAt,
             });
             yield* emitSkippedMcpServersNotice(context);
+            if (
+              (turnInput.runtimePolicy.standards || context.standardsDigest) &&
+              (isContinuationTurn || turnInput.message.text.trimStart().startsWith("/"))
+            ) {
+              yield* emitNotice(context, {
+                severity: "warning",
+                title:
+                  "This native command or continuation cannot receive new project rules. K2 Code sends them with the next regular prompt.",
+              });
+            }
             if (followsAgentWorkState)
               yield* runtimeCallbackPermit.withPermit(syncNativeChildren(context));
             if (
@@ -12090,6 +12127,37 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           return yield* runtimeTransitionPermit.withPermit(startTurnUnlocked(turnInput));
         });
 
+        const rememberSteerStandards = Effect.fn("AcpAdapterV2.rememberSteerStandards")(function* (
+          context: ActiveAcpTurn,
+          { digest, marker }: { digest: string; marker: symbol | undefined },
+        ) {
+          if ((yield* Ref.get(compactionMarkers)).get(context.nativeThreadId) !== marker) return;
+          context.standardsDigest = digest;
+          context.standardsInvalidated = false;
+          yield* Ref.update(promptRuntimeInstructions, (current) =>
+            new Map(current).set(context.nativeThreadId, { text: undefined, digest }),
+          );
+        });
+        const steerStandards = Effect.fn("AcpAdapterV2.steerStandards")(function* (
+          context: ActiveAcpTurn,
+          input: ProviderAdapter.ProviderAdapterV2SteerInput,
+        ) {
+          if (
+            context.standardsDigest === input.standards?.digest &&
+            !(context.standardsInvalidated && input.standards)
+          )
+            return;
+          if (input.standards && !input.message.text.trimStart().startsWith("/"))
+            return {
+              ...input.standards,
+              marker: (yield* Ref.get(compactionMarkers)).get(context.nativeThreadId),
+            };
+          yield* emitNotice(context, {
+            severity: "warning",
+            title:
+              "This steer cannot update project rules. K2 Code sends updates with the next regular prompt.",
+          });
+        });
         const steerWithPrompt = Effect.fn("AcpAdapterV2.steerWithPrompt")(function* (
           turnInput: ProviderAdapter.ProviderAdapterV2SteerInput,
           trackSteer = true,
@@ -12132,7 +12200,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               const steered = yield* runRuntimeCallbackAtGeneration(
                 generation,
                 Effect.gen(function* () {
-                  if (context.finalized || context.interrupted) return false;
+                  if (context.finalized || context.interrupted) return undefined;
+                  const standards = trackSteer
+                    ? yield* steerStandards(context, turnInput)
+                    : undefined;
                   const compactionMarker = (yield* Ref.get(compactionMarkers)).get(
                     context.nativeThreadId,
                   );
@@ -12170,6 +12241,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     { type: "text", text },
                     ...attachmentBlocks,
                   ];
+                  if (standards) steerPrompt.push({ type: "text", text: standards.block });
                   // The steer prompt carries the turn on, also past a prompt that already settled.
                   context.turnOutcomeCheck ??= checkPromptOutcome;
                   const released = context.foregroundIdle;
@@ -12344,10 +12416,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     },
                   ).pipe(Effect.forkIn(sessionScope));
                   yield* Deferred.succeed(released, undefined);
-                  return true;
+                  return { standards };
                 }),
               );
-              if (!Option.contains(steered, true)) return undefined;
+              if (Option.isNone(steered) || !steered.value) return undefined;
+              const { standards } = steered.value;
               const promptDispatched = context.promptDispatched;
               // The provider prompt lives on if its caller stops waiting for dispatch.
               return yield* Effect.raceFirst(
@@ -12356,6 +12429,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               ).pipe(
                 Effect.tap((accepted) =>
                   Effect.gen(function* () {
+                    if (accepted && standards) yield* rememberSteerStandards(context, standards);
                     if (accepted) yield* Deferred.succeed(promptDispatched, undefined);
                     if (pendingSteer === undefined) return;
                     const steer = pendingSteer;
@@ -12737,10 +12811,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     : appContextEntries.map(formatAcpAppContextEntry).join("\n");
               const appContextSequence =
                 appContextEntries.length === 0 ? 0 : ++context.appContextSequence;
+              const standards = yield* steerStandards(context, turnInput);
               const steerId = yield* steering.send(
                 runtime,
                 context.nativeThreadId,
-                steerText,
+                standards ? `${steerText}\n\n${standards.block}` : steerText,
                 images,
               );
               let steerConfirmed = true;
@@ -12763,6 +12838,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 // A steer still unread at the bound may yet be dropped, so its notes stay unsent.
                 steerConfirmed = yield* Deferred.isDone(injected);
               }
+              if (steerConfirmed && standards) yield* rememberSteerStandards(context, standards);
               if (
                 steerConfirmed &&
                 appContextEntries.length > 0 &&

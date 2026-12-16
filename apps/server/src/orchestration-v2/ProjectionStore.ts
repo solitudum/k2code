@@ -407,6 +407,7 @@ export interface ProjectionCheckpointRollbackContext {
 }
 
 export interface ProjectionProviderControlContext {
+  readonly projectId: ProjectId;
   readonly providerThread: OrchestrationV2ThreadProjection["providerThreads"][number] | undefined;
   readonly providerTurn: OrchestrationV2ProviderTurn | undefined;
   readonly attempt: OrchestrationV2ThreadProjection["attempts"][number] | undefined;
@@ -944,7 +945,7 @@ export interface ProjectionStoreV2Shape {
   readonly getRunningTurnContext: (
     threadId: ThreadId,
   ) => Effect.Effect<
-    Pick<ProjectionProviderControlContext, "run" | "providerThread" | "providerTurn">,
+    Pick<ProjectionProviderControlContext, "projectId" | "run" | "providerThread" | "providerTurn">,
     ProjectionStoreV2Error
   >;
   readonly getThreadProviderContext: (
@@ -7325,10 +7326,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     const requireThread = Effect.fn("ProjectionStore.requireThread")(function* (
       threadId: ThreadId,
     ) {
-      const rows = yield* sql<{ readonly thread_id: string }>`
-        SELECT thread_id FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId} LIMIT 1
+      const rows = yield* sql<{ readonly project_id: ProjectId }>`
+        SELECT project_id FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId} LIMIT 1
       `;
       if (rows.length === 0) return yield* new ProjectionStoreThreadNotFoundError({ threadId });
+      return rows[0]!.project_id;
     });
     const controlReadError = (threadId: ThreadId) => (cause: unknown) =>
       isProjectionStoreThreadNotFoundError(cause)
@@ -7464,7 +7466,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       sql
         .withTransaction(
           Effect.gen(function* () {
-            yield* requireThread(threadId);
+            const projectId = yield* requireThread(threadId);
             const [threadRows, turnRows, attemptRows, messageRows] = yield* Effect.all([
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads
             WHERE provider_thread_id = ${target.providerThreadId} AND (
@@ -7507,7 +7509,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ORDER BY ordinal ASC LIMIT 1`;
               if (rows[0] !== undefined) run = yield* decodeRunPayload(rows[0].payload_json);
             }
-            return { providerThread, providerTurn, attempt, message, run };
+            return { projectId, providerThread, providerTurn, attempt, message, run };
           }),
         )
         .pipe(Effect.mapError(controlReadError(threadId)));
@@ -7516,14 +7518,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       sql
         .withTransaction(
           Effect.gen(function* () {
-            yield* requireThread(threadId);
+            const projectId = yield* requireThread(threadId);
             const rows =
               yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_runs
           WHERE thread_id = ${threadId} AND status = 'running' ORDER BY ordinal ASC LIMIT 1`;
             const run =
               rows[0] === undefined ? undefined : yield* decodeRunPayload(rows[0].payload_json);
             if (run === undefined)
-              return { run, providerThread: undefined, providerTurn: undefined };
+              return { projectId, run, providerThread: undefined, providerTurn: undefined };
             const threadRows =
               yield* sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_provider_threads WHERE provider_thread_id = ${run.providerThreadId}`;
             const turnRows =
@@ -7533,6 +7535,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             AND node_id = ${run.rootNodeId}
             AND status = 'running'`;
             return {
+              projectId,
               run,
               providerThread:
                 threadRows[0] === undefined

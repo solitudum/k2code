@@ -18,6 +18,12 @@ describe("t3code/no-layout-command-approval-writes", () => {
   );
 
   rule.invalid(
+    "keeps project standards approvals out of the proposal service",
+    `import { ProjectStandardsApprovalWrites } from "./ProjectStandardsApprovalWrites.ts";
+     export const writes = ProjectStandardsApprovalWrites;`,
+  );
+
+  rule.invalid(
     "reports a type-only import, which would still name the service to yield",
     `import type { LayoutCommandApprovalWrites } from "./LayoutCommandApprovalWrites.ts";
      export type Writes = LayoutCommandApprovalWrites;`,
