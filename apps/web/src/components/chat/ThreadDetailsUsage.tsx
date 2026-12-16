@@ -347,10 +347,10 @@ function LimitRow({
   const details = [
     accountLabel || null,
     pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+      ? `${m(PACE_LABEL[pace])}, ${gt`${{ timeLeft }}% of the window left`}`
       : null,
     window.resetsAt && resetsAt > now
-      ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
+      ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} (${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }})`
       : null,
   ].filter((detail) => detail !== null);
   return (
@@ -404,8 +404,8 @@ function PoolRow({ window, now }: { readonly window: LimitPoolWindow; readonly n
     window.pace ? m(PACE_LABEL[window.pace]) : null,
     next && reset
       ? accounts > 1
-        ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
-        : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
+        ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} (${{ time: reset.time }})`
+        : gt`Resets in ${{ duration: reset.duration }} (${{ time: reset.time }})`
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
   ].filter((detail) => detail !== null);

@@ -29,7 +29,7 @@ import { createOverrideRateTable, lookupRate, priceUsage, type RateTable } from 
 const PAGE_SIZE = 500;
 const MAX_NODES = 1_024;
 const MAX_TURNS = 20_000;
-const MAX_TOOL_GROUPS = 65_536;
+const MAX_TOOL_GROUPS = 131_072;
 
 const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(TurnTokenUsage));
