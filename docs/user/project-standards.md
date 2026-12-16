@@ -10,6 +10,6 @@ Ask an agent to propose a rule. Open **Review** in the thread or choose the proj
 
 ## What agents receive
 
-K2 Code sends enabled rules to every agent it starts for the project, including reviewers and scheduled work. Changes apply on the next prompt. Native commands, work already in progress and subagents managed directly by a provider may miss updates. Start a new thread if the earlier rules still appear in conversation history.
+K2 Code sends enabled rules to every agent it starts for the project, including reviewers and scheduled work. Changes apply on the next prompt. If you change a rule while OpenCode is working, it takes effect with your next message after the turn ends. Native commands, work already in progress and subagents managed directly by a provider may miss updates. Start a new thread if the earlier rules still appear in conversation history.
 
 A model can miss an instruction. Project standards do not run checks or block changes. Deterministic checks belong to the verification gate, which is not available yet.

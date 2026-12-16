@@ -44,6 +44,7 @@ import { TestClock } from "effect/testing";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
@@ -187,13 +188,6 @@ const noOpenRequests: ReadonlyArray<ProviderReplayEntry> = [
   replyData("session.form.list", []),
 ];
 
-const putInstructions = out("session.instructions.entry.put", {
-  sessionID: SESSION,
-  key: "t3-code",
-  value: "<any>",
-});
-const instructionsWritten = [putInstructions, reply("session.instructions.entry.put", null)];
-
 const withInstructions = (
   entries: ReadonlyArray<ProviderReplayEntry>,
 ): ReadonlyArray<ProviderReplayEntry> => {
@@ -224,7 +218,16 @@ const withInstructions = (
   const at = after < 0 ? first : after + 1;
   return first < 0
     ? entries
-    : [...entries.slice(0, at), ...instructionsWritten, ...entries.slice(at)];
+    : [
+        ...entries.slice(0, at),
+        out("session.instructions.entry.put", {
+          sessionID: SESSION,
+          key: "t3-code",
+          value: "<any>",
+        }),
+        reply("session.instructions.entry.put", null),
+        ...entries.slice(at),
+      ];
 };
 
 const openCode2ReplayRuntimeWithInstructions = (
@@ -1427,7 +1430,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           permissions: [...supervisedRules.slice(0, 3), ...mcpRules],
         }),
         reply("session.update", null),
-        ...instructionsWritten,
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.succeeded", { sessionID: SESSION }),
@@ -1982,7 +1984,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         [
           ...stopTimedOut,
           event("session.execution.succeeded", { sessionID: SESSION }, "late-end"),
-          ...instructionsWritten,
           out("session.prompt", { sessionID: SESSION, text: "<any>" }),
           promptAccepted,
           event("session.execution.started", { sessionID: SESSION }),
@@ -2364,7 +2365,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                   }),
                 ]
               : []),
-            ...instructionsWritten,
             out("session.prompt", "<any>"),
             replyData("session.prompt", {
               id: steerId,
@@ -3571,24 +3571,292 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  const steerId = `msg_t3_steer_${SESSION}:message:opencode2-adapter:steer`;
-  const standards = { digest: "v2", block: "Use pnpm" };
-  const steerWithRules = (thread: OrchestrationV2ProviderThread, id: ProviderTurnId) => ({
-    ...turnInput(thread),
-    providerTurnId: id,
-    standards,
-    message: {
-      ...turnInput(thread).message,
-      messageId: MessageId.make("message:opencode2-adapter:steer"),
-      text: "Continue",
-    },
-  });
-  const steerPrompt = out("session.prompt", {
-    sessionID: SESSION,
-    id: steerId,
-    text: "Continue",
-    delivery: "steer",
-  });
+  const rulesA = { block: "Use pnpm", digest: "A" };
+  const rulesB = { block: "Use npm", digest: "B" };
+  const writeInstructions = (
+    standards: ProviderAdapter.ProviderAdapterV2RuntimePolicy["standards"],
+    response: unknown = null,
+  ) => [
+    out("session.instructions.entry.put", {
+      sessionID: SESSION,
+      key: "t3-code",
+      value: buildRuntimeInstructions({
+        harness: "OpenCode",
+        model: bigPickle.model,
+        runtimePolicy: { ...policy(), standards },
+      }),
+    }),
+    reply("session.instructions.entry.put", response),
+  ];
+  const regularPrompt = [
+    out("session.prompt", { sessionID: SESSION, text: "hi" }),
+    promptAccepted,
+    event("session.execution.started", { sessionID: SESSION }),
+  ];
+  const promptEnded = event("session.execution.succeeded", { sessionID: SESSION });
+  const eventsThroughTerminal = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
+    runtime.events.pipe(
+      Stream.takeUntil((event) => event.type === "turn.terminal"),
+      Stream.runCollect,
+    );
+  const ruleWarnings = (events: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+    events.flatMap((event) =>
+      event.type === "turn_item.updated" &&
+      event.turnItem.type === "system_notice" &&
+      event.turnItem.level === "warning" &&
+      event.turnItem.message.includes("next message")
+        ? [event.turnItem.providerTurnId]
+        : [],
+    );
+
+  it.effect("writes project rules at prompt start only when they change, including removal", () =>
+    Effect.gen(function* () {
+      const prompts = [...regularPrompt, promptEnded];
+      const runtime = yield* openCode2ReplayRuntime([
+        ...opening,
+        out("session.get", { sessionID: SESSION }),
+        replyData("session.get", sessionInfo()),
+        ...noOpenRequests,
+        ...writeInstructions(undefined),
+        ...prompts,
+        ...prompts,
+        ...writeInstructions(rulesA),
+        ...prompts,
+        ...writeInstructions(rulesB),
+        ...regularPrompt,
+        event("session.compaction.started", { sessionID: SESSION, reason: "auto", recent: "" }),
+        event("session.compaction.ended", {
+          sessionID: SESSION,
+          reason: "auto",
+          recent: "",
+          text: "Summary",
+        }),
+        promptEnded,
+        ...prompts,
+        ...writeInstructions(undefined),
+        ...prompts,
+      ]);
+      const thread = yield* runtime.resumeThread({
+        providerThread: providerThread(yield* DateTime.now),
+        threadId,
+        modelSelection: bigPickle,
+        runtimePolicy: policy(),
+      });
+      for (const [index, standards] of [
+        undefined,
+        undefined,
+        rulesA,
+        rulesB,
+        rulesB,
+        undefined,
+      ].entries()) {
+        yield* runtime.startTurn({
+          ...turnInput(thread),
+          runId: RunId.make(`run:rules:${index}`),
+          attemptId: RunAttemptId.make(`attempt:rules:${index}`),
+          runOrdinal: index + 1,
+          providerTurnOrdinal: index + 1,
+          runtimePolicy: { ...policy(), standards },
+        });
+        assert.equal((yield* terminalOf(runtime))?.status, "completed");
+      }
+    }),
+  );
+
+  it.effect.each([
+    ["rejected", rulesA, undefined],
+    ["timed out", undefined, rulesB],
+  ] as const)(
+    "refuses the prompt and restores the prior instructions when a project rules update is %s",
+    ([outcome, before, after]) =>
+      Effect.gen(function* () {
+        const writing = yield* Deferred.make<void>();
+        let writes = 0;
+        let sent = 0;
+        const { runtime, thread } = yield* resumed(
+          [
+            ...regularPrompt,
+            promptEnded,
+            ...writeInstructions(
+              after,
+              outcome === "rejected" ? { status: 500, body: { message: "Unavailable" } } : null,
+            ),
+            ...writeInstructions(before),
+            ...regularPrompt,
+            promptEnded,
+          ],
+          {
+            onPrompt: () => sent++,
+            beforeResponse: (path) =>
+              path.includes("/instructions/") && ++writes === 2 && outcome === "timed out"
+                ? Deferred.succeed(writing, undefined).pipe(Effect.andThen(Effect.never))
+                : Effect.void,
+          },
+        );
+        const runtimePolicy = { ...policy(), standards: before };
+        yield* runtime.startTurn({ ...turnInput(thread), runtimePolicy });
+        yield* terminalOf(runtime);
+        const update = yield* runtime
+          .startTurn({ ...secondTurn(thread), runtimePolicy: { ...policy(), standards: after } })
+          .pipe(Effect.flip, Effect.forkScoped);
+        if (outcome === "timed out") {
+          yield* Deferred.await(writing);
+          yield* TestClock.adjust("11 seconds");
+        }
+        const error = yield* Fiber.join(update);
+        assert.deepInclude(error, {
+          _tag: "ProviderAdapterTurnStartError",
+          refusedBeforePrompt: true,
+        });
+        assert.include(makeProviderFailure({ cause: error }).message, "project rules");
+        assert.equal(sent, 1);
+        yield* runtime.startTurn({ ...secondTurn(thread), runtimePolicy });
+        assert.equal((yield* terminalOf(runtime))?.status, "completed");
+      }),
+  );
+
+  it.effect.each([
+    ["no", undefined, undefined, false],
+    ["unchanged", rulesA, rulesA, false],
+    ["changed", rulesA, rulesB, true],
+    ["removed", rulesA, undefined, true],
+  ] as const)(
+    "steers and stops without writing instructions with %s project rules",
+    ([, initial, current, warn]) =>
+      Effect.gen(function* () {
+        const messageId = MessageId.make("message:opencode2-adapter:steer");
+        const id = `msg_t3_steer_${SESSION}:${messageId}`;
+        const { runtime, thread } = yield* resumed([
+          ...regularPrompt,
+          out("session.prompt", { sessionID: SESSION, id, delivery: "steer" }),
+          promptAccepted,
+          event("session.inbox.delivered", { sessionID: SESSION, inboxID: id }),
+          out("session.interrupt", { sessionID: SESSION }),
+          reply("session.interrupt", { interrupted: true }),
+          event("session.execution.interrupted", { sessionID: SESSION }),
+        ]);
+        const turn = turnInput(thread);
+        const active = yield* providerTurnId;
+        yield* runtime.startTurn({ ...turn, runtimePolicy: { ...policy(), standards: initial } });
+        yield* runtime.steerTurn({
+          ...turn,
+          providerTurnId: active,
+          standards: current,
+          message: { ...turn.message, messageId, text: "Continue" },
+        });
+        yield* runtime.interruptTurn({ providerThread: thread, providerTurnId: active });
+        const events = yield* eventsThroughTerminal(runtime);
+        assert.deepEqual(ruleWarnings(events), warn ? [active] : []);
+        assert.deepInclude(events.at(-1), { type: "turn.terminal", status: "interrupted" });
+      }),
+  );
+
+  it.effect(
+    "warns when buffered work predates the project rules acknowledged on a later prompt",
+    () =>
+      Effect.gen(function* () {
+        const offered =
+          yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
+        const { runtime, thread } = yield* resumed([
+          ...regularPrompt,
+          promptEnded,
+          event("session.execution.started", { sessionID: SESSION }),
+          event("session.text.ended", {
+            sessionID: SESSION,
+            assistantMessageID: "msg_buffered",
+            ordinal: 0,
+            text: "Earlier reply",
+          }),
+          promptEnded,
+          event("session.model.selected", {
+            sessionID: SESSION,
+            model: { id: "buffered", providerID: "opencode" },
+          }),
+          out("session.switchModel", "<any>"),
+          reply("session.switchModel", null),
+          ...writeInstructions(undefined),
+          ...regularPrompt,
+          promptEnded,
+        ]).pipe(
+          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+            offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
+            take: Effect.never,
+          }),
+        );
+        yield* runtime.startTurn({
+          ...withLineage(thread),
+          runtimePolicy: { ...policy(), standards: rulesA },
+        });
+        yield* runtime.events.pipe(
+          Stream.filter(
+            (event) =>
+              event.type === "provider_thread.updated" &&
+              event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/buffered",
+          ),
+          Stream.runHead,
+        );
+        yield* runtime.startTurn(secondTurn(thread));
+        yield* terminalOf(runtime);
+        yield* runtime.startTurn(continuationTurn(thread, yield* Deferred.await(offered)));
+        const events = yield* eventsThroughTerminal(runtime);
+        assert.deepEqual(
+          events.flatMap((event) =>
+            event.type === "turn_item.updated" && event.turnItem.type === "assistant_message"
+              ? [event.turnItem.text]
+              : [],
+          ),
+          ["Earlier reply"],
+        );
+        assert.lengthOf(ruleWarnings(events), 1);
+        assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+      }),
+  );
+
+  it.effect(
+    "adopts and stops running work before trying an unavailable project rules endpoint",
+    () =>
+      Effect.gen(function* () {
+        const offered = yield* Deferred.make<void>();
+        const { runtime, thread } = yield* resumed([
+          ...regularPrompt,
+          promptEnded,
+          event("session.execution.started", { sessionID: SESSION }),
+          out("session.prompt", { sessionID: SESSION, text: "hi" }),
+          promptAccepted,
+          out("session.interrupt", { sessionID: SESSION }),
+          reply("session.interrupt", { interrupted: true }),
+          event("session.execution.interrupted", { sessionID: SESSION }),
+          ...writeInstructions(rulesB, { status: 500, body: { message: "Unavailable" } }),
+        ]).pipe(
+          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+            offer: () => Deferred.succeed(offered, undefined).pipe(Effect.asVoid),
+            take: Effect.never,
+          }),
+        );
+        yield* runtime.startTurn(withLineage(thread));
+        yield* Deferred.await(offered);
+        yield* terminalOf(runtime);
+        const runtimePolicy = { ...policy(), standards: rulesB };
+        const joined = { ...secondTurn(thread), runtimePolicy };
+        yield* runtime.startTurn(joined);
+        const active = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
+          driver: OPENCODE_PROVIDER,
+          nativeTurnId: `${SESSION}:attempt:${joined.attemptId}`,
+        });
+        yield* runtime.interruptTurn({ providerThread: thread, providerTurnId: active });
+        const events = yield* eventsThroughTerminal(runtime);
+        assert.deepEqual(ruleWarnings(events), [active]);
+        assert.deepInclude(events.at(-1), { type: "turn.terminal", status: "interrupted" });
+        assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
+        const error = yield* runtime
+          .startTurn({
+            ...joined,
+            attemptId: RunAttemptId.make("attempt:opencode2-adapter:3"),
+          })
+          .pipe(Effect.flip);
+        assert.include(makeProviderFailure({ cause: error }).message, "project rules");
+      }).pipe(Effect.provide(IdAllocator.layer)),
+  );
 
   it.effect("re-registers T3 MCP each turn and drops its instructions when adding fails", () =>
     Effect.gen(function* () {
@@ -3614,19 +3882,18 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           oauth: false,
         },
       });
-      const prompt = [out("session.prompt", { sessionID: SESSION, text: "<any>" }), promptAccepted];
+      const turn = [
+        out("session.prompt", { sessionID: SESSION, text: "<any>" }),
+        promptAccepted,
+        event("session.execution.succeeded", { sessionID: SESSION }),
+      ];
       const prompts: Array<unknown> = [];
       // Idle Location eviction drops OpenCode's runtime MCP servers without a reconnect.
       const { runtime, thread } = yield* resumed(
         [
           add,
           reply("mcp.add", null),
-          ...prompt,
-          ...instructionsWritten,
-          steerPrompt,
-          promptAccepted,
-          event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
-          event("session.execution.succeeded", { sessionID: SESSION }),
+          ...turn,
           add,
           reply("mcp.add", { status: 500, body: { message: "MCP unavailable" } }),
           out("session.instructions.entry.put", {
@@ -3635,8 +3902,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             value: buildRuntimeInstructions({ harness: "OpenCode", model: bigPickle.model }),
           }),
           reply("session.instructions.entry.put", null),
-          ...prompt,
-          event("session.execution.succeeded", { sessionID: SESSION }),
+          ...turn,
           out("mcp.remove", { server, "location[directory]": WORK }),
           reply("mcp.remove", null),
         ],
@@ -3652,7 +3918,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           yield* TestClock.adjust("1 millis");
         }
         yield* Fiber.join(started);
-        if (index === 0) yield* runtime.steerTurn(steerWithRules(thread, yield* providerTurnId));
         assert.equal((yield* Fiber.join(terminal))?.status, "completed");
       }
     }),
@@ -3735,7 +4000,12 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           reply("session.update", null),
           ...addUserMcp("docs"),
           ...addUserMcp("docs_wiki"),
-          ...instructionsWritten,
+          out("session.instructions.entry.put", {
+            sessionID: SESSION,
+            key: "t3-code",
+            value: "<any>",
+          }),
+          reply("session.instructions.entry.put", null),
           ...prompt,
           succeeded,
           // Settings drop docs_wiki and OpenCode keeps it: a deny outranks the `docs_*` allow.
@@ -3744,7 +4014,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           removeUserMcp("docs_wiki"),
           reply("mcp.remove", { status: 500, body: { message: "busy" } }),
           ...addUserMcp("docs"),
-          ...instructionsWritten,
           ...prompt,
           // An external server keeps its MCP servers while T3's event stream reconnects.
           ...reconnected({}, "succeeded"),
@@ -3752,7 +4021,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           reply("mcp.remove", null),
           // Idle Location eviction may have dropped an unchanged server.
           ...addUserMcp("docs"),
-          ...instructionsWritten,
           ...prompt,
           succeeded,
           // A removal that fails on unload is retried when the session closes.
@@ -3853,7 +4121,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           out("session.prompt", { sessionID: SESSION, text: "<any>" }),
           promptAccepted,
           event("session.execution.started", { sessionID: SESSION }),
-          ...instructionsWritten,
           out("session.prompt", { sessionID: SESSION, id: steerId, delivery: "steer" }),
           replyData("session.prompt", {
             id: steerId,
@@ -3982,7 +4249,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                     ? []
                     : [event("session.execution.interrupted", { sessionID: SESSION })]),
                 ]),
-            ...instructionsWritten,
             out("session.prompt", { sessionID: SESSION, text: "<any>" }),
             promptAccepted,
             event("session.execution.started", { sessionID: SESSION }),
@@ -4091,277 +4357,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         assert.lengthOf(prompts, 2);
         assert.deepEqual(terminals, [cancel ? "completed" : "interrupted", "completed"]);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-  );
-
-  it.effect.each(["cleanup first", "Stop first", "interrupted"] as const)(
-    "retracts a queued steer exactly once when Stop races its acknowledgement (%s)",
-    (order) =>
-      Effect.gen(function* () {
-        const held = yield* Deferred.make<void>();
-        const stopping = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const interrupted = order === "interrupted";
-        let prompts = 0;
-        let cancellations = 0;
-        const { runtime, thread } = yield* resumed(
-          [
-            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
-            promptAccepted,
-            event("session.execution.started", { sessionID: SESSION }),
-            ...instructionsWritten,
-            steerPrompt,
-            promptAccepted,
-            ...(interrupted ? [] : [event("session.execution.succeeded", { sessionID: SESSION })]),
-            event("session.text.ended", {
-              sessionID: SESSION,
-              assistantMessageID: "msg_before_stop",
-              ordinal: 0,
-              text: "Ready to stop.",
-            }),
-            out("session.interrupt", { sessionID: SESSION }),
-            reply("session.interrupt", { interrupted }),
-            ...(interrupted
-              ? [event("session.execution.interrupted", { sessionID: SESSION })]
-              : []),
-            out("session.inbox.cancel", { sessionID: SESSION, inboxID: steerId }),
-            reply("session.inbox.cancel", null),
-            ...(order === "Stop first"
-              ? [out("session.active"), replyData("session.active", {})]
-              : []),
-            ...instructionsWritten,
-            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
-            promptAccepted,
-            event("session.execution.started", { sessionID: SESSION }),
-            event("session.execution.succeeded", { sessionID: SESSION }),
-          ],
-          {
-            beforeResponse: (path) => {
-              if (path.endsWith("/prompt") && ++prompts === 2) return Effect.never;
-              if (path.endsWith("/interrupt"))
-                return Deferred.succeed(stopping, undefined).pipe(
-                  Effect.andThen(Deferred.await(release)),
-                );
-              if (path.includes("/inbox/")) cancellations++;
-              return Effect.void;
-            },
-          },
-        );
-        const outcomes = yield* runtime.events.pipe(
-          Stream.tap((event) =>
-            event.type === "turn_item.updated" && event.turnItem.type === "assistant_message"
-              ? Deferred.succeed(held, undefined)
-              : Effect.void,
-          ),
-          Stream.filter((event) => event.type === "turn.terminal"),
-          Stream.map((event) => event.status),
-          Stream.take(2),
-          Stream.runCollect,
-          Effect.forkScoped,
-        );
-        const id = yield* providerTurnId;
-        yield* runtime.startTurn(turnInput(thread));
-        const steer = yield* runtime.steerTurn(steerWithRules(thread, id)).pipe(Effect.forkScoped);
-        yield* Deferred.await(held);
-        const stop = yield* runtime
-          .interruptTurn({ providerThread: thread, providerTurnId: id })
-          .pipe(Effect.forkScoped);
-        yield* Deferred.await(stopping);
-        if (order === "cleanup first") yield* Fiber.interrupt(steer);
-        yield* Deferred.succeed(release, undefined);
-        yield* Fiber.join(stop);
-        assert.equal(cancellations, 1, "Stop must retract the steer before returning");
-        if (order !== "cleanup first") yield* Fiber.interrupt(steer);
-        yield* runtime.startTurn(secondTurn(thread));
-        assert.deepEqual(yield* Fiber.join(outcomes), ["interrupted", "completed"]);
-        assert.equal(cancellations, 1);
-      }),
-  );
-
-  it.effect.each(["removed", "unchanged"] as const)(
-    "compares buffered work with the steer acknowledged after compaction (rules %s)",
-    (rules) =>
-      Effect.gen(function* () {
-        const compacted = yield* Deferred.make<void>();
-        const offered =
-          yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
-        let writes = 0;
-        const { runtime, thread } = yield* resumed(
-          [
-            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
-            promptAccepted,
-            event("session.execution.started", { sessionID: SESSION }),
-            out("session.instructions.entry.put", {
-              sessionID: SESSION,
-              key: "t3-code",
-              value: buildRuntimeInstructions({
-                harness: "OpenCode",
-                model: bigPickle.model,
-                runtimePolicy: { ...policy(), standards },
-              }),
-            }),
-            reply("session.instructions.entry.put", null),
-            event("session.compaction.started", { sessionID: SESSION, reason: "auto", recent: "" }),
-            event("session.compaction.ended", {
-              sessionID: SESSION,
-              reason: "auto",
-              recent: "",
-              text: "Summary",
-            }),
-            steerPrompt,
-            promptAccepted,
-            event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
-            event("session.execution.succeeded", { sessionID: SESSION }),
-            event("session.execution.started", { sessionID: SESSION }),
-            event("session.execution.succeeded", { sessionID: SESSION }),
-            ...instructionsWritten,
-          ],
-          {
-            beforeResponse: (path) =>
-              path.includes("/instructions/") && ++writes === 2
-                ? Deferred.await(compacted)
-                : Effect.void,
-          },
-        ).pipe(
-          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
-            offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
-            take: Effect.never,
-          }),
-        );
-        const warnings: Array<string | null> = [];
-        const done = yield* runtime.events.pipe(
-          Stream.tap((event) => {
-            if (
-              event.type === "turn_item.updated" &&
-              event.turnItem.type === "compaction" &&
-              event.turnItem.status === "completed"
-            )
-              return Deferred.succeed(compacted, undefined);
-            if (event.type === "turn_item.updated" && event.turnItem.type === "system_notice")
-              warnings.push(event.turnItem.title);
-            return Effect.void;
-          }),
-          Stream.filter((event) => event.type === "turn.terminal"),
-          Stream.take(2),
-          Stream.runDrain,
-          Effect.forkScoped,
-        );
-        yield* runtime.startTurn(turnInput(thread));
-        yield* runtime.steerTurn(steerWithRules(thread, yield* providerTurnId));
-        yield* runtime.startTurn({
-          ...continuationTurn(thread, yield* Deferred.await(offered)),
-          runtimePolicy: rules === "removed" ? policy() : { ...policy(), standards },
-        });
-        yield* Fiber.join(done);
-        assert.deepEqual(warnings, rules === "removed" ? ["Project rules unavailable"] : []);
-      }),
-  );
-
-  it.effect.each(["sent", "failed", "interrupted", "interrupted prompt"] as const)(
-    "holds completion while updating instructions for a steer (%s)",
-    (outcome) =>
-      Effect.gen(function* () {
-        const release = yield* Deferred.make<void>();
-        const processed = yield* Deferred.make<void>();
-        const submitting = yield* Deferred.make<void>();
-        const rejected = { status: 400, body: { message: "Rejected" } };
-        let updates = 0;
-        let prompts = 0;
-        const { runtime, thread } = yield* resumed(
-          [
-            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
-            promptAccepted,
-            event("session.execution.started", { sessionID: SESSION }),
-            putInstructions,
-            reply("session.instructions.entry.put", outcome === "failed" ? rejected : null),
-            ...(outcome === "sent"
-              ? [
-                  event("session.compaction.ended", {
-                    sessionID: SESSION,
-                    reason: "auto",
-                    recent: "",
-                    text: "Summary",
-                  }),
-                ]
-              : []),
-            event("session.execution.succeeded", { sessionID: SESSION }),
-            event("session.model.selected", {
-              sessionID: SESSION,
-              model: { id: "after-end", providerID: "opencode" },
-            }),
-            ...(outcome === "sent"
-              ? [
-                  steerPrompt,
-                  promptAccepted,
-                  event("session.execution.started", { sessionID: SESSION }),
-                  event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
-                  event("session.execution.succeeded", { sessionID: SESSION }),
-                ]
-              : outcome === "interrupted prompt"
-                ? [steerPrompt, reply("session.prompt", rejected)]
-                : []),
-            out("session.switchModel", "<any>"),
-            reply("session.switchModel", null),
-            ...(outcome === "interrupted prompt"
-              ? [
-                  out("session.inbox.cancel", { sessionID: SESSION, inboxID: steerId }),
-                  reply("session.inbox.cancel", null),
-                ]
-              : []),
-            ...instructionsWritten,
-            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
-            promptAccepted,
-            event("session.execution.succeeded", { sessionID: SESSION }),
-          ],
-          {
-            beforeResponse: (path) => {
-              if (path.includes("/instructions/") && ++updates === 2)
-                return Deferred.await(release);
-              if (path.endsWith("/prompt") && ++prompts === 2 && outcome === "interrupted prompt")
-                return Deferred.succeed(submitting, undefined).pipe(Effect.andThen(Effect.never));
-              return Effect.void;
-            },
-          },
-        );
-        const terminals: string[] = [];
-        const terminal = yield* Deferred.make<void>();
-        const next = yield* Deferred.make<void>();
-        yield* runtime.events.pipe(
-          Stream.tap((event) => {
-            if (event.type === "turn.terminal") {
-              terminals.push(event.status);
-              return Deferred.succeed(terminals.length === 1 ? terminal : next, undefined);
-            }
-            if (
-              event.type === "provider_thread.updated" &&
-              event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/after-end"
-            )
-              return Deferred.succeed(processed, undefined);
-            return Effect.void;
-          }),
-          Stream.runDrain,
-          Effect.forkScoped,
-        );
-        yield* runtime.startTurn(turnInput(thread));
-        const steer = yield* runtime
-          .steerTurn(steerWithRules(thread, yield* providerTurnId))
-          .pipe(Effect.forkScoped);
-        yield* Deferred.await(processed);
-        assert.deepEqual(terminals, []);
-        if (outcome === "interrupted") yield* Fiber.interrupt(steer);
-        else yield* Deferred.succeed(release, undefined);
-        if (outcome === "interrupted prompt") {
-          yield* Deferred.await(submitting);
-          yield* Fiber.interrupt(steer);
-        }
-        assert.equal(Exit.isSuccess(yield* Fiber.await(steer)), outcome === "sent");
-        if (outcome === "sent") yield* Deferred.await(terminal);
-        yield* runtime.startTurn({
-          ...secondTurn(thread),
-          runtimePolicy: outcome === "interrupted" ? policy() : { ...policy(), standards },
-        });
-        yield* Deferred.await(next);
-        assert.deepEqual(terminals, ["completed", "completed"]);
-      }),
   );
 
   it.effect("reads user and assistant text from the session's message list", () =>
@@ -4897,7 +4892,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         promptAccepted,
         event("session.execution.started", { sessionID: SESSION }),
         event("session.execution.succeeded", { sessionID: SESSION }),
-        ...instructionsWritten,
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.started", { sessionID: SESSION }),
@@ -5073,7 +5067,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.update", null),
         out("session.active"),
         reply("session.active", { data: {} }),
-        ...instructionsWritten,
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.interrupted", { sessionID: SESSION }),
@@ -5132,7 +5125,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     }),
   );
 
-  it.effect("warns about removed rules before replaying only the requested background reply", () =>
+  it.effect("replays only its own background reply into a continuation turn", () =>
     Effect.gen(function* () {
       const CHILD_B = "ses_f1485c529ffeBBBBBBBBBBBBBB";
       const toolB = { sessionID: SESSION, assistantMessageID: "msg_assistant", id: "call-b" };
@@ -5155,10 +5148,10 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             delivery: "steer",
           },
         });
-      const response = (assistantMessageID: string, text: string) =>
+      const reply = (assistantMessageID: string, text: string) =>
         event("session.text.ended", { sessionID: SESSION, assistantMessageID, ordinal: 0, text });
       const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
-      const buffered = yield* Deferred.make<void>();
+      const bothOffered = yield* Deferred.make<void>();
       const { runtime, thread } = yield* resumed([
         ...backgroundLaunch(CHILD),
         event("session.tool.input.started", { ...toolB, name: "subagent" }),
@@ -5178,22 +5171,22 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         report("msg_report_a", CHILD, "A_OK"),
         event("session.execution.started", { sessionID: SESSION }),
         event("session.inbox.delivered", { sessionID: SESSION, inboxID: "msg_report_a" }),
-        response("msg_reply_a", "REPLY_A"),
+        reply("msg_reply_a", "REPLY_A"),
         event("session.execution.succeeded", { sessionID: SESSION }),
         event("session.execution.succeeded", { sessionID: CHILD_B }),
         report("msg_report_b", CHILD_B, "B_OK"),
         event("session.execution.started", { sessionID: SESSION }),
         event("session.inbox.delivered", { sessionID: SESSION, inboxID: "msg_report_b" }),
-        response("msg_reply_b", "REPLY_B"),
+        reply("msg_reply_b", "REPLY_B"),
         event("session.execution.succeeded", { sessionID: SESSION }),
-        event("session.model.selected", {
-          sessionID: SESSION,
-          model: { id: "buffered", providerID: "opencode" },
-        }),
-        ...instructionsWritten,
       ]).pipe(
         Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
-          offer: (request) => Effect.sync(() => void offers.push(request)),
+          offer: (request) =>
+            Effect.suspend(() =>
+              offers.push(request) === 2
+                ? Deferred.succeed(bothOffered, undefined).pipe(Effect.asVoid)
+                : Effect.void,
+            ),
           take: Effect.never,
         }),
       );
@@ -5203,11 +5196,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         Stream.tap((event) =>
           Effect.gen(function* () {
             collected.push(event);
-            if (
-              event.type === "provider_thread.updated" &&
-              event.providerThread.nativeMetadata?.modelSelection?.model === "opencode/buffered"
-            )
-              yield* Deferred.succeed(buffered, undefined);
             if (collected.filter((entry) => entry.type === "turn.terminal").length === 2) {
               yield* Deferred.succeed(ended, undefined);
             }
@@ -5216,12 +5204,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         Stream.runDrain,
         Effect.forkScoped,
       );
-      yield* runtime.startTurn({
-        ...withLineage(thread),
-        runtimePolicy: { ...policy(), standards: { digest: "v1", block: "Use pnpm" } },
-      });
-      yield* Deferred.await(buffered);
-      assert.lengthOf(offers, 2);
+      yield* runtime.startTurn(withLineage(thread));
+      yield* Deferred.await(bothOffered);
       yield* runtime.startTurn(continuationTurn(thread, offers[1]!, "wake-b"));
       yield* Deferred.await(ended);
       const continuationId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
@@ -5229,17 +5213,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter:wake-b`,
       });
       assert.deepEqual(
-        collected.flatMap((event) => {
-          if (
-            event.type !== "turn_item.updated" ||
-            event.turnItem.providerTurnId !== continuationId
-          )
-            return [];
-          const item = event.turnItem;
-          if (item.type === "system_notice") return [`${item.level}: ${item.title}`];
-          return item.type === "assistant_message" ? [item.text] : [];
-        }),
-        ["warning: Project rules unavailable", "REPLY_B"],
+        collected.flatMap((event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "assistant_message" &&
+          event.turnItem.providerTurnId === continuationId
+            ? [event.turnItem.text]
+            : [],
+        ),
+        ["REPLY_B"],
       );
       assert.isFalse(yield* runtime.hasPendingBackgroundWork!);
     }).pipe(Effect.scoped, Effect.provide(IdAllocator.layer)),
@@ -5276,7 +5257,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           sessionID: SESSION,
           model: { id: "buffered", providerID: "opencode" },
         }),
-        ...instructionsWritten,
       ]).pipe(
         Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
@@ -5355,7 +5335,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             sessionID: OTHER,
             model: { providerID: "opencode", id: "big-pickle", variant: "none" },
           }),
-          ...instructionsWritten,
           // Released once the continuation started, so its update follows the replay.
           event(
             "session.model.selected",
@@ -5468,8 +5447,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         }),
         event("session.execution.started", { sessionID: SESSION }),
         event("session.inbox.delivered", { sessionID: SESSION, inboxID: "msg_report" }),
-        ...instructionsWritten,
-        ...instructionsWritten,
         out("session.prompt", {
           sessionID: SESSION,
           id: steerId,
@@ -5518,13 +5495,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       yield* runtime.startTurn(withLineage(thread));
       yield* Deferred.await(offered);
       const followUp = continuationTurn(thread, offers[0]!);
-      yield* runtime.startTurn({
-        ...followUp,
-        runtimePolicy: {
-          ...followUp.runtimePolicy,
-          standards: { digest: "v1", block: "Use pnpm" },
-        },
-      });
+      yield* runtime.startTurn(followUp);
       const followUpTurnId = (yield* IdAllocator.IdAllocatorV2).derive.providerTurn({
         driver: OPENCODE_PROVIDER,
         nativeTurnId: `${SESSION}:attempt:attempt:opencode2-adapter:wake`,
