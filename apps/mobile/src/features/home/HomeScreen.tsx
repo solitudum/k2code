@@ -1,5 +1,5 @@
 import { useGT, useMessages } from "gt-react-native";
-import { WaitingRequestsRow } from "./WaitingRequestsScreen";
+import { WaitingRequestsRow } from "./WaitingRequestsRow";
 
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { usePaneRole } from "../../components/ui/Pane";

@@ -65,7 +65,7 @@ import { requestThreadMessageJump } from "./threadMessageJump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { useHomeListOptions } from "../home/home-list-options";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
-import { WaitingRequestsRow } from "../home/WaitingRequestsScreen";
+import { WaitingRequestsRow } from "../home/WaitingRequestsRow";
 import {
   buildHomeListFilterMenuItems,
   homeListFilterEnvironments,

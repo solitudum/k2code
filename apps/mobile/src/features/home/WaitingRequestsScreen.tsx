@@ -10,7 +10,6 @@ import { use } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
 import { NavigationRow } from "../../components/ui/NavigationRow";
 import { ScreenContent } from "../../components/ui/ScreenContent";
@@ -19,54 +18,13 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { environmentShell, environmentSnapshotAtom } from "../../state/shell";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
+import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  createWaitingRequestAtoms,
-  waitingResponseAtom,
-  type WaitingRequest,
-} from "../../state/waiting-requests";
-import { workspaceConnections } from "../../state/workspace";
+import { waitingResponseAtom, type WaitingRequest } from "../../state/waiting-requests";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
-import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { PendingApprovalCard } from "../threads/PendingApprovalCard";
 import { useAtomValueWhileVisible } from "./home-route-visibility";
-
-const waiting = createWaitingRequestAtoms({
-  environmentsAtom: workspaceConnections.environmentsAtom,
-  snapshotAtom: environmentSnapshotAtom,
-  shellStatusAtom: environmentShell.statusAtom,
-  statusAtom: environmentThreadDetails.statusAtom,
-  errorAtom: environmentThreadDetails.errorAtom,
-  pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
-});
-
-export function WaitingRequestsRow({ visible }: { readonly visible: boolean }) {
-  const gt = useGT();
-  const count = useAtomValueWhileVisible(waiting.countAtom, visible);
-  const selectDetail = useSelectWorkspaceDetail();
-  return (
-    <NavigationRow
-      title={gt`Waiting for you`}
-      className="min-h-12 bg-transparent active:bg-row-hover"
-      titleClassName="font-t3-medium"
-      leading={<SymbolView name="person.badge.clock" size={20} tintColorClassName="accent-icon" />}
-      accessibilityValue={count > 0 ? { text: String(count) } : undefined}
-      trailing={
-        <View className="flex-row items-center gap-2">
-          {count > 0 ? (
-            <View className="min-w-5 items-center rounded-full bg-primary px-1.5 py-0.5">
-              <AppText className="font-t3-bold text-xs text-primary-foreground">{count}</AppText>
-            </View>
-          ) : null}
-          <SymbolView name="chevron.right" size={14} tintColorClassName="accent-chevron" />
-        </View>
-      }
-      onPress={() => selectDetail({ name: "WaitingRequests", params: undefined })}
-    />
-  );
-}
+import { waiting } from "./waitingRequestAtoms";
 
 const hiddenApproval = Atom.make("loading" as const);
 
