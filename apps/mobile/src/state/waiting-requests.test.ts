@@ -114,7 +114,7 @@ it("targets the tapped child once even when another environment reuses both IDs"
   });
 });
 
-it("rejects stale taps when the shell resolves the higher of two equal-timestamp IDs first", () => {
+it("acts on the shell's exact approval while equal-timestamp detail is stale", () => {
   using state = setup();
   const { registry, inbox, shell, details, approvalAtom, beginApproval } = state;
   const before = inbox().rows.find((row) => row.thread.environmentId === local)!;
@@ -122,14 +122,16 @@ it("rejects stale taps when the shell resolves the higher of two equal-timestamp
 
   registry.set(shell(local), { threads: [child(first)], projects: [] });
   const after = inbox().rows.find((row) => row.thread.environmentId === local)!;
-  expect(registry.get(approvalAtom(after))).toBe("loading");
-  expect(beginApproval(registry, before.key, "accept", true)).toBeUndefined();
-  expect(beginApproval(registry, after.key, "decline", true)).toBeUndefined();
-  registry.set(details(local), { approvals: [first], userInputs: [] });
   expect(registry.get(approvalAtom(after))).toEqual(first);
-  expect(beginApproval(registry, before.key, "decline", true)).toBeUndefined();
+  expect(beginApproval(registry, before.key, "accept", true)).toBeUndefined();
   registry.set(details(local), { approvals: [], userInputs: [] });
+  expect(registry.get(approvalAtom(after))).toBe("loading");
   expect(beginApproval(registry, after.key, "accept", true)).toBeUndefined();
+  registry.set(details(local), { approvals: [first], userInputs: [] });
+  expect(beginApproval(registry, after.key, "decline", true)).toEqual({
+    environmentId: local,
+    input: { threadId: childId, requestId: first.requestId, decision: "decline" },
+  });
   registry.set(shell(local), { threads: [parent], projects: [] });
   expect(inbox().rows).toHaveLength(1);
 });

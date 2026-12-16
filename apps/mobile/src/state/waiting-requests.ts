@@ -33,21 +33,6 @@ export const waitingResponseAtom = Atom.family((_key: string) =>
   Atom.make<"sending" | { readonly error: string } | null>(null),
 );
 
-function newestApproval(pending: PendingThreadRequests | null) {
-  let newest: ThreadPendingApproval | undefined;
-  for (const approval of pending?.approvals ?? []) {
-    // ProjectionStore orders ISO timestamps and then request IDs descending, without locale collation.
-    if (
-      !newest ||
-      approval.createdAt > newest.createdAt ||
-      (approval.createdAt === newest.createdAt && approval.requestId > newest.requestId)
-    ) {
-      newest = approval;
-    }
-  }
-  return newest;
-}
-
 export function createWaitingRequestAtoms(input: {
   readonly environmentsAtom: Atom.Atom<
     ReadonlyArray<
@@ -133,8 +118,10 @@ export function createWaitingRequestAtoms(input: {
       if (status === "deleted" || get(input.errorAtom(thread))) return "unavailable";
       if (status !== "live" || get(input.shellStatusAtom(thread.environmentId)) !== "live")
         return "loading";
-      const approval = newestApproval(get(input.pendingRequestsAtom(thread)));
-      return approval?.requestId === approvalId ? approval : "loading";
+      const approval = get(input.pendingRequestsAtom(thread))?.approvals.find(
+        (candidate) => candidate.requestId === approvalId,
+      );
+      return approval ?? "loading";
     }),
   );
 
