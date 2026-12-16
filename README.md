@@ -10,105 +10,67 @@ It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, M
 
 ## What K2 Code adds
 
-### Multiple accounts in the model picker
+Everything T3 Code does, plus the features below. Each one links to its full guide.
 
-Keep work and personal accounts signed in at the same time. Open **Settings → Providers → Add account**, choose [ChatGPT](./docs/user/providers-codex.md#use-multiple-accounts), [Claude](./docs/user/providers-claude.md#multiple-accounts-and-presets), or [Antigravity](./docs/user/providers-antigravity.md#multiple-accounts-and-removal), and sign in. Click the model in the composer to compare quotas and reset times. Choose an account, model, and effort level. Compatible Codex accounts can continue the same thread.
+### Accounts, quotas and usage
 
-![Model picker with account quotas, reset times, and effort controls](docs/user/images/k2/model-picker.png)
+**Multiple accounts.** Keep work and personal accounts signed in side by side. Open **Settings → Providers → Add account** and sign in to another [ChatGPT](./docs/user/providers-codex.md#use-multiple-accounts), [Claude](./docs/user/providers-claude.md#multiple-accounts-and-presets) or [Antigravity](./docs/user/providers-antigravity.md#multiple-accounts-and-removal) account. Click the model in the composer to compare quotas and reset times, then pick the account, model and effort. Compatible Codex accounts can continue the same thread.
 
-### Usage by account
+**Usage by account.** Open **Usage** in the sidebar, allow access to Codex history, and choose **Tokens** or **Cost** to see **Usage by Codex account**. Costs are estimates at API prices. For Antigravity quotas, open **Usage → Limits** and choose **Verify account** if asked. [Usage and limits](./docs/user/usage.md)
 
-K2 Code splits a thread’s usage across the Codex accounts that ran its turns. Open **Usage** in the sidebar, allow access to Codex history, and choose **Tokens** or **Cost**. **Usage by Codex account** shows totals for the selected period. Costs are estimates at API prices. Unmatched turns appear under **Unattributed usage**. For Antigravity quotas, open **Usage → Limits** and choose **Verify account** if prompted. [Usage and limits](./docs/user/usage.md)
+**Thread usage.** Click **Tokens** on the thread details card, or choose **Thread usage** in the thread menu. You see tokens, estimated cost and tool calls for the thread and its subagents, delegates, reviews and audits. Filter by role, agent or model, and use **Turns → Cache misses** to find turns where the prompt cache stopped hitting. [Thread usage](./docs/user/usage.md#one-threads-usage)
 
-### Thread usage and prompt caching
+**Switching at usage limits.** Turn on **Settings → Threads → Usage limits → Switch models at usage limits**. When 5% or less of a model's quota remains, K2 Code moves the thread to another model before the next turn. If a limit cuts a turn short, it continues right away. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
 
-Inspect tokens, estimated cost, and tool calls across a thread and its subagents, delegates, reviews, and audits. On web or desktop, click **Tokens** on the thread details card or choose **Thread usage** from the thread menu. Filter by role, agent, or model. Check the prompt cache hit rate or choose **Turns → Cache misses** to find sudden drops. [Thread usage](./docs/user/usage.md#one-threads-usage)
+**Auto-compaction.** Hover over the ring beside the attach button to see how full the context is. To choose when a long conversation is summarized, open a [Codex](./docs/user/providers-codex.md#features-and-options) or [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) account in **Settings → Providers** and set **Runtime → Auto-compact after** (50,000 tokens or more; Antigravity also takes a percentage such as `80%`).
 
-![Thread usage with token totals, cache hit rate, and a breakdown by agent](docs/user/images/k2/thread-usage.png)
+**Claude API credits.** New Claude sessions can draw on your plan's monthly API credits. Open a Claude account in **Settings → Providers** and turn on **Runtime → Use API credits**. The account must be signed in through Anthropic Console or use an API key from the organization linked to your plan. [Claude setup](./docs/user/providers-claude.md#use-your-plans-api-credits)
 
-### Automatic switching at usage limits
+### Teams and reviews
 
-When 5% or less of a model’s quota remains, K2 Code can switch models before the next turn. If a limit interrupts work, it tries to continue immediately. Enable **Settings → Threads → Usage limits → Switch models at usage limits**. The replacement receives part of the conversation and uses its own quota. Team members and reviewers report progress in the main thread when their quota runs low. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
+**Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. [Teams](./docs/user/subagents.md#teams)
 
-### Context and automatic compaction
+**Cross-review and audits.** In the thread menu, choose **Cross-review…** to have other models review the thread's changes, or **Full audit…** to review the whole project. Pick reviewers and rounds, or send `/cross-review` or `/audit` to reuse your saved choices (`/audit sign-in` focuses on one area). The agent fixes the findings it accepts and explains the rest. [Cross-review and audits](./docs/user/cross-review.md)
 
-Hover over the ring beside the attach button to see how much context the thread has used. To choose when the agent summarizes a long conversation, open **Settings → Providers** and select a [Codex](./docs/user/providers-codex.md#features-and-options) or [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) account. Set **Runtime → Auto-compact after** to at least 50,000 tokens. Antigravity also accepts a percentage such as `80%`.
-
-### Claude API credits
-
-New Claude sessions can use your plan’s monthly API credits. In **Settings → Providers**, open a Claude account signed in through Anthropic Console, or configure an API key from the organization linked to your plan. Turn on **Runtime → Use API credits**. New sessions count as Agent SDK usage. [Claude account setup](./docs/user/providers-claude.md#use-your-plans-api-credits)
-
-### Teams of models
-
-The thread’s model can split a request into tasks, assign them to other models, and check their work before replying. On web or desktop, click the **Team** button beside the model picker. Choose **Add member**, pick each member’s account, model, and effort, then select **Save**. The next turn uses the team. [Teams](./docs/user/subagents.md#teams)
-
-### Cross-review and full audits
-
-Reviewers check the work independently. The thread’s agent fixes findings it accepts and explains the rest. In the thread menu, choose **Cross-review…** for the thread’s changes or **Full audit…** for the entire project. Pick reviewers and rounds, or send `/cross-review` or `/audit` to use saved choices. Try `/audit sign-in` to focus on authentication. Set separate defaults and choose where to save Markdown reports in **Settings → Chat**. [Cross-review and audits](./docs/user/cross-review.md)
-
-### Reviewer history and disagreements
-
-Expand **Track record** under **Reviewers** to see how often each reviewer’s findings held up in this project. After a review, open **Details → Disagreements** to compare a finding with the agent’s reasoning. Choose **Side with reviewer** to require a fix. For a rejected finding, **Side with implementer** marks it as a false alarm for future reviews. [Resolve disagreements](./docs/user/cross-review.md#resolve-disagreements)
-
-![Cross-review details with a disputed finding and the agent’s response](docs/user/images/k2/cross-review.png)
+**Reviewer track record.** Expand **Track record** under **Reviewers** to see how often each reviewer's findings held up in this project. After a review, **Details → Disagreements** shows each disputed finding next to the agent's reasoning. **Side with reviewer** requires a fix; **Side with implementer** marks it as a false alarm for future reviews. [Resolve disagreements](./docs/user/cross-review.md#resolve-disagreements)
 
 ### Design canvas
 
-Send `/design` with a description, or attach a screenshot and send `/recreate` to get an editable board beside the conversation. Return via **Open canvas** on the thread details card. Drag boards to arrange them, double-click text to edit it, or select an element to format it and pin a comment. Use **Preview size** to check different screen widths. On mobile, tap the paintbrush in the thread header to review and comment. [Design canvas](./docs/user/design-canvas.md)
+**Boards from a prompt or a screenshot.** Send `/design` with a description, or attach a screenshot and send `/recreate`, to get editable boards beside the conversation. Drag boards around, double-click text to edit it, and select an element to style it or pin a comment. **Preview size** checks other screen widths. **Open canvas** on the thread details card brings the canvas back; on mobile, tap the paintbrush in the thread header. [Design canvas](./docs/user/design-canvas.md)
 
-![Two design variants with a pinned comment and a selected element](docs/user/images/k2/design-canvas.png)
+![Two product page boards on the design canvas, one with a numbered comment pin](docs/user/images/k2/design-canvas.webp)
 
-### Shared styles, code, and exports
+**Shared styles and code.** In **Shared styles**, **Import from code** asks the agent for your project's design tokens, and **Sync with code** queues token updates in the composer as you edit. Choose **Code** on a board or element to send a prepared implementation request. Hover over a board title to view it full screen or export HTML or PNG. [Working with boards](./docs/user/design-canvas.md#work-on-boards)
 
-Reuse colors, type, and icons across boards. In **Shared styles**, choose **Import from code** to ask the agent for your project’s design tokens. Enable **Sync with code** to queue token updates in the composer as you edit styles. Choose **Code** on a board or element, pick a target, and send the prepared request. Hover over a board’s title to view it full screen or export HTML or PNG. Select an element to copy or save just its image. [Working with boards](./docs/user/design-canvas.md#work-on-boards)
+**Revisions and time travel.** Hover over a board title and choose **Compare revisions** to see two versions side by side. **Restore** brings the older one back as a new revision. **Time travel** in the **Diff** or **Design** panel steps through earlier turns with a slider without touching your checkout; **Back to now** returns. [Turn diffs](./docs/user/diffs.md#diff-pane) and [board revisions](./docs/user/design-canvas.md#compare-and-restore-revisions)
 
-### Time travel and board revisions
+![Two revisions of a board compared side by side](docs/user/images/k2/design-revisions.webp)
 
-Revisit earlier turns without changing your checkout. On web or desktop, choose **Time travel** in the **Diff** or **Design** panel and drag the slider. Select **Back to now** to return. To compare two versions of a board, hover over its title and choose **Compare revisions**. **Restore** brings back the older content as a new revision using current shared styles. [Turn diffs](./docs/user/diffs.md#diff-pane) and [board revisions](./docs/user/design-canvas.md#compare-and-restore-revisions)
+### Project rules and checks
 
-![Two saved board revisions in the side-by-side comparison](docs/user/images/k2/design-revisions.png)
+**Project standards.** Give agents, reviewers and scheduled tasks the same project rules in **Settings → Projects → Project standards → Add rule**. To reuse rules across projects, select the environment instead of a project and choose **Create profile**. When an agent proposes a rule change, choose **Review** in the thread to accept or reject it. [Project standards](./docs/user/project-standards.md)
 
-### Project standards
+**Verification checks.** Send `/standards` and choose **Use a preset**. Review the commands, decide whether they may run on their own, and choose **Approve**. In **Full access** with the default interaction mode, trusted fast checks run after every turn that changes files; slower checks run before a pull request. **Run checks** in the command palette runs them all, and **Automatic repairs** lets the agent fix failures. [Verification](./docs/user/project-standards.md)
 
-Give agents, reviewers, and scheduled tasks the same project instructions. In **Settings → Projects**, choose a project and select **Project standards → Add rule**. To reuse rules, select an environment without a project and choose **Create profile**. Agents can propose changes. Select **Review** in the thread to approve or reject them. [Project standards](./docs/user/project-standards.md)
+**Pull request evidence.** When you open a pull request from **Git actions**, K2 Code adds a **Checks run by K2 Code** table with each check's result and duration for the published commit. Turn on **Require checks before opening a PR** to block the pull request until required checks pass. [Verification results](./docs/user/project-standards.md)
 
-### Verification checks
+### Recipes and maintenance
 
-Send `/standards` on its own and choose **Use a preset** to preview project checks. Select **Review**, decide whether to trust the commands to run automatically, then choose **Approve**. In **Full access** with the default interaction mode, trusted fast checks run after turns that change files. Expensive checks can run before a pull request. Choose **Run checks** in the command palette to run both. Enable **Automatic repairs** to let the agent try to fix failures. [Verification setup](./docs/user/project-standards.md)
+**Recipes.** Choose **Save as recipe** in the thread menu to keep a thread's first prompt and launch settings. Replace the parts that change with inputs such as `{{area}}`. Later, choose **Run** in **Settings → Recipes**, fill in the inputs, and select **Open as draft** or **Start now**. Scheduled tasks can run recipes too. [Recipes](./docs/user/recipes.md)
 
-### Pull request evidence
+**Nightly maintenance.** In **Settings → Maintenance**, pick a project and turn on a template to look for outdated dependencies, flaky tests or documentation drift. It runs daily at 03:00 host time and reports what it finds. Edit the task to change the schedule, let it fix things in a worktree, or open a draft PR. The host must stay on. [Maintenance tasks](./docs/user/maintenance.md)
 
-When you open a pull request through **Git actions**, K2 Code adds a **Checks run by K2 Code** table if the project has checks. It lists results and durations for the published commit. It also notes when checks ran on identical content before you committed it. Enable **Require checks before opening a PR** during setup to block this action until required checks pass. [Verification results](./docs/user/project-standards.md)
+### Voice and mobile
 
-### GitHub forks
+**Hands-free mode.** Set up transcription and **Read aloud** in **Settings → Voice**. In a thread, select the headphones beside the microphone, press `mod+alt+v`, or choose **Start hands-free mode** in the command palette. Speak when you see **Listening**. After a pause, K2 Code sends your message, reads the reply aloud and listens again. When a request needs you, handle it on screen and choose **Resume**. Say "Stop" to end. Hands-free mode is off while the thread or one of its child threads uses an HTTP MCP server. [Voice input](./docs/user/voice-input.md)
 
-When a project has both `origin` and `upstream`, K2 Code prefers `origin` for GitHub issues and pull requests. Keep your fork as `origin` and the parent as `upstream`. To target a different repository, set an explicit default with `gh repo set-default`. [Source control](./docs/user/source-control.md)
+**Approval inbox on mobile.** Tap **Waiting for you** at the top of the thread list to see every request waiting across your connected environments, even without push notifications. Tap **Approve** to allow a request once, or **Decline**. Open the thread to answer a question or sign in. [Mobile requests](./docs/user/mobile-notifications.md#review-requests-in-k2-code)
 
-### Reusable recipes
+### Smaller differences
 
-Save a thread’s first prompt and launch settings for similar work. Choose **Save as recipe** in the thread menu. Replace changing details with inputs such as `{{area}}` and remove private information. In **Settings → Recipes**, choose **Run**, fill in the inputs, then select **Open as draft** or **Start now**. You can also use recipes in scheduled tasks. [Recipes](./docs/user/recipes.md)
-
-### Scheduled maintenance
-
-Check for outdated dependencies, flaky tests, or documentation drift overnight. In **Settings → Maintenance**, choose a project and enable a template. By default, it runs daily at 03:00 in the host’s time zone and reports findings. Leave the host running. Edit the task to change the schedule, allow fixes in a worktree, or open a draft PR. [Maintenance tasks](./docs/user/maintenance.md)
-
-### Hands-free conversations
-
-Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone or choose **Start hands-free mode** in the web or desktop command palette. Speak when you see **Listening**. After a pause, K2 Code sends your message, reads the reply, and listens again. Handle requests on screen, then choose **Resume**. Say “Stop” to end the session. Hands-free mode is unavailable when the thread or a child thread has an HTTP MCP server enabled. [Voice input](./docs/user/voice-input.md)
-
-### Mobile approval inbox
-
-See which threads need you across connected environments, even without push notifications. Tap **Waiting for you** at the top of the mobile thread list. Review a request and tap **Approve** to allow it once or **Decline**. Open the thread to answer a question, sign in, or see more requests. [Mobile requests](./docs/user/mobile-notifications.md#review-requests-in-k2-code)
-
-![Waiting for you on mobile with a pending command and a thread that needs input](docs/user/images/k2/waiting-for-you.png)
-
-### Browser task updates
-
-With **Settings → Browser → Agent browser access** enabled, ask Codex to check a page. When Codex sends a `::browser-complete` line, K2 Code shows **Browser task finished** with the task title. Copying the reply preserves the label and title. [Agent browser access](./docs/user/browser.md#agent-browser-access)
-
-### Sidebar artwork
-
-Stable builds include a **Mist** background for the sidebar header. To use it on web or desktop, choose a built-in theme and open **Settings → Appearance → Environment identification**. Select **Mist** to show the background or **None** to hide it. [Appearance and themes](./docs/user/appearance.md)
+- With both `origin` and `upstream` remotes, GitHub issues and pull requests target `origin`. Run `gh repo set-default` to choose another repository. [Source control](./docs/user/source-control.md)
+- When Codex finishes a browser task, the reply shows **Browser task finished** with the task title instead of a raw `::browser-complete` line. [Agent browser access](./docs/user/browser.md#agent-browser-access)
+- **Settings → Appearance → Environment identification** offers a **Mist** background for the sidebar header with built-in themes. [Appearance](./docs/user/appearance.md)
 
 ## Install K2 Code
 
