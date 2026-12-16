@@ -35,6 +35,7 @@ import type {
 } from "@t3tools/contracts";
 
 import {
+  AuthSessionId,
   DEFAULT_SERVER_SETTINGS,
   EventId,
   GitCommandError,
@@ -50,6 +51,14 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Checkpoints from "../checkpointing/CheckpointStore.ts";
+import * as Events from "../orchestration-v2/EventSink.ts";
+import * as EventStore from "../orchestration-v2/EventStore.ts";
+import * as Policy from "../policy/ManagedPolicy.ts";
+import * as Processes from "../processRunner.ts";
+// oxlint-disable-next-line t3code/no-layout-command-approval-writes -- The fixture acts as the approving client.
+import * as Writes from "../project/ProjectStandardsApprovalWrites.ts";
+import * as Standards from "../project/ProjectStandardsService.ts";
 import * as Verification from "../project/VerificationService.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import {
@@ -641,6 +650,7 @@ function preparePullRequestThread(
 }
 
 function makeManager(input?: {
+  stores?: Context.Context<ProjectionStore.ProjectionStoreV2 | ProjectStore.ProjectStoreV2>;
   beforePr?: Verification.VerificationService["Service"]["beforePr"];
   strictProjects?: readonly ProjectId[];
   providerScenario?: FakeProviderScenario;
@@ -808,7 +818,7 @@ function makeManager(input?: {
   );
 
   return Effect.gen(function* () {
-    const stores = yield* Layer.build(layerStores);
+    const stores = input?.stores ?? (yield* Layer.build(layerStores));
     if (input?.seed !== undefined) {
       yield* input.seed.pipe(Effect.provideContext(stores), Effect.orDie);
     }
@@ -3452,9 +3462,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       ],
     });
 
-  const linkedPrRepo = Effect.fn("test.linkedPrRepo")(function* () {
+  const linkedPrRepo = Effect.fn("test.linkedPrRepo")(function* (separateGitDir?: string) {
     const cwd = yield* makeTempDir("k2-registered-owner-");
     yield* initRepo(cwd);
+    if (separateGitDir) yield* runGit(cwd, ["init", "--separate-git-dir", separateGitDir]);
     const remote = yield* createBareRemote();
     yield* runGit(cwd, ["remote", "add", "origin", remote]);
     yield* runGit(cwd, ["push", "-u", "origin", "main"]);
@@ -3463,6 +3474,182 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     yield* runGit(linked, ["commit", "--allow-empty", "-m", "Feature"]);
     return { cwd, remote, linked };
   });
+
+  const prVerification = Effect.gen(function* () {
+    const stores = yield* Layer.build(
+      Layer.mergeAll(Verification.layer, Writes.layer, Standards.layer).pipe(
+        Layer.provide(
+          Layer.mergeAll(Checkpoints.layer, Events.layer, Policy.layerTest(), Processes.layer),
+        ),
+        Layer.provide(VcsDriverRegistry.layer),
+        Layer.provide(EventStore.layer),
+        Layer.provideMerge(Layer.merge(ProjectionStore.layer, ProjectStore.layer)),
+        Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "k2-pr-verification-" })),
+      ),
+    );
+    const standards = Context.get(stores, Standards.ProjectStandardsService);
+    const writes = Context.get(stores, Writes.ProjectStandardsApprovalWrites);
+    const configure = Effect.fn("test.configurePrCheck")(function* (
+      projectId: ProjectId,
+      strict: boolean,
+    ) {
+      const check = {
+        name: "test",
+        command: strict ? "exit 1" : "echo ok",
+        phase: "expensive",
+        required: true,
+        cwd: ".",
+        timeoutSeconds: 30,
+      } as const;
+      yield* writes.save(
+        {
+          projectId,
+          revision: (yield* standards.get(projectId)).revision,
+          change: {
+            type: "configure",
+            verification: { checks: [check], strict, retryLimit: 0 },
+            trust: true,
+          },
+        },
+        AuthSessionId.make("owner"),
+      );
+    });
+    return {
+      stores,
+      configure,
+      verification: Context.get(stores, Verification.VerificationService),
+    };
+  });
+
+  it.effect("requires a receipt for a named linked branch with separate Git metadata", () =>
+    Effect.gen(function* () {
+      const { cwd, linked, remote } = yield* linkedPrRepo(yield* makeTempDir("k2-metadata-"));
+      const { stores, configure } = yield* prVerification;
+      const threadId = ThreadId.make("main-thread");
+      const { manager, providerCalls } = yield* makeManager({
+        stores,
+        seed: registerProject(prThreadProject, cwd).pipe(
+          Effect.andThen(seedWorktreeThread(cwd, threadId)),
+        ),
+      });
+      yield* configure(prThreadProject, true);
+      const headBranch = "feature/linked";
+      const error = yield* manager
+        .createPullRequest({
+          cwd,
+          threadId,
+          projectId: prThreadProject,
+          headBranch,
+          title: "Feature",
+          body: "Body",
+        })
+        .pipe(Effect.flip);
+      expect(error.message).toContain("Required verification");
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(linked, ["ls-remote", remote, headBranch])).stdout).toBe("");
+    }),
+  );
+
+  it.effect("refuses a supplied strict project outside the branch's worktrees", () =>
+    Effect.gen(function* () {
+      const { cwd, linked } = yield* linkedPrRepo();
+      const moved = yield* makeTempDir("k2-moved-project-");
+      const threadId = ThreadId.make("main-thread");
+      const root = ProjectId.make("root");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(root, cwd);
+          yield* registerProject(prThreadProject, moved);
+          yield* seedWorktreeThread(cwd, threadId);
+        }),
+        strictProjects: [prThreadProject],
+        beforePr: () => Effect.succeed(true),
+      });
+      for (const origin of [{ threadId, projectId: root }, { projectId: prThreadProject }]) {
+        const error = yield* manager
+          .createPullRequest({ cwd: linked, ...origin, title: "Feature", body: "Body" })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({ verificationRefusal: "project" });
+      }
+      expect(created(providerCalls)).toHaveLength(0);
+    }),
+  );
+
+  it.effect.each(["thread", "other"])(
+    "refuses a stacked PR when the %s root turns strict during content generation",
+    (root) =>
+      Effect.gen(function* () {
+        const { cwd, linked, remote } = yield* linkedPrRepo();
+        const { stores, configure } = yield* prVerification;
+        const other = ProjectId.make("a-root");
+        const threadId = ThreadId.make("linked-thread");
+        const { manager, providerCalls } = yield* makeManager({
+          stores,
+          seed: Effect.gen(function* () {
+            yield* registerProject(other, cwd);
+            yield* registerProject(prThreadProject, linked);
+            yield* seedWorktreeThread(linked, threadId);
+          }),
+          providerScenario: { originUrl: remote },
+          textGeneration: {
+            generatePrContent: () =>
+              configure(root === "thread" ? prThreadProject : other, true).pipe(
+                Effect.orDie,
+                Effect.as({ title: "Feature", body: "Body" }),
+              ),
+          },
+        });
+        const error = yield* manager
+          .runStackedAction({
+            cwd: linked,
+            action: "create_pr",
+            actionId: "pr",
+            threadId,
+          })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({ verificationRefusal: "checks" });
+        expect(created(providerCalls)).toHaveLength(0);
+      }),
+  );
+
+  it.effect("runs the nested advisory project's check from its linked checkout root", () =>
+    Effect.gen(function* () {
+      const { cwd, linked } = yield* linkedPrRepo();
+      const pkg = NodePath.join(cwd, "pkg");
+      const linkedPkg = NodePath.join(linked, "pkg");
+      yield* makeDirectory(pkg);
+      yield* makeDirectory(linkedPkg);
+      const { stores, configure, verification } = yield* prVerification;
+      const gitCommands: string[] = [];
+      const threadId = ThreadId.make("linked-thread");
+      const { manager, providerCalls } = yield* makeManager({
+        stores,
+        gitCommands,
+        seed: Effect.gen(function* () {
+          yield* registerProject(ProjectId.make("root"), cwd);
+          yield* registerProject(prThreadProject, pkg);
+          yield* seedWorktreeThread(linked, threadId);
+        }),
+      });
+      yield* configure(prThreadProject, false);
+      yield* manager.runStackedAction({
+        cwd: linked,
+        action: "create_pr",
+        actionId: "pr",
+        threadId,
+      });
+      expect(created(providerCalls)).toHaveLength(1);
+      expect(gitCommands).toHaveLength(95);
+      const job = yield* verification.latest(threadId);
+      expect(job).toMatchObject({ status: "verified", completed: 1 });
+      expect(yield* verification.get(threadId, job!.id)).toMatchObject({
+        projectId: prThreadProject,
+        trigger: "pr",
+        cwd: NodeFS.realpathSync(linkedPkg),
+      });
+    }),
+  );
 
   it.effect("keeps the nested project's policy when a named head resolves to a checkout root", () =>
     Effect.gen(function* () {

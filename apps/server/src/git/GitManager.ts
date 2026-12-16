@@ -999,6 +999,10 @@ export const make = Effect.gen(function* () {
       );
       const roots = listed ?? [];
       if (!roots.includes(checkout)) roots.push(checkout);
+      if (input.requestingCwd && !roots.some((root) => contains(root, requested))) {
+        const root = yield* checkoutRoot(requested).pipe(Effect.orElseSucceed(() => null));
+        if (root) roots.push(root);
+      }
       roots.sort((a, b) => b.length - a.length);
       const projectsInScope = yield* projects.listShells();
       const candidates = [];
@@ -1013,7 +1017,7 @@ export const make = Effect.gen(function* () {
         )
           continue;
         const directory = path.relative(home, workspace);
-        candidates.push({ id: project.id, directory });
+        candidates.push({ id: project.id, directory, home });
       }
 
       const sourceRoot = roots.find((root) => contains(root, requested)) ?? checkout;
@@ -1021,26 +1025,31 @@ export const make = Effect.gen(function* () {
       const covering = candidates.filter(
         ({ directory }) => directory === "" || contains(directory, requestedRel),
       );
+      const origin = thread?.projectId ?? input.projectId;
       const possible = yield* worktreeOwners(checkout);
+      const registered = origin ? undefined : candidates.find(({ id }) => possible.has(id));
       for (const { id } of listed ? covering : projectsInScope) possible.add(id);
-      for (const id of [thread?.projectId, input.projectId]) {
-        if (id && (!listed || candidates.some((candidate) => candidate.id === id)))
-          possible.add(id);
-      }
+      const supplied = [thread?.projectId, input.projectId];
+      for (const id of supplied) if (id) possible.add(id);
 
       const strict = yield* Effect.filter(possible, verification.requiresChecks);
+      const nearest = covering
+        .sort((a, b) => b.directory.length - a.directory.length)
+        .find(({ directory, home }) => directory !== "" || home === sourceRoot);
       const projectId =
         strict[0] ??
-        covering.sort((a, b) => b.directory.length - a.directory.length)[0]?.id ??
-        (candidates.length === 1 ? candidates[0]?.id : undefined);
-      if (!projectId) return;
+        candidates.find(({ id }) => id === origin)?.id ??
+        nearest?.id ??
+        registered?.id ??
+        (candidates.length <= 1 ? (candidates[0]?.id ?? origin) : undefined);
       const directory = candidates.find(({ id }) => id === projectId)?.directory;
+      const unmapped = directory === undefined && supplied.includes(projectId);
       const cwd = directory ? path.join(checkout, directory) : checkout;
       const missing =
         cwd !== checkout &&
         ((yield* fileSystem.realPath(cwd).pipe(Effect.orElseSucceed(() => null))) !== cwd ||
           (yield* checkoutRoot(cwd).pipe(Effect.orElseSucceed(() => null))) !== checkout);
-      if (strict.length > 1 || (strict.length === 1 && (!listed || missing)))
+      if (strict.length > 1 || (strict.length === 1 && (!listed || missing || unmapped)))
         return yield* new GitManagerError({
           operation: "createPullRequest",
           cwd: input.cwd,
@@ -1048,8 +1057,11 @@ export const make = Effect.gen(function* () {
           detail:
             "Strict verification can't identify the project for this branch. Open the PR from the project's thread and make sure its folder exists in the branch's worktree.",
         });
-      if (missing) return;
-      const receipt = yield* verification.beforePr(projectId, input.threadId, cwd);
+      if (projectId) possible.add(projectId);
+      const receipt =
+        projectId && !missing
+          ? yield* verification.beforePr(projectId, input.threadId, cwd)
+          : undefined;
       if (receipt === false)
         return yield* new GitManagerError({
           operation: "createPullRequest",
@@ -1057,7 +1069,13 @@ export const make = Effect.gen(function* () {
           detail:
             "Required verification is pending or failed. Commit or set aside local changes, run the approved checks for this checkout and retry after they pass. Nothing was pushed.",
         });
-      return { projectId, cwd, commit: typeof receipt === "string" ? receipt : undefined };
+      return {
+        possible,
+        projectId,
+        cwd,
+        checkout,
+        commit: typeof receipt === "string" ? receipt : undefined,
+      };
     },
     Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
     (effect, input) =>
@@ -3315,10 +3333,13 @@ export const make = Effect.gen(function* () {
             "Required checks no longer cover this pull request. Run the checks again and retry.",
           ...(cause === undefined ? {} : { cause }),
         });
-      const current = yield* verification
-        .beforePr(gate.projectId, undefined, gate.cwd, "confirm")
-        .pipe(Effect.mapError(refused));
-      if (current !== true && current !== head?.commit) return yield* refused();
+      for (const id of gate.possible) {
+        const directory = id === gate.projectId ? gate.cwd : gate.checkout;
+        const current = yield* verification
+          .beforePr(id, undefined, directory, "confirm")
+          .pipe(Effect.mapError(refused));
+        if (current !== true && current !== head?.commit) return yield* refused();
+      }
     }
     if (!head) return;
     if ((yield* strictDestination(cwd, head.remote)) !== head.url) return yield* ambiguousHead(cwd);
