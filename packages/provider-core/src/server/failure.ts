@@ -413,6 +413,38 @@ export function makeProviderFailureTurnItem(input: {
  */
 export const PROVIDER_RETRY_BUDGET_MS = 10 * 60 * 1000;
 
+export function makeStandardsWarning(input: {
+  readonly driver: ProviderDriverKind;
+  readonly threadId: ThreadId;
+  readonly runId: RunId | null;
+  readonly nodeId: NodeId;
+  readonly providerThreadId: ProviderThreadId;
+  readonly providerTurnId: ProviderTurnId;
+  readonly ordinal: number;
+  readonly startedAt: DateTime.Utc;
+  readonly message: string;
+}) {
+  const { driver, startedAt, ...item } = input;
+  const nativeItemId = `standards:${input.providerTurnId}`;
+  return {
+    type: "turn_item.updated",
+    driver,
+    turnItem: {
+      ...item,
+      id: IdAllocator.derive.turnItemFromProviderItem({ driver, nativeItemId }),
+      nativeItemRef: { driver, nativeId: nativeItemId, strength: "weak" },
+      parentItemId: null,
+      type: "system_notice",
+      level: "warning",
+      status: "completed",
+      title: "Project rules unavailable",
+      startedAt,
+      completedAt: startedAt,
+      updatedAt: startedAt,
+    },
+  } as const;
+}
+
 export function makeProviderRetryTurnItem(input: {
   readonly id?: TurnItemId;
   readonly driver: ProviderDriverKind;

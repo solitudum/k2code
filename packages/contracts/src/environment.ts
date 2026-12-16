@@ -267,6 +267,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   design: Schema.optionalKey(Schema.Boolean),
   /** Serves past design boards with the shared styles they used at the time. */
   designHistory: Schema.optionalKey(Schema.Boolean),
+  designRevisions: Schema.optionalKey(Schema.Boolean),
   /** Keeps comments pinned to design boards. Older servers can only add a comment to a message. */
   designComments: Schema.optionalKey(Schema.Boolean),
   /** Lets users read and save a thread's shared style sets. Older servers leave them to the agent. */
@@ -280,6 +281,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   crossReviewRulings: Schema.optionalKey(Schema.Boolean),
   /** Reports reviewer track records for a project on request. */
   crossReviewTrackRecord: Schema.optionalKey(Schema.Boolean),
+  projectStandards: Schema.optionalKey(Schema.Boolean),
   /** Keeps a thread's team and tells its agent to lead it. Older servers drop the team. */
   threadTeam: Schema.optionalKey(Schema.Boolean),
   /** Max count-windowed stream chunks a single WebSocket Ack releases when `?ackWindow=<n>` is set. */

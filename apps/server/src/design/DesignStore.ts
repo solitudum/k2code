@@ -2,6 +2,9 @@ import {
   type DesignBoard,
   type DesignBoardId,
   type DesignBoardsAtInput,
+  type DesignBoardRevision,
+  type DesignListRevisionsInput,
+  DesignRevisionOrigin,
   type DesignBoardSnapshot,
   DesignComment,
   type DesignCommentId,
@@ -62,6 +65,9 @@ export type OpenComment = Pick<
 >;
 
 const decodeComment = Schema.decodeUnknownEffect(DesignComment);
+const originJson = Schema.NullOr(Schema.fromJsonString(DesignRevisionOrigin));
+const decodeOrigin = Schema.decodeUnknownEffect(originJson);
+const encodeOrigin = Schema.encodeEffect(originJson);
 const decodeBoard = Schema.decodeUnknownEffect(DesignBoardSchema);
 
 const storeError = (problem: string) => (cause: unknown) =>
@@ -111,6 +117,10 @@ export interface SharedDesign {
   readonly svg: string;
 }
 
+export interface BoardChange extends StoredBoard {
+  readonly origin?: DesignRevisionOrigin;
+}
+
 type StoredStyleSet = Omit<DesignStyleSet, "boardIds">;
 
 interface RenderSource extends SharedDesign {
@@ -128,6 +138,14 @@ export class DesignStore extends Context.Service<
     readonly boardsAt: (
       input: DesignBoardsAtInput,
     ) => Effect.Effect<ReadonlyArray<DesignBoardSnapshot>, DesignError>;
+    readonly listRevisions: (
+      input: DesignListRevisionsInput,
+    ) => Effect.Effect<ReadonlyArray<DesignBoardRevision>, DesignError>;
+    readonly getSnapshot: (
+      threadId: ThreadId,
+      boardId: DesignBoardId,
+      snapshotId: number,
+    ) => Effect.Effect<(StoredBoard & SharedDesign) | null, DesignError>;
     readonly get: (
       threadId: ThreadId,
       boardId: DesignBoardId,
@@ -151,6 +169,7 @@ export class DesignStore extends Context.Service<
     readonly saveStyleSet: (
       threadId: ThreadId,
       set: StoredStyleSet,
+      origin: DesignRevisionOrigin,
     ) => Effect.Effect<ReadonlyArray<DesignBoard>, DesignError>;
     readonly getCodeSync: (threadId: ThreadId) => Effect.Effect<boolean, DesignError>;
     readonly setCodeSync: (
@@ -175,7 +194,7 @@ export class DesignStore extends Context.Service<
     ) => Effect.Effect<DesignComment, DesignError>;
     readonly removeComment: (input: DesignRemoveCommentInput) => Effect.Effect<void, DesignError>;
     readonly put: (
-      stored: StoredBoard,
+      stored: BoardChange,
       resolveComments?: ReadonlyArray<DesignCommentId>,
     ) => Effect.Effect<void, DesignError>;
     readonly remove: (
@@ -195,6 +214,7 @@ const make = Effect.gen(function* () {
     board_id TEXT NOT NULL,
     title TEXT NOT NULL,
     style_set TEXT,
+    revision_origin TEXT,
     x INTEGER NOT NULL,
     y INTEGER NOT NULL,
     width INTEGER NOT NULL,
@@ -208,6 +228,9 @@ const make = Effect.gen(function* () {
   const columns = yield* sql<{ name: string }>`PRAGMA table_info(k2_design_boards)`;
   if (!columns.some(({ name }) => name === "style_set")) {
     yield* sql`ALTER TABLE k2_design_boards ADD COLUMN style_set TEXT`;
+  }
+  if (!columns.some(({ name }) => name === "revision_origin")) {
+    yield* sql`ALTER TABLE k2_design_boards ADD COLUMN revision_origin TEXT`;
   }
   yield* sql`CREATE TABLE IF NOT EXISTS k2_design_style_sets (
     thread_id TEXT NOT NULL,
@@ -249,10 +272,10 @@ const make = Effect.gen(function* () {
   // be reused by a later board with the same slug, even after the original is purged.
   const snapshotBoards = (where: Statement.Fragment) => sql`INSERT INTO k2_design_board_revisions
     (thread_id, board_id, title, style_set, style_revision, x, y, width, height, revision,
-      source_revision, created_at, updated_at)
+      source_revision, created_at, updated_at, origin)
     SELECT b.thread_id, b.board_id, b.title, b.style_set, s.revision, b.x, b.y, b.width, b.height,
       b.revision, (SELECT MAX(revision) FROM k2_design_board_sources
-        WHERE thread_id = b.thread_id AND board_id = b.board_id), b.created_at, b.updated_at
+        WHERE thread_id = b.thread_id AND board_id = b.board_id), b.created_at, b.updated_at, b.revision_origin
     FROM k2_design_boards b LEFT JOIN k2_design_style_sets s
       ON s.thread_id = b.thread_id AND s.name = b.style_set
     WHERE ${where}`;
@@ -277,8 +300,14 @@ const make = Effect.gen(function* () {
         thread_id TEXT NOT NULL, board_id TEXT NOT NULL, revision INTEGER NOT NULL,
         title TEXT NOT NULL, style_set TEXT, style_revision INTEGER, source_revision INTEGER NOT NULL,
         x INTEGER NOT NULL, y INTEGER NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL,
-        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL, origin TEXT
       )`;
+      const historyColumns = yield* sql<{
+        name: string;
+      }>`PRAGMA table_info(k2_design_board_revisions)`;
+      if (!historyColumns.some(({ name }) => name === "origin")) {
+        yield* sql`ALTER TABLE k2_design_board_revisions ADD COLUMN origin TEXT`;
+      }
       yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_time ON k2_design_board_revisions
         (thread_id, board_id, updated_at DESC, snapshot_id DESC)`;
       yield* sql`CREATE INDEX IF NOT EXISTS k2_design_board_snapshots ON k2_design_board_revisions
@@ -327,24 +356,84 @@ const make = Effect.gen(function* () {
           ${saveSource};
           ${snapshot};
         END`;
-      yield* sql`DROP TRIGGER IF EXISTS k2_design_board_changed`;
-      yield* sql`CREATE TRIGGER k2_design_board_changed
+      const changed = sql`CREATE TRIGGER k2_design_board_changed
         AFTER UPDATE OF title, style_set, x, y, width, height, html ON k2_design_boards
-        WHEN OLD.title IS NOT NEW.title OR OLD.style_set IS NOT NEW.style_set
+        WHEN OLD.revision != NEW.revision OR OLD.title IS NOT NEW.title OR OLD.style_set IS NOT NEW.style_set
           OR OLD.x != NEW.x OR OLD.y != NEW.y OR OLD.width != NEW.width OR OLD.height != NEW.height
           OR OLD.html != NEW.html
         BEGIN
           ${saveSource} WHERE OLD.html != NEW.html;
           ${snapshot};
         END`;
-      if (installed.length > 0) return;
-      yield* sql`INSERT INTO k2_design_board_sources
-        SELECT thread_id, board_id, revision, html FROM k2_design_boards`;
-      yield* snapshotBoards(sql`1`);
+      const [trigger] = yield* sql<{ sql: string }>`SELECT sql FROM sqlite_master
+        WHERE type = 'trigger' AND name = 'k2_design_board_changed'`;
+      if (trigger?.sql !== changed.compile()[0]) {
+        yield* sql`DROP TRIGGER IF EXISTS k2_design_board_changed`;
+        yield* changed;
+        // Older triggers skipped identical replacements, including after a downgrade.
+        if (installed.length > 0) {
+          yield* snapshotBoards(sql`NOT EXISTS (
+            SELECT 1 FROM k2_design_board_revisions h WHERE h.thread_id = b.thread_id
+              AND h.board_id = b.board_id AND h.revision = b.revision
+          )`);
+        }
+      }
+      if (installed.length === 0) {
+        yield* sql`INSERT INTO k2_design_board_sources
+          SELECT thread_id, board_id, revision, html FROM k2_design_boards`;
+        yield* snapshotBoards(sql`1`);
+      }
     }),
   );
 
+  const getSnapshot: DesignStore["Service"]["getSnapshot"] = Effect.fn("DesignStore.getSnapshot")(
+    function* (threadId, boardId, snapshotId) {
+      const [snapshot] = yield* sql<SourceRow & SharedDesign>`SELECT h.*, src.html,
+            coalesce(s.css, '') AS css, coalesce(s.svg, '') AS svg
+          FROM k2_design_board_revisions h
+          JOIN k2_design_board_sources src ON src.thread_id = h.thread_id
+            AND src.board_id = h.board_id AND src.revision = h.source_revision
+          LEFT JOIN k2_design_style_revisions s ON s.thread_id = h.thread_id
+            AND s.name = h.style_set AND s.revision = h.style_revision
+          WHERE h.thread_id = ${threadId} AND h.board_id = ${boardId} AND h.snapshot_id = ${snapshotId}`.pipe(
+        Effect.mapError(storeError("Could not load the historical design board")),
+      );
+      if (!snapshot) return null;
+      const { html, css, svg } = snapshot;
+      return { board: yield* boardOf(snapshot), html, css, svg };
+    },
+  );
+
   return DesignStore.of({
+    getSnapshot,
+    listRevisions: Effect.fn("DesignStore.listRevisions")(function* ({ threadId, boardId }) {
+      // Moves create more snapshots of the same revision. Keep the time of the actual edit.
+      const rows = yield* sql<
+        BoardRow & { snapshot_id: number; style_revision: number | null; origin: string | null }
+      >`SELECT *
+        FROM k2_design_board_revisions WHERE snapshot_id IN (
+          SELECT MIN(snapshot_id) FROM k2_design_board_revisions
+          WHERE thread_id = ${threadId} AND board_id = ${boardId} GROUP BY revision
+        ) ORDER BY revision DESC`.pipe(
+        Effect.mapError(storeError("Could not list design revisions")),
+      );
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.gen(function* () {
+          const board = yield* boardOf(row);
+          const origin = yield* decodeOrigin(row.origin).pipe(
+            Effect.mapError(storeError("Could not read the revision author")),
+          );
+          const sharedStylesChanged =
+            row.style_set !== rows[0]?.style_set || row.style_revision !== rows[0]?.style_revision;
+          return {
+            ...board,
+            snapshotId: row.snapshot_id,
+            origin,
+            ...(sharedStylesChanged ? { sharedStylesChanged: true as const } : {}),
+          };
+        }),
+      );
+    }),
     boardsAt: Effect.fn("DesignStore.boardsAt")(function* ({ threadId, at }) {
       const timestamp = DateTime.formatIso(at);
       const rows = yield* sql<BoardRow & { snapshot_id: number }>`SELECT h.*
@@ -389,17 +478,10 @@ const make = Effect.gen(function* () {
     }),
     getForServe: Effect.fn("DesignStore.getForServe")(function* (threadId, boardId, snapshotId) {
       if (snapshotId !== undefined) {
-        const [snapshot] = yield* sql<RenderSource>`SELECT src.html, h.revision,
-            coalesce(s.css, '') AS css, coalesce(s.svg, '') AS svg
-          FROM k2_design_board_revisions h
-          JOIN k2_design_board_sources src ON src.thread_id = h.thread_id
-            AND src.board_id = h.board_id AND src.revision = h.source_revision
-          LEFT JOIN k2_design_style_revisions s ON s.thread_id = h.thread_id
-            AND s.name = h.style_set AND s.revision = h.style_revision
-          WHERE h.thread_id = ${threadId} AND h.board_id = ${boardId} AND h.snapshot_id = ${snapshotId}`.pipe(
-          Effect.mapError(storeError("Could not load the historical design board")),
-        );
-        return snapshot ?? null;
+        const snapshot = yield* getSnapshot(threadId, boardId, snapshotId);
+        if (!snapshot) return null;
+        const { html, css, svg, board } = snapshot;
+        return { html, css, svg, revision: board.revision };
       }
       const [source] = yield* sql<RenderSource>`SELECT b.html, b.revision,
           coalesce(s.css, '') AS css, coalesce(s.svg, '') AS svg
@@ -431,8 +513,11 @@ const make = Effect.gen(function* () {
       );
       return set?.revision;
     }),
-    saveStyleSet: Effect.fn("DesignStore.saveStyleSet")(function* (threadId, set) {
+    saveStyleSet: Effect.fn("DesignStore.saveStyleSet")(function* (threadId, set, origin) {
       const { name, css, svg, revision, updatedAt } = set;
+      const attribution = yield* encodeOrigin(origin).pipe(
+        Effect.mapError(storeError("Could not save the revision author")),
+      );
       const rows = yield* sql
         .withTransaction(
           Effect.gen(function* () {
@@ -441,7 +526,7 @@ const make = Effect.gen(function* () {
             ON CONFLICT (thread_id, name) DO UPDATE SET
               css = excluded.css, svg = excluded.svg, revision = excluded.revision, updated_at = excluded.updated_at`;
             const changed = yield* sql<BoardRow>`UPDATE k2_design_boards
-            SET revision = revision + 1, updated_at = ${updatedAt}
+            SET revision = revision + 1, updated_at = ${updatedAt}, revision_origin = ${attribution}
             WHERE thread_id = ${threadId} AND style_set = ${name}
             RETURNING thread_id, board_id, title, style_set, x, y, width, height, revision, created_at, updated_at`;
             yield* snapshotBoards(sql`b.thread_id = ${threadId} AND b.style_set = ${name}`);
@@ -522,15 +607,19 @@ const make = Effect.gen(function* () {
         Effect.mapError(storeError("Could not remove the design comment")),
       );
     }),
-    put: Effect.fn("DesignStore.put")(function* ({ board, html }, resolveComments) {
+    put: Effect.fn("DesignStore.put")(function* ({ board, html, origin }, resolveComments) {
+      const attribution = yield* encodeOrigin(origin ?? null).pipe(
+        Effect.mapError(storeError("Could not save the revision author")),
+      );
       const save = sql`INSERT INTO k2_design_boards
-          (thread_id, board_id, title, style_set, x, y, width, height, revision, html, created_at, updated_at)
+          (thread_id, board_id, title, style_set, x, y, width, height, revision, html, created_at, updated_at, revision_origin)
         VALUES (${board.threadId}, ${board.id}, ${board.title}, ${board.styleSet ?? null}, ${board.x}, ${board.y},
           ${board.width}, ${board.height}, ${board.revision}, ${html}, ${board.createdAt},
-          ${board.updatedAt})
+          ${board.updatedAt}, ${attribution})
         ON CONFLICT (thread_id, board_id) DO UPDATE SET
           title = excluded.title, style_set = excluded.style_set, x = excluded.x, y = excluded.y, width = excluded.width,
           height = excluded.height, revision = excluded.revision, html = excluded.html,
+          revision_origin = coalesce(excluded.revision_origin, k2_design_boards.revision_origin),
           updated_at = excluded.updated_at`.pipe(
         Effect.mapError(storeError("Could not save the design board")),
       );
@@ -558,8 +647,7 @@ const make = Effect.gen(function* () {
         )
         .pipe(
           Effect.catchTags({
-            SqlError: (cause) =>
-              Effect.fail(storeError("Could not save the board and resolve its comments")(cause)),
+            SqlError: (cause) => Effect.fail(storeError("Could not save the design board")(cause)),
           }),
         );
     }),

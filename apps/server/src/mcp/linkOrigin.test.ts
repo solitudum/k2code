@@ -39,6 +39,7 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -187,7 +188,12 @@ const layerTools = Layer.mergeAll(
         }),
     }),
   ),
-  Layer.provide(Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({})),
+  Layer.provide(
+    Layer.merge(
+      Layer.mock(Standards.ProjectStandardsService)({}),
+      Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
+    ),
+  ),
   Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
   Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
   Layer.provide(
@@ -415,6 +421,35 @@ it.layer(Layer.provideMerge(layerTools, layerOrchestration))("work a link starts
         failureCode(yield* call(laptop, "delete_scheduled_task", { scheduledTaskId: "any" })),
         "capability_denied",
       );
+
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("start:linked"),
+        threadId: ownLaunch,
+        messageId: MessageId.make("message:linked"),
+        text: "Review standards.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+      });
+      const agent = {
+        ...laptop,
+        thread: {
+          threadId: ownLaunch,
+          providerSessionId: "session",
+          providerInstanceId: instanceId,
+        },
+        client: undefined,
+      };
+      const proposal = yield* call(agent, "t3_standards", {
+        action: "propose",
+        revision: ":0:0",
+        value: "Run tests",
+        rationale: "Prevent regressions",
+      });
+      assert.equal(failureCode(proposal), "capability_denied", JSON.stringify(proposal.content));
 
       // Reads are not fenced.
       const read = yield* call(laptop, "t3_thread_read", { threadId: users });

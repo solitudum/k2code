@@ -44,6 +44,15 @@ describe("RPC authorization scopes", () => {
     expect(new Set(Object.keys(RPC_REQUIRED_SCOPES))).toEqual(new Set(WsRpcGroup.requests.keys()));
   });
 
+  it("lets readers compare design revisions while reserving restores for operators", () => {
+    expect(requiredScopeForRpcMethod(WS_METHODS.designListRevisions)).toBe(
+      AuthOrchestrationReadScope,
+    );
+    expect(requiredScopeForRpcMethod(WS_METHODS.designRestoreRevision)).toBe(
+      AuthOrchestrationOperateScope,
+    );
+  });
+
   it("keeps webhook deliveries, full recipes and thread capture behind operate scope", () => {
     for (const method of [
       WS_METHODS.recipesCapture,
@@ -106,6 +115,40 @@ it("requires operate permission for tool updates even alongside a read-only chec
 });
 
 describe("RPC scope middleware", () => {
+  it.effect.each([
+    { scope: AuthSettingsWriteScope, missing: AuthOrchestrationOperateScope },
+    { scope: AuthOrchestrationOperateScope, missing: AuthSettingsWriteScope },
+  ])("rejects project rule approvals without $missing", ({ scope, missing }) =>
+    Effect.gen(function* () {
+      const method = WS_METHODS.standardsSave;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+        ),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            group.toLayerHandler(method, () => Effect.die("must not approve")),
+            RpcAuthorization.layer([scope]),
+          ),
+        ),
+      );
+      expect(
+        yield* client[method]({
+          projectId: ProjectId.make("app"),
+          revision: "0:0",
+          change: {
+            type: "approve",
+            proposalId: "one",
+            enabled: true,
+            value: "Run tests",
+            reconcile: false,
+          },
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: missing });
+    }),
+  );
   const tested = [WS_METHODS.serverProbe, WS_METHODS.serverRetryResourceTelemetry] as const;
   const group = WsRpcGroup.omit(
     ...[...WsRpcGroup.requests.keys()].filter(

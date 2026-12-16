@@ -77,6 +77,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
+  readonly standardsOnly?: boolean;
   readonly crossReviewOnly?: boolean;
   readonly fullAuditSettingsOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
@@ -96,6 +97,7 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
+  readonly hasStandardsEnvironment?: boolean;
   readonly hasCrossReviewEnvironment?: boolean;
   readonly hasFullAuditSettingsEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
@@ -234,6 +236,7 @@ const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted((left, right
     to: "/settings/keybindings" as const,
     searchTerms: [command, ...defaultKeys],
     secondary: true,
+    ...(command === "standards.open" ? { standardsOnly: true } : {}),
     ...(defaultKeys.length === 0 ? { targetId: "keybindings" } : {}),
   };
 });
@@ -1587,6 +1590,14 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "project-defaults",
   },
   {
+    id: "project-standards",
+    title: msg("Project standards"),
+    to: "/settings/projects",
+    scope: "project-defaults",
+    standardsOnly: true,
+    searchTerms: [msg("Instruction"), msg("Proposed rule"), msg("Saved profile")],
+  },
+  {
     id: "project-actions",
     title: msg("Actions"),
     to: "/settings/projects",
@@ -1933,6 +1944,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
+      (!item.standardsOnly || availability.hasStandardsEnvironment === true) &&
       (!item.crossReviewOnly || availability.hasCrossReviewEnvironment === true) &&
       (!item.fullAuditSettingsOnly || availability.hasFullAuditSettingsEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
