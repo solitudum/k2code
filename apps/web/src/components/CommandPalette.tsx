@@ -1,4 +1,4 @@
-import { BookOpenIcon } from "lucide-react";
+import { BookOpenIcon, Clock3Icon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1942,6 +1942,31 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  const maintenanceEnvironment =
+    environments.find(
+      (e) =>
+        e.environmentId === accountEnvironmentId &&
+        e.serverConfig?.environment.capabilities.maintenance,
+    ) ?? environments.find((e) => e.serverConfig?.environment.capabilities.maintenance);
+  if (maintenanceEnvironment)
+    actionItems.push({
+      kind: "action",
+      value: "action:maintenance",
+      searchTerms: ["nightly"],
+      title: gt`Set up maintenance…`,
+      icon: <Clock3Icon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/settings/maintenance",
+          search: {
+            machine: maintenanceEnvironment.environmentId,
+            project: undefined,
+            checkout: undefined,
+          },
+        });
+      },
+    });
 
   const recipeEnvironment =
     environments.find(

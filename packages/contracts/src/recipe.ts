@@ -163,7 +163,10 @@ export function recipeSizeProblem(
   return null;
 }
 
-export function renderRecipe(recipe: RecipeDraft, values: RecipeReference["values"]) {
+export function renderRecipe(
+  recipe: Pick<RecipeDraft, "template" | "variables">,
+  values: RecipeReference["values"],
+) {
   const variables = new Map(recipe.variables.map((v) => [v.name, v]));
   const parts: string[] = [];
   let offset = 0;

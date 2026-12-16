@@ -45,6 +45,7 @@ import {
   type ThreadPullRequestWatch,
   type PullRequestWatchUntil,
   type OrchestrationV2AppThread,
+  maintenanceForThread,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ContextSourcePoint,
   type OrchestrationV2ContextTransfer,
@@ -255,6 +256,8 @@ import * as ServerSettings from "../serverSettings.ts";
 const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
 );
+
+export const MAINTENANCE_BUSY = "Maintenance skipped while the project was busy.";
 
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
   "OrchestratorDispatchError",
@@ -780,6 +783,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "subagent.stop":
     case "run.interrupt":
     case "run.output.submit":
+    case "run.maintenance.fail":
     case "queued-message.promote-to-steer":
     case "queued-run.start":
     case "queue.resume":
@@ -4432,6 +4436,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const thread: OrchestrationV2AppThread = {
       createdBy: command.createdBy,
       creationSource: command.creationSource,
+      ...maintenanceForThread(
+        command.createdBy,
+        command.inheritedMaintenanceAction ?? sideChatParent?.maintenanceAction,
+        command.initialMessage?.scheduledTaskId
+          ? command.initialMessage.maintenanceAction
+          : undefined,
+      ),
       id: command.threadId,
       projectId: command.projectId,
       title: command.title,
@@ -8187,11 +8198,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.creationSource === "server" && command.createdBy === "system"
         ? command.manualContinuationOfRunId
         : undefined);
-    const continuedTaskId = projection.runs.find((run) =>
+    const continuedRun = projection.runs.find((run) =>
       continuedFrom === undefined
         ? command.senderThreadId === command.threadId && isActiveRun(run)
         : run.id === continuedFrom,
-    )?.delegatedTaskId;
+    );
+    const continuedTaskId = continuedRun?.delegatedTaskId;
 
     if (projection.thread.settledOverride !== null) {
       const now = yield* DateTime.now;
@@ -8418,7 +8430,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             LeadHandoff.isReviewApply(command.messageId)) &&
           !modelSelectionsEqual(modelSelection, projection.thread.modelSelection))) &&
       projection.thread.team?.some((member) => modelSelectionsEqual(member, modelSelection));
+    const maintenanceSource = continuedFrom === undefined ? undefined : continuedRun;
+    const maintenanceNotify = maintenanceSource?.maintenanceNotify ?? command.maintenanceNotify;
     const runDetails = {
+      ...(maintenanceNotify === undefined ? {} : { maintenanceNotify }),
+      ...(maintenanceSource?.maintenanceNotify
+        ? {
+            maintenanceMessageId:
+              maintenanceSource.maintenanceMessageId ?? maintenanceSource.userMessageId,
+          }
+        : {}),
       ...(outputSchema === undefined ? {} : { outputSchema }),
       ...(promotedTeamMember ? { promotedTeamMember: true as const } : {}),
     };
@@ -17623,7 +17644,107 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let updateDelegatedCompletionOnlyRunId: RunId | undefined;
     switch (command.type) {
       case "thread.create": {
+        if (
+          command.initialMessage?.maintenanceNotify !== undefined &&
+          command.initialMessage.maintenanceFailure === undefined &&
+          (yield* projectionStore
+            .hasActiveUserRun(command.projectId, command.worktreePath ?? null)
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+              ),
+            ))
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: MAINTENANCE_BUSY,
+          });
+        }
         yield* dispatchThreadCreate(command, events);
+        const report = command.initialMessage;
+        if (report?.maintenanceFailure && report.scheduledTaskId && report.maintenanceNotify) {
+          // A check that could not launch still needs a report and a single notification target.
+          const threadId = command.threadId;
+          const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+          const now = yield* DateTime.now;
+          const emitEvent = emit(events, command);
+          const identity = {
+            threadId,
+            runId,
+            occurredAt: now,
+            providerInstanceId: command.modelSelection.instanceId,
+          };
+          yield* emitEvent({
+            ...identity,
+            type: "run.created",
+            payload: {
+              id: runId,
+              threadId,
+              ordinal: 1,
+              status: "failed",
+              modelSelection: command.modelSelection,
+              providerInstanceId: identity.providerInstanceId,
+              providerThreadId: null,
+              userMessageId: report.messageId,
+              rootNodeId: null,
+              activeAttemptId: null,
+              requestedAt: now,
+              startedAt: null,
+              completedAt: now,
+              checkpointId: null,
+              contextHandoffId: null,
+              maintenanceNotify: report.maintenanceNotify,
+            },
+          });
+          yield* emitEvent({
+            ...identity,
+            type: "message.updated",
+            payload: {
+              id: report.messageId,
+              threadId,
+              runId,
+              nodeId: null,
+              createdBy: command.createdBy,
+              creationSource: command.creationSource,
+              scheduledTaskId: report.scheduledTaskId,
+              role: "user",
+              text: report.text,
+              attachments: [],
+              streaming: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          yield* emitEvent({
+            ...identity,
+            type: "turn-item.updated",
+            payload: {
+              id: TurnItemId.make(`turn-item:maintenance-failure:${runId}`),
+              threadId,
+              runId,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "failed",
+              title: "Maintenance could not start",
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "error",
+              failure: {
+                class: "validation_error",
+                message: report.maintenanceFailure,
+                code: null,
+                retryable: null,
+              },
+            },
+          });
+          break;
+        }
         const initialMessage = threadCreateInitialMessage(command);
         if (initialMessage !== undefined) {
           cancelUnsettledEffects = yield* dispatchMessage(
@@ -18082,6 +18203,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "queued-run.edit":
         yield* dispatchQueuedRunEdit(command, events, effects);
         break;
+      case "run.maintenance.fail": {
+        const {
+          runs: [run],
+        } = yield* loadProjectionForCommand(command, ["runs"], { runIds: [command.runId] });
+        if (
+          run?.maintenanceNotify &&
+          !run.maintenanceOutcome &&
+          (run.status === "cancelled" || run.status === "failed")
+        ) {
+          yield* emit(
+            events,
+            command,
+          )({
+            type: "run.updated",
+            threadId: command.threadId,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: yield* DateTime.now,
+            payload: {
+              ...run,
+              maintenanceOutcome: run.maintenanceNotify === "never" ? "quiet" : "failed",
+            },
+          });
+        }
+        break;
+      }
       case "run.output.submit":
         yield* dispatchRunOutputSubmit(command, events);
         break;

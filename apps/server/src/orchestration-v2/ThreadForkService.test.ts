@@ -132,6 +132,18 @@ const planFork = (
     });
   }).pipe(Effect.provide(ThreadForkService.layer));
 
+it.effect("a user can publish from an independent fork of a maintenance report", () =>
+  Effect.gen(function* () {
+    const run = makeSourceRun("completed");
+    const source = makeSourceProjection(run);
+    const { targetThread } = yield* planFork(run, {
+      ...source,
+      thread: { ...source.thread, maintenanceAction: "report" },
+    });
+    assert.isUndefined(targetThread.maintenanceAction);
+  }),
+);
+
 it.effect("resets a fork's pin, snooze, settle and delegation state but keeps its origin", () =>
   Effect.gen(function* () {
     const linkOrigin = { sessionId: "mcp-session:fork-source", label: "Linked laptop" };

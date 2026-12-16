@@ -128,6 +128,11 @@ import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
+import {
+  maintenanceDefaults,
+  maintenanceTemplates,
+  resetMaintenance,
+} from "@t3tools/shared/maintenance";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -141,6 +146,7 @@ import * as SpawnGroup from "./spawnGroup.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import {
   interactionModeRank,
+  providerOptionDescriptors,
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
@@ -335,9 +341,37 @@ const taskMutationFailure = (operation: string) => (error: ScheduledTaskError) =
       )
     : failure("orchestration_error", `Could not ${operation}: ${error.message}`);
 
+function maintenanceChanges(
+  input: NonNullable<OrchestratorMcpScheduleTaskInput["maintenance"]>,
+  base: ScheduledTaskUpsertInput,
+) {
+  const {
+    templateId: _template,
+    recipe: _recipe,
+    reset: _reset,
+    baseRef,
+    runtimeMode,
+    modelSelection,
+    ...options
+  } = input;
+  if (!base.maintenance) return base;
+  return {
+    ...base,
+    runtimeMode: runtimeMode ?? base.runtimeMode,
+    modelSelection: modelSelection ?? base.modelSelection,
+    ...(baseRef
+      ? { workspaceStrategy: { type: "worktree" as const, baseRef, startFromOrigin: true } }
+      : {}),
+    maintenance: { ...base.maintenance, ...options, ...(baseRef ? { defaultBranch: false } : {}) },
+  };
+}
+
 function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): OrchestratorMcpScheduledTask {
   return {
     scheduledTaskId: task.id,
+    ...(task.maintenance ? { maintenance: task.maintenance } : {}),
+    ...(task.maintenanceRun?.threadId ? { lastThreadId: task.maintenanceRun.threadId } : {}),
+    ...(task.maintenanceRun?.skipped ? { skipped: task.maintenanceRun.skipped } : {}),
     runtimeMode: task.runtimeMode,
     interactionMode: task.interactionMode,
     title: task.title,
@@ -348,7 +382,10 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     freshSession: scheduledTaskThreadMode(task) === "fresh_session",
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
-    lastRunStatus: task.lastRunStatus,
+    lastRunStatus:
+      task.maintenanceRun?.pending && !task.maintenanceRun.limitEnforcementFailed
+        ? "running"
+        : task.lastRunStatus,
     ...(task.webhook?.url == null || !mayRun || task.blockedByPolicy !== undefined
       ? {}
       : { webhookUrl: task.webhook.url }),
@@ -1525,13 +1562,17 @@ const make = Effect.gen(function* () {
 
   const projectDefaultModelSelection = Effect.fn(
     "OrchestratorMcpService.projectDefaultModelSelection",
-  )(function* (project: Effect.Success<ReturnType<typeof requireProject>>) {
+  )(function* (
+    project: Effect.Success<ReturnType<typeof requireProject>>,
+    fallback?: ModelSelection,
+  ) {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
     );
-    const selection = resolveProjectSettings(settings, project.id, project).settings
-      .defaultModelSelection;
-    if (selection === null)
+    const selection =
+      resolveProjectSettings(settings, project.id, project).settings.defaultModelSelection ??
+      fallback;
+    if (!selection)
       return yield* failure(
         "invalid_request",
         `Project ${project.id} has no default model, so this caller cannot pick one for it.`,
@@ -2628,15 +2669,51 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const checkMaintenanceModes = Effect.fn("OrchestratorMcpService.checkMaintenanceModes")(
+    function* (task: ScheduledTaskUpsertInput, callerRuntimeMode: RuntimeMode) {
+      yield* resolveRuntimeMode(callerRuntimeMode, task.runtimeMode);
+      const { instanceId, model, options } = task.modelSelection;
+      if (!options?.length) return;
+      const { workspaceRoot: cwd } = yield* requireProject(task.projectId);
+      const catalog = yield* loadProviders;
+      const instance = catalog.find((candidate) => candidate.instanceId === instanceId);
+      const providers =
+        instance && !instance.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd)
+          ? yield* scanWorkspace(instanceId, cwd)
+          : catalog;
+      const provider = withWorkspaceModels(providers, cwd).find(
+        (candidate) => candidate.instanceId === instanceId,
+      );
+      yield* refuseAgentModePick({
+        callerRuntimeMode,
+        picked: options,
+        descriptors: [
+          ...providerOptionDescriptors(instance),
+          ...providerOptionDescriptors(provider),
+        ],
+        held: undefined,
+      });
+      if (!provider)
+        return yield* failure("provider_unavailable", "The maintenance provider is unavailable.");
+      yield* validateModelOptions(
+        provider,
+        model,
+        options,
+        advertisedModel(provider, model) ?? modelCatalogSwitchedByOptions(provider, model, options),
+      );
+    },
+  );
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
       const projectId = yield* resolveProjectTarget(parent, input.projectId);
       yield* assertLiveCallerForOtherProject(scope, parent, projectId);
       const project = yield* requireProject(projectId);
-      const bindToCurrentThread =
-        input.bindToCurrentThread ??
-        (parent !== undefined && parent.thread.projectId === projectId);
+      const bindToCurrentThread = input.maintenance
+        ? false
+        : (input.bindToCurrentThread ??
+          (parent !== undefined && parent.thread.projectId === projectId));
       if (bindToCurrentThread && (parent === undefined || parent.thread.projectId !== projectId)) {
         return yield* failure(
           "invalid_request",
@@ -2645,8 +2722,10 @@ const make = Effect.gen(function* () {
             : "bindToCurrentThread binds to this thread, which belongs to a different project.",
         );
       }
-      const modelSelection =
-        parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project));
+      const modelSelection = input.maintenance
+        ? (input.maintenance.modelSelection ??
+          (yield* projectDefaultModelSelection(project, parent?.thread.modelSelection)))
+        : (parent?.thread.modelSelection ?? (yield* projectDefaultModelSelection(project)));
       const derivedTitle = promptTitle(input.prompt);
       const title =
         firstLineTitle(input.title) ?? (derivedTitle.length > 0 ? derivedTitle : "Scheduled task");
@@ -2660,8 +2739,29 @@ const make = Effect.gen(function* () {
               requestKey: input.clientRequestId,
               operation: "schedule-task",
             });
+      const source = input.maintenance?.templateId ?? input.maintenance?.recipe;
+      if (
+        input.maintenance &&
+        (!source ||
+          (input.maintenance.templateId && input.maintenance.recipe) ||
+          input.freshSession ||
+          input.bindToCurrentThread)
+      ) {
+        return yield* failure(
+          "invalid_request",
+          "Choose one templateId or recipe for maintenance in new threads.",
+        );
+      }
+      const defaults =
+        source && input.maintenance
+          ? maintenanceChanges(
+              input.maintenance,
+              maintenanceDefaults(projectId, modelSelection, source),
+            )
+          : undefined;
+      if (defaults) yield* checkMaintenanceModes(defaults, limits.runtimeMode);
       const upsertInput: ScheduledTaskUpsertInput = {
-        title,
+        title: firstLineTitle(input.title) ?? defaults?.title ?? title,
         prompt: input.prompt,
         enabled: input.enabled ?? true,
         schedule: input.schedule,
@@ -2672,9 +2772,13 @@ const make = Effect.gen(function* () {
           : bindToCurrentThread
             ? "continue"
             : "new_thread",
-        workspaceStrategy: yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId),
+        workspaceStrategy:
+          defaults?.workspaceStrategy ??
+          (yield* scheduledTaskWorkspaceStrategy(bindToCurrentThread, projectId)),
+        ...(defaults?.maintenance ? { maintenance: defaults.maintenance } : {}),
+        ...(defaults?.recipe ? { recipe: defaults.recipe } : {}),
         modelSelection,
-        runtimeMode: limits.runtimeMode,
+        runtimeMode: defaults?.runtimeMode ?? limits.runtimeMode,
         interactionMode: limits.interactionMode,
         createdBy: "agent",
         creationSource: "mcp",
@@ -2711,6 +2815,13 @@ const make = Effect.gen(function* () {
             ),
           );
         return {
+          ...(input.includeMaintenanceTemplates
+            ? {
+                maintenanceTemplates: Object.fromEntries(
+                  Object.entries(maintenanceTemplates).map(([id, [name]]) => [id, name]),
+                ),
+              }
+            : {}),
           tasks: tasks
             .filter(
               (task) =>
@@ -2732,7 +2843,7 @@ const make = Effect.gen(function* () {
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         if (
-          existing.recipe &&
+          (existing.recipe || existing.maintenance) &&
           (input.prompt !== undefined || input.bindToCurrentThread || input.freshSession)
         )
           return yield* failure(
@@ -2741,6 +2852,7 @@ const make = Effect.gen(function* () {
           );
         if (
           input.enabled !== undefined &&
+          !input.maintenance &&
           input.title === undefined &&
           input.prompt === undefined &&
           input.schedule === undefined &&
@@ -2788,6 +2900,7 @@ const make = Effect.gen(function* () {
             : yield* scheduledTaskWorkspaceStrategy(threadId !== null, existing.projectId);
         const upsertInput: ScheduledTaskUpsertInput = {
           id: existing.id,
+          ...(existing.maintenance ? { maintenance: existing.maintenance } : {}),
           requireExisting: true,
           title: firstLineTitle(input.title) ?? existing.title,
           ...(existing.recipe
@@ -2816,8 +2929,32 @@ const make = Effect.gen(function* () {
           createdBy: existing.createdBy,
           creationSource: existing.creationSource,
         };
+        let configured = upsertInput;
+        if (input.maintenance) {
+          if (!existing.maintenance || input.maintenance.templateId || input.maintenance.recipe)
+            return yield* failure(
+              "invalid_request",
+              "Configure an existing maintenance task without changing its source.",
+            );
+          const base = input.maintenance.reset
+            ? resetMaintenance(
+                existing,
+                yield* projectDefaultModelSelection(
+                  yield* requireProject(existing.projectId),
+                  parent?.thread.modelSelection ?? existing.modelSelection,
+                ),
+              )
+            : upsertInput;
+          configured = maintenanceChanges(input.maintenance, {
+            ...base,
+            enabled: input.enabled ?? base.enabled,
+            schedule: input.schedule ?? base.schedule,
+            title: firstLineTitle(input.title) ?? base.title,
+          });
+        }
+        if (configured.maintenance) yield* checkMaintenanceModes(configured, limits.runtimeMode);
         const { task } = yield* scheduledTasks
-          .upsert(upsertInput, limits)
+          .upsert(configured, limits)
           .pipe(Effect.mapError(taskMutationFailure("update scheduled task")));
         return scheduledTaskSummary(task, false);
       },
@@ -3676,6 +3813,7 @@ const make = Effect.gen(function* () {
                   interactionMode,
                   branch: parent.thread.branch,
                   worktreePath: parent.thread.worktreePath,
+                  inheritedMaintenanceAction: parent.thread.maintenanceAction,
                   ...(parent.thread.toolOverrides === undefined
                     ? {}
                     : { toolOverrides: parent.thread.toolOverrides }),

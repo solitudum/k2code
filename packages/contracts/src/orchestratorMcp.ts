@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
+import { RecipeReference } from "./recipe.ts";
 import { AuthMcpClientAccess } from "./auth.ts";
 import {
   ContextTransferId,
@@ -22,6 +23,7 @@ import {
   TurnItemId,
 } from "./baseSchemas.ts";
 import {
+  MaintenanceOptions,
   ScheduledTaskRunStatus,
   ScheduledTaskSchedule,
   ScheduledTaskUpsertSchedule,
@@ -857,7 +859,22 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
 });
 export type OrchestratorMcpCapabilitiesResult = typeof OrchestratorMcpCapabilitiesResult.Type;
 
+const MaintenancePatch = Schema.Struct({
+  templateId: MaintenanceOptions.fields.templateId,
+  scope: MaintenanceOptions.fields.scope,
+  recipe: Schema.optionalKey(RecipeReference),
+  action: Schema.optionalKey(MaintenanceOptions.fields.action),
+  notify: Schema.optionalKey(MaintenanceOptions.fields.notify),
+  skipUnchanged: Schema.optionalKey(Schema.Boolean),
+  maxMinutes: Schema.optionalKey(MaintenanceOptions.fields.maxMinutes),
+  runtimeMode: Schema.optionalKey(RuntimeMode),
+  modelSelection: Schema.optionalKey(ModelSelection),
+  baseRef: Schema.optionalKey(GitRefName),
+  reset: Schema.optionalKey(Schema.Boolean),
+});
+
 export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenancePatch),
   environmentId: OrchestratorMcpEnvironmentTarget,
   projectId: OrchestratorMcpProjectTarget,
   prompt: OrchestratorMcpPrompt,
@@ -891,6 +908,9 @@ export type OrchestratorMcpSaveScheduledTaskInput =
   typeof OrchestratorMcpSaveScheduledTaskInput.Type;
 
 export const OrchestratorMcpScheduledTask = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenanceOptions),
+  lastThreadId: Schema.optionalKey(ThreadId),
+  skipped: Schema.optionalKey(Schema.String),
   scheduledTaskId: ScheduledTaskId,
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
@@ -920,6 +940,7 @@ export const OrchestratorMcpScheduleTaskResult = OrchestratorMcpScheduledTask;
 export type OrchestratorMcpScheduleTaskResult = typeof OrchestratorMcpScheduleTaskResult.Type;
 
 export const OrchestratorMcpListScheduledTasksInput = Schema.Struct({
+  includeMaintenanceTemplates: Schema.optionalKey(Schema.Boolean),
   environmentId: OrchestratorMcpEnvironmentTarget,
   projectId: Schema.optional(
     ProjectId.annotate({
@@ -932,12 +953,14 @@ export type OrchestratorMcpListScheduledTasksInput =
   typeof OrchestratorMcpListScheduledTasksInput.Type;
 
 export const OrchestratorMcpListScheduledTasksResult = Schema.Struct({
+  maintenanceTemplates: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   tasks: Schema.Array(OrchestratorMcpScheduledTask),
 });
 export type OrchestratorMcpListScheduledTasksResult =
   typeof OrchestratorMcpListScheduledTasksResult.Type;
 
 export const OrchestratorMcpUpdateScheduledTaskInput = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenancePatch),
   environmentId: OrchestratorMcpEnvironmentTarget,
   scheduledTaskId: ScheduledTaskId,
   prompt: Schema.optional(OrchestratorMcpPrompt),

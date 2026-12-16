@@ -121,6 +121,9 @@ export function useAvailableSettingsSearchItems() {
     hasTextGeneratorsEnvironment,
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
+    hasMaintenance: environments.some(
+      (e) => e.serverConfig?.environment.capabilities.maintenance === true,
+    ),
     hasRecipes: environments.some((e) => e.serverConfig?.environment.capabilities.recipes === true),
     hasMcpGatewayEnvironment,
   });

@@ -1,6 +1,7 @@
 import {
   ContextTransferId,
   OrchestrationV2Actor,
+  maintenanceForThread,
   OrchestrationV2AppThread,
   OrchestrationV2ContextSourcePoint,
   OrchestrationV2ContextTransfer,
@@ -106,6 +107,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
       // Nor is a fork a step of the run its source was one of, or part of its move.
       const {
         delegatedFrom: _delegatedFrom,
+        maintenanceAction,
         workflowRun: _workflowRun,
         handoff: _handoff,
         // A side chat or a hidden fork joins no group, and no fork does while Thread groups is off.
@@ -114,6 +116,7 @@ export const layer: Layer.Layer<ThreadForkServiceV2> = Layer.succeed(
       } = input.sourceProjection.thread;
       const targetThread: OrchestrationV2AppThread = {
         ...inherited,
+        ...maintenanceForThread(input.createdBy, maintenanceAction),
         ...(input.group === undefined ? {} : { group: input.group }),
         // PR context follows the conversation; watching remains the source thread's responsibility.
         pullRequests: input.sourceProjection.thread.pullRequests?.map(

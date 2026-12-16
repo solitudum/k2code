@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./maintenance": "./src/maintenance.ts",
     "./recipes": "./src/recipes.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./navigation-entries": {

@@ -199,6 +199,7 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
 
 type Workspace = "worktree" | "root" | "existing_worktree";
 export type ScheduledTaskDraft = {
+  readonly maintenance?: import("@t3tools/contracts").MaintenanceOptions;
   readonly recipe?: import("@t3tools/contracts").RecipeReference | null;
   readonly task: ScheduledTask | null;
   readonly title: string;
@@ -215,6 +216,7 @@ export type ScheduledTaskDraft = {
   readonly enabled: boolean;
   readonly startFromOrigin: boolean;
   readonly runtimeMode: RuntimeMode;
+  readonly interactionMode: ScheduledTask["interactionMode"];
 };
 
 function draftSignature(draft: ScheduledTaskDraft): string {
@@ -222,6 +224,7 @@ function draftSignature(draft: ScheduledTaskDraft): string {
     draft.title,
     draft.prompt,
     draft.recipe,
+    draft.maintenance,
     draft.projectId,
     draft.threadId,
     draft.modelSelection?.instanceId,
@@ -246,6 +249,7 @@ function draftSignature(draft: ScheduledTaskDraft): string {
     draft.enabled,
     draft.startFromOrigin,
     draft.runtimeMode,
+    draft.interactionMode,
   ]);
 }
 
@@ -308,6 +312,7 @@ export function createDraft(
     enabled: true,
     startFromOrigin: true,
     runtimeMode: "full-access",
+    interactionMode: "default",
   };
 }
 
@@ -316,6 +321,7 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
     task,
     title: task.title,
     prompt: task.prompt,
+    ...(task.maintenance ? { maintenance: task.maintenance } : {}),
     ...(task.recipe ? { recipe: task.recipe } : {}),
     projectId: task.projectId,
     threadId: task.threadId,
@@ -324,7 +330,10 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
     schedule: scheduleDraftForTask(task),
     threadMode: scheduledTaskThreadMode(task),
     workspace: task.workspaceStrategy.type,
-    baseRef: task.workspaceStrategy.type === "worktree" ? task.workspaceStrategy.baseRef : "",
+    baseRef:
+      !task.maintenance?.defaultBranch && task.workspaceStrategy.type === "worktree"
+        ? task.workspaceStrategy.baseRef
+        : "",
     checkoutPath:
       task.workspaceStrategy.type === "existing_worktree"
         ? task.workspaceStrategy.worktreePath
@@ -335,5 +344,6 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
         ? (task.workspaceStrategy.startFromOrigin ?? false)
         : true,
     runtimeMode: task.runtimeMode,
+    interactionMode: task.interactionMode,
   };
 }

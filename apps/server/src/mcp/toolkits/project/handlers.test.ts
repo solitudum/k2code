@@ -518,6 +518,7 @@ it.effect("a worker launched by a thread starts with that thread's tool override
       callerThread: {
         id: ThreadId.make("thread:bot"),
         projectId: ProjectId.make("project:client-target"),
+        maintenanceAction: "draft",
         modelSelection: {
           instanceId: ProviderInstanceId.make("claudeAgent"),
           model: "claude-opus",
@@ -541,6 +542,7 @@ it.effect("a worker launched by a thread starts with that thread's tool override
       .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
 
     expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
+    expect(launched[0]?.inheritedMaintenanceAction).toEqual("draft");
   }),
 );
 

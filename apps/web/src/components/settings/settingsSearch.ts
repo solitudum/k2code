@@ -104,6 +104,7 @@ export interface SettingsSearchAvailability {
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
+  readonly hasMaintenance?: boolean;
   readonly hasRecipes?: boolean;
   readonly hasMcpGatewayEnvironment?: boolean;
 }
@@ -1341,6 +1342,7 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
     providerSettingsOnly: true,
   },
+  { id: "maintenance-tasks", title: msg("Maintenance tasks"), to: "/settings/maintenance" },
   { id: "recipes", title: msg("Recipes"), to: "/settings/recipes", scope: "environment" },
   {
     id: "scheduled-tasks",
@@ -1949,6 +1951,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fullAuditSettingsOnly || availability.hasFullAuditSettingsEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
+      (item.id !== "maintenance-tasks" || availability.hasMaintenance === true) &&
       (item.to !== "/settings/recipes" || availability.hasRecipes === true) &&
       (!item.mcpGatewayOnly || availability.hasMcpGatewayEnvironment === true),
   );

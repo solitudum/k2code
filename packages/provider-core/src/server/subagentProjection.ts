@@ -23,7 +23,11 @@ import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { derive } from "./IdAllocator.ts";
-import { isOrchestrationV2WorkActive, latestProviderTurnForAttempt } from "@t3tools/contracts";
+import {
+  isOrchestrationV2WorkActive,
+  latestProviderTurnForAttempt,
+  maintenanceForThread,
+} from "@t3tools/contracts";
 
 const titleGraphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -64,9 +68,15 @@ export function makeSubagentChildThread(input: {
   readonly creationSource: OrchestrationV2CreationSource;
 }): OrchestrationV2AppThread {
   // The remote parent delegated the parent thread, not its subagents; the lead alone runs a team.
-  const { delegatedFrom: _delegatedFrom, team: _team, ...inherited } = input.parentThread;
+  const {
+    delegatedFrom: _delegatedFrom,
+    team: _team,
+    maintenanceAction,
+    ...inherited
+  } = input.parentThread;
   return {
     ...inherited,
+    ...maintenanceForThread(input.createdBy, maintenanceAction),
     createdBy: input.createdBy,
     creationSource: input.creationSource,
     id: input.childThreadId,

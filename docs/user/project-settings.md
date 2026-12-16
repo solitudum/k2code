@@ -54,6 +54,8 @@ Enable **Settings → Source control & issues → Automatically pull** to fast-f
 
 Create and manage scheduled tasks in **Settings → Scheduled tasks** (web, desktop, and mobile).
 
+For overnight checks, start with a [maintenance template](./maintenance.md) or turn on Maintenance when scheduling a recipe.
+
 For a timed task, choose a [recipe](./recipes.md) and enter its variables to start a new thread on each run. The task follows edits to the recipe. If you delete it, choose another recipe or switch the task back to a prompt.
 
 - **Schedules**: Recurring fixed-time schedules use the target environment's time zone. **Once** uses your local time zone (runs on reconnect if offline).
