@@ -8,10 +8,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
+import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useCanPinDesignComments, useDesignBoards, useDesignComments } from "../../state/design";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
 import { type DesignBoardHandle, DesignBoardView } from "./DesignBoardView";
+import { DesignRevisionSheet } from "./DesignRevisionSheet";
 import { DesignCommentSheet, type DesignCommentTarget } from "./DesignCommentSheet";
 
 const GUTTER = 16;
@@ -77,32 +80,38 @@ function FullScreenBoard(props: {
   const comments = useDesignComments(environmentId, board);
   const canPin = useCanPinDesignComments(environmentId);
   const canOperate = useAtomValue(serverEnvironment.addDesignComment.permissionAtom(environmentId));
+  const supportsRevisions =
+    useEnvironmentServerConfig(environmentId)?.environment.capabilities.designRevisions === true;
+  const canCompare =
+    useAtomValue(serverEnvironment.listDesignRevisions.permissionAtom(environmentId)) &&
+    supportsRevisions;
+  const [comparing, setComparing] = useState(false);
   const [target, setTarget] = useState<DesignCommentTarget | null>(null);
   const close = () => {
     view.current?.clearSelection();
     setTarget(null);
   };
 
+  const actions: AppBarAction[] = [];
+  if (canCompare)
+    actions.push({
+      icon: "clock",
+      accessibilityLabel: gt`Compare revisions`,
+      onPress: () => setComparing(true),
+    });
+  if (canPin)
+    actions.push({
+      icon: "bubble.left",
+      accessibilityLabel: gt`Board comments`,
+      onPress: () => {
+        if (!comments.isPending) comments.refresh();
+        setTarget({ type: "comments", commentId: null });
+      },
+    });
+
   return (
     <View className="flex-1 bg-sheet">
-      <AppBar
-        title={board.title}
-        onBack={() => navigation.goBack()}
-        actions={
-          canPin
-            ? [
-                {
-                  icon: "bubble.left",
-                  accessibilityLabel: gt`Board comments`,
-                  onPress: () => {
-                    if (!comments.isPending) comments.refresh();
-                    setTarget({ type: "comments", commentId: null });
-                  },
-                },
-              ]
-            : undefined
-        }
-      />
+      <AppBar title={board.title} onBack={() => navigation.goBack()} actions={actions} />
       <DesignBoardView
         ref={view}
         environmentId={environmentId}
@@ -120,6 +129,13 @@ function FullScreenBoard(props: {
           },
         }}
       />
+      {canCompare && comparing ? (
+        <DesignRevisionSheet
+          environmentId={environmentId}
+          board={board}
+          onClose={() => setComparing(false)}
+        />
+      ) : null}
       {target !== null ? (
         <DesignCommentSheet
           environmentId={environmentId}

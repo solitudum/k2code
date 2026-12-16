@@ -12,11 +12,10 @@ import {
   type DesignCommentId,
   type DesignSelectedElement,
   type DesignStyleChange,
-  type EnvironmentId,
   type PreviewAnnotationPayload,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import {
   GripVerticalIcon,
@@ -31,7 +30,6 @@ import {
 } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 
-import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 import {
   type ComposerContextAddOptions,
   type ComposerThreadTarget,
@@ -43,6 +41,8 @@ import { isEditableFocused } from "~/lib/editableFocus";
 import { observeResize } from "~/lib/observeResize";
 import { cn, randomUUID } from "~/lib/utils";
 import {
+  canCompareDesignAtom,
+  designComparisonAtom,
   canEditDesignStyleSetsAtom,
   canViewDesignHistoryAtom,
   canPinDesignCommentsAtom,
@@ -77,6 +77,8 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { DesignBoardHoverActions } from "./DesignBoardActions";
+import { DesignBoardFrame } from "./DesignBoardFrame";
+import { DesignRevisionDialog } from "./DesignRevisionDialog";
 import { DesignBoardFullscreen } from "./DesignBoardFullscreen";
 import { DesignCodeMenu } from "./DesignCodeMenu";
 import { DesignCommentPins } from "./DesignCommentPins";
@@ -99,7 +101,6 @@ import {
   type CanvasSize,
   type CanvasView,
   fitView,
-  frameRevision,
   gridStep,
   parseDesignBridgeMessage,
   zoomAt,
@@ -190,6 +191,9 @@ export default function DesignPanel(props: {
     serverEnvironment.designBoardsAt.permissionAtom(threadRef.environmentId),
   );
   const boards = useDesignBoards(threadRef, !historicalTurn);
+  const canCompare =
+    useAtomValue(canCompareDesignAtom(threadRef.environmentId)) && !props.timeTravelOpen;
+  const [comparison, setComparison] = useAtom(designComparisonAtom(scopedThreadKey(threadRef)));
   if (historicalTurn) {
     if (!supported || !canRead)
       return <Empty size="compact">{gt`Design history is unavailable.`}</Empty>;
@@ -203,32 +207,42 @@ export default function DesignPanel(props: {
     );
   }
   if (boards === null) return null;
-  if (boards.length === 0) {
-    return (
-      <Empty size="compact" className="h-full">
-        <EmptyHeader>
-          <EmptyMedia variant="icon">
-            <PenToolIcon />
-          </EmptyMedia>
-          <EmptyTitle>{gt`No designs yet`}</EmptyTitle>
-          <EmptyDescription>
-            {gt`Ask the agent to design something, or start a message with /design. Its boards appear here, where you can move them, retype their text and comment on any element.`}
-          </EmptyDescription>
-        </EmptyHeader>
-        <EmptyCanvasStyles
-          threadRef={props.threadRef}
-          composerDraftTarget={props.composerDraftTarget}
-        />
-      </Empty>
-    );
-  }
   return (
-    <DesignCanvas
-      threadRef={props.threadRef}
-      boards={boards}
-      composerDraftTarget={props.composerDraftTarget}
-      showTimeTravel={supported && canRead && !props.timeTravelOpen}
-    />
+    <>
+      {boards.length === 0 ? (
+        <Empty size="compact" className="h-full">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <PenToolIcon />
+            </EmptyMedia>
+            <EmptyTitle>{gt`No designs yet`}</EmptyTitle>
+            <EmptyDescription>
+              {gt`Ask the agent to design something, or start a message with /design. Its boards appear here, where you can move them, retype their text and comment on any element.`}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyCanvasStyles
+            threadRef={props.threadRef}
+            composerDraftTarget={props.composerDraftTarget}
+          />
+        </Empty>
+      ) : (
+        <DesignCanvas
+          threadRef={props.threadRef}
+          boards={boards}
+          composerDraftTarget={props.composerDraftTarget}
+          showTimeTravel={supported && canRead && !props.timeTravelOpen}
+          onCompare={canCompare ? (boardId) => setComparison({ boardId }) : undefined}
+        />
+      )}
+      {canCompare && comparison ? (
+        <DesignRevisionDialog
+          environmentId={threadRef.environmentId}
+          boards={boards}
+          initialBoardId={comparison.boardId}
+          onClose={() => setComparison(null)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -291,6 +305,7 @@ function DesignCanvas(props: {
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly snapshots?: ReadonlyMap<DesignBoardId, DesignBoardSnapshot>;
   readonly showTimeTravel?: boolean;
+  readonly onCompare?: ((id: DesignBoardId) => void) | undefined;
 }) {
   const { threadRef, boards } = props;
   const historical = props.snapshots !== undefined;
@@ -1081,6 +1096,7 @@ function DesignCanvas(props: {
                   environmentId={threadRef.environmentId}
                   board={board}
                   canWrite={canWrite && !isPreview}
+                  onCompare={props.onCompare ? () => props.onCompare?.(board.id) : undefined}
                   onFullscreen={() => {
                     setFullscreenSelection(null);
                     setFullscreenPreviewWidth(previewWidth);
@@ -1363,114 +1379,6 @@ function DeleteBoardDialog(props: {
         </AlertDialogFooter>
       </AlertDialogPopup>
     </AlertDialog>
-  );
-}
-
-interface FrameDocument {
-  readonly key: string;
-  readonly src: string;
-}
-
-function DesignBoardFrame(props: {
-  readonly environmentId: EnvironmentId;
-  readonly board: DesignBoard;
-  readonly snapshotId?: number | undefined;
-  readonly selected: boolean;
-  readonly ownRevisions: ReadonlySet<number> | undefined;
-  readonly reload: number;
-  readonly locked: boolean;
-  readonly frames: React.RefObject<Map<Window, DesignFrameEntry>>;
-  readonly surface: DesignSurface;
-}) {
-  const { board } = props;
-  const assetUrl = useLongLivedAssetUrl(props.environmentId, {
-    _tag: "design-board",
-    threadId: board.threadId,
-    boardId: board.id,
-    ...(props.snapshotId === undefined ? {} : { snapshotId: props.snapshotId }),
-  });
-  const [documents, setDocuments] = useState<{
-    readonly revision: number;
-    readonly shown: FrameDocument | null;
-    readonly pending: FrameDocument | null;
-  }>({
-    revision: board.revision,
-    shown: null,
-    pending: null,
-  });
-  const revision = frameRevision({
-    loaded: documents.revision,
-    current: board.revision,
-    own: props.ownRevisions ?? new Set(),
-  });
-  const key =
-    props.snapshotId === undefined
-      ? `${revision}:${props.reload}:${props.locked}`
-      : `snapshot:${props.snapshotId}`;
-  if (key !== (documents.pending ?? documents.shown)?.key && assetUrl._tag === "Success") {
-    const url = new URL(assetUrl.url);
-    url.searchParams.set("r", String(revision));
-    if (props.reload > 0) url.searchParams.set("n", String(props.reload));
-    if (props.locked) url.searchParams.set("ro", "1");
-    setDocuments({
-      revision,
-      shown: documents.shown,
-      pending: documents.shown?.key === key ? null : { key, src: url.href },
-    });
-  }
-
-  const { frames, surface } = props;
-  const register = (frame: HTMLIFrameElement) => {
-    const window = frame.contentWindow;
-    if (window === null) return;
-    frames.current.set(window, { boardId: board.id, surface });
-    return () => {
-      frames.current.delete(window);
-    };
-  };
-  // The previous revision stays on screen until the next one has loaded.
-  const promote = (document: FrameDocument) =>
-    setDocuments((current) =>
-      current.pending?.key === document.key
-        ? { ...current, shown: document, pending: null }
-        : current,
-    );
-
-  return (
-    <div
-      className="absolute overflow-hidden bg-white"
-      style={{
-        left: board.x,
-        top: board.y,
-        width: board.width,
-        height: board.height,
-        // Divided by the zoom so the outline keeps its screen width at any zoom.
-        boxShadow: props.selected
-          ? "0 0 0 calc(2px / var(--design-zoom)) var(--color-primary)"
-          : "0 0 0 calc(1px / var(--design-zoom)) var(--color-border), 0 calc(4px / var(--design-zoom)) calc(16px / var(--design-zoom)) rgb(0 0 0 / 0.16)",
-      }}
-    >
-      {[documents.shown, documents.pending].map((document) =>
-        document === null ? null : (
-          <iframe
-            key={document.key}
-            ref={register}
-            src={document.src}
-            onLoad={() => promote(document)}
-            title={board.title}
-            inert={props.snapshotId !== undefined}
-            sandbox="allow-scripts"
-            referrerPolicy="no-referrer"
-            className={cn(
-              "absolute inset-0 size-full border-0",
-              document === documents.pending &&
-                documents.shown !== null &&
-                "pointer-events-none opacity-0",
-            )}
-          />
-        ),
-      )}
-    </div>
   );
 }
 
