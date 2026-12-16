@@ -15,7 +15,12 @@ import {
   runRanAfter,
   usageLimitBlockedRun,
 } from "@t3tools/shared/orchestrationV2ThreadError";
-import { threadIssueKeysEqual } from "@t3tools/contracts";
+import {
+  handsFreeCommandId,
+  HandsFreeAttentionRequired,
+  HandsFreeMessageDispatch,
+  threadIssueKeysEqual,
+} from "@t3tools/contracts";
 import { canonicalizeGitCafePullRequestUrl } from "@t3tools/source-control-definitions/registry";
 import { threadPullRequestsOf } from "../sourceControl/threadPullRequests.ts";
 import {
@@ -389,6 +394,8 @@ export class OrchestratorSteerBlockedByQuestionError extends Schema.TaggedError<
 }
 
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
+const isHandsFreeMessageDispatch = Schema.is(HandsFreeMessageDispatch);
+const isHandsFreeAttentionRequired = Schema.is(HandsFreeAttentionRequired);
 
 /** The ceiling refusal under however many dispatch errors wrapped it on the way out. */
 function runtimePolicyCeilingCause(error: unknown) {
@@ -456,6 +463,7 @@ export const OrchestratorV2Error = Schema.Union([
   OrchestratorProviderSelectionBusyError,
   OrchestratorRuntimeModeAboveCeilingError,
   OrchestratorSteerBlockedByQuestionError,
+  HandsFreeAttentionRequired,
 ]);
 export type OrchestratorV2Error = typeof OrchestratorV2Error.Type;
 
@@ -502,6 +510,10 @@ export interface OrchestratorV2Shape {
   readonly restartContinuationPending: (run: OrchestrationV2Run) => Effect.Effect<boolean>;
   /** Declined continuations emit no thread event; this still wakes waiters. */
   readonly awaitRestartContinuation: (run: OrchestrationV2Run) => Effect.Effect<void>;
+  readonly reconcileHandsFree: (
+    threadId: ThreadId,
+    messageId: MessageId,
+  ) => Effect.Effect<"accepted" | "rejected", OrchestratorDispatchError>;
   readonly dispatch: (
     command: DispatchCommand,
   ) => Effect.Effect<OrchestratorV2DispatchResult, OrchestratorV2Error>;
@@ -7979,6 +7991,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
+    if (command.handsFree && projection.runs.some(isActiveRun)) {
+      return yield* new HandsFreeAttentionRequired({ threadId: command.threadId, reason: "busy" });
+    }
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (
@@ -8853,7 +8868,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.creationSource === "web" || command.creationSource === "mobile") &&
       command.scheduledTaskId === undefined;
     const heldRunsToRelease =
-      sentByUserFromClient && startsOrQueuesRun && !worktreeSetupUnresolved
+      !command.handsFree && sentByUserFromClient && startsOrQueuesRun && !worktreeSetupUnresolved
         ? projection.runs.filter((run) => run.status === "queued" && run.queueHeld === true)
         : [];
     const releasedAt = yield* DateTime.now;
@@ -17971,6 +17986,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "message.dispatch": {
         const thread = yield* refuseNativeSubagentMessage(command);
+        if (command.handsFree) {
+          if (thread.handoff && thread.handoff.state !== "failed") {
+            return yield* new HandsFreeAttentionRequired({
+              threadId: command.threadId,
+              reason: "handoff",
+            });
+          }
+          if (!isHandsFreeMessageDispatch(command)) {
+            return yield* new HandsFreeAttentionRequired({
+              threadId: command.threadId,
+              reason: "invalid_message",
+            });
+          }
+        }
         yield* refuseMovedThread(command, thread.handoff);
         const guestSend =
           command.guestMessageId === undefined
@@ -18409,6 +18438,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // beats the run-end reaction places the ended run's unread steers before it starts anything.
     if (
       command.type === "message.dispatch" &&
+      !command.handsFree &&
       command.restartContinuationOfRunId === undefined &&
       command.steerFollowUpOfRunId === undefined &&
       (command.dispatchMode.type === "start_immediately" ||
@@ -18458,7 +18488,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (
             cause._tag === "OrchestratorThreadAboveModeLimitError" ||
             cause._tag === "OrchestratorRuntimeModeAboveCeilingError" ||
-            cause._tag === "OrchestratorSteerBlockedByQuestionError"
+            cause._tag === "OrchestratorSteerBlockedByQuestionError" ||
+            cause._tag === "hands_free_attention_required"
           ) {
             return yield* cause;
           }
@@ -18497,7 +18528,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
             );
           if (
-            command.type === "queued-run.edit" &&
+            (command.type === "queued-run.edit" ||
+              (command.type === "message.dispatch" && command.handsFree)) &&
             receipt.status === "rejected" &&
             cause._tag === "OrchestratorDispatchError"
           ) {
@@ -18562,6 +18594,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         threadId: commandThreadId(command),
         commandType: command.type,
         acceptedAt,
+        ...(command.type === "message.dispatch" && command.handsFree ? { handsFree: true } : {}),
         events:
           cancelledTask === undefined
             ? plan.events
@@ -18584,13 +18617,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           : { updateDelegatedCompletionOnlyRunId: plan.updateDelegatedCompletionOnlyRunId }),
       })
       .pipe(
-        Effect.mapError(
-          (cause) =>
-            new OrchestratorDispatchError({
-              commandId: command.commandId,
-              commandType: command.type,
-              cause,
-            }),
+        Effect.mapError((cause) =>
+          isHandsFreeAttentionRequired(cause.cause)
+            ? cause.cause
+            : new OrchestratorDispatchError({
+                commandId: command.commandId,
+                commandType: command.type,
+                cause,
+              }),
         ),
       );
 
@@ -19536,6 +19570,30 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return effectOutbox.awaitSettled(`effect:restart-continuation:${run.id}`).pipe(Effect.ignore);
     }),
     dispatch: dispatchWithReceipt,
+    // A missing receipt alone can't rule out an in-flight send. Reserve its rejection in
+    // the same store that acceptance must claim, so a late frame cannot start a second turn.
+    reconcileHandsFree: Effect.fn("OrchestratorV2.reconcileHandsFree")(
+      function* (threadId, messageId) {
+        const commandId = handsFreeCommandId(messageId);
+        const commandType = "message.dispatch";
+        const receipt = yield* eventSink
+          .commitRejectedCommand({
+            commandId,
+            threadId,
+            commandType,
+            rejectedAt: yield* DateTime.now,
+            error: "Hands-free message cancelled after a lost acknowledgement.",
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) => new OrchestratorDispatchError({ commandId, commandType, cause }),
+            ),
+          );
+        return receipt.threadId === threadId && receipt.commandType === commandType
+          ? receipt.status
+          : ("rejected" as const);
+      },
+    ),
     handoffLimitedLead: Effect.fn("OrchestratorV2.handoffLimitedLead")(function (run, reviewers) {
       return (run.output === undefined ? memberReports.report(run, true) : Effect.void).pipe(
         Effect.andThen(

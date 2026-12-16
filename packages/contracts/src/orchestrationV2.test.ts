@@ -45,6 +45,49 @@ const decodeOrchestrationV2ProviderCapabilities = Schema.decodeUnknownSync(
 );
 
 describe("orchestration V2 contracts", () => {
+  it("allows only ordinary immediate hands-free messages on the wire", () => {
+    const decode = Schema.decodeUnknownSync(
+      Schema.toCodecJson(OrchestrationV2RpcSchemas.dispatchCommand.input),
+    );
+    const speech = {
+      type: "message.dispatch",
+      handsFree: true,
+      commandId: "voice",
+      threadId: "thread",
+      messageId: "message",
+      text: "hello",
+      attachments: [],
+      createdBy: "user",
+      creationSource: "mobile",
+      dispatchMode: { type: "start_immediately" },
+    };
+    expect(decode(speech)).toEqual(speech);
+    const web = { ...speech, creationSource: "web" };
+    expect(decode(web)).toEqual(web);
+    const { handsFree: _marked, ...manual } = web;
+    const steer = {
+      ...manual,
+      deliveryIntent: "steer",
+      dispatchMode: { type: "queue_after_active" },
+    };
+    expect(decode(steer)).toEqual(steer);
+    for (const extra of [
+      { deliveryIntent: "steer" },
+      { sourcePlanRef: { threadId: "other", planId: "plan" } },
+      { explicitQueue: true },
+      { dispatchMode: { type: "queue_after_active" } },
+      { dispatchMode: { type: "steer_active", targetRunId: "target" } },
+      { freshContext: true },
+      { dispatchMode: { type: "start_immediately", targetRunId: "other" } },
+      { attachments: [{ id: "extra" }] },
+      { text: "   " },
+      { text: "  /logout" },
+      { unrecognized: true },
+    ]) {
+      expect(() => decode({ ...speech, ...extra }), JSON.stringify(extra)).toThrow();
+    }
+  });
+
   it("decodes thread event types from a newer server as skippable items", () => {
     const decodeWireItems = Schema.decodeUnknownSync(
       Schema.toCodecJson(Schema.Array(OrchestrationV2RpcSchemas.subscribeThread.output)),

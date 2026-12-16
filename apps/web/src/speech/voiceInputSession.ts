@@ -1,6 +1,7 @@
 import {
   postProcessEnvironmentTranscript,
   VoiceInputController,
+  type HandsFreeCapture,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,
   type VoiceInputControllerDependencies,
@@ -55,6 +56,7 @@ export type VoiceRecordingContext = {
 };
 
 export type VoiceInputTarget = {
+  readonly handsFree?: HandsFreeCapture;
   readonly ownerKey: string;
   /** Names the draft in the indicator shown while its editor is off screen. */
   readonly label: string | null;
@@ -148,8 +150,8 @@ export class VoiceInputSession {
         const cleanupEnabled = cleanupGrant !== null;
         const cue = cleanupEnabled && context.cleanupPrepared ? settings.speechCorrectionWord : "";
         const { speechCustomWords, speechHints } = resolveSpeechVocabulary({
-          personal: settings.speechCustomWords,
-          project: context.projectWords,
+          personal: this.target?.handsFree ? [] : settings.speechCustomWords,
+          project: this.target?.handsFree ? [] : context.projectWords,
           hints: [cue, context.projectName ?? ""],
         });
         recordingPreferences = {
@@ -174,8 +176,12 @@ export class VoiceInputSession {
         };
       },
       getMicrophoneId: chooseRecordingMicrophone,
-      onLevel: (level: number) => this.publishActivity({ ...this.activity, level }),
-      onDurationLimit: () => void this.controller.stop(),
+      rawLevels: () => !!this.target?.handsFree,
+      onLevel: (level: number) => {
+        if (this.target?.handsFree) this.target.handsFree.onLevel(level);
+        else this.publishActivity({ ...this.activity, level });
+      },
+      onDurationLimit: () => void this.controller.handleDurationLimit(),
       onError: (message: string, code?: VoiceInputErrorCode) => {
         if (!this.disposed) void this.controller.interruptRecording(message, null, code);
       },
@@ -187,7 +193,8 @@ export class VoiceInputSession {
           cloudProvider: key.cloudProvider,
           cloudModel: key.cloudModel,
           onText: (preview) => {
-            if (!this.disposed) this.publishActivity({ ...this.activity, preview });
+            if (!this.disposed && !this.target?.handsFree)
+              this.publishActivity({ ...this.activity, preview });
           },
         })
       : createAppleSpeechVoiceInputPlatform(platformInput);
@@ -221,6 +228,7 @@ export class VoiceInputSession {
     this.controller = new VoiceInputController({
       resolve: m,
       retryFailedRecording: true,
+      discardAtLimit: () => !!this.target?.handsFree,
       recorder: platform.recorder,
       getTranscriber: () => platform.transcriber,
       requestPermission: async () => ({ granted: true, canAskAgain: true }),
@@ -242,7 +250,9 @@ export class VoiceInputSession {
         const draft = target?.readDraft();
         return target && draft ? { ownerKey: target.ownerKey, ...draft } : null;
       },
-      commitDraft: (text, selection) => {
+      commitDraft: (text, selection, locale) => {
+        if (this.target?.handsFree)
+          return this.target.handsFree.commitDraft(text, selection, locale);
         const ownerKey = this.target?.ownerKey ?? null;
         this.target?.commitDraft(text, selection);
         if (ownerKey !== null && this.pendingSubmission?.ownerKey === ownerKey) {
@@ -256,6 +266,7 @@ export class VoiceInputSession {
         this.publish({ ...this.snapshot, state, recordingStartedAt });
         if (state.phase !== "recording" && state.phase !== "transcribing")
           this.publishActivity(SILENT_ACTIVITY);
+        this.target?.handsFree?.onState(state);
         if (state.phase === "error") {
           this.pendingSubmission = null;
           return;

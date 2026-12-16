@@ -38,6 +38,7 @@ const StoredToken = Schema.fromJsonString(
     refreshToken: Schema.optional(Schema.String),
     /** Epoch milliseconds. */
     expiresAt: Schema.optional(Schema.Number),
+    issuedAt: Schema.optional(Schema.Number),
     tokenEndpoint: Schema.String,
     clientId: Schema.String,
     /** Only a secret the server issued at registration; a registered client's stays in settings. */
@@ -236,6 +237,8 @@ function discoveryFrom(
   };
 }
 
+export type GrantRequirement = ResolvedMcpServer & { readonly issuedAfter?: number };
+
 export class McpClientOAuth extends Context.Service<
   McpClientOAuth,
   {
@@ -259,6 +262,11 @@ export class McpClientOAuth extends Context.Service<
       server: ResolvedMcpServer,
       refused?: string,
     ) => Effect.Effect<string | undefined>;
+    /** Keep sign-out and grant rotation serialized with a local decision. Never contacts upstreams. */
+    readonly withGrantSnapshot: <A, E, R>(
+      servers: ReadonlyArray<GrantRequirement>,
+      use: (validUntil: number) => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>;
     readonly holdsToken: (server: ResolvedMcpServer) => Effect.Effect<boolean>;
     /** Forgets T3's sign-in to the server, and any sign-in still waiting for its address. */
     readonly signOut: (server: ResolvedMcpServer) => Effect.Effect<void, McpClientOAuthError>;
@@ -443,6 +451,7 @@ const make = Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis;
       return {
         accessToken,
+        issuedAt: now,
         ...(refreshToken === undefined ? {} : { refreshToken }),
         ...(typeof expiresIn === "number" ? { expiresAt: now + expiresIn * 1000 } : {}),
       };
@@ -795,7 +804,42 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return McpClientOAuth.of({ start, complete, status, accessToken, holdsToken, signOut });
+  const withGrantSnapshot = Effect.fn("McpClientOAuth.withGrantSnapshot")(function* <A, E, R>(
+    servers: ReadonlyArray<GrantRequirement>,
+    use: (validUntil: number) => Effect.Effect<A, E, R>,
+  ) {
+    const keys = yield* Effect.forEach(servers, keyOf);
+    const read = Effect.gen(function* () {
+      let validUntil = Infinity;
+      for (const server of servers) {
+        const grant = yield* readStored(server);
+        if (Option.isNone(grant)) return yield* use(0);
+        // An upstream can refuse an unexpired token. A later sign-in notice supersedes it,
+        // including after the provider session and its in-memory route have gone away.
+        if (
+          server.issuedAfter !== undefined &&
+          (grant.value.issuedAt === undefined || grant.value.issuedAt <= server.issuedAfter)
+        ) {
+          return yield* use(0);
+        }
+        validUntil = Math.min(validUntil, grant.value.expiresAt ?? Infinity);
+      }
+      return yield* use(validUntil);
+    });
+    return yield* [...new Set(keys)]
+      .sort()
+      .reduceRight((effect, key) => refreshLock.withLock(key, effect), read);
+  });
+
+  return McpClientOAuth.of({
+    start,
+    complete,
+    status,
+    accessToken,
+    holdsToken,
+    signOut,
+    withGrantSnapshot,
+  });
 });
 
 export const layer = Layer.effect(McpClientOAuth, make).pipe(Layer.provide(FetchHttpClient.layer));

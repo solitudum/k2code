@@ -53,7 +53,11 @@ const harness = (options: {
     reconnected: [] as Array<string>,
   };
   const layer = McpSignIn.layer.pipe(
-    Layer.provide(Layer.mock(McpSignInNotices.McpSignInNotices)({})),
+    Layer.provide(
+      Layer.mock(McpSignInNotices.McpSignInNotices)({
+        confirmNative: () => Effect.sync(() => void calls.native.push("confirm")),
+      }),
+    ),
     Layer.provide(
       Layer.mock(McpGateway.McpGateway)({
         routes: () => Effect.succeed(options.routed === true),
@@ -179,7 +183,7 @@ it.effect("keeps the agent's own sign-in when Labs is off or T3 can't sign the s
       const started = yield* service.start(input);
       assert.strictEqual(started.authorizationUrl, "https://agent.example/authorize");
       yield* service.complete({ ...input, callbackUrl });
-      assert.deepStrictEqual(calls.native, ["start", "complete"]);
+      assert.deepStrictEqual(calls.native, ["start", "complete", "confirm"]);
       assert.deepStrictEqual(calls.t3Completed, []);
       assert.strictEqual(calls.released, 0);
     }
@@ -192,7 +196,7 @@ it.effect("finishes a sign-in only with the owner that started it", () =>
     const unstarted = harness({ enabled: true });
     yield* (yield* unstarted.signIn).complete({ ...input, callbackUrl });
     assert.deepStrictEqual(unstarted.calls.t3Completed, []);
-    assert.deepStrictEqual(unstarted.calls.native, ["complete"]);
+    assert.deepStrictEqual(unstarted.calls.native, ["complete", "confirm"]);
   }),
 );
 

@@ -245,6 +245,7 @@ import { ReadAloudBar } from "../read-aloud/ReadAloudBar";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
 import { resolveThreadFeedSubmissionAnchor } from "./thread-feed-scroll-position";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { HandsFreeBar, useHandsFree } from "../voice-input/HandsFree";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
@@ -574,6 +575,17 @@ function ThreadDetailBody(
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
   const composerEditorRef = props.draftMode?.editorRef ?? defaultComposerEditorRef;
   const isProviderSubagent = isProviderNativeSubagentThread(props.selectedThread.source);
+  const handedOff = threadHandoffClosesComposer(props.selectedThread.handoff);
+  const handsFree = useHandsFree(
+    props.environmentId,
+    props.selectedThread.id,
+    voiceInputSession,
+    props.canOperateThread &&
+      !props.draftMode &&
+      !isProviderSubagent &&
+      !props.creationState &&
+      !handedOff,
+  );
   const editingRunId = props.queuedRunEdit?.runId ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- focuses the composer editor on the next animation frame when a queued run edit starts
   useEffect(() => {
@@ -1106,9 +1118,7 @@ function ThreadDetailBody(
   const activeUserInputRequestId = props.activePendingUserInput?.requestId ?? null;
   const questionInFlow = Platform.OS === "android" && activeUserInputRequestId !== null;
   const composerSlotHidden =
-    activeUserInputRequestId !== null ||
-    props.creationState?.kind === "failed" ||
-    threadHandoffClosesComposer(props.selectedThread.handoff);
+    activeUserInputRequestId !== null || props.creationState?.kind === "failed" || handedOff;
   const pendingMessageEditBlocked =
     composerSlotHidden ||
     queuedRunEditBlockedReason(
@@ -1907,11 +1917,7 @@ function ThreadDetailBody(
                     ) : null}
                     <View
                       // With the composer closed, the card pads the home indicator itself.
-                      style={
-                        threadHandoffClosesComposer(props.selectedThread.handoff)
-                          ? { paddingBottom: composerBottomInset }
-                          : undefined
-                      }
+                      style={handedOff ? { paddingBottom: composerBottomInset } : undefined}
                     >
                       <ThreadHandoffCard thread={props.selectedThread} />
                     </View>
@@ -2004,10 +2010,14 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    <ReadAloudBar
-                      environmentId={props.environmentId}
-                      threadId={props.selectedThread.id}
-                    />
+                    {handsFree.phase ? (
+                      <HandsFreeBar phase={handsFree.phase} reason={handsFree.reason} />
+                    ) : (
+                      <ReadAloudBar
+                        environmentId={props.environmentId}
+                        threadId={props.selectedThread.id}
+                      />
+                    )}
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
@@ -2116,6 +2126,7 @@ function ThreadDetailBody(
                   ) : (
                     <>
                       <ThreadComposer
+                        handsFree={handsFree}
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}

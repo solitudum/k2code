@@ -2705,6 +2705,18 @@ export const layerWsRpc = (
         [WS_METHODS.issueTrackersList]: () => issueTrackers.list,
         [WS_METHODS.issueTrackersConnect]: (input) => issueTrackers.connect(input),
         [WS_METHODS.issueTrackersBindProject]: (input) => issueTrackers.bindProject(input),
+        [ORCHESTRATION_V2_WS_METHODS.reconcileHandsFree]: ({ threadId, messageId }) =>
+          orchestrationEngine.reconcileHandsFree(threadId, messageId).pipe(
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2DispatchCommandError({
+                  commandId: cause.commandId,
+                  commandType: cause.commandType,
+                  message: "K2 Code could not confirm the hands-free message.",
+                  cause,
+                }),
+            ),
+          ),
         [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command) =>
           Effect.annotateCurrentSpan({
             "orchestration_v2.command_id": command.commandId,
@@ -2747,7 +2759,11 @@ export const layerWsRpc = (
                   ),
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
-                    if (cause._tag === "EnvironmentAuthorizationError") return cause;
+                    if (
+                      cause._tag === "EnvironmentAuthorizationError" ||
+                      cause._tag === "hands_free_attention_required"
+                    )
+                      return cause;
                     const detail = userFacingDispatchErrorMessage(cause);
                     return new OrchestrationV2DispatchCommandError({
                       commandId: command.commandId,

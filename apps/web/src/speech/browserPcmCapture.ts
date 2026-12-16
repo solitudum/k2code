@@ -21,6 +21,7 @@ type PreparedBrowserTranscription = PreparedVoiceTranscription & {
 export function createBrowserPcmCapture(
   input: {
     readonly getMicrophoneId: () => string | Promise<string>;
+    readonly rawLevels?: () => boolean;
     readonly onLevel: (level: number) => void;
     readonly onDurationLimit: () => void;
     readonly onError: (message: string, code?: VoiceInputErrorCode) => void;
@@ -37,6 +38,7 @@ export function createBrowserPcmCapture(
   let worklet: AudioWorkletNode | undefined;
   let durationTimer: ReturnType<typeof setTimeout> | undefined;
   let signal: AbortSignal | undefined;
+  let abortCapture: (() => void) | undefined;
   let stopAcceptingAudio: (() => void) | undefined;
   let feed: ((pcm: Float32Array) => void) | undefined;
   let stopped:
@@ -44,6 +46,8 @@ export function createBrowserPcmCapture(
     | undefined;
 
   const cleanupCapture = () => {
+    if (abortCapture) signal?.removeEventListener("abort", abortCapture);
+    abortCapture = undefined;
     if (durationTimer) clearTimeout(durationTimer);
     durationTimer = undefined;
     worklet?.disconnect();
@@ -96,12 +100,21 @@ export function createBrowserPcmCapture(
         captureSignal.throwIfAborted();
       }
       stream = captured;
+      const cancelled = Promise.withResolvers<never>();
+      abortCapture = () => {
+        cleanupCapture();
+        cancelled.reject(captureSignal.reason);
+      };
+      captureSignal.addEventListener("abort", abortCapture, { once: true });
       try {
         const context = new AudioContext();
         audioContext = context;
-        await context.audioWorklet.addModule(workletUrl);
+        await Promise.race([context.audioWorklet.addModule(workletUrl), cancelled.promise]);
         captureSignal.throwIfAborted();
-        const node = new AudioWorkletNode(context, "t3-pcm-capture", { channelCount: 1 });
+        const node = new AudioWorkletNode(context, "t3-pcm-capture", {
+          channelCount: 1,
+          processorOptions: { rawLevels: input.rawLevels?.() },
+        });
         worklet = node;
         node.port.onmessage = ({
           data,
@@ -137,10 +150,10 @@ export function createBrowserPcmCapture(
         context.createMediaStreamSource(captured).connect(node);
         // The processor emits silence, keeping the graph active without microphone playback.
         node.connect(context.destination);
-        await context.resume();
+        await Promise.race([context.resume(), cancelled.promise]);
         captureSignal.throwIfAborted();
       } catch (error) {
-        cleanupCapture();
+        if (stream === captured) cleanupCapture();
         throw error;
       }
     },

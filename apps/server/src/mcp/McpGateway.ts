@@ -87,6 +87,10 @@ export class McpGateway extends Context.Service<
     ) => Effect.Effect<McpGatewayRoute | undefined>;
     /** Whether the thread's routed server waits on a T3 sign-in. */
     readonly signInRequired: (threadId: ThreadId, name: string) => Effect.Effect<boolean>;
+    /** Routed upstreams that need a local grant check, or undefined if a route already needs sign-in. */
+    readonly routedServers: (
+      threadIds: ReadonlyArray<ThreadId>,
+    ) => Effect.Effect<ReadonlyArray<McpGatewayUpstream> | undefined>;
     /** Whether the thread's current route sends this server through the gateway. */
     readonly routes: (threadId: ThreadId, name: string) => Effect.Effect<boolean>;
     readonly forgetThread: (threadId: ThreadId) => Effect.Effect<void>;
@@ -265,6 +269,20 @@ const make = Effect.gen(function* () {
     ) {
       const binding = (yield* Ref.get(bindings)).get(threadId);
       return binding?.routed.has(name) === true && binding.signInRequired.has(name);
+    }),
+    routedServers: Effect.fn("McpGateway.routedServers")(function* (threadIds) {
+      const current = yield* Ref.get(bindings);
+      const servers: McpGatewayUpstream[] = [];
+      for (const id of threadIds) {
+        const binding = current.get(id);
+        if (!binding) continue;
+        for (const name of binding.routed) {
+          const upstream = binding.candidates.get(name);
+          if (!upstream || binding.signInRequired.has(name)) return undefined;
+          servers.push(upstream);
+        }
+      }
+      return servers;
     }),
     routes: Effect.fn("McpGateway.routes")(function* (threadId: ThreadId, name: string) {
       return (yield* Ref.get(bindings)).get(threadId)?.routed.has(name) === true;
