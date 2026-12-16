@@ -146,6 +146,7 @@ export const withRuntimeModeCeiling = (
     client: {
       ...scope.client,
       narrowedTo: {
+        ...asked,
         runtimeMode:
           asked !== undefined && runtimeModeRank[asked.runtimeMode] < runtimeModeRank[ceiling]
             ? asked.runtimeMode
