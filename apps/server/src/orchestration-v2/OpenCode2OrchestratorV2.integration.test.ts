@@ -154,7 +154,6 @@ const instructionsWritten: ReadonlyArray<ProviderReplayEntry> = [
 ];
 
 const answeredPrompt = (text: string): ReadonlyArray<ProviderReplayEntry> => [
-  ...instructionsWritten,
   out("session.prompt", { sessionID: SESSION, text: "<any>" }),
   reply("session.prompt", {
     data: {
@@ -318,6 +317,7 @@ describe("OpenCode 2 through the orchestrator", () => {
           threadId: thread.threadId,
           entries: [
             ...createdSession(cwd, name),
+            ...instructionsWritten,
             ...answeredPrompt("FIRST"),
 
             out("session.get", { sessionID: SESSION }),
@@ -328,6 +328,7 @@ describe("OpenCode 2 through the orchestrator", () => {
             }),
             reply("session.switchModel", null),
 
+            ...instructionsWritten,
             ...answeredPrompt("SECOND"),
           ],
           commands: [
@@ -375,6 +376,7 @@ describe("OpenCode 2 through the orchestrator", () => {
         threadId: thread.threadId,
         entries: [
           ...createdSession(cwd, name),
+          ...instructionsWritten,
           ...answeredPrompt("FIRST"),
 
           out("session.get", { sessionID: SESSION }),
@@ -421,6 +423,7 @@ describe("OpenCode 2 through the orchestrator", () => {
 
           out("session.switchAgent", { sessionID: SESSION, agent: "plan" }),
           reply("session.switchAgent", null),
+          ...instructionsWritten,
           ...answeredPrompt("PLANNED"),
           out("session.get", { sessionID: SESSION }),
           reply("session.get", sessionInfo(cwd, planRules(name), name)),
@@ -597,7 +600,6 @@ describe("OpenCode 2 through the orchestrator", () => {
             },
           }),
 
-          labelled(event("session.execution.succeeded", { sessionID: SESSION }), FIRST_TURN_END),
           ...answeredPrompt("THIRD"),
         ],
       });
@@ -617,7 +619,17 @@ describe("OpenCode 2 through the orchestrator", () => {
       const result = yield* runOrchestratorV2ProviderReplayScenario(
         {
           name,
-          transcript,
+          transcript: {
+            ...transcript,
+            entries: [
+              ...transcript.entries.slice(0, -4),
+              labelled(
+                event("session.execution.succeeded", { sessionID: SESSION }),
+                FIRST_TURN_END,
+              ),
+              ...transcript.entries.slice(-4),
+            ],
+          },
           commands: [thread.create, first, second, third, cancel],
           steps,
         },
@@ -732,12 +744,6 @@ describe("OpenCode 2 through the orchestrator", () => {
               ],
               cursor: {},
             }),
-            out("session.instructions.entry.put", {
-              sessionID: parent,
-              key: "t3-code",
-              value: "<any>",
-            }),
-            reply("session.instructions.entry.put", null),
             out("session.prompt", { sessionID: parent, id: "<any>", text: "<any>" }),
             reply("session.prompt", {
               data: {
