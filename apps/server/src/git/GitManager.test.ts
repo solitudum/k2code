@@ -142,6 +142,7 @@ type FakeProviderCall =
       readonly baseRefName: string;
       readonly headSelector: string;
       readonly title: string;
+      readonly body: string;
       readonly draft: unknown;
       readonly private?: boolean;
     }
@@ -153,6 +154,9 @@ type FakeProviderCall =
     }
   | { readonly operation: "getRepositoryCloneUrls"; readonly repository: string }
   | { readonly operation: "getDefaultBranch" };
+
+const bodies = (calls: ReadonlyArray<FakeProviderCall>) =>
+  calls.flatMap((call) => (call.operation === "createChangeRequest" ? [call.body] : []));
 
 const listed = (calls: ReadonlyArray<FakeProviderCall>) =>
   calls.flatMap((call) => (call.operation === "listChangeRequests" ? [call] : []));
@@ -528,6 +532,7 @@ function createFakeSourceControlProvider(scenario: FakeProviderScenario = {}): {
           baseRefName: input.baseRefName,
           headSelector: input.headSelector,
           title: input.title,
+          body: NodeFS.readFileSync(input.bodyFile, "utf8"),
           draft: "draft" in input ? input.draft : undefined,
           ...(input.private === undefined ? {} : { private: input.private }),
         }),
@@ -793,6 +798,7 @@ function makeManager(input?: {
       ? Layer.mock(Verification.VerificationService)({
           beforePr: input.beforePr,
           requiresChecks: (id) => Effect.succeed(input.strictProjects?.includes(id) ?? false),
+          prEvidence: () => Effect.undefined,
           active: () => false,
         })
       : Layer.empty,
@@ -3462,13 +3468,13 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       ],
     });
 
-  const stacked = { passing: 103, failing: 31, advisory: 91, unconfigured: 91 };
+  const stacked = { passing: 103, failing: 31, advisory: 92, unconfigured: 91 };
   const layouts = [
     { layout: "plain", ...stacked },
     { layout: "linked", ...stacked },
     { layout: "bare", ...stacked },
-    { layout: "named", passing: 96, failing: 10, advisory: 84, unconfigured: 84 },
-    { layout: "nested", passing: 107, failing: 35, advisory: 95, unconfigured: 95 },
+    { layout: "named", passing: 96, failing: 10, advisory: 85, unconfigured: 84 },
+    { layout: "nested", passing: 107, failing: 35, advisory: 96, unconfigured: 95 },
     { layout: "separate", ...stacked, passing: 31 },
   ] as const;
   const prRepo = Effect.fn("test.prRepo")(function* (
@@ -3581,7 +3587,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         } else {
           yield* request;
           expect(created(providerCalls)).toHaveLength(1);
-          expect(gitCommands).toHaveLength(84);
+          expect(gitCommands).toHaveLength(85);
         }
       }),
   );
@@ -3753,6 +3759,16 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       yield* request;
       expect(created(providerCalls)).toHaveLength(1);
       expect(gitCommands).toHaveLength(commands);
+      const written =
+        layout === "named"
+          ? "Body"
+          : "## Summary\n- Add stacked git workflow\n\n## Testing\n- Not run";
+      const head = (yield* runGit(linked, ["rev-parse", "--short=7", "HEAD"])).stdout.trim();
+      expect(bodies(providerCalls)).toEqual([
+        mode === "unconfigured"
+          ? written
+          : `${written}\n\n## Verification\n\n### Checks run by K2 Code\n\nCommit \`${head}\` · 1 of 1 required check passed\n\n| Check | Result | Duration |\n|---|---|---:|\n| test | Passed | 0.0s |`,
+      ]);
       const job = yield* verification.latest(threadId);
       if (mode === "unconfigured") return expect(job).toBeNull();
       expect(job).toMatchObject({ status: "verified", completed: 1 });
@@ -3761,6 +3777,35 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         trigger: "pr",
         cwd: NodeFS.realpathSync(directory),
       });
+    }),
+  );
+
+  it.effect("does not count checks on the previous commit for the published one", () =>
+    Effect.gen(function* () {
+      const { cwd, linked, remote } = yield* prRepo();
+      const { stores, configure, verification } = yield* prVerification;
+      const threadId = ThreadId.make("linked-thread");
+      const { manager, providerCalls } = yield* makeManager({
+        stores,
+        providerScenario: { originUrl: remote },
+        seed: registerProject(prThreadProject, cwd).pipe(
+          Effect.andThen(seedWorktreeThread(linked, threadId)),
+        ),
+      });
+      yield* configure(prThreadProject, false);
+      expect(yield* verification.beforePr(prThreadProject, threadId, linked)).toBe(true);
+      expect(yield* verification.latest(threadId)).toMatchObject({ status: "verified" });
+      yield* runGit(linked, ["commit", "--allow-empty", "-m", "Later"]);
+      const head = (yield* runGit(linked, ["rev-parse", "--short=7", "HEAD"])).stdout.trim();
+      yield* manager.createPullRequest({
+        cwd: linked,
+        projectId: prThreadProject,
+        title: "Feature",
+        body: "Body",
+      });
+      expect(bodies(providerCalls)).toEqual([
+        `Body\n\n## Verification\n\n### Checks run by K2 Code\n\nCommit \`${head}\` · Not verified: no checks ran for this commit\n\n| Check | Result | Duration |\n|---|---|---:|\n| test | Not run |  |`,
+      ]);
     }),
   );
 

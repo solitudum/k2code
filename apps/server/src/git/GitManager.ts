@@ -96,6 +96,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
 import * as Verification from "../project/VerificationService.ts";
+import { withPrVerification } from "../project/prVerification.ts";
 import { parseGitfileTarget, readWorktreePaths } from "../project/worktreeContainer.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { GitManagerServiceError } from "@t3tools/contracts";
@@ -1135,6 +1136,43 @@ export const make = Effect.gen(function* () {
       ),
   );
   type PrVerification = Effect.Success<ReturnType<typeof verifyPr>>;
+  const remoteBranchHead = (cwd: string, remote: string | null, branch: string) => {
+    const ref = "refs/heads/" + branch;
+    return remote === null
+      ? Effect.undefined
+      : gitCore
+          .execute({
+            operation: "GitManager.remoteBranchHead",
+            cwd,
+            args: ["ls-remote", "--refs", "--", remote, ref],
+          })
+          .pipe(
+            Effect.map((result) => {
+              // The pattern also matches refs that only end with this branch's path.
+              const lines = result.stdoutTruncated ? [] : result.stdout.split("\n");
+              const match = lines.find((line) => line.endsWith("\t" + ref));
+              return match?.slice(0, -ref.length - 1);
+            }),
+            Effect.orElseSucceed(() => undefined),
+          );
+  };
+  const withPrEvidence = Effect.fn("GitManager.withPrEvidence")(function* (
+    body: string,
+    gate: PrVerification,
+    head: Effect.Effect<string | undefined>,
+  ) {
+    if (!verification || !gate?.projectId) return body;
+    const evidence = yield* verification
+      .prEvidence(gate.projectId, gate.cwd, head)
+      .pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("GitManager.withPrEvidence failed", { errorTag: error._tag }).pipe(
+            Effect.as(undefined),
+          ),
+        ),
+      );
+    return evidence ? withPrVerification(body, evidence) : body;
+  });
   const projectSettingsFor = Effect.fnUntraced(function* (input: {
     readonly cwd: string;
     readonly threadId?: ThreadId | undefined;
@@ -3480,11 +3518,18 @@ export const make = Effect.gen(function* () {
       baseRef: requestedBase ?? resolved.baseRef,
       headBranch: headContext.headBranch,
     });
+    const body = yield* withPrEvidence(
+      generated.body,
+      gate,
+      verifiedHead
+        ? Effect.succeed(verifiedHead.commit)
+        : remoteBranchHead(cwd, headContext.remoteName, headContext.headBranch),
+    );
     const bodyFile = path.join(
       tempDir,
       `t3code-pr-body-${process.pid}-${yield* randomUUIDv4(cwd)}.md`,
     );
-    yield* fileSystem.writeFileString(bodyFile, generated.body).pipe(
+    yield* fileSystem.writeFileString(bodyFile, body).pipe(
       Effect.mapError(
         (cause) =>
           new GitManagerError({
@@ -3750,11 +3795,18 @@ export const make = Effect.gen(function* () {
         title: existing.title,
       };
     }
+    const body = yield* withPrEvidence(
+      input.body,
+      gate,
+      verifiedHead
+        ? Effect.succeed(verifiedHead.commit)
+        : remoteBranchHead(cwd, remoteName, branch),
+    );
     const bodyFile = path.join(
       tempDir,
       `t3code-pr-body-${process.pid}-${yield* randomUUIDv4(cwd)}.md`,
     );
-    yield* fileSystem.writeFileString(bodyFile, input.body).pipe(
+    yield* fileSystem.writeFileString(bodyFile, body).pipe(
       Effect.mapError((cause) => fail("Failed to write pull request body temp file.", cause)),
       afterPush,
     );

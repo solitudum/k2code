@@ -37,6 +37,7 @@ import { projectCommandsForAgent } from "../workspace/TaskFolders.ts";
 import * as Repository from "./ProjectStandardsRepository.ts";
 import { storageError } from "./ProjectStandardsRepository.ts";
 import * as Standards from "./ProjectStandardsService.ts";
+import type { PrEvidence } from "./prVerification.ts";
 import * as Runner from "./VerificationRunner.ts";
 import * as Store from "./VerificationStore.ts";
 import type { Job } from "./VerificationStore.ts";
@@ -555,12 +556,41 @@ const make = Effect.gen(function* () {
         return !requiresChecks((yield* standards.get(projectId)).verification);
     }
   }, Effect.mapError(failure));
+  /** Undefined when the project has no checks, so its PR body stays as written. */
+  const prEvidence = Effect.fn("VerificationService.prEvidence")(function* (
+    projectId: ProjectId,
+    directory: string,
+    head: Effect.Effect<string | undefined>,
+  ) {
+    const state = yield* standards.verificationState(projectId);
+    const checks = state.verification?.checks;
+    if (!checks?.length) return undefined;
+    const commit = yield* head;
+    const identity = state.identity;
+    const receipt =
+      commit && identity
+        ? yield* Effect.gen(function* () {
+            const cwd = yield* runner.projectDirectory(
+              identity.workspace,
+              yield* fs.realPath(directory),
+            );
+            if (!cwd) return null;
+            return yield* store.latestForCheckout({
+              ...(yield* runner.checkout(cwd)),
+              head: commit,
+              digest: identity.digest,
+            });
+          }).pipe(Effect.orElseSucceed(() => null))
+        : null;
+    return { checks, revision: state.revision, commit, receipt } satisfies PrEvidence;
+  });
   return {
     submit,
     cancel,
     recover,
     fix,
     beforePr,
+    prEvidence,
     requiresChecks: (projectId: ProjectId) =>
       standards.get(projectId).pipe(Effect.map(({ verification }) => requiresChecks(verification))),
     latest,
