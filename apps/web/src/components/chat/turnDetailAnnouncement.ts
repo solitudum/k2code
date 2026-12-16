@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import type { RunId, ScreenReaderAnnouncements } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { searchToolLabelParts } from "@t3tools/shared/toolActivity";
@@ -232,9 +233,10 @@ export function nextTurnDetailAnnouncement(
           (message.fresh || previous.messages.has(message.id)),
       )
       .map((message) => {
-        const cut = cutText(message.text, MESSAGE_MAX_LENGTH);
+        const text = assistantTextForExport(message.text, m(msg("Browser task finished")));
+        const cut = cutText(text, MESSAGE_MAX_LENGTH);
         return cut === null
-          ? markdownPlainText(message.text)
+          ? markdownPlainText(text)
           : m(msg`${{ text: markdownPlainText(cut) }} More in the thread.`);
       })
       .filter((text) => text !== "")

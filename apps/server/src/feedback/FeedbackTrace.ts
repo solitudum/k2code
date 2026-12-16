@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import type { OrchestrationV2Run, OrchestrationV2TurnItem } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -103,14 +104,16 @@ export const buildFeedbackTrace = (input: {
     .toSorted((a, b) => a.turn - b.turn || a.item.ordinal - b.item.ordinal)
     .map(({ item, turn, run }): Entry => {
       if (item.type === "user_message" || item.type === "assistant_message") {
-        const length = Array.from(item.text).length;
+        const source =
+          item.type === "assistant_message" ? assistantTextForExport(item.text) : item.text;
+        const length = Array.from(source).length;
         const message: Entry = {
           turn,
           type: item.type === "user_message" ? "user" : "assistant",
           length,
         };
         if (turn < firstTextTurn) return message;
-        const { text, cut } = scrubFeedbackText(item.text, input.sensitive, MAX_TEXT_CHARS);
+        const { text, cut } = scrubFeedbackText(source, input.sensitive, MAX_TEXT_CHARS);
         if (cut) truncated = true;
         return { ...message, text };
       }

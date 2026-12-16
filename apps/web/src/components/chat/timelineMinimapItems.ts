@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import {
   assistantCitationsToPlainText,
   collectAssistantCitations,
@@ -58,7 +59,7 @@ function resolveFinalAssistantTextForTurn(
       finalAssistantText = row.message.text;
     }
   }
-  return finalAssistantText;
+  return finalAssistantText === null ? null : assistantTextForExport(finalAssistantText);
 }
 
 // Elements whose children run together; every other element is separated by a space.

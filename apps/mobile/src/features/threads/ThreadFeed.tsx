@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -131,8 +132,9 @@ import {
   viewedImageMarkdownSource,
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
+  renderCodexDirectivesForCopy,
   renderCodexInlineDirectivesAsMarkdown,
-  splitCodexArtifactTemplateMarkdown,
+  splitAssistantMarkdown,
 } from "@t3tools/shared/codexMarkdownDirectives";
 import { CHAT_LIST_ANCHOR_OFFSET, resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { imageMimeType } from "@t3tools/shared/image";
@@ -235,6 +237,7 @@ import {
   mediaVideoThumbnailKey,
   type MediaVideoPreviewSource,
 } from "../../lib/videoPreviewSource";
+import { AssistantDirectiveRow } from "./AssistantDirectiveRow";
 import { CopyTextButton } from "./CopyTextButton";
 import { Menu } from "../../components/ui/Menu";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
@@ -1523,7 +1526,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
           props.readAloudId
             ? {
                 id: props.readAloudId,
-                markdown: props.markdown,
+                markdown: assistantTextForExport(props.markdown, gt`Browser task finished`),
                 readable: props.readAloudReadable ?? false,
               }
             : undefined
@@ -1576,7 +1579,7 @@ function AssistantMarkdownBlocks(props: {
     const blocks = splitMarkdownDetails(props.markdown, m).map((block) =>
       block.kind === "details"
         ? block
-        : { ...block, segments: splitCodexArtifactTemplateMarkdown(block.markdown) },
+        : { ...block, segments: splitAssistantMarkdown(block.markdown) },
     );
     const [first] = blocks;
     // A reply rendered as one document resolves its own references; skip the extra parse.
@@ -1605,6 +1608,9 @@ function AssistantMarkdownBlocks(props: {
     }
     return block.segments.map((segment, segmentIndex) => {
       const offset = block.sourceOffset + segment.sourceOffset;
+      if (segment.kind === "status") {
+        return <AssistantDirectiveRow key={`status:${offset}`} segment={segment} />;
+      }
       if (segment.kind === "artifact-template") {
         return (
           <ArtifactTemplateCard
@@ -2826,6 +2832,9 @@ function renderFeedEntry(
       return null;
     }
 
+    const copyText = showAssistantMeta
+      ? renderCodexDirectivesForCopy(renderedText, m(msg("Browser task finished")))
+      : "";
     const readAloudId = `${props.environmentId}:${props.threadId}:${message.id}`;
     const enterAnimated = isFreshTimestamp(message.createdAt);
     return (
@@ -2866,14 +2875,14 @@ function renderFeedEntry(
           <View className="mt-1 flex-row items-center gap-1">
             <CopyTextButton
               accessibilityLabel={m(msg("Copy message"))}
-              text={renderedText}
+              text={copyText}
               onBeforeCopy={props.onCancelPendingWorkRowCopy}
               tintColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
             />
             <AssistantShareButton
-              text={renderedText}
+              text={copyText}
               iconColor={iconSubtleColor}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
@@ -2890,7 +2899,7 @@ function renderFeedEntry(
             ) : null}
             <ReadAloudButton
               id={readAloudId}
-              text={renderedText}
+              text={assistantTextForExport(renderedText, m(msg("Browser task finished")))}
               buttonSize={props.replyActionSize.button}
               iconSize={props.replyActionSize.icon}
             />

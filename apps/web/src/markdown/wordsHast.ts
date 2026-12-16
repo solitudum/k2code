@@ -73,7 +73,8 @@ export interface WordsHastOptions {
   readonly extensions: MarkdownExtensions;
 }
 
-const CODEX_DIRECTIVES = ["codex-file-citation", "codex-followup", "artifact-template"];
+const INLINE_DIRECTIVES = ["codex-file-citation", "codex-followup"];
+const CODEX_DIRECTIVES = [...INLINE_DIRECTIVES, "artifact-template"];
 
 const RAW_HEADING = /<h[12][\s/>]/i;
 const VOID = new Set("area base br col embed hr img input link meta source track wbr".split(" "));
@@ -1387,7 +1388,7 @@ export function wordsHast(text: string, options: WordsHastOptions): Root {
     leadingWhitespace: extensions.leadingWhitespace === true,
     windowsPaths: true,
     codeMeta: true,
-    directives: CODEX_DIRECTIVES,
+    directives: extensions.userMessage ? INLINE_DIRECTIVES : CODEX_DIRECTIVES,
     // Previews and inert Markdown drop raw HTML, as their remark plugins dropped html nodes.
     ...(extensions.preview?.html === "text"
       ? { escapeHtml: true }

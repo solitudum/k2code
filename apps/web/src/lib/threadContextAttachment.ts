@@ -1,7 +1,7 @@
 import type { EnvironmentId, OrchestrationV2ThreadTranscript } from "@t3tools/contracts";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
-import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript";
+import { threadTranscriptHeader, threadTranscriptItem } from "@t3tools/shared/threadTranscript";
 import * as DateTime from "effect/DateTime";
 
 export function threadContextAttachment(
@@ -18,7 +18,7 @@ export function threadContextAttachment(
   return new File(
     [
       threadTranscriptHeader(environmentId, transcript),
-      ...transcript.items.map((row) => `${JSON.stringify(row)}\n`),
+      ...transcript.items.map((row) => `${JSON.stringify(threadTranscriptItem(row))}\n`),
     ],
     `${title}-${name.slice(-16)}.jsonl`,
     { type: "application/x-ndjson" },

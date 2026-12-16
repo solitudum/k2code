@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import { decodeHTMLStrict } from "entities";
 import {
   codexArtifactTemplatePresentationLabel,
@@ -63,14 +64,15 @@ export function renderCodexInlineDirectivesAsMarkdown(markdown: string): string 
 }
 
 /** What copying a message writes: inline directives as Markdown, a template as its name. */
-export function renderCodexDirectivesForCopy(markdown: string): string {
-  return replaceDirectives(markdown, (directive) => {
+export function renderCodexDirectivesForCopy(markdown: string, browserLabel?: string): string {
+  const rendered = replaceDirectives(markdown, (directive) => {
     if (directive.name !== "artifact-template") return inlineDirectiveMarkdown(directive);
     const template = resolveCodexArtifactTemplate(directive.attributes);
     return template
       ? `${template.displayName} (${codexArtifactTemplatePresentationLabel(template.artifactKind)})`
       : undefined;
   });
+  return assistantTextForExport(rendered, browserLabel);
 }
 
 /** A link destination as written, with its character references and escapes resolved. */

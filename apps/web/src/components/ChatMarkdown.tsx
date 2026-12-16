@@ -30,6 +30,7 @@ import {
   encodeComposerContextClipboardHtml,
 } from "@t3tools/shared/composerContextClipboard";
 import {
+  CheckIcon,
   Code2Icon,
   EyeIcon,
   FileSpreadsheetIcon,
@@ -96,6 +97,10 @@ import { parseComposerContextHref } from "@t3tools/shared/composerContextReferen
 import { parseThreadLinkHref } from "@t3tools/shared/threadLinks";
 import { AssistantCitationEmbed } from "./chat/AssistantCitationChip";
 import { MarkdownThreadLink } from "./chat/MarkdownThreadLink";
+import {
+  assistantDirectiveLabel,
+  splitAssistantDirectives,
+} from "@t3tools/shared/assistantDirectives";
 import { artifactTemplateFromHastProperties } from "@t3tools/shared/codexArtifactTemplates";
 import {
   decodeMarkdownLinkEscapes,
@@ -2343,4 +2348,34 @@ function ChatMarkdown({
   );
 }
 
-export default memo(ChatMarkdown);
+const MemoChatMarkdown = memo(ChatMarkdown);
+
+export function AssistantMarkdown(props: ChatMarkdownProps) {
+  const gt = useGT();
+  const segments = splitAssistantDirectives(props.text, { templateCards: true });
+  if (!segments) return <MemoChatMarkdown {...props} />;
+  return segments.map((segment) => {
+    if (segment.kind === "markdown") {
+      return segment.markdown.trim() ? (
+        <MemoChatMarkdown key={segment.sourceOffset} {...props} text={segment.markdown} />
+      ) : null;
+    }
+    const Icon = segment.name === "browser-complete" ? CheckIcon : InfoIcon;
+    return (
+      <div
+        key={segment.sourceOffset}
+        className="my-1.5 flex items-start gap-1.5 text-xs leading-5 text-muted-foreground"
+      >
+        <Icon aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <div className="flex min-w-0 flex-wrap gap-x-2 [overflow-wrap:anywhere]">
+          <span className="font-medium">
+            {assistantDirectiveLabel(segment.name, gt`Browser task finished`)}
+          </span>{" "}
+          {segment.title && <span>{segment.title}</span>}
+        </div>
+      </div>
+    );
+  });
+}
+
+export default MemoChatMarkdown;
