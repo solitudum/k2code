@@ -6,6 +6,7 @@ import {
   StandardsError,
   type ThreadId,
   verificationActive,
+  type VerificationPolicy,
   type VerificationStatus,
 } from "@t3tools/contracts";
 import * as Digest from "effect/crypto/Digest";
@@ -44,6 +45,9 @@ const encodeDiagnostics = Schema.encodeEffect(Schema.fromJsonString(Schema.Unkno
 const isStandardsError = Schema.is(StandardsError);
 const failure = (cause: unknown) => (isStandardsError(cause) ? cause : storageError(cause));
 type Sender = Pick<ThreadManagementService["Service"], "dispatch">;
+function requiresChecks(verification: VerificationPolicy | undefined) {
+  return verification?.strict === true && verification.checks.some((check) => check.required);
+}
 function failures(job: Job) {
   return job.results.flatMap((r, index) => (r.status === "failed" ? [index] : []));
 }
@@ -446,7 +450,7 @@ const make = Effect.gen(function* () {
       const state = yield* standards.verificationState(projectId);
       const checks = state.verification?.checks;
       if (!checks?.length) return { result: true } as const;
-      const strict = state.verification?.strict && checks.some((check) => check.required);
+      const strict = requiresChecks(state.verification);
       if (
         !strict &&
         (attempted ||
@@ -459,10 +463,38 @@ const make = Effect.gen(function* () {
       if (!identity) return { result: !strict } as const;
       const cwd = yield* runner.projectDirectory(identity.workspace, yield* fs.realPath(directory));
       if (!cwd) return { result: !strict } as const;
+      const changed = (current: typeof state) =>
+        current.revision !== state.revision || current.identity?.digest !== identity.digest;
+      const execution = Effect.gen(function* () {
+        if (attempted || !threadId) return { result: !strict } as const;
+        const source = yield* context(threadId);
+        const { thread } = source;
+        if (thread.projectId !== projectId) return { result: !strict } as const;
+        if (changed(source.state)) return { retry: true } as const;
+        if (
+          !source.state.trusted ||
+          !source.member ||
+          source.cwd !== cwd ||
+          thread.activeRunId ||
+          projectCommandsForAgent(
+            thread.linkOrigin,
+            thread,
+            policy.summary?.limits?.maxRuntimeMode,
+          ) !== "permitted"
+        )
+          return { result: !strict } as const;
+        return { run: threadId, cwd, revision: state.revision } as const;
+      });
+      if (!strict) {
+        const eligible = yield* execution;
+        if (!("run" in eligible)) return eligible;
+      }
       const location = yield* runner.checkout(cwd);
       return yield* runner.withCheckout(
         location.root,
         Effect.gen(function* () {
+          if (changed(yield* standards.verificationState(projectId)))
+            return { retry: true } as const;
           const running = yield* submitLock.withPermit(store.runningForCheckout(cwd));
           if (running) {
             // A queued turn may itself be waiting for this foreground writer to finish.
@@ -472,7 +504,7 @@ const make = Effect.gen(function* () {
               (yield* threads.getThreadShell(threadId))?.activeRunId
             )
               return { result: !strict } as const;
-            return { wait: running.id, strict } as const;
+            return { wait: running.id } as const;
           }
           if (strict) {
             const { head, clean } = yield* runner.cleanHead(location.root);
@@ -492,36 +524,18 @@ const make = Effect.gen(function* () {
               job.results.length === checks.length &&
               job.results.every((check) => !check.required || check.status === "verified")
             ) {
-              const current = yield* standards.verificationState(projectId);
-              if (
-                current.revision === state.revision &&
-                current.identity?.digest === identity.digest
-              )
-                return { result: head } as const;
+              if (changed(yield* standards.verificationState(projectId)))
+                return { retry: true } as const;
+              return { result: head } as const;
             }
           }
-          if (attempted || !threadId) return { result: !strict } as const;
-          const source = yield* context(threadId);
-          const { thread } = source;
-          if (
-            !source.state.trusted ||
-            !source.member ||
-            source.cwd !== cwd ||
-            thread.projectId !== projectId ||
-            thread.activeRunId ||
-            projectCommandsForAgent(
-              thread.linkOrigin,
-              thread,
-              policy.summary?.limits?.maxRuntimeMode,
-            ) !== "permitted"
-          )
-            return { result: !strict } as const;
-          return { run: threadId, cwd, revision: source.state.revision, strict } as const;
+          return yield* execution;
         }),
       );
     });
     while (true) {
       const decision = yield* inspect();
+      if ("retry" in decision) continue;
       if ("result" in decision) return decision.result;
       const id =
         "wait" in decision
@@ -535,7 +549,8 @@ const make = Effect.gen(function* () {
       if ("run" in decision) attempted = true;
       const fiber = yield* FiberMap.get(jobs, id);
       if (Option.isSome(fiber)) yield* Fiber.await(fiber.value);
-      else if ((yield* store.open).some((job) => job.id === id)) return !decision.strict;
+      else if ((yield* store.open).some((job) => job.id === id))
+        return !requiresChecks((yield* standards.get(projectId)).verification);
     }
   }, Effect.mapError(failure));
   return {
@@ -544,6 +559,8 @@ const make = Effect.gen(function* () {
     recover,
     fix,
     beforePr,
+    requiresChecks: (projectId: ProjectId) =>
+      standards.get(projectId).pipe(Effect.map(({ verification }) => requiresChecks(verification))),
     latest,
     rerun: (threadId: ThreadId, id: string) => submit(threadId, "rerun", undefined, undefined, id),
     get,

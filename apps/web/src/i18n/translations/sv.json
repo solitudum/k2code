@@ -1,4 +1,6 @@
 {
+  "05def9f02fdbac36": "Den strikta verifieringen kan inte identifiera projektet för den här grenen. Öppna PR:en från projektets tråd och kontrollera att projektmappen finns i grenens arbetskatalog.",
+  "35d5e052687b9dbc": "Den strikta verifieringen kan inte bekräfta källan till PR:en med de här fjärrinställningarna. Använd ett enda fjärrarkiv med samma URL för hämtning och push för PR-grenen.",
   "f23d46bd26ff5d46": "Hjälp mig att konfigurera projektstandarder. Granska manifest, skript och CI-konfiguration i det här kodförrådet utan att köra kontroller. Använd t3_standards med detect och get. Fråga mig om konventioner, begränsningar, snabba kontroller, godtagbar körtid och undantag. Föreslå sedan en instruktion med de överenskomna kontrollerna via t3_standards. Vänta på mitt godkännande under Projektstandarder.",
   "58340a699c9ec941": "Sidochatt",
   "ee478f4526b4ca8f": "Tråd",

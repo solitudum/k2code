@@ -1,4 +1,6 @@
 {
+  "05def9f02fdbac36": "Strict verification can't identify the project for this branch. Open the PR from the project's thread and make sure its folder exists in the branch's worktree.",
+  "35d5e052687b9dbc": "Strict verification can't confirm the PR head for this remote setup. Use one remote with the same fetch and push URL for the PR branch.",
   "f23d46bd26ff5d46": "Help me set up project standards. Inspect this repository’s manifests, scripts and CI without running checks. Use t3_standards detect and get. Ask me about conventions, restrictions, fast checks, acceptable runtime and exceptions. Then propose an instruction with the agreed checks using t3_standards. Wait for my approval in Project standards.",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",

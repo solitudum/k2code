@@ -54,6 +54,7 @@ import {
 } from "@t3tools/shared/projectSettings";
 import {
   mergeGitStatusParts,
+  parseGitRemoteRepository,
   resolveAutoFeatureBranchName,
   sanitizeBranchFragment,
   sanitizeFeatureBranchName,
@@ -423,6 +424,17 @@ interface BranchHeadContext {
   headRepositoryNameWithOwner: string | null;
   headRepositoryOwnerLogin: string | null;
   isCrossRepository: boolean;
+}
+
+interface VerifiedDestination {
+  readonly commit: string;
+  readonly branch: string;
+  readonly url: string;
+  readonly remote: string;
+}
+
+function remotePort(url: string) {
+  return url.includes("://") && URL.canParse(url) ? new URL(url).port : "";
 }
 
 export function pullRequestRepositoryKey(value: string): string | null {
@@ -945,47 +957,99 @@ export const make = Effect.gen(function* () {
   const verification = Option.getOrUndefined(
     yield* Effect.serviceOption(Verification.VerificationService),
   );
+  const checkoutRoot = Effect.fn("GitManager.checkoutRoot")(function* (cwd: string) {
+    const root = yield* gitCore.execute({
+      operation: "GitManager.verifyPr.root",
+      cwd,
+      args: ["rev-parse", "--show-toplevel"],
+    });
+    return yield* fileSystem.realPath(root.stdout.replace(/\n$/, ""));
+  });
+  const contains = (parent: string, directory: string) =>
+    directory === parent || directory.startsWith(path.join(parent, path.sep));
   const verifyPr = Effect.fn("GitManager.verifyPr")(
     function* (input: {
       cwd: string;
       threadId?: ThreadId | undefined;
       projectId?: ProjectId | undefined;
+      requestingCwd?: string;
     }) {
       if (!verification) return;
-      const root = yield* gitCore.execute({
-        operation: "GitManager.verifyPr.root",
-        cwd: input.cwd,
-        args: ["rev-parse", "--show-toplevel"],
+      const checkout = yield* checkoutRoot(input.cwd);
+      const requested = yield* fileSystem.realPath(input.requestingCwd ?? input.cwd);
+      const threadProject = input.threadId
+        ? (yield* threads.getThreadShell(input.threadId))?.projectId
+        : undefined;
+      const origin = threadProject ?? input.projectId;
+      const listed = yield* gitCore.execute({
+        operation: "GitManager.verifyPr.worktrees",
+        cwd: checkout,
+        args: ["worktree", "list", "--porcelain", "-z"],
       });
-      const checkout = yield* fileSystem.realPath(root.stdout.replace(/\n$/, ""));
-      let cwd = yield* fileSystem.realPath(input.cwd);
-      let projectId = Option.getOrUndefined(
-        yield* projects.findActiveByWorkspaceRoot(cwd),
-      )?.projectId;
-      if (!projectId) {
-        // A monorepo may have several projects. The closest enclosing project owns the request.
-        const roots = new Map<string, ProjectId>();
-        for (const project of yield* projects.listShells()) {
-          roots.set(yield* canonicalizeExistingPath(project.workspaceRoot), project.id);
-        }
-        while (true) {
-          projectId = roots.get(cwd);
-          if (projectId || cwd === checkout || path.dirname(cwd) === cwd) break;
-          cwd = path.dirname(cwd);
-        }
+      const roots = listed.stdout
+        .split("\0")
+        .filter((field) => field.startsWith("worktree "))
+        .map((field) => path.resolve(field.slice(9)))
+        .sort((a, b) => b.length - a.length);
+      if (!roots.includes(checkout)) roots.push(checkout);
+      const projectsInScope = yield* projects.listShells();
+      const candidates = [];
+      for (const project of projectsInScope) {
+        const workspace = yield* canonicalizeExistingPath(project.workspaceRoot);
+        const home = roots.find((root) => contains(root, workspace));
+        if (!home) continue;
+        // A nested Git repository has its own projects and its own gate.
+        if (
+          home !== workspace &&
+          (yield* checkoutRoot(workspace).pipe(Effect.orElseSucceed(() => home))) !== home
+        )
+          continue;
+        const directory = path.relative(home, workspace);
+        candidates.push({ id: project.id, workspace, directory });
       }
-      if (!projectId) {
-        cwd = checkout;
-        for (const worktree of yield* threads.getThreadWorktreePaths({ includeArchived: true })) {
-          if ((yield* canonicalizeExistingPath(worktree.worktreePath)) === checkout) {
-            projectId = (yield* threads.getThreadShell(worktree.threadId))?.projectId;
-            if (projectId) break;
-          }
+
+      const sourceRoot = roots.find((root) => contains(root, requested));
+      const enclosing = candidates
+        .filter(
+          ({ workspace, directory }) =>
+            sourceRoot &&
+            (directory || sourceRoot === workspace) &&
+            contains(path.join(sourceRoot, directory), requested),
+        )
+        .sort((a, b) => b.directory.length - a.directory.length);
+      const nearest = enclosing[0];
+      const byId = candidates.find(({ id }) => id === origin);
+      const selected = byId ?? nearest ?? (candidates.length === 1 ? candidates[0] : undefined);
+      const ambiguous =
+        listed.stdoutTruncated ||
+        (threadProject && input.projectId && threadProject !== input.projectId) ||
+        (origin && !byId) ||
+        (!origin && (!selected || (nearest && nearest.directory === enclosing[1]?.directory))) ||
+        (byId && nearest?.directory && nearest.directory !== byId.directory);
+      const cwd = selected ? path.join(checkout, selected.directory) : checkout;
+      const missing =
+        cwd !== checkout &&
+        ((yield* fileSystem.realPath(cwd).pipe(Effect.orElseSucceed(() => null))) !== cwd ||
+          (yield* checkoutRoot(cwd).pipe(Effect.orElseSucceed(() => null))) !== checkout);
+      if (ambiguous || missing) {
+        const possible = new Set(
+          (listed.stdoutTruncated ? projectsInScope : candidates).map(({ id }) => id),
+        );
+        if (threadProject) possible.add(threadProject);
+        if (input.projectId) possible.add(input.projectId);
+        for (const id of possible) {
+          if (yield* verification.requiresChecks(id))
+            return yield* new GitManagerError({
+              operation: "createPullRequest",
+              cwd: input.cwd,
+              verificationRefusal: "project",
+              detail:
+                "Strict verification can't identify the project for this branch. Open the PR from the project's thread and make sure its folder exists in the branch's worktree.",
+            });
         }
+        if (missing || (!selected && candidates.length > 1)) return;
       }
-      if (!projectId && input.threadId)
-        projectId = (yield* threads.getThreadShell(input.threadId))?.projectId;
-      projectId ??= input.projectId;
+      const projectId = selected?.id ?? origin;
       if (!projectId) return;
       const receipt = yield* verification.beforePr(projectId, input.threadId, cwd);
       if (receipt === false)
@@ -1112,18 +1176,33 @@ export const make = Effect.gen(function* () {
     const provider = yield* sourceControlProvider(cwd).pipe(Effect.orElseSucceed(() => null));
     yield* provider?.recordBranchBase?.({ cwd, branch, baseBranch }) ?? Effect.void;
   });
+  const withAuthDestination =
+    (head: { readonly url: string } | undefined) => (cause: GitCommandError) => {
+      if (!head || cause.reason !== "authentication_failed") return cause;
+      const repo = parseGitRemoteRepository(head.url);
+      if (!repo || !/^[a-z0-9.-]+$/.test(repo.host) || !/^[a-z0-9._/-]+$/.test(repo.path))
+        return cause;
+      const destination = (repo.host + "/" + repo.path).slice(0, 256);
+      return new GitCommandError({
+        ...cause,
+        detail: cause.detail + " (" + destination + ")",
+        cause,
+      });
+    };
   // Publishing a branch that tracks its base records that base first, even when the push then
   // fails, so the host hears of it after every successful push rather than the first attempt.
   const pushCurrentBranch = Effect.fn("GitManager.pushCurrentBranch")(function* (
     cwd: string,
     branch: string | null,
     expectedBranch?: string,
-    verifiedCommit?: string,
+    verifiedHead?: VerifiedHead,
   ) {
-    const result = yield* gitCore.pushCurrentBranch(cwd, branch, {
-      expectedBranch,
-      verifiedCommit,
-    });
+    const result = yield* gitCore
+      .pushCurrentBranch(cwd, branch, {
+        expectedBranch,
+        verifiedCommit: verifiedHead?.commit,
+      })
+      .pipe(Effect.mapError(withAuthDestination(verifiedHead)));
     if (result.status === "pushed" && result.branch) {
       yield* shareBranchBase(cwd, result.branch);
     }
@@ -3105,35 +3184,144 @@ export const make = Effect.gen(function* () {
     });
   });
 
-  const confirmVerifiedHead = Effect.fn("GitManager.confirmVerifiedHead")(function* (
-    cwd: string,
-    remote: string | null,
-    branch: string,
-    verifiedCommit: string | undefined,
-  ) {
-    if (!verifiedCommit) return;
-    const ref = "refs/heads/" + branch;
-    const mismatch = new GitManagerError({
+  const ambiguousHead = (cwd: string, cause?: unknown) =>
+    new GitManagerError({
       operation: "createPullRequest",
       cwd,
+      ...(cause === undefined ? {} : { cause }),
+      verificationRefusal: "remote",
       detail:
-        "The remote branch does not match the verified commit. Check the branch and run verification again.",
+        "Strict verification can't confirm the PR head for this remote setup. Use one remote with the same fetch and push URL for the PR branch.",
     });
-    if (!remote) return yield* mismatch;
-    const urls = yield* gitCore.execute({
-      operation: "GitManager.confirmVerifiedHead.pushUrls",
-      cwd,
-      args: ["remote", "get-url", "--push", "--all", "--", remote],
-    });
-    for (const url of urls.stdout.replace(/\n$/, "").split("\n")) {
-      if (!url) return yield* mismatch;
-      const remoteHead = yield* gitCore.execute({
+
+  const strictDestination = Effect.fn("GitManager.strictDestination")(function* (
+    cwd: string,
+    remote: string,
+  ) {
+    const urls = (push: boolean) =>
+      gitCore.execute({
+        operation: "GitManager.strictDestination",
+        cwd,
+        args: ["remote", "get-url", ...(push ? ["--push"] : []), "--all", "--", remote],
+      });
+    const [fetch, push, configured] = yield* Effect.all([
+      urls(false),
+      urls(true),
+      readRemoteUrl(cwd, remote),
+    ]).pipe(Effect.mapError((cause) => ambiguousHead(cwd, cause)));
+    // get-url expands insteadOf and pushInsteadOf. The provider also reads the configured URL.
+    if (
+      !configured ||
+      fetch.stdoutTruncated ||
+      push.stdoutTruncated ||
+      fetch.stdout !== configured + "\n" ||
+      push.stdout !== fetch.stdout
+    )
+      return yield* ambiguousHead(cwd);
+    return configured;
+  });
+
+  const prepareVerifiedHead = Effect.fn("GitManager.prepareVerifiedHead")(function* (
+    cwd: string,
+    branch: string | null,
+    hasUpstream: boolean,
+    commit?: string,
+  ) {
+    if (!commit) return;
+    const target = branch ? yield* gitCore.resolvePushTarget(cwd, { branch, hasUpstream }) : null;
+    if (!target) return yield* ambiguousHead(cwd);
+    const url = yield* strictDestination(cwd, target.remoteName);
+    const { provider, context } = yield* sourceControlProviders.resolveHandle({ cwd });
+    if (!context || provider.kind === "unknown") return yield* ambiguousHead(cwd);
+    const baseUrl = context.remoteUrl;
+    const head = {
+      commit,
+      remote: target.remoteName,
+      branch: target.branchName,
+      url,
+      provider,
+      context,
+    };
+    if (url === baseUrl) return { ...head, selector: head.branch };
+
+    const fork = parseGitRemoteRepository(url);
+    const base = parseGitRemoteRepository(baseUrl);
+    if (
+      !fork ||
+      !base ||
+      fork.host !== base.host ||
+      remotePort(url) !== remotePort(baseUrl) ||
+      fork.path === base.path
+    )
+      return yield* ambiguousHead(cwd);
+    // GitLab receives the full source repository. An owner selector alone can only
+    // identify a same-named fork on a host that honors owner:branch.
+    const owner = parseRepositoryOwnerLogin(
+      parseRepositoryNameWithOwnerFromRemoteUrl(url, provider),
+    );
+    if (!owner) return yield* ambiguousHead(cwd);
+    const [, name, extra] = fork.path.split("/");
+    if (
+      provider.kind !== "gitlab" &&
+      ((provider.kind !== "github" && provider.kind !== "forgejo") ||
+        extra !== undefined ||
+        base.path.split("/").length !== 2 ||
+        name !== base.path.split("/")[1])
+    )
+      return yield* ambiguousHead(cwd);
+    return { ...head, selector: owner + ":" + head.branch };
+  });
+  type VerifiedHead = Effect.Success<ReturnType<typeof prepareVerifiedHead>>;
+
+  const checkProviderHead = Effect.fn("GitManager.checkProviderHead")(function* (
+    cwd: string,
+    head: NonNullable<VerifiedHead>,
+    resolved: BranchHeadContext,
+  ) {
+    const { provider, context } = head;
+    if (
+      resolved.remoteName !== head.remote ||
+      resolved.headBranch !== head.branch ||
+      resolved.preferredHeadSelector !== head.selector ||
+      resolved.headRemoteUrlKey !== sourceControlDefinitions.repositoryKeyFromRemote(head.url) ||
+      ((resolved.isCrossRepository || provider.kind === "gitlab") &&
+        (!resolved.headRepositoryNameWithOwner ||
+          resolved.headRepositoryNameWithOwner.toLowerCase() !==
+            parseGitRemoteRepository(head.url)?.path))
+    )
+      return yield* ambiguousHead(cwd);
+    if (
+      provider.createsChangeRequestsIn &&
+      !(yield* provider.createsChangeRequestsIn({
+        cwd,
+        context,
+        repository: parseRepositoryNameWithOwnerFromRemoteUrl(context.remoteUrl, provider),
+      }))
+    )
+      return yield* ambiguousHead(cwd);
+  });
+
+  const confirmVerifiedHead = Effect.fn("GitManager.confirmVerifiedHead")(function* (
+    cwd: string,
+    head: VerifiedDestination | undefined,
+  ) {
+    if (!head) return;
+    if ((yield* strictDestination(cwd, head.remote)) !== head.url) return yield* ambiguousHead(cwd);
+    const ref = "refs/heads/" + head.branch;
+    const remoteHead = yield* gitCore
+      .execute({
         operation: "GitManager.confirmVerifiedHead",
         cwd,
-        args: ["ls-remote", "--refs", "--", url, ref],
+        args: ["ls-remote", "--refs", "--", head.remote, ref],
+      })
+      .pipe(Effect.mapError(withAuthDestination(head)));
+    if (remoteHead.stdoutTruncated || remoteHead.stdout.trimEnd() !== head.commit + "\t" + ref)
+      return yield* new GitManagerError({
+        operation: "createPullRequest",
+        cwd,
+        detail:
+          "The remote branch does not match the verified commit. Check the branch and run verification again.",
       });
-      if (remoteHead.stdout.trimEnd() !== verifiedCommit + "\t" + ref) return yield* mismatch;
-    }
   });
 
   const openPrFromBranch = Effect.fn("openPrFromBranch")(function* <E>(
@@ -3150,9 +3338,9 @@ export const make = Effect.gen(function* () {
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
     expectedBranch?: string,
-    verifiedCommit?: string,
+    verifiedHead?: VerifiedHead,
   ) {
-    const provider = yield* sourceControlProvider(cwd);
+    const provider = verifiedHead?.provider ?? (yield* sourceControlProvider(cwd));
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
     const details = yield* gitCore.statusDetails(cwd);
     yield* requireHeadBranch({ cwd, headBranch: expectedBranch }, details.branch);
@@ -3228,13 +3416,15 @@ export const make = Effect.gen(function* () {
       phase: "pr",
       label: `Creating ${terms.singular}...`,
     });
-    yield* provider
-      .createChangeRequest({
+    yield* Effect.gen(function* () {
+      if (verifiedHead) yield* checkProviderHead(cwd, verifiedHead, headContext);
+      yield* confirmVerifiedHead(cwd, verifiedHead);
+      yield* provider.createChangeRequest({
         cwd,
         baseRefName: baseBranch,
         headSelector: headContext.preferredHeadSelector,
         ...(provider.kind === "gitlab" &&
-        headContext.isCrossRepository &&
+        (verifiedHead || headContext.isCrossRepository) &&
         headContext.headRepositoryNameWithOwner
           ? {
               source: {
@@ -3246,17 +3436,8 @@ export const make = Effect.gen(function* () {
         title: generated.title,
         bodyFile,
         ...(draft ? { draft: true } : {}),
-      })
-      .pipe(
-        (create) =>
-          confirmVerifiedHead(
-            cwd,
-            headContext.remoteName,
-            headContext.headBranch,
-            verifiedCommit,
-          ).pipe(Effect.andThen(create)),
-        Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
-      );
+      });
+    }).pipe(Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)));
 
     // The PR already exists at this point, so a failed lookup only loses its metadata.
     const created = yield* findOpenPr(cwd, headContext).pipe(
@@ -3294,7 +3475,7 @@ export const make = Effect.gen(function* () {
     emit: GitActionProgressEmitter,
     pushRemoteRef: { readonly remoteName: string; readonly upstreamRef: string } | undefined,
     expectedBranch: string | undefined,
-    verifiedCommit: string | undefined,
+    verifiedHead: VerifiedHead,
   ) =>
     openPrFromBranch(
       cwd,
@@ -3338,7 +3519,7 @@ export const make = Effect.gen(function* () {
           });
         }),
       expectedBranch,
-      verifiedCommit,
+      verifiedHead,
     );
 
   /** The worktree found for a named head can change branch before each read of its status. */
@@ -3397,6 +3578,11 @@ export const make = Effect.gen(function* () {
       preferredName: companion.repository.split("/")[0] || "private",
       url: companion.url,
     });
+    const verifiedHead = verifiedCommit
+      ? { remote: remoteName, url: companion.url, branch, commit: verifiedCommit }
+      : undefined;
+    if (verifiedHead && (yield* strictDestination(cwd, remoteName)) !== companion.url)
+      return yield* ambiguousHead(cwd);
     // Recorded before the push, so a later push of this branch, by T3 or by plain `git push`,
     // goes to the companion too and never publishes the branch.
     const pushRemoteKey = `branch.${branch}.pushRemote`;
@@ -3432,6 +3618,7 @@ export const make = Effect.gen(function* () {
         pushes: true,
       })
       .pipe(
+        Effect.mapError(withAuthDestination(verifiedHead)),
         Effect.mapError(
           (cause) =>
             pushHooksUnapproved(branch, cause) ??
@@ -3484,8 +3671,9 @@ export const make = Effect.gen(function* () {
       Effect.mapError((cause) => fail("Failed to write pull request body temp file.", cause)),
       afterPush,
     );
-    yield* provider
-      .createChangeRequest({
+    yield* Effect.gen(function* () {
+      yield* confirmVerifiedHead(cwd, verifiedHead);
+      yield* provider.createChangeRequest({
         cwd,
         baseRefName: baseBranch,
         headSelector: branch,
@@ -3493,14 +3681,12 @@ export const make = Effect.gen(function* () {
         bodyFile,
         private: true,
         ...(input.draft === true ? { draft: true } : {}),
-      })
-      .pipe(
-        (create) =>
-          confirmVerifiedHead(cwd, remoteName, branch, verifiedCommit).pipe(Effect.andThen(create)),
-        Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
-        Effect.ensuring(invalidateStatus(cwd)),
-        afterPush,
-      );
+      });
+    }).pipe(
+      Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
+      Effect.ensuring(invalidateStatus(cwd)),
+      afterPush,
+    );
     // The PR already exists at this point, so a failed lookup only loses its metadata.
     const created = yield* findOpen.pipe(Effect.orElseSucceed(() => null));
     return {
@@ -3525,6 +3711,12 @@ export const make = Effect.gen(function* () {
   ) {
     const status = yield* gitCore.statusDetails(input.cwd);
     yield* requireHeadBranch(input, status.branch);
+    const verifiedHead = yield* prepareVerifiedHead(
+      input.cwd,
+      status.branch,
+      status.hasUpstream,
+      verifiedCommit,
+    );
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
       yield* ensurePrHeadIsNotBase(
@@ -3535,7 +3727,7 @@ export const make = Effect.gen(function* () {
       yield* requireApprovedPushHooks(input.cwd, status.branch);
     }
     const push = needsPush
-      ? yield* pushCurrentBranch(input.cwd, status.branch, input.headBranch, verifiedCommit).pipe(
+      ? yield* pushCurrentBranch(input.cwd, status.branch, input.headBranch, verifiedHead).pipe(
           Effect.mapError(
             (cause) =>
               pushHooksUnapproved(status.branch ?? "HEAD", cause) ??
@@ -3568,7 +3760,7 @@ export const make = Effect.gen(function* () {
         input.draft === true,
         () => Effect.succeed({ title: input.title, body: input.body }),
         input.headBranch,
-        verifiedCommit,
+        verifiedHead,
       );
       if (!status.branch || (push === null && !status.hasUpstream)) return yield* opened;
       return yield* opened.pipe(
@@ -3665,7 +3857,7 @@ export const make = Effect.gen(function* () {
               Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
             ),
     };
-    const verifiedCommit = yield* verifyPr(input);
+    const verifiedCommit = yield* verifyPr({ ...input, requestingCwd: request.cwd });
     const opening =
       input.private === true
         ? openPrivatePullRequest(input, verifiedCommit)
@@ -4994,6 +5186,12 @@ export const make = Effect.gen(function* () {
         const { indexSyncFailed, ...commit } = { indexSyncFailed: false, ...commitStep };
 
         const verifiedCommit = wantsPr ? yield* verifyPr(input) : undefined;
+        const verifiedHead = yield* prepareVerifiedHead(
+          input.cwd,
+          currentBranch,
+          !input.featureBranch && initialStatus.hasUpstream,
+          verifiedCommit,
+        );
         const push = wantsPush
           ? yield* progress
               .emit({
@@ -5009,7 +5207,7 @@ export const make = Effect.gen(function* () {
                     currentBranch,
                     // The request is opened for the pushed branch, so push it by name.
                     stepBranch ?? (wantsPr ? (currentBranch ?? undefined) : undefined),
-                    verifiedCommit,
+                    verifiedHead,
                   ),
                 ),
               )
@@ -5036,7 +5234,7 @@ export const make = Effect.gen(function* () {
                       : undefined,
                     // The push sent this branch, so the request must not follow a later checkout.
                     currentBranch ?? undefined,
-                    verifiedCommit,
+                    verifiedHead,
                   ),
                 ),
               )

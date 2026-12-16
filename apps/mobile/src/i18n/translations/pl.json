@@ -1,4 +1,6 @@
 {
+  "05def9f02fdbac36": "Ścisła weryfikacja nie może ustalić projektu tej gałęzi. Otwórz PR z wątku projektu i upewnij się, że jego folder istnieje w drzewie roboczym gałęzi.",
+  "35d5e052687b9dbc": "Ścisła weryfikacja nie może potwierdzić źródła PR przy tej konfiguracji repozytoriów zdalnych. Dla gałęzi PR użyj jednego repozytorium zdalnego z tym samym adresem URL do pobierania i wysyłania zmian.",
   "f23d46bd26ff5d46": "Pomóż mi skonfigurować standardy projektu. Przejrzyj manifesty, skrypty i konfigurację CI tego repozytorium bez uruchamiania kontroli. Użyj t3_standards z akcjami detect i get. Zapytaj mnie o konwencje, ograniczenia, szybkie kontrole, dopuszczalny czas wykonania i wyjątki. Następnie za pomocą t3_standards zaproponuj instrukcję z uzgodnionymi kontrolami. Poczekaj na moją zgodę w sekcji Standardy projektu.",
   "fe592057db370a86": "Brakuje polecenia wymaganej kontroli. Ustaw je w sekcji Standardy projektu w aplikacji internetowej lub komputerowej.",
   "20bcb51b72f81d18": "Wczytaj mimo to",

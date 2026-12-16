@@ -39,8 +39,15 @@ Expand the status in chat to see individual results or cancel a run. **Rerun** i
 
 With **Require checks before opening a PR** enabled, commit or set aside staged, unstaged and untracked changes across the Git checkout first. Clear any `assume-unchanged` or `skip-worktree` flags, which can hide edits from Git.
 
-K2 Code can reuse the latest completed result across threads when it covers the same checks, project folder, checkout and commit. Only a run on one clean checkout can qualify. If a later run fails, including a turn that checked several repositories, K2 Code runs the checks again before opening the PR when automatic execution is allowed. Optional failures remain visible and do not block the PR.
+K2 Code can reuse the latest completed result across threads when it covers the same checks, project folder, checkout and commit. Only a run on one clean checkout can qualify. If a later run fails, including a turn that checked several repositories, K2 Code runs the checks again before opening the PR when automatic execution is allowed. Optional failures remain visible and do not block the PR. If an optional check’s working directory is missing, K2 Code skips that check.
 
 An agent can open a PR during a turn if the clean commit already passed the required checks. Otherwise, run the checks and retry. Keep the same branch checked out during verification. K2 Code pushes the verified commit and confirms the branch at the push URL before opening the PR. If the remote has advanced, reconcile the branch and verify the new commit.
 
 **Automatic repairs** are off by default. Choose one or two attempts to let the agent work on failed checks in the same thread. Repairs stop on repeated failures, new work, permission changes or infrastructure errors. Reviewer side chats never start automatic repairs. You can also choose **Fix** on a failed result on web or desktop.
+
+### Current limits for strict verification
+
+- **Projects sharing a checkout.** Open the PR from the thread or folder of the project whose checks should run. When you name a branch in another worktree, that worktree must contain the same project folder at the same relative path. K2 Code refuses the PR if it can’t identify one project, the project and thread disagree, or the folder is missing or points outside that checkout.
+- **Remotes and forks.** Use a remote K2 Code recognizes, with one fetch URL and one identical push URL for the PR branch. Git URL rewrites that change the configured URL and multiple push destinations are unsupported. For a fork, use a separate remote on the same host with the same port settings. K2 Code must be able to select the fork explicitly as `owner:branch`. GitHub and Forgejo require a same-named fork. GitLab also gets the full source project path. For a private PR, the remote must match the provider’s private companion repository.
+
+These limits apply to the built-in PR flow when at least one check is required. Advisory checks never block a PR because of the project or remote setup.

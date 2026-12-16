@@ -1,4 +1,6 @@
 {
+  "05def9f02fdbac36": "A verificação estrita não consegue identificar o projeto desta branch. Abra o PR pela conversa do projeto e confira se a pasta dele existe na árvore de trabalho da branch.",
+  "35d5e052687b9dbc": "A verificação estrita não consegue confirmar a origem do PR com esta configuração de repositórios remotos. Use um único remoto com a mesma URL de fetch e push para a branch do PR.",
   "f23d46bd26ff5d46": "Ajude-me a configurar os padrões do projeto. Examine os manifestos, os scripts e a configuração de CI deste repositório sem executar verificações. Use t3_standards com detect e get. Pergunte sobre convenções, restrições, verificações rápidas, tempo de execução aceitável e exceções. Depois, use t3_standards para propor uma instrução com as verificações combinadas. Aguarde minha aprovação em Padrões do projeto.",
   "58340a699c9ec941": "Chat paralelo",
   "ee478f4526b4ca8f": "Thread",

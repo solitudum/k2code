@@ -1,6 +1,7 @@
 import { vi } from "vite-plus/test";
 import {
   EnvironmentId,
+  GitManagerError,
   AuthOrchestrationReadScope,
   AuthSourceControlWriteScope,
   ThreadId,
@@ -25,6 +26,7 @@ import {
   type PreparedConnection,
   type SupervisorConnectionState,
 } from "../connection/model.ts";
+import { errorDisplayMessage } from "../errors/translatable.ts";
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as Persistence from "../platform/persistence.ts";
@@ -242,6 +244,30 @@ describe("vcsActionState", () => {
       expect(drainedAfterTerminal).toBe(true);
       expect(observed.map((event) => event.actionId)).toEqual([actionId, actionId]);
       expect(observed.map((event) => event.kind)).toEqual(["phase_started", "action_finished"]);
+    }),
+  );
+
+  it.effect("translates strict PR refusals without displaying arbitrary remote detail", () =>
+    Effect.gen(function* () {
+      const target = { environmentId, cwd };
+      const error = yield* consumeVcsActionProgress(
+        Stream.fail(
+          new GitManagerError({
+            operation: "createPullRequest",
+            cwd,
+            verificationRefusal: "remote",
+            detail: "untrusted detail",
+          }),
+        ),
+        {
+          target,
+          transportActionId: createVcsActionTransportId(target, actionId),
+          actionId,
+          action: "create_pr",
+          onProgress: () => Effect.void,
+        },
+      ).pipe(Effect.flip);
+      expect(errorDisplayMessage(error)).toContain("Strict verification can't confirm the PR head");
     }),
   );
 

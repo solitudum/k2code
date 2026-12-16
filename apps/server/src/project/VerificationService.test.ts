@@ -23,6 +23,8 @@ import { ServerActivation } from "../serverActivation.ts";
 import * as Exit from "effect/Exit";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import { vi } from "vite-plus/test";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -43,11 +45,12 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as Writes from "./ProjectStandardsApprovalWrites.ts";
 import * as Standards from "./ProjectStandardsService.ts";
 import * as Detector from "./StandardsDetection.ts";
+import * as Runner from "./VerificationRunner.ts";
 import * as Verification from "./VerificationService.ts";
 import * as Store from "./VerificationStore.ts";
 
 const testLayer = (processLayer = Processes.layer, gitLayer = Git.layer) =>
-  Layer.mergeAll(Verification.layer, Writes.layer, Detector.layer).pipe(
+  Layer.mergeAll(Verification.layer, Writes.layer, Detector.layer, Runner.layer).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Projects.layer,
@@ -1001,4 +1004,114 @@ it.effect("records expensive PR checks without blocking publication when strict 
     expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(true);
     expect(yield* gate.latest(threadId)).toMatchObject({ completed: 1, status: "failed" });
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect("orders a failed check even when a later directory lookup aborts the job", () =>
+  Effect.gen(function* () {
+    const { configure, gate, cwd, git, fs, run } = yield* fixture();
+    yield* git("restore", "file");
+    yield* fs.makeDirectory(cwd + "/empty");
+    yield* configure([externalFailure, { ...check, cwd: "empty" }]);
+    const pass = yield* run();
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(pass.commit);
+    yield* fs.writeFileString(cwd + "/.git/fail", "fail");
+    yield* fs.remove(cwd + "/empty", { recursive: true });
+    const failed = yield* run();
+    expect(failed.results.map((result) => result.status)).toEqual(["failed", "unverified"]);
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("skips a missing optional directory without losing a required result", () =>
+  Effect.gen(function* () {
+    const { configure, gate, cwd, git, run } = yield* fixture();
+    yield* git("restore", "file");
+    yield* configure([{ ...check, required: false, cwd: "missing" }, check]);
+    const job = yield* run();
+    expect(job.results.map((result) => result.status)).toEqual(["skipped", "verified"]);
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(job.commit);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("checks a linked turn at the checkout root and runs in the nested project", () =>
+  Effect.gen(function* () {
+    const { configure, gate, cwd, git, fs, request, wait } = yield* fixture();
+    const nested = cwd + "/nested";
+    yield* fs.makeDirectory(nested);
+    yield* fs.writeFileString(nested + "/project", "app");
+    yield* git("add", "nested/project");
+    yield* git("commit", "-am", "nested");
+    const linked = (yield* fs.makeTempDirectoryScoped()) + "/linked";
+    yield* git("worktree", "add", "-b", "linked", linked);
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`UPDATE projection_projects SET workspace_root=${nested}`;
+    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.worktreePath',${linked})`;
+    const revision = yield* configure([
+      { ...check, command: "git ls-files --error-unmatch project" },
+    ]);
+    const job = yield* gate.submit(threadId, "turn", {
+      ...request,
+      revision,
+      inputs: [{ ...request.inputs[0], cwd: linked, ref: CheckpointRef.make("HEAD") }],
+    });
+    expect(yield* wait(job.id)).toMatchObject({ status: "verified", completed: 1 });
+    expect(yield* gate.beforePr(projectId, undefined, linked)).toBe(
+      (yield* git("rev-parse", "HEAD")).stdout.trim(),
+    );
+  }).pipe(Effect.provide(layer)),
+);
+
+const busyCheckout = Effect.fn("test.busyCheckout")(function* (cwd: string) {
+  const runner = yield* Runner.VerificationRunner;
+  const entered = yield* Deferred.make<void>();
+  const release = yield* Deferred.make<void>();
+  const waiting = yield* Deferred.make<void>();
+  const { root } = yield* runner.checkout(yield* (yield* FileSystem.FileSystem).realPath(cwd));
+  const lock = runner.withCheckout;
+  yield* Effect.forkScoped(
+    lock(root, Deferred.succeed(entered, undefined).pipe(Effect.andThen(Deferred.await(release)))),
+  );
+  yield* Deferred.await(entered);
+  const spy = vi
+    .spyOn(runner, "withCheckout")
+    .mockImplementation(<A, E, R>(key: string, effect: Effect.Effect<A, E, R>) =>
+      Deferred.succeed(waiting, undefined).pipe(Effect.andThen(lock(key, effect))),
+    );
+  yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
+  return { release, waiting };
+});
+
+it.effect("rechecks strict policy when an advisory PR waits for the checkout", () =>
+  Effect.gen(function* () {
+    const { configure, gate, cwd, git, createRun } = yield* fixture();
+    yield* git("restore", "file");
+    const checks = [{ ...check, phase: "expensive", command: "exit 1" }] as const;
+    yield* configure(checks, true, 0, false);
+    const { release, waiting } = yield* busyCheckout(cwd);
+    const pr = yield* Effect.forkChild(gate.beforePr(projectId, threadId, cwd));
+    yield* Deferred.await(waiting);
+    yield* createRun(RunId.make("foreground"), 2, true);
+    yield* configure(checks);
+    yield* Deferred.succeed(release, undefined);
+    expect(yield* Fiber.join(pr)).toBe(false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "an active advisory caller returns without waiting for another project's checkout lock",
+  () =>
+    Effect.gen(function* () {
+      const { configure, gate, cwd, createRun, fs } = yield* fixture();
+      const nested = cwd + "/nested";
+      yield* fs.makeDirectory(nested);
+      yield* (yield* SqlClient.SqlClient)`UPDATE projection_projects SET workspace_root=${nested}`;
+      yield* configure([{ ...check, phase: "expensive" }], true, 0, false);
+      yield* createRun(RunId.make("foreground"), 2, true);
+      const { waiting } = yield* busyCheckout(cwd);
+      const result = yield* Effect.raceFirst(
+        gate.beforePr(projectId, threadId, nested),
+        Deferred.await(waiting),
+      );
+      expect(result).toBe(true);
+    }).pipe(Effect.provide(layer)),
 );

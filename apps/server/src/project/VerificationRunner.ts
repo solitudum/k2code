@@ -247,8 +247,12 @@ const make = Effect.gen(function* () {
   const snapshot = Effect.fn("VerificationRunner.snapshot")(function* (job: Job, root?: string) {
     const staleSnapshot = { fingerprint: "", stale: true, head: undefined, commit: undefined };
     const primary = job.inputs[0];
-    if (primary && (yield* fs.realPath(primary.cwd)) !== job.cwd) return staleSnapshot;
-    const { head, clean } = yield* cleanHead(root ?? (yield* checkout(job.cwd)).root);
+    const checkoutRoot = root ?? (yield* checkout(job.cwd)).root;
+    if (primary) {
+      const directory = yield* fs.realPath(primary.cwd);
+      if (directory !== checkoutRoot && directory !== job.cwd) return staleSnapshot;
+    }
+    const { head, clean } = yield* cleanHead(checkoutRoot);
     if (job.expectedCommit && (!clean || head !== job.expectedCommit)) return staleSnapshot;
     if (job.inputs.length <= 1 && clean) {
       const stale = primary?.ref
@@ -319,17 +323,18 @@ const make = Effect.gen(function* () {
       );
     }
   });
-  const execute = Effect.fn("VerificationRunner.execute")(function* (
+  const run = Effect.fn("VerificationRunner.run")(function* (
     job: Job,
     validate: (job: Job) => Effect.Effect<VerificationStatus | null, StandardsError>,
-    location?: Effect.Success<ReturnType<typeof checkout>>,
   ) {
-    const start = yield* Clock.currentTimeMillis;
+    const queuedAt = yield* Clock.currentTimeMillis;
+    const timeoutMs = 15 * 60 * 1000;
+    let start = queuedAt;
     let current = job;
     let key: Store.CheckoutKey | undefined;
     const persist = Effect.fn("VerificationRunner.persist")(function* (status: VerificationStatus) {
       const updated = yield* Clock.currentTimeMillis;
-      current = {
+      const next = {
         ...current,
         status,
         updated,
@@ -340,189 +345,188 @@ const make = Effect.gen(function* () {
               verificationActive(result.status) ? { ...result, status } : result,
             ),
       };
-      yield* store.save(
-        current,
-        !verificationActive(status) &&
-          (current.commit || status === "failed" || status === "unverified" || status === "blocked")
-          ? key
-          : undefined,
-      );
+      yield* store.save(next, verificationActive(status) ? undefined : key);
+      current = next;
       return current;
-    });
+    }, Effect.uninterruptible);
 
-    if (!location) return yield* persist("skipped");
-    const refused = yield* validate(job);
-    if (refused) return yield* persist(refused);
-    const before = yield* snapshot(job, location.root);
-    if (before.head && job.digest) key = { ...location, head: before.head, digest: job.digest };
-    current = {
-      ...current,
-      ...(before.commit ? { commit: before.commit } : {}),
-      fingerprint: before.fingerprint,
-      started: start,
-    };
-    if (before.stale) return yield* persist("stale");
-    const results = [...job.results];
-    const update = (index: number, result: VerificationResult) => {
-      results[index] = result;
+    const finishFailure = Effect.fn("VerificationRunner.finishFailure")(function* (
+      cause: Cause.Cause<unknown>,
+    ) {
+      if (!verificationActive(current.status)) return current;
+      const error = Cause.squash(cause);
+      if (Cause.hasInterruptsOnly(cause)) {
+        // The outer deadline interrupts the job before releasing its checkout lock.
+        return yield* persist(
+          (yield* Clock.currentTimeMillis) - queuedAt >= timeoutMs ? "timeout" : "cancelled",
+        );
+      }
+      if (Cause.isTimeoutError(error)) return yield* persist("timeout");
+      const reason = unverifiedReason(error);
+      yield* Effect.logWarning("Verification could not finish", {
+        trigger: job.trigger,
+        reason,
+        cause: diagnostic(error),
+      });
+      current = { ...current, reason };
+      return yield* persist("unverified");
+    }, Effect.uninterruptible);
+
+    const execute = Effect.fn("VerificationRunner.execute")(function* (
+      location: Effect.Success<ReturnType<typeof checkout>>,
+    ) {
+      start = yield* Clock.currentTimeMillis;
+      const refused = yield* validate(job);
+      if (refused) return yield* persist(refused);
+      const before = yield* snapshot(job, location.root);
+      if (before.head && job.digest) key = { ...location, head: before.head, digest: job.digest };
       current = {
         ...current,
-        results: [...results],
-        failed: results.filter((r) => r.status === "failed" || r.status === "timeout").length,
-        completed: results.filter((r) => r.status !== "queued" && r.status !== "checking").length,
+        ...(before.commit ? { commit: before.commit } : {}),
+        fingerprint: before.fingerprint,
+        started: start,
       };
-    };
-    for (const [index, check] of results.entries()) {
-      if (!check.command.trim()) {
-        update(index, { ...check, status: check.required ? "blocked" : "skipped" });
-        continue;
-      }
-      const cwd = yield* fs.realPath(path.resolve(job.cwd, check.cwd));
-      if (cwd !== job.cwd && !cwd.startsWith(path.join(job.cwd, path.sep)))
-        return yield* persist("blocked");
-      const began = yield* Clock.currentTimeMillis;
-      update(index, { ...check, status: "checking" });
-      yield* persist("checking");
-      const denied = yield* validate(job);
-      if (denied) return yield* persist(denied);
-      const output = yield* processRunner
-        .run({
-          ...(windows
-            ? {
-                command: windowsPowerShellPath(host),
-                args: [
-                  "-NoLogo",
-                  "-NoProfile",
-                  "-NonInteractive",
-                  "-EncodedCommand",
-                  Buffer.from(windowsLauncher, "utf16le").toString("base64"),
-                ],
-                env: {
-                  ...env,
-                  K2_CHECK_SHELL: windowsSystem32Path(host, "cmd.exe"),
-                  K2_CHECK_COMMAND: check.command,
-                },
-              }
-            : { command: "/bin/sh", args: ["-c", check.command], env }),
-          cwd,
-          extendEnv: false,
-          timeout: check.timeoutSeconds * 1000,
-          timeoutBehavior: "timedOutResult",
-          maxOutputBytes: 16384,
-          outputMode: "truncate",
-          stdin: "",
-        })
-        .pipe(
-          Effect.catch((error) =>
-            Effect.succeed({
-              code: null,
-              timedOut: false,
-              stdout: "",
-              stderr: diagnostic(error),
-              stdoutTruncated: false,
-              stderrTruncated: false,
-            }),
+      if (before.stale) return yield* persist("stale");
+      const results = [...job.results];
+      const update = (index: number, result: VerificationResult) => {
+        results[index] = result;
+        current = {
+          ...current,
+          results: [...results],
+          failed: results.filter((r) => r.status === "failed" || r.status === "timeout").length,
+          completed: results.filter((r) => r.status !== "queued" && r.status !== "checking").length,
+        };
+      };
+      for (const [index, check] of results.entries()) {
+        if (!check.command.trim()) {
+          update(index, { ...check, status: check.required ? "blocked" : "skipped" });
+          continue;
+        }
+        const cwd = yield* fs.realPath(path.resolve(job.cwd, check.cwd)).pipe(
+          Effect.catchIf(
+            (error) => !check.required && error.reason._tag === "NotFound",
+            () => Effect.succeed(null),
           ),
         );
-      const sanitized = redact([output.stdout, output.stderr].filter(Boolean).join("\n"));
-      yield* store.log(job.id, index, sanitized.text);
-      const infrastructure =
-        output.code === null ||
-        output.code === 126 ||
-        output.code === 127 ||
-        output.code < 0 ||
-        output.code >= 128 ||
-        (output.code !== 0 &&
-          /\b(?:oom(?:killed)?|out of memory|cannot allocate memory|heap limit)\b/i.test(
-            sanitized.text,
-          ));
-      const status = output.timedOut
-        ? "timeout"
-        : infrastructure
-          ? "unverified"
-          : output.code === 0
-            ? "verified"
-            : "failed";
-      update(index, {
-        ...check,
-        status,
-        exitCode: output.code,
-        durationMs: (yield* Clock.currentTimeMillis) - began,
-        truncated: sanitized.cut || output.stderrTruncated || output.stdoutTruncated,
-      });
-      if (status === "unverified" && check.required) {
-        current = { ...current, reason: "command" };
-        return yield* persist(status);
-      }
-      yield* persist("checking");
-    }
-    const after = yield* snapshot(job, location.root);
-    if (after.stale || after.fingerprint !== before.fingerprint || after.commit !== before.commit)
-      return yield* persist("stale");
-    const final = yield* validate(job);
-    return yield* persist(
-      final ??
-        (results.some((c) => c.required && c.status === "blocked")
-          ? "blocked"
-          : current.failed
-            ? "failed"
-            : results.some((c) => c.status === "verified")
+        if (cwd === null) {
+          update(index, { ...check, status: "skipped" });
+          continue;
+        }
+        if (cwd !== job.cwd && !cwd.startsWith(path.join(job.cwd, path.sep)))
+          return yield* persist("blocked");
+        const began = yield* Clock.currentTimeMillis;
+        update(index, { ...check, status: "checking" });
+        yield* persist("checking");
+        const denied = yield* validate(job);
+        if (denied) return yield* persist(denied);
+        const output = yield* processRunner
+          .run({
+            ...(windows
+              ? {
+                  command: windowsPowerShellPath(host),
+                  args: [
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-EncodedCommand",
+                    Buffer.from(windowsLauncher, "utf16le").toString("base64"),
+                  ],
+                  env: {
+                    ...env,
+                    K2_CHECK_SHELL: windowsSystem32Path(host, "cmd.exe"),
+                    K2_CHECK_COMMAND: check.command,
+                  },
+                }
+              : { command: "/bin/sh", args: ["-c", check.command], env }),
+            cwd,
+            extendEnv: false,
+            timeout: check.timeoutSeconds * 1000,
+            timeoutBehavior: "timedOutResult",
+            maxOutputBytes: 16384,
+            outputMode: "truncate",
+            stdin: "",
+          })
+          .pipe(
+            Effect.catch((error) =>
+              Effect.succeed({
+                code: null,
+                timedOut: false,
+                stdout: "",
+                stderr: diagnostic(error),
+                stdoutTruncated: false,
+                stderrTruncated: false,
+              }),
+            ),
+          );
+        const sanitized = redact([output.stdout, output.stderr].filter(Boolean).join("\n"));
+        yield* store.log(job.id, index, sanitized.text);
+        const infrastructure =
+          output.code === null ||
+          output.code === 126 ||
+          output.code === 127 ||
+          output.code < 0 ||
+          output.code >= 128 ||
+          (output.code !== 0 &&
+            /\b(?:oom(?:killed)?|out of memory|cannot allocate memory|heap limit)\b/i.test(
+              sanitized.text,
+            ));
+        const status = output.timedOut
+          ? "timeout"
+          : infrastructure
+            ? "unverified"
+            : output.code === 0
               ? "verified"
-              : "skipped"),
-    );
-  });
-  const run = Effect.fn("VerificationRunner.run")(function* (
-    job: Job,
-    validate: Parameters<typeof execute>[1],
-  ) {
+              : "failed";
+        update(index, {
+          ...check,
+          status,
+          exitCode: output.code,
+          durationMs: (yield* Clock.currentTimeMillis) - began,
+          truncated: sanitized.cut || output.stderrTruncated || output.stdoutTruncated,
+        });
+        if (status === "unverified" && check.required) {
+          current = { ...current, reason: "command" };
+          return yield* persist(status);
+        }
+        yield* persist("checking");
+      }
+      const after = yield* snapshot(job, location.root);
+      if (after.stale || after.fingerprint !== before.fingerprint || after.commit !== before.commit)
+        return yield* persist("stale");
+      const final = yield* validate(job);
+      return yield* persist(
+        final ??
+          (results.some((c) => c.required && c.status === "blocked")
+            ? "blocked"
+            : current.failed
+              ? "failed"
+              : results.some((c) => c.status === "verified")
+                ? "verified"
+                : "skipped"),
+      );
+    });
     const queued = Effect.gen(function* () {
       const applicable =
         job.results.length > 0 && (job.trigger !== "turn" || (yield* changed(job.inputs)));
-      if (!applicable) return yield* execute(job, validate);
+      if (!applicable) return yield* persist("skipped");
       const location = yield* checkout(job.cwd);
       if (job.trigger === "turn") yield* awaitWriters(job, location.root);
       return yield* locks.withLock(
         location.root,
-        slots.withPermit(execute(job, validate, location)),
+        slots.withPermit(
+          Effect.uninterruptibleMask((restore) =>
+            restore(execute(location)).pipe(Effect.catchCause(finishFailure)),
+          ),
+        ),
       );
     });
-    const done = yield* queued.pipe(
-      Effect.timeout("15 minutes"),
+    return yield* queued.pipe(
+      Effect.timeout(timeoutMs),
+      // Once keyed, a failed completion write must never be retried outside the lock.
       Effect.catchCause((cause) =>
-        Effect.gen(function* () {
-          const error = Cause.squash(cause);
-          const status = Cause.hasInterruptsOnly(cause)
-            ? "cancelled"
-            : Cause.isTimeoutError(error)
-              ? "timeout"
-              : "unverified";
-          const reason = status === "unverified" ? unverifiedReason(error) : undefined;
-          if (reason)
-            yield* Effect.logWarning("Verification could not finish", {
-              trigger: job.trigger,
-              reason,
-              cause: diagnostic(error),
-            });
-          const last = yield* store.get(job.threadId, job.id);
-          const updated = yield* Clock.currentTimeMillis;
-          const ended: Job = {
-            ...last,
-            status,
-            ...(reason ? { reason } : {}),
-            updated,
-            durationMs: updated - last.started,
-            results: last.results.map((result) =>
-              result.status === "checking" || result.status === "queued"
-                ? { ...result, status }
-                : result,
-            ),
-          };
-          yield* store.save(ended);
-          return ended;
-        }).pipe(Effect.uninterruptible),
+        key && verificationActive(current.status) ? Effect.failCause(cause) : finishFailure(cause),
       ),
     );
-    return done;
   });
   return {
     run,

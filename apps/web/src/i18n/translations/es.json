@@ -1,4 +1,6 @@
 {
+  "05def9f02fdbac36": "La verificación estricta no puede identificar el proyecto de esta rama. Abre la PR desde el hilo del proyecto y comprueba que su carpeta exista en el árbol de trabajo de la rama.",
+  "35d5e052687b9dbc": "La verificación estricta no puede confirmar el origen de la PR con esta configuración de remotos. Usa un solo remoto con la misma URL para obtener y enviar los cambios de la rama de la PR.",
   "f23d46bd26ff5d46": "Ayúdame a configurar los estándares del proyecto. Revisa los manifiestos, los scripts y la configuración de CI de este repositorio sin ejecutar comprobaciones. Usa t3_standards con detect y get. Pregúntame por las convenciones, las restricciones, las comprobaciones rápidas, el tiempo de ejecución aceptable y las excepciones. Después, usa t3_standards para proponer una instrucción con las comprobaciones acordadas. Espera mi aprobación en Estándares del proyecto.",
   "58340a699c9ec941": "Chat lateral",
   "ee478f4526b4ca8f": "Hilo",

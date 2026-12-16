@@ -83,6 +83,7 @@ type FakeChangeRequest = Omit<ChangeRequest, "provider" | "state" | "updatedAt">
 };
 
 interface FakeProviderScenario {
+  originUrl?: string;
   prListGate?: {
     readonly started: Deferred.Deferred<void>;
     readonly release: Deferred.Deferred<void>;
@@ -641,6 +642,7 @@ function preparePullRequestThread(
 
 function makeManager(input?: {
   beforePr?: Verification.VerificationService["Service"]["beforePr"];
+  strictProjects?: readonly ProjectId[];
   providerScenario?: FakeProviderScenario;
   pullRequests?: Partial<PullRequestService.PullRequestService["Service"]>;
   sourceControlProvider?: SourceControlProvider["Service"];
@@ -747,9 +749,17 @@ function makeManager(input?: {
           resolveHandle: (handleInput) => {
             const kind = handleInput.context?.provider.kind;
             const other = kind === undefined ? undefined : input?.providersByKind?.[kind];
+            const remoteUrl = input?.providerScenario?.originUrl;
+            const context = remoteUrl
+              ? {
+                  remoteName: "origin",
+                  remoteUrl,
+                  provider: { kind: provider.kind, name: "Test", baseUrl: "https://host.invalid" },
+                }
+              : null;
             return Effect.succeed(
               other === undefined
-                ? { provider, context: null }
+                ? { provider, context }
                 : { provider: other, context: handleInput.context ?? null },
             );
           },
@@ -764,6 +774,7 @@ function makeManager(input?: {
     input?.beforePr
       ? Layer.mock(Verification.VerificationService)({
           beforePr: input.beforePr,
+          requiresChecks: (id) => Effect.succeed(input.strictProjects?.includes(id) ?? false),
           active: () => false,
         })
       : Layer.empty,
@@ -3391,6 +3402,113 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
+  const registerProject = Effect.fn("test.registerProject")(function* (
+    id: ProjectId,
+    workspaceRoot: string,
+  ) {
+    const projects = yield* ProjectStore.ProjectStoreV2;
+    const createdAt = DateTime.formatIso(yield* DateTime.now);
+    yield* projects.apply({
+      sequence: 0,
+      eventId: EventId.make(id),
+      aggregateKind: "project",
+      aggregateId: id,
+      occurredAt: createdAt,
+      commandId: null,
+      causationEventId: null,
+      correlationId: null,
+      metadata: {},
+      type: "project.created",
+      payload: {
+        projectId: id,
+        title: "App",
+        workspaceRoot,
+        defaultModelSelection: null,
+        scripts: [],
+        createdAt,
+        updatedAt: createdAt,
+      },
+    });
+  });
+
+  it.effect("keeps the nested project's policy when a named head resolves to a checkout root", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-named-project-");
+      yield* initRepo(cwd);
+      const nested = NodePath.join(cwd, "nested");
+      yield* makeDirectory(nested);
+      const remote = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", remote]);
+      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+      const headBranch = "feature/nested";
+      yield* runGit(cwd, ["checkout", "-b", headBranch]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Feature"]);
+      const projectId = ProjectId.make("project:pr-thread-model");
+      const threadId = ThreadId.make("nested-thread");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(ProjectId.make("parent"), cwd);
+          yield* registerProject(projectId, nested);
+          yield* seedPrThread({
+            threadId,
+            worktreePath: cwd,
+            runs: [
+              {
+                modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
+                text: "Test",
+              },
+            ],
+          });
+        }),
+        strictProjects: [projectId],
+        beforePr: (id, _, directory) => {
+          if (id !== projectId) return Effect.succeed(true);
+          expect(directory).toBe(NodeFS.realpathSync(nested));
+          return Effect.succeed(false);
+        },
+      });
+      const input = { headBranch, title: "Feature", body: "Body" };
+      for (const origin of [
+        { cwd, threadId, projectId },
+        { cwd: nested, projectId },
+      ]) {
+        const error = yield* manager.createPullRequest({ ...input, ...origin }).pipe(Effect.flip);
+        expect(error.message).toContain("Required verification");
+      }
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(cwd, ["ls-remote", remote, headBranch])).stdout).toBe("");
+    }),
+  );
+
+  it.effect("refuses ambiguous linked projects and a missing strict project directory", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-ambiguous-project-");
+      yield* initRepo(cwd);
+      const nested = NodePath.join(cwd, "nested");
+      yield* makeDirectory(nested);
+      const linked = NodePath.join(yield* makeTempDir("k2-verify-linked-"), "linked");
+      const headBranch = "feature/linked";
+      yield* runGit(cwd, ["worktree", "add", "-b", headBranch, linked]);
+      const projectId = ProjectId.make("nested");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: registerProject(ProjectId.make("parent"), cwd).pipe(
+          Effect.andThen(registerProject(projectId, nested)),
+        ),
+        strictProjects: [projectId],
+        beforePr: () => Effect.succeed(true),
+      });
+      const ambiguous = yield* runStackedAction(manager, { cwd: linked, action: "create_pr" }).pipe(
+        Effect.flip,
+      );
+      expect(ambiguous).toMatchObject({ verificationRefusal: "project" });
+      const missing = yield* manager
+        .createPullRequest({ cwd: nested, projectId, headBranch, title: "Feature", body: "Body" })
+        .pipe(Effect.flip);
+      expect(missing).toMatchObject({ verificationRefusal: "project" });
+      expect(created(providerCalls)).toHaveLength(0);
+    }),
+  );
+
   it.effect.each([".", "nested"])(
     "enforces checkout policy for a create_pr from a subdirectory without optional ids (project at %s)",
     (directory) =>
@@ -3401,31 +3519,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         yield* makeDirectory(NodePath.join(cwd, "nested"));
         const id = ProjectId.make("owner");
         const { manager, providerCalls } = yield* makeManager({
-          seed: Effect.gen(function* () {
-            const projects = yield* ProjectStore.ProjectStoreV2;
-            const createdAt = DateTime.formatIso(yield* DateTime.now);
-            yield* projects.apply({
-              sequence: 0,
-              eventId: EventId.make("project"),
-              aggregateKind: "project",
-              aggregateId: id,
-              occurredAt: createdAt,
-              commandId: null,
-              causationEventId: null,
-              correlationId: null,
-              metadata: {},
-              type: "project.created",
-              payload: {
-                projectId: id,
-                title: "App",
-                workspaceRoot: NodePath.join(cwd, directory),
-                defaultModelSelection: null,
-                scripts: [],
-                createdAt,
-                updatedAt: createdAt,
-              },
-            });
-          }),
+          seed: registerProject(id, NodePath.join(cwd, directory)),
           beforePr: (project, thread, root) => {
             expect(project).toBe(id);
             expect(thread).toBeUndefined();
@@ -3454,7 +3548,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
       const { manager, providerCalls } = yield* makeManager({
         beforePr: () => Effect.succeed(commit),
-        providerScenario: { prListSequence: [[], [], []] },
+        providerScenario: { originUrl: remote, prListSequence: [[], [], []] },
       });
       const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
       yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Concurrent"]);
@@ -3475,7 +3569,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const latest = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
       const matching = yield* makeManager({
         beforePr: () => Effect.succeed(latest),
-        providerScenario: { prListSequence: [[], []] },
+        providerScenario: { originUrl: remote, prListSequence: [[], []] },
       });
       yield* matching.manager.createPullRequest(input);
       expect(created(matching.providerCalls)).toHaveLength(1);
@@ -3526,34 +3620,158 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
-  it.effect("confirms the verified head at the push URL when the fetch endpoint lags", () =>
+  it.effect(
+    "names the strict push destination without SSH credentials on an authentication failure",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir("k2-verify-ssh-");
+        yield* initRepo(cwd);
+        const originUrl = "private-login@host.invalid:team/shared.git";
+        yield* runGit(cwd, ["remote", "add", "origin", originUrl]);
+        yield* runGit(cwd, [
+          "config",
+          "core.sshCommand",
+          "echo 'Permission denied (publickey).' >&2; exit 255;",
+        ]);
+        yield* runGit(cwd, ["checkout", "-b", "feature/auth"]);
+        yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+        const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        const { manager, providerCalls } = yield* makeManager({
+          beforePr: () => Effect.succeed(commit),
+          providerScenario: { originUrl },
+        });
+        const error = yield* manager
+          .createPullRequest({
+            cwd,
+            projectId: ProjectId.make("owner"),
+            title: "Feature",
+            body: "Body",
+          })
+          .pipe(Effect.flip);
+        expect(error.message).toContain("authentication_failed");
+        expect(error.message).toContain("host.invalid/team/shared");
+        expect(error.message).not.toContain("private-login");
+        expect(created(providerCalls)).toHaveLength(0);
+      }),
+  );
+
+  it.effect("opens a strict fork PR only with the verified owner's branch selector", () =>
     Effect.gen(function* () {
-      const cwd = yield* makeTempDir("k2-verify-remote-");
+      const cwd = yield* makeTempDir("k2-verify-fork-");
       yield* initRepo(cwd);
-      const fetchUrl = yield* createBareRemote();
-      const pushUrl = yield* createBareRemote();
-      yield* runGit(cwd, ["remote", "add", "origin", fetchUrl]);
+      const origin = yield* createBareRemote();
+      const fork = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", origin]);
       yield* runGit(cwd, ["push", "-u", "origin", "main"]);
-      yield* runGit(cwd, ["remote", "set-url", "--push", "origin", pushUrl]);
-      yield* runGit(cwd, ["checkout", "-b", "feature/split"]);
+      yield* runGit(cwd, ["checkout", "-b", "feature/fork"]);
+      yield* runGit(cwd, ["push", "-u", "origin", "feature/fork"]);
       yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
       const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const originUrl = "git@host.invalid:team/shared.git";
+      yield* runGit(cwd, ["remote", "set-url", "origin", originUrl]);
+      yield* runGit(cwd, ["remote", "add", "fork", "git@host.invalid:developer/shared.git"]);
+      yield* runGit(cwd, ["config", "remote.pushDefault", "fork"]);
+      yield* runGit(cwd, ["config", "ssh.variant", "ssh"]);
+      yield* runGit(cwd, [
+        "config",
+        "core.sshCommand",
+        `serve() { case "$*" in *team/shared*) exec git upload-pack '${origin}' ;; *receive-pack*) exec git receive-pack '${fork}' ;; *) exec git upload-pack '${fork}' ;; esac; }; serve`,
+      ]);
+      const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
       const { manager, providerCalls } = yield* makeManager({
         beforePr: () => Effect.succeed(commit),
-        providerScenario: { prListSequence: [[], []] },
+        providerScenario: { originUrl },
       });
-      yield* manager.createPullRequest({
-        cwd,
-        projectId: ProjectId.make("owner"),
-        title: "Feature",
-        body: "Body",
-      });
+      yield* manager.createPullRequest(input);
+      expect(created(providerCalls)).toEqual([
+        { baseRefName: "main", headSelector: "developer:feature/fork" },
+      ]);
+      expect((yield* runGit(cwd, ["ls-remote", fork, "feature/fork"])).stdout).toContain(commit);
+      for (const url of [
+        "git@other.invalid:developer/shared.git",
+        "ssh://git@host.invalid:2222/developer/shared.git",
+        "git@host.invalid:developer/different.git",
+      ]) {
+        yield* runGit(cwd, ["remote", "set-url", "fork", url]);
+        const error = yield* manager.createPullRequest(input).pipe(Effect.flip);
+        expect(error).toMatchObject({ verificationRefusal: "remote" });
+      }
       expect(created(providerCalls)).toHaveLength(1);
-      expect((yield* runGit(cwd, ["ls-remote", fetchUrl, "feature/split"])).stdout).toBe("");
-      expect((yield* runGit(cwd, ["ls-remote", pushUrl, "feature/split"])).stdout).toContain(
-        commit,
-      );
     }),
+  );
+
+  it.effect("refuses a remote changed during PR generation even at the same verified commit", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-verify-destination-");
+      yield* initRepo(cwd);
+      const originUrl = yield* createBareRemote();
+      const replacement = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", originUrl]);
+      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+      yield* runGit(cwd, ["checkout", "-b", "feature/verify"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+      yield* runGit(cwd, ["push", replacement, "feature/verify"]);
+      const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const { manager, providerCalls } = yield* makeManager({
+        seed: registerProject(ProjectId.make("owner"), cwd),
+        beforePr: () => Effect.succeed(commit),
+        providerScenario: { originUrl },
+        textGeneration: {
+          generatePrContent: () =>
+            Effect.sync(() => {
+              runGitSyncForFakeCheckout(cwd, ["remote", "set-url", "origin", replacement]);
+              return { title: "Feature", body: "Body" };
+            }),
+        },
+      });
+      const error = yield* runStackedAction(manager, { cwd, action: "create_pr" }).pipe(
+        Effect.flip,
+      );
+      expect(error).toMatchObject({ verificationRefusal: "remote" });
+      expect((yield* runGit(cwd, ["remote", "get-url", "origin"])).stdout.trim()).toBe(replacement);
+      expect(created(providerCalls)).toHaveLength(0);
+    }),
+  );
+
+  it.effect.each(["split", "multiple"] as const)(
+    "refuses a %s push destination before publishing a strict PR",
+    (kind) =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir("k2-verify-remote-");
+        yield* initRepo(cwd);
+        const fetchUrl = yield* createBareRemote();
+        const pushUrl = yield* createBareRemote();
+        const shared = kind === "split" ? "https://github.com/team/shared.git" : fetchUrl;
+        const fork = kind === "split" ? "https://github.com/developer/fork.git" : pushUrl;
+        yield* runGit(cwd, ["remote", "add", "origin", shared]);
+        if (kind === "split") {
+          yield* configureVisibleRemoteUrlWithLocalRewrite(cwd, "origin", shared, fetchUrl);
+          yield* runGit(cwd, ["config", `url.${pushUrl}.insteadOf`, fork]);
+        }
+        yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+        yield* runGit(cwd, ["checkout", "-b", "feature/split"]);
+        yield* runGit(cwd, ["push", "-u", "origin", "feature/split"]);
+        yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+        if (kind === "multiple")
+          yield* runGit(cwd, ["remote", "set-url", "--push", "origin", shared]);
+        yield* runGit(cwd, ["remote", "set-url", "--push", "--add", "origin", fork]);
+        const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
+        const strict = yield* makeManager({
+          beforePr: () => Effect.succeed(commit),
+          providerScenario: { originUrl: shared },
+        });
+        const error = yield* strict.manager.createPullRequest(input).pipe(Effect.flip);
+        expect(error.message).toContain("Strict verification");
+        expect(created(strict.providerCalls)).toHaveLength(0);
+        expect((yield* runGit(cwd, ["ls-remote", pushUrl, "feature/split"])).stdout).toBe("");
+        const advisory = yield* makeManager({ beforePr: () => Effect.succeed(true) });
+        yield* advisory.manager.createPullRequest(input);
+        expect(created(advisory.providerCalls)).toHaveLength(1);
+        expect((yield* runGit(cwd, ["ls-remote", pushUrl, "feature/split"])).stdout).toContain(
+          commit,
+        );
+      }),
   );
 
   describe("createPullRequest and the repository's push hooks", () => {
