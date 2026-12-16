@@ -238,7 +238,7 @@ describe("TanStackSourceSourceControlProvider private pull requests", () => {
       yield* provider.createChangeRequest({
         cwd: "/repo",
         baseRefName: "main",
-        headSelector: "sec/fix",
+        headSelector: "\u00a0sec/fix",
         title: "Fix",
         bodyFile: "/tmp/body.md",
         private: true,
@@ -248,7 +248,7 @@ describe("TanStackSourceSourceControlProvider private pull requests", () => {
         {
           method: "POST",
           path: "/repos/acme/web/pulls",
-          body: { title: "Fix", head: "sec/fix", base: "main", body: "Body", private: true },
+          body: { title: "Fix", head: "\u00a0sec/fix", base: "main", body: "Body", private: true },
         },
       ]);
     }).pipe(
