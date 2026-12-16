@@ -14119,5 +14119,9 @@
   "e937a8267e350c03": "Gör en bifogad skärmbild till en redigerbar designtavla",
   "a069b8e067b76254": "Väntar på dig",
   "0cbd8c3fbfbca972": "Godkänn",
-  "43258e7f35c83899": "Inget väntar på dig."
+  "43258e7f35c83899": "Inget väntar på dig.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " är offline. Förfrågningar från den miljön kan inte visas."
+  ]
 }

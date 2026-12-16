@@ -2,22 +2,25 @@ import type {
   PendingThreadRequests,
   ThreadPendingApproval,
 } from "@t3tools/client-runtime/state/thread-requests";
-import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  RuntimeRequestId,
+  ThreadId,
+  type OrchestrationV2ThreadShell,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { expect, it } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { makeRawThreadShell } from "../test-fixtures";
-import {
-  beginWaitingApproval,
-  createWaitingRequestsAtom,
-  waitingResponseAtom,
-} from "./waiting-requests";
+import { createWaitingRequestAtoms, waitingResponseAtom } from "./waiting-requests";
 
 const local = EnvironmentId.make("local");
 const remote = EnvironmentId.make("remote");
+const parent = makeRawThreadShell();
+const childId = ThreadId.make("child");
 const first: ThreadPendingApproval = {
-  requestId: RuntimeRequestId.make("first"),
+  requestId: RuntimeRequestId.make("Z"),
   requestKind: "command",
   detail: "git status",
   responseCapability: "live",
@@ -25,32 +28,40 @@ const first: ThreadPendingApproval = {
 };
 const second = {
   ...first,
-  requestId: RuntimeRequestId.make("second"),
+  requestId: RuntimeRequestId.make("a"),
   detail: "git diff",
-  createdAt: "2026-05-01T02:00:00.000Z",
 };
-const thread = makeRawThreadShell({
-  pendingRuntimeRequest: {
-    id: second.requestId,
-    kind: second.requestKind,
-    createdAt: DateTime.makeUnsafe(second.createdAt),
-  },
-});
+
+function child(approval: ThreadPendingApproval) {
+  return makeRawThreadShell({
+    id: childId,
+    lineage: {
+      rootThreadId: parent.id,
+      parentThreadId: parent.id,
+      relationshipToParent: "subagent",
+    },
+    pendingRuntimeRequest: {
+      id: approval.requestId,
+      kind: approval.requestKind,
+      createdAt: DateTime.makeUnsafe(approval.createdAt),
+    },
+  });
+}
 
 function setup() {
   const registry = AtomRegistry.make();
   const online = Atom.make(true);
-  const shell = Atom.make({
-    threads: [thread, makeRawThreadShell({ id: ThreadId.make("idle") })],
-    projects: [],
-  });
-  const details = Atom.family((_id: EnvironmentId) =>
-    Atom.make<PendingThreadRequests>({
-      approvals: [first, second],
-      userInputs: [],
+  const shell = Atom.family((_id: EnvironmentId) =>
+    Atom.make<{ threads: OrchestrationV2ThreadShell[]; projects: [] } | null>({
+      threads: [parent, child(second)],
+      projects: [],
     }),
   );
-  const requests = createWaitingRequestsAtom({
+  const details = Atom.family((_id: EnvironmentId) =>
+    Atom.make<PendingThreadRequests | null>({ approvals: [first, second], userInputs: [] }),
+  );
+  const statusAtom = vi.fn(() => Atom.make("live" as const));
+  const waiting = createWaitingRequestAtoms({
     environmentsAtom: Atom.make((get) =>
       [local, remote].map((environmentId) => ({
         environmentId,
@@ -60,99 +71,144 @@ function setup() {
           environmentId === remote && !get(online) ? ("offline" as const) : ("connected" as const),
       })),
     ),
-    snapshotAtom: () => shell,
+    snapshotAtom: shell,
     shellStatusAtom: () => Atom.make("live" as const),
-    statusAtom: () => Atom.make("live" as const),
+    statusAtom,
     errorAtom: () => Atom.make(null),
     pendingRequestsAtom: ({ environmentId, threadId }) => {
-      if (threadId !== thread.id) throw new Error("Read details of an idle thread");
+      if (threadId !== childId) throw new Error("Read details of an idle thread");
       return details(environmentId);
     },
   });
-  registry.mount(requests);
-  return { registry, requests, online, details, shell };
+  registry.mount(waiting.countAtom);
+  return {
+    ...waiting,
+    registry,
+    online,
+    details,
+    shell,
+    statusAtom,
+    inbox: () => registry.get(waiting.inboxAtom),
+    count: () => registry.get(waiting.countAtom),
+    [Symbol.dispose]: () => registry.dispose(),
+  };
 }
 
-it("targets only the tapped approval, including when another environment reuses both IDs", () => {
-  const { registry, requests, online } = setup();
-  const rows = registry.get(requests);
-  const selected = rows.find(
-    (row) => row.thread.environmentId === remote && row.approval?.requestId === first.requestId,
-  )!;
+it("targets the tapped child once even when another environment reuses both IDs", () => {
+  using state = setup();
+  const { registry, inbox, beginApproval } = state;
+  const row = inbox().rows.find((item) => item.thread.environmentId === remote)!;
   const decide = (decision: "accept" | "decline", allowed = true) =>
-    beginWaitingApproval(registry, requests, selected.key, decision, allowed);
+    beginApproval(registry, row.key, decision, allowed);
 
   expect(decide("accept", false)).toBeUndefined();
-  registry.set(online, false);
-  expect(registry.get(requests).find((row) => row.key === selected.key)?.status).toBe(
-    "unavailable",
-  );
-  expect(decide("accept")).toBeUndefined();
-  registry.set(online, true);
   expect(decide("accept")).toEqual({
     environmentId: remote,
-    input: { threadId: thread.id, requestId: first.requestId, decision: "accept" },
+    input: { threadId: childId, requestId: second.requestId, decision: "accept" },
   });
   expect(decide("decline")).toBeUndefined();
-  registry.set(waitingResponseAtom(selected.key), { error: "Failed" });
+  registry.set(waitingResponseAtom(row.key), { error: "Failed" });
   expect(decide("decline")).toEqual({
     environmentId: remote,
-    input: { threadId: thread.id, requestId: first.requestId, decision: "decline" },
+    input: { threadId: childId, requestId: second.requestId, decision: "decline" },
   });
-  registry.dispose();
 });
 
-it("drops externally resolved requests without redirecting a stale tap to the next one", () => {
-  const { registry, requests, details, shell } = setup();
-  const removed = registry
-    .get(requests)
-    .find(
-      (row) => row.thread.environmentId === local && row.approval?.requestId === first.requestId,
-    )!;
-  registry.set(details(local), {
-    approvals: [second],
-    userInputs: [
-      {
-        requestId: RuntimeRequestId.make("input"),
-        responseCapability: "live",
-        dismissible: false,
-        createdAt: "2026-05-01T03:00:00.000Z",
-        questions: [
-          { id: "q", header: "Branch", question: "Which branch?", options: [], multiSelect: false },
-        ],
-      },
+it("rejects stale taps when the shell resolves the higher of two equal-timestamp IDs first", () => {
+  using state = setup();
+  const { registry, inbox, shell, details, approvalAtom, beginApproval } = state;
+  const before = inbox().rows.find((row) => row.thread.environmentId === local)!;
+  expect(registry.get(approvalAtom(before))).toEqual(second);
+
+  registry.set(shell(local), { threads: [child(first)], projects: [] });
+  const after = inbox().rows.find((row) => row.thread.environmentId === local)!;
+  expect(registry.get(approvalAtom(after))).toBe("loading");
+  expect(beginApproval(registry, before.key, "accept", true)).toBeUndefined();
+  expect(beginApproval(registry, after.key, "decline", true)).toBeUndefined();
+  registry.set(details(local), { approvals: [first], userInputs: [] });
+  expect(registry.get(approvalAtom(after))).toEqual(first);
+  expect(beginApproval(registry, before.key, "decline", true)).toBeUndefined();
+  registry.set(details(local), { approvals: [], userInputs: [] });
+  expect(beginApproval(registry, after.key, "accept", true)).toBeUndefined();
+  registry.set(shell(local), { threads: [parent], projects: [] });
+  expect(inbox().rows).toHaveLength(1);
+});
+
+it("keeps the badge and row while a new shell approval is ahead of detail", () => {
+  using state = setup();
+  const { registry, shell, inbox, count, details, approvalAtom, beginApproval } = state;
+  registry.set(shell(remote), { threads: [], projects: [] });
+  expect(count()).toBe(1);
+  const newer = {
+    ...first,
+    requestId: RuntimeRequestId.make("A"),
+    createdAt: "2026-05-01T02:00:00.000Z",
+  };
+  registry.set(shell(local), { threads: [child(newer)], projects: [] });
+  const row = inbox().rows[0]!;
+  expect(count()).toBe(1);
+  expect(state.statusAtom).not.toHaveBeenCalled();
+  expect(registry.get(approvalAtom(row))).toBe("loading");
+  expect(beginApproval(registry, row.key, "accept", true)).toBeUndefined();
+  registry.set(details(local), { approvals: [newer, second], userInputs: [] });
+  expect(registry.get(approvalAtom(row))).toEqual(newer);
+  expect(count()).toBe(1);
+  registry.set(details(remote), null);
+  registry.set(shell(remote), { threads: [child(second)], projects: [] });
+  expect(count()).toBe(2);
+  expect(registry.get(approvalAtom(inbox().rows[1]!))).toBe("loading");
+});
+
+it("keeps one thread for concurrent input cards, including a sign-in with no detail", () => {
+  using state = setup();
+  const { registry, shell, inbox, details, count, beginApproval } = state;
+  registry.set(shell(remote), { threads: [], projects: [] });
+  const userInputs = [first, second].map(({ requestId, createdAt }) => ({
+    requestId,
+    createdAt,
+    responseCapability: "live" as const,
+    dismissible: false,
+    questions: [
+      { id: "q", header: "Branch", question: "Which branch?", options: [], multiSelect: false },
+    ],
+  }));
+  registry.set(details(local), { approvals: [], userInputs });
+  const waiting = makeRawThreadShell({
+    id: childId,
+    pendingRuntimeRequest: {
+      id: second.requestId,
+      kind: "user_input",
+      createdAt: DateTime.makeUnsafe(second.createdAt),
+    },
+    pendingBackgroundTasks: [
+      { taskId: "login", kind: "command", awaited: true, needsUserAction: true },
     ],
   });
-  const current = registry.get(requests);
-  expect(current.map((row) => row.question ?? row.approval?.detail)).toEqual([
-    "Which branch?",
-    "git diff",
-    "git diff",
-    "git status",
-  ]);
-  expect(beginWaitingApproval(registry, requests, removed.key, "accept", true)).toBeUndefined();
-  expect(beginWaitingApproval(registry, requests, current[0]!.key, "accept", true)).toBeUndefined();
-  const newestRemote = current.find(
-    (row) => row.thread.environmentId === remote && row.approval?.requestId === second.requestId,
-  )!;
-  registry.set(shell, {
-    threads: [
-      {
-        ...thread,
-        pendingRuntimeRequest: {
-          id: first.requestId,
-          kind: first.requestKind,
-          createdAt: DateTime.makeUnsafe(first.createdAt),
-        },
-      },
-    ],
+  registry.set(shell(local), { threads: [waiting], projects: [] });
+  expect(count()).toBe(1);
+  expect(inbox().rows[0]).toMatchObject({ approvalId: null, thread: { threadId: waiting.id } });
+  expect(beginApproval(registry, inbox().rows[0]!.key, "accept", true)).toBeUndefined();
+  registry.set(details(local), null);
+  registry.set(shell(local), {
+    threads: [{ ...waiting, pendingRuntimeRequest: null }],
     projects: [],
   });
-  expect(
-    beginWaitingApproval(registry, requests, newestRemote.key, "accept", true),
-  ).toBeUndefined();
-  registry.set(shell, { threads: [{ ...thread, pendingRuntimeRequest: null }], projects: [] });
-  expect(registry.get(requests)).toEqual([]);
-  expect(beginWaitingApproval(registry, requests, current[1]!.key, "accept", true)).toBeUndefined();
-  registry.dispose();
+  expect(count()).toBe(1);
+  expect(state.statusAtom).not.toHaveBeenCalled();
+});
+
+it("reports disconnected and uncached environments separately from waiting threads", () => {
+  using state = setup();
+  const { registry, shell, inbox, count, beginApproval } = state;
+  const remoteRow = inbox().rows.find((row) => row.thread.environmentId === remote)!;
+  registry.set(state.online, false);
+  expect(count()).toBe(1);
+  expect(inbox().offline).toEqual([{ environmentId: remote, environmentLabel: "remote" }]);
+  expect(beginApproval(registry, remoteRow.key, "accept", true)).toBeUndefined();
+  registry.set(shell(local), null);
+  expect(count()).toBe(0);
+  expect(inbox().offline.map((env) => env.environmentLabel)).toEqual(["local", "remote"]);
+  registry.set(state.online, true);
+  expect(count()).toBe(1);
+  expect(inbox().offline.map((env) => env.environmentLabel)).toEqual(["local"]);
 });

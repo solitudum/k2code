@@ -7,7 +7,6 @@ import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threa
 import type { WorkspaceEnvironment } from "@t3tools/client-runtime/state/workspace";
 import type {
   EnvironmentId,
-  OrchestrationV2PendingRuntimeRequestSummary,
   OrchestrationV2ShellSnapshot,
   ProviderApprovalDecision,
   RuntimeRequestId,
@@ -15,32 +14,41 @@ import type {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
-import * as Option from "effect/Option";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
 interface WaitingThread {
+  readonly key: string;
   readonly thread: ScopedThreadRef;
   readonly title: string;
   readonly project: string | null;
-  readonly summary: OrchestrationV2PendingRuntimeRequestSummary;
+  readonly createdAt: number;
+  readonly approvalId: RuntimeRequestId | null;
 }
 
-export interface WaitingRequest extends Omit<WaitingThread, "summary"> {
-  readonly key: string;
+export interface WaitingRequest extends WaitingThread {
   readonly environment: string | null;
-  readonly createdAt: string;
-  readonly status: "live" | "loading" | "unavailable";
-  readonly kind: "approval" | "input";
-  readonly approval?: ThreadPendingApproval;
-  readonly question?: string;
-  readonly userOnlyRequestId?: RuntimeRequestId;
 }
 
 export const waitingResponseAtom = Atom.family((_key: string) =>
   Atom.make<"sending" | { readonly error: string } | null>(null),
 );
 
-export function createWaitingRequestsAtom(input: {
+function newestApproval(pending: PendingThreadRequests | null) {
+  let newest: ThreadPendingApproval | undefined;
+  for (const approval of pending?.approvals ?? []) {
+    // ProjectionStore orders ISO timestamps and then request IDs descending, without locale collation.
+    if (
+      !newest ||
+      approval.createdAt > newest.createdAt ||
+      (approval.createdAt === newest.createdAt && approval.requestId > newest.requestId)
+    ) {
+      newest = approval;
+    }
+  }
+  return newest;
+}
+
+export function createWaitingRequestAtoms(input: {
   readonly environmentsAtom: Atom.Atom<
     ReadonlyArray<
       Pick<
@@ -67,115 +75,94 @@ export function createWaitingRequestsAtom(input: {
       Atom.map((projects) => new Map(projects?.map((project) => [project.id, project.title]))),
     );
     return Atom.make((get) => {
+      const shells = get(threads);
+      if (!shells) return null;
       const next: WaitingThread[] = [];
-      for (const thread of get(threads) ?? []) {
+      for (const thread of shells) {
+        if (thread.archivedAt || thread.deletedAt) continue;
         const summary = thread.pendingRuntimeRequest;
-        if (!summary || thread.archivedAt || thread.deletedAt) continue;
+        const action = thread.pendingBackgroundTasks?.find((task) => task.needsUserAction);
+        if (!summary && !action) continue;
+        const approvalId =
+          summary &&
+          summary.kind !== "user_input" &&
+          summary.kind !== "auth_refresh" &&
+          summary.kind !== "dynamic_tool_call" &&
+          !summary.userOnly
+            ? summary.id
+            : null;
         next.push({
+          key: JSON.stringify([environmentId, thread.id, approvalId]),
           thread: { environmentId, threadId: thread.id },
           title: thread.title,
           project: get(projectTitles).get(thread.projectId) ?? null,
-          summary,
+          createdAt: summary
+            ? DateTime.toEpochMillis(summary.createdAt)
+            : action?.needsUserActionAt
+              ? Date.parse(action.needsUserActionAt)
+              : DateTime.toEpochMillis(thread.updatedAt),
+          approvalId,
         });
       }
-      const previous = Option.getOrUndefined(get.self<WaitingThread[]>());
-      return previous && Equal.equals(previous, next) ? previous : next;
-    });
+      return next;
+    }).pipe(Atom.withEquality(Equal.equals));
   });
 
-  return Atom.make((get) => {
+  const inboxAtom = Atom.make((get) => {
     const environments = get(input.environmentsAtom).filter((env) => env.isEnabled);
     const rows: WaitingRequest[] = [];
-    for (const env of environments) {
-      const { environmentId } = env;
-      for (const { thread, title, project, summary } of get(waitingThreads(environmentId))) {
-        // The shell names one request. Only waiting threads need their full set and prompts.
-        const pending = get(input.pendingRequestsAtom(thread));
-        const detailStatus = get(input.statusAtom(thread));
-        if (detailStatus === "deleted") continue;
-        const status =
-          env.connectionState !== "connected" || get(input.errorAtom(thread))
-            ? "unavailable"
-            : get(input.shellStatusAtom(environmentId)) === "live" && detailStatus === "live"
-              ? "live"
-              : "loading";
-        const base = {
-          thread,
-          title,
-          project,
-          status,
-          environment: environments.length > 1 ? env.environmentLabel : null,
-        } as const;
-        const key = (id: string) => JSON.stringify([environmentId, thread.threadId, id]);
-        // The shell names the newest approval ahead of questions. Its update can beat
-        // the detail stream when another device answers that approval.
-        const internal = summary.kind === "auth_refresh" || summary.kind === "dynamic_tool_call";
-        const newest = pending?.approvals.find((request) => request.requestId === summary.id);
-        for (const approval of pending?.approvals ?? []) {
-          if (!internal && status === "live" && (!newest || approval.createdAt > newest.createdAt))
-            continue;
-          const id = key(approval.requestId);
-          get.mount(waitingResponseAtom(id));
-          rows.push({
-            ...base,
-            kind: "approval",
-            key: id,
-            createdAt: approval.createdAt,
-            approval,
-          });
-        }
-        for (const request of pending?.userInputs ?? []) {
-          rows.push({
-            ...base,
-            kind: "input",
-            key: key(request.requestId),
-            createdAt: request.createdAt,
-            question: request.questions.map((item) => item.question).join("\n"),
-          });
-        }
-        if (
-          (summary.userOnly || status !== "live") &&
-          !internal &&
-          !newest &&
-          !pending?.userInputs.some((item) => item.requestId === summary.id)
-        ) {
-          rows.push({
-            ...base,
-            kind: summary.kind === "user_input" ? "input" : "approval",
-            key: key(summary.id),
-            createdAt: DateTime.formatIso(summary.createdAt),
-            ...(summary.userOnly ? { userOnlyRequestId: summary.id } : {}),
-          });
-        }
+    const offline: Array<Pick<WorkspaceEnvironment, "environmentId" | "environmentLabel">> = [];
+    for (const { environmentId, environmentLabel, connectionState } of environments) {
+      const threads = connectionState === "connected" ? get(waitingThreads(environmentId)) : null;
+      if (!threads) {
+        offline.push({ environmentId, environmentLabel });
+        continue;
       }
+      const environment = environments.length > 1 ? environmentLabel : null;
+      for (const thread of threads) rows.push({ ...thread, environment });
     }
-    return rows.sort((left, right) => right.createdAt.localeCompare(left.createdAt));
-  }).pipe(Atom.withLabel("mobile-waiting-requests"));
-}
+    rows.sort((left, right) => right.createdAt - left.createdAt);
+    return { rows, offline };
+  }).pipe(Atom.withEquality(Equal.equals), Atom.withLabel("mobile-waiting-requests"));
 
-export function beginWaitingApproval(
-  registry: AtomRegistry.AtomRegistry,
-  requests: Atom.Atom<ReadonlyArray<WaitingRequest>>,
-  key: string,
-  decision: ProviderApprovalDecision,
-  canOperate: boolean,
-) {
-  if (!canOperate || (decision !== "accept" && decision !== "decline")) return;
-  const row = registry.get(requests).find((candidate) => candidate.key === key);
-  const approval = row?.approval;
-  if (
-    row?.status !== "live" ||
-    approval?.responseCapability !== "live" ||
-    (approval.requestKind === "command" && !approval.detail) ||
-    (approval.options && !approval.options.some((option) => option.decision === decision))
-  )
-    return;
-  const response = waitingResponseAtom(key);
-  if (registry.get(response) === "sending") return;
-  // Keep the lock through success until the live projection removes this exact request.
-  registry.set(response, "sending");
-  return {
-    environmentId: row.thread.environmentId,
-    input: { threadId: row.thread.threadId, requestId: approval.requestId, decision },
-  };
+  const countAtom = inboxAtom.pipe(Atom.map(({ rows }) => rows.length));
+
+  const approvalAtom = Atom.family(({ thread, approvalId }: WaitingRequest) =>
+    Atom.make((get): ThreadPendingApproval | "loading" | "unavailable" => {
+      const status = get(input.statusAtom(thread));
+      if (status === "deleted" || get(input.errorAtom(thread))) return "unavailable";
+      if (status !== "live" || get(input.shellStatusAtom(thread.environmentId)) !== "live")
+        return "loading";
+      const approval = newestApproval(get(input.pendingRequestsAtom(thread)));
+      return approval?.requestId === approvalId ? approval : "loading";
+    }),
+  );
+
+  function beginApproval(
+    registry: AtomRegistry.AtomRegistry,
+    key: string,
+    decision: ProviderApprovalDecision,
+    canOperate: boolean,
+  ) {
+    if (!canOperate || (decision !== "accept" && decision !== "decline")) return;
+    const row = registry.get(inboxAtom).rows.find((candidate) => candidate.key === key);
+    if (!row?.approvalId) return;
+    const approval = registry.get(approvalAtom(row));
+    if (
+      typeof approval === "string" ||
+      approval.responseCapability !== "live" ||
+      (approval.requestKind === "command" && !approval.detail) ||
+      (approval.options && !approval.options.some((option) => option.decision === decision))
+    )
+      return;
+    const response = waitingResponseAtom(key);
+    if (registry.get(response) === "sending") return;
+    registry.set(response, "sending");
+    return {
+      environmentId: row.thread.environmentId,
+      input: { threadId: row.thread.threadId, requestId: approval.requestId, decision },
+    };
+  }
+
+  return { inboxAtom, countAtom, approvalAtom, beginApproval };
 }

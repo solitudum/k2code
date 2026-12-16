@@ -14276,5 +14276,9 @@
   "e937a8267e350c03": "Convierte una captura adjunta en un tablero de diseño editable",
   "a069b8e067b76254": "Pendiente de tu respuesta",
   "0cbd8c3fbfbca972": "Aprobar",
-  "43258e7f35c83899": "No hay nada pendiente."
+  "43258e7f35c83899": "No hay nada pendiente.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " no tiene conexión. No se pueden mostrar las solicitudes de ese entorno."
+  ]
 }

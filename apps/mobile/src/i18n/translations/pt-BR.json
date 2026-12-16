@@ -14257,5 +14257,9 @@
   "e937a8267e350c03": "Transforme uma captura de tela anexada em um quadro de design editável",
   "a069b8e067b76254": "Aguardando sua resposta",
   "0cbd8c3fbfbca972": "Aprovar",
-  "43258e7f35c83899": "Não há solicitações pendentes."
+  "43258e7f35c83899": "Não há solicitações pendentes.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " está offline. Não é possível mostrar as solicitações desse ambiente."
+  ]
 }

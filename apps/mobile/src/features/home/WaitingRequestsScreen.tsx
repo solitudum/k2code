@@ -1,16 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { LegendList } from "@legendapp/list/react-native";
-import { StackActions, useNavigation } from "@react-navigation/native";
+import { StackActions, useIsFocused, useNavigation } from "@react-navigation/native";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ThreadPendingApproval } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  AuthOrchestrationOperateScope,
-  type ProviderApprovalOption,
-  type RuntimeRequestId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type ProviderApprovalOption } from "@t3tools/contracts";
+import * as Equal from "effect/Equal";
 import { Atom } from "effect/reactivity";
 import { T, useGT } from "gt-react-native";
+import { use } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -20,14 +16,14 @@ import { NavigationRow } from "../../components/ui/NavigationRow";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useUnadjustedBottomInset } from "../../components/ui/useBarInset";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { environmentShell } from "../../state/shell";
+import { environmentShell, environmentSnapshotAtom } from "../../state/shell";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
-  beginWaitingApproval,
-  createWaitingRequestsAtom,
+  createWaitingRequestAtoms,
   waitingResponseAtom,
   type WaitingRequest,
 } from "../../state/waiting-requests";
@@ -37,19 +33,18 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { PendingApprovalCard } from "../threads/PendingApprovalCard";
 import { useAtomValueWhileVisible } from "./home-route-visibility";
 
-const waitingRequestsAtom = createWaitingRequestsAtom({
+const waiting = createWaitingRequestAtoms({
   environmentsAtom: workspaceConnections.environmentsAtom,
-  snapshotAtom: threadEnvironment.snapshotAtom,
+  snapshotAtom: environmentSnapshotAtom,
   shellStatusAtom: environmentShell.statusAtom,
   statusAtom: environmentThreadDetails.statusAtom,
   errorAtom: environmentThreadDetails.errorAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
 });
-const waitingCountAtom = waitingRequestsAtom.pipe(Atom.map((requests) => requests.length));
 
 export function WaitingRequestsRow({ visible }: { readonly visible: boolean }) {
   const gt = useGT();
-  const count = useAtomValueWhileVisible(waitingCountAtom, visible);
+  const count = useAtomValueWhileVisible(waiting.countAtom, visible);
   const selectDetail = useSelectWorkspaceDetail();
   return (
     <NavigationRow
@@ -73,24 +68,34 @@ export function WaitingRequestsRow({ visible }: { readonly visible: boolean }) {
   );
 }
 
-function WaitingApproval({
-  row,
-  approval,
-}: {
-  readonly row: WaitingRequest;
-  readonly approval: ThreadPendingApproval;
-}) {
+const hiddenApproval = Atom.make("loading" as const);
+
+function WaitingApproval({ row }: { readonly row: WaitingRequest }) {
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const focused = useIsFocused();
+  const visible = focused && tabActive;
+  const approval = useAtomValueWhileVisible(
+    visible ? waiting.approvalAtom(row) : hiddenApproval,
+    visible,
+  );
   const gt = useGT();
   const { environmentId } = row.thread;
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const response = useAtomValue(waitingResponseAtom(row.key));
+  if (typeof approval === "string") {
+    return (
+      <AppText className="px-1 text-sm text-foreground-muted">
+        {approval === "loading" ? gt`Loading…` : gt`Thread unavailable`}
+      </AppText>
+    );
+  }
   const decisions: ProviderApprovalOption[] = [
     { decision: "accept", label: gt({ context: "verb, approves this request once" })`Approve` },
     { decision: "decline", label: gt({ context: "verb, rejects the approval request" })`Decline` },
   ];
   const options =
-    row.status === "live" && (approval.requestKind !== "command" || approval.detail)
+    approval.requestKind !== "command" || approval.detail
       ? decisions.flatMap((option) => {
           if (!approval.options) return [option];
           const offered = approval.options.find((item) => item.decision === option.decision);
@@ -104,10 +109,9 @@ function WaitingApproval({
         approval={{ ...approval, options }}
         respondingApprovalId={response === "sending" ? approval.requestId : null}
         onRespond={async (requestId, decision) => {
-          if (requestId !== approval.requestId) return;
-          const command = beginWaitingApproval(
+          if (requestId !== row.approvalId) return;
+          const command = waiting.beginApproval(
             appAtomRegistry,
-            waitingRequestsAtom,
             row.key,
             decision,
             readEnvironmentScope(environmentId, AuthOrchestrationOperateScope),
@@ -138,23 +142,6 @@ function WaitingApproval({
   );
 }
 
-function UserOnlyPrompt({
-  thread,
-  id,
-}: {
-  readonly thread: ScopedThreadRef;
-  readonly id: RuntimeRequestId;
-}) {
-  const gt = useGT();
-  const prompt = useAtomValue(environmentThreadDetails.visibleTurnItemsAtom(thread), (items) => {
-    const item = items.findLast((row) => String(row.item.id) === id)?.item;
-    if (item?.type === "secret_request") return item.label;
-    if (item?.type === "link_request") return item.reason;
-    return null;
-  });
-  return prompt || gt`Input requested`;
-}
-
 function RequestRow({ row }: { readonly row: WaitingRequest }) {
   const gt = useGT();
   const navigation = useNavigation();
@@ -170,23 +157,12 @@ function RequestRow({ row }: { readonly row: WaitingRequest }) {
         accessibilityHint={gt`Open thread`}
         onPress={openThread}
       />
-      {row.status !== "live" ? (
-        <AppText className="px-1 text-sm text-foreground-muted">
-          {row.status === "loading" ? gt`Loading…` : gt`Unavailable environment`}
-        </AppText>
-      ) : null}
-      {row.approval ? (
-        <WaitingApproval row={row} approval={row.approval} />
+      {row.approvalId ? (
+        <WaitingApproval row={row} />
       ) : (
         <View className="rounded-[20px] border border-border bg-card-alt p-4">
           <AppText className="text-sm leading-normal text-foreground">
-            {row.kind === "approval" ? (
-              <T>Approval needed</T>
-            ) : row.userOnlyRequestId ? (
-              <UserOnlyPrompt thread={row.thread} id={row.userOnlyRequestId} />
-            ) : (
-              row.question || gt`Input requested`
-            )}
+            {gt`Needs your input`}
           </AppText>
         </View>
       )}
@@ -198,7 +174,7 @@ export function WaitingRequestsScreen() {
   const gt = useGT();
   const goBack = useWorkspaceBackNavigation();
   const bottom = useUnadjustedBottomInset();
-  const requests = useAtomValue(waitingRequestsAtom);
+  const { rows, offline } = useAtomValue(waiting.inboxAtom);
   return (
     <View className="flex-1 bg-screen">
       <AppBar title={gt`Waiting for you`} onBackToList={goBack} />
@@ -212,14 +188,26 @@ export function WaitingRequestsScreen() {
             paddingTop: 12,
             paddingBottom: bottom + 16,
           }}
-          data={requests}
+          data={rows}
+          itemsAreEqual={Equal.equals}
           keyExtractor={(row) => row.key}
           renderItem={({ item }) => <RequestRow row={item} />}
           estimatedItemSize={208}
+          ListHeaderComponent={
+            <View>
+              {offline.map(({ environmentId, environmentLabel }) => (
+                <AppText key={environmentId} className="mb-4 text-sm text-foreground-muted">
+                  {gt`${{ environment: environmentLabel }} is offline. Requests there can't be shown.`}
+                </AppText>
+              ))}
+            </View>
+          }
           ListEmptyComponent={
-            <AppText className="py-12 text-center text-base text-foreground-muted">
-              <T>Nothing is waiting for you.</T>
-            </AppText>
+            offline.length === 0 ? (
+              <AppText className="py-12 text-center text-base text-foreground-muted">
+                <T>Nothing is waiting for you.</T>
+              </AppText>
+            ) : null
           }
         />
       </ScreenContent>

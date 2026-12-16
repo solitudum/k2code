@@ -2,9 +2,9 @@
 
 ## Review requests in K2 Code
 
-Tap **Waiting for you** at the top of the thread list in K2 Code. The inbox shows pending approvals and questions across your environments, newest first. The badge shows how many requests are waiting. You can use the inbox without enabling push notifications.
+Tap **Waiting for you** at the top of the thread list in K2 Code. The badge counts threads waiting for you across connected environments. Each thread appears once, newest request first. The inbox lists offline environments separately. You can use the inbox without enabling push notifications.
 
-Review the command or request, then tap **Approve** to allow it once or **Decline**. Tap a request to open its thread for more context or to answer a question. Requests disappear when you or someone else answers them. If an environment is offline, reconnect before responding.
+Review the command or request, then tap **Approve** to allow it once or **Decline**. Tap a thread to see all its requests, answer questions, or sign in. If a thread needs several approvals, the next one appears after you or someone else answers the current one.
 
 Lock-screen approval actions aren’t available yet.
 

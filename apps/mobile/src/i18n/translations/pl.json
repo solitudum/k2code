@@ -15368,5 +15368,10 @@
   "e937a8267e350c03": "Zamień załączony zrzut ekranu w edytowalną planszę projektu",
   "a069b8e067b76254": "Czeka na Ciebie",
   "0cbd8c3fbfbca972": "Zatwierdź",
-  "43258e7f35c83899": "Nic na Ciebie nie czeka."
+  "43258e7f35c83899": "Nic na Ciebie nie czeka.",
+  "1fc15c762d39e1aa": [
+    "Środowisko ",
+    ["environment"],
+    " jest offline. Nie można wyświetlić próśb z tego środowiska."
+  ]
 }

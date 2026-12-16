@@ -14313,5 +14313,9 @@
   "e937a8267e350c03": "Einen angehängten Screenshot in ein bearbeitbares Design-Board verwandeln",
   "a069b8e067b76254": "Wartet auf dich",
   "0cbd8c3fbfbca972": "Genehmigen",
-  "43258e7f35c83899": "Es wartet nichts auf dich."
+  "43258e7f35c83899": "Es wartet nichts auf dich.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " ist offline. Anfragen aus dieser Umgebung können nicht angezeigt werden."
+  ]
 }

@@ -14322,5 +14322,9 @@
   "e937a8267e350c03": "Transformer une capture d’écran jointe en planche de design modifiable",
   "a069b8e067b76254": "En attente de votre réponse",
   "0cbd8c3fbfbca972": "Approuver",
-  "43258e7f35c83899": "Aucune demande en attente."
+  "43258e7f35c83899": "Aucune demande en attente.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " est hors ligne. Impossible d’afficher les demandes de cet environnement."
+  ]
 }
