@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Ref from "effect/Ref";
@@ -16,6 +17,8 @@ import {
   DATABASE_MIGRATION_PROGRESS_MESSAGE,
 } from "@t3tools/shared/databaseMigrationLog";
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
+import * as RecipeStorage from "../recipes/recipeStorage.ts";
+import * as MaintenanceDeadlines from "../scheduledTasks/maintenanceDeadlines.ts";
 
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 
@@ -39,6 +42,30 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
+  it.effect(
+    "opens recipe and maintenance storage at 133 without changing upstream schema or history",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* runMigrations({ toMigrationInclusive: 133 });
+        const before = yield* history;
+        const tables = sql`
+          SELECT name FROM sqlite_schema WHERE type = 'table'
+            AND name IN ('k2_thread_recipes', 'k2_scheduled_task_recipes', 'k2_maintenance_deadlines')
+        `;
+        assert.deepStrictEqual(yield* tables, []);
+        const storage = Layer.merge(RecipeStorage.layer, MaintenanceDeadlines.layer);
+        yield* Layer.build(storage);
+        yield* Layer.build(storage);
+        assert.lengthOf(yield* tables, 3);
+        assert.deepStrictEqual(yield* history, before);
+        assert.deepStrictEqual(
+          yield* sql`SELECT name FROM pragma_table_info('scheduled_tasks') WHERE name = 'recipe_json'`,
+          [],
+        );
+      }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
