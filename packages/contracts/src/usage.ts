@@ -63,6 +63,13 @@ const threadUsageFields = {
   costUsd: Schema.NullOr(Schema.Finite),
 };
 
+export const ThreadUsageSummary = Schema.Struct({
+  inputTokens: threadUsageFields.inputTokens,
+  outputTokens: threadUsageFields.outputTokens,
+  costUsd: threadUsageFields.costUsd,
+});
+export type ThreadUsageSummary = typeof ThreadUsageSummary.Type;
+
 export const ThreadUsageTotals = Schema.Struct({
   ...threadUsageFields,
   /** Input of the turns that report cache reads, so a provider without cache counts doesn't lower the hit rate. */

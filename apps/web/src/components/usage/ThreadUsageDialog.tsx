@@ -15,12 +15,20 @@ import type {
 } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { part, plural, useGT } from "gt-react";
-import { ChartColumnIcon, RefreshCwIcon, TriangleAlertIcon, XIcon } from "lucide-react";
+import {
+  ArrowDownWideNarrowIcon,
+  ChartColumnIcon,
+  ListOrderedIcon,
+  RefreshCwIcon,
+  TriangleAlertIcon,
+  XIcon,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -557,7 +565,7 @@ function useStats(totals: ThreadUsageTotals, agents: number, roles: readonly str
       detail:
         tokens === null
           ? gt`No turn reported tokens`
-          : gt`${{ input: format.tokens(totals.inputTokens ?? 0) ?? "" }} in · ${{ output: format.tokens(totals.outputTokens ?? 0) ?? "" }} out`,
+          : gt`${{ input: format.tokens(totals.inputTokens ?? 0) ?? "" }} in, ${{ output: format.tokens(totals.outputTokens ?? 0) ?? "" }} out`,
     },
     {
       label: gt`Cost`,
@@ -572,7 +580,7 @@ function useStats(totals: ThreadUsageTotals, agents: number, roles: readonly str
     {
       label: gt`Turns`,
       value: format.count(totals.turnCount),
-      detail: turnNotes.length > 0 ? turnNotes.join(" · ") : gt`Every turn reported usage`,
+      detail: turnNotes.length > 0 ? turnNotes.join(", ") : gt`Every turn reported usage`,
     },
     {
       label: gt({ context: "agents in a thread" })`Agents`,
@@ -639,7 +647,7 @@ function Overview({
     return rate === null ? gt`Cache not reported` : gt`${{ rate: format.percent(rate) }} hit`;
   };
   const rowDetail = (row: { readonly totals: ThreadUsageTotals }) =>
-    [secondary(row), hitRateLabel(row)].filter((entry) => entry !== null).join(" · ");
+    [secondary(row), hitRateLabel(row)].filter((entry) => entry !== null).join(", ");
   const bar = (
     key: string,
     label: BarRow["label"],
@@ -829,6 +837,7 @@ function TurnsView({
   const format = useUsageFormat();
   const [shown, setShown] = useState(TURN_STEP);
   const matching = report.turns.filter(turnMatcher(report, filter));
+  const misses = summarizeCacheMisses(matching, cacheMisses).count;
   const sorted =
     order === "largest"
       ? rankTurns(matching, metric)
@@ -851,18 +860,35 @@ function TurnsView({
             },
           )}`}
         </span>
-        <ToggleGroup
-          size="xs"
-          value={[order]}
-          onValueChange={(next) => {
-            const value = next[0];
-            if (value === "time" || value === "largest" || value === "misses") onOrder(value);
-          }}
-        >
-          <Toggle value="time">{gt({ context: "sort turns by time" })`In order`}</Toggle>
-          <Toggle value="largest">{gt`Largest first`}</Toggle>
-          <Toggle value="misses">{gt`Cache misses`}</Toggle>
-        </ToggleGroup>
+        <div className="max-w-full overflow-x-auto">
+          <ToggleGroup
+            variant="segmented"
+            aria-label={gt`Turn order`}
+            value={[order]}
+            onValueChange={(next) => {
+              const value = next[0];
+              if (value === "time" || value === "largest" || value === "misses") onOrder(value);
+            }}
+          >
+            <Toggle value="time">
+              <ListOrderedIcon aria-hidden className="hidden size-3.5 sm:block" />
+              {gt({ context: "sort turns by time" })`In order`}
+            </Toggle>
+            <Toggle value="largest">
+              <ArrowDownWideNarrowIcon aria-hidden className="hidden size-3.5 sm:block" />
+              {gt`Largest first`}
+            </Toggle>
+            <Toggle value="misses">
+              <TriangleAlertIcon aria-hidden className="hidden size-3.5 sm:block" />
+              {gt`Cache misses`}
+              {misses > 0 ? (
+                <Badge size="sm" variant="warning">
+                  {format.count(misses)}
+                </Badge>
+              ) : null}
+            </Toggle>
+          </ToggleGroup>
+        </div>
       </div>
       <TurnsTable turns={visible} nodes={nodes} cacheMisses={cacheMisses} />
       <div className="flex justify-center gap-2">

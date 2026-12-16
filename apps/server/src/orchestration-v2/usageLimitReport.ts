@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import {
   EventId,
   MessageId,
@@ -72,7 +73,9 @@ export const progress = Effect.fn("UsageLimitReport.progress")(function* (
       ),
     ),
   ];
-  const updates = messages.map((message) => message.text.trim()).filter(Boolean);
+  const updates = messages
+    .map((message) => assistantTextForExport(message.text).trim())
+    .filter(Boolean);
   const done = steps.filter((step) => step.status === "completed");
   const pending = steps.filter((step) => step.status !== "completed");
   return [

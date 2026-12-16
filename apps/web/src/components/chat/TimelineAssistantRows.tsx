@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import { isFileAttachment } from "../../types";
 import { UserFileCard } from "./TimelineUserMessageRow";
 import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
@@ -11,10 +12,10 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsi
 import { MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
-import { T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
-import ChatMarkdown from "../ChatMarkdown";
+import { AssistantMarkdown } from "../ChatMarkdown";
 import { GitForkIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
@@ -59,7 +60,11 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
           onMouseMove={(event) => hoverReadAloudWord(readAloudId, event.nativeEvent)}
           onMouseLeave={() => clearReadAloudHover(readAloudId)}
           onClick={(event) => {
-            const reading = jumpReadAloudOnClick(readAloudId, text, event.nativeEvent);
+            const reading = jumpReadAloudOnClick(
+              readAloudId,
+              assistantTextForExport(text, gt`Browser task finished`),
+              event.nativeEvent,
+            );
             if (reading)
               void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
           }}
@@ -71,7 +76,7 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
             request={ctx.citationRequest}
             listRef={ctx.listRef}
           >
-            <ChatMarkdown
+            <AssistantMarkdown
               text={messageText}
               renderInsights
               previewMarkdownFences
@@ -134,7 +139,7 @@ export function SentMessageTimelineRow({
         request={ctx.citationRequest}
         listRef={ctx.listRef}
       >
-        <ChatMarkdown
+        <AssistantMarkdown
           text={row.text}
           previewMarkdownFences
           cwd={ctx.markdownCwd}
@@ -263,7 +268,10 @@ function AssistantMessageMeta({
         <AssistantReplyButton message={message} itemId={projectedItem.sourceItemId} />
       ) : null}
       {!copyStreaming && message.text?.trim() && (
-        <ReadAloudButton id={`${ctx.routeThreadKey}:${message.id}`} text={message.text} />
+        <ReadAloudButton
+          id={`${ctx.routeThreadKey}:${message.id}`}
+          text={assistantTextForExport(message.text, m(msg("Browser task finished")))}
+        />
       )}
       {!message.streaming && (
         <SharedTooltipTrigger
@@ -293,7 +301,10 @@ function AssistantReplyButton({ message, itemId }: { message: ChatMessage; itemI
         element.dataset.assistantCitationThread === threadRef.threadId &&
         element.dataset.assistantCitationEnvironment === threadRef.environmentId,
     );
-    const opening = captureAssistantMessageOpening(source ?? null, message.text);
+    const opening = captureAssistantMessageOpening(
+      source ?? null,
+      assistantTextForExport(message.text, gt`Browser task finished`),
+    );
     if (!opening) return;
     onReplyToResponse(
       responseContextRecord({
@@ -343,7 +354,9 @@ function AssistantCopyButton({
   showCopyButton: boolean;
   streaming: boolean;
 }) {
+  const gt = useGT();
   const assistantCopyState = resolveAssistantMessageCopyState({
+    browserLabel: gt`Browser task finished`,
     text: message.text ?? null,
     showCopyButton,
     streaming,

@@ -2,6 +2,7 @@ import { ReadAloudSettingsSection } from "./ReadAloudSettingsSection";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import {
+  handsFreeCopy,
   cancelEnvironmentSpeechModelDownload,
   downloadEnvironmentSpeechModel,
   getEnvironmentSpeechModels,
@@ -15,6 +16,7 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
+  HANDS_FREE_DELAYS,
   AuthFilesystemReadScope,
   AuthSettingsWriteScope,
   CLOUD_SPEECH_LABELS,
@@ -1435,6 +1437,33 @@ export function VoiceSettingsPanel() {
                         {messages(SHORTCUT_MODES[mode].hint)}
                       </span>
                     </span>
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection id="voice-hands-free" title={messages(handsFreeCopy.name)}>
+        <SettingsRow
+          {...setting("hands-free-delay")}
+          title={messages(handsFreeCopy.delay)}
+          control={
+            <Select
+              value={String(settings.handsFree.silenceMs)}
+              onValueChange={(value) => {
+                const silenceMs = HANDS_FREE_DELAYS.find((delay) => String(delay) === value);
+                if (silenceMs) void updateClientSettings({ handsFree: { silenceMs } });
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={messages(handsFreeCopy.delay)}>
+                <SelectValue>{settings.handsFree.silenceMs} ms</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end">
+                {HANDS_FREE_DELAYS.map((delay) => (
+                  <SelectItem key={delay} value={String(delay)}>
+                    {delay} ms
                   </SelectItem>
                 ))}
               </SelectPopup>

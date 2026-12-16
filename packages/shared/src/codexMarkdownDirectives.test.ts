@@ -6,7 +6,7 @@ import {
   remarkCodexDirectives,
   renderCodexDirectivesForCopy,
   renderCodexInlineDirectivesAsMarkdown,
-  splitCodexArtifactTemplateMarkdown,
+  splitAssistantMarkdown,
 } from "./codexMarkdownDirectives.ts";
 import { parseMarkdownFileLink } from "./markdownLinks.ts";
 
@@ -104,7 +104,7 @@ describe("native Markdown adapters", () => {
   });
 
   it("splits artifact cards from surrounding native Markdown", () => {
-    expect(splitCodexArtifactTemplateMarkdown(`Before\n\n${ARTIFACT_TEMPLATE}\n\nAfter`)).toEqual([
+    expect(splitAssistantMarkdown(`Before\n\n${ARTIFACT_TEMPLATE}\n\nAfter`)).toEqual([
       { kind: "markdown", markdown: "Before\n\n", sourceOffset: 0 },
       {
         kind: "artifact-template",
@@ -122,6 +122,51 @@ describe("native Markdown adapters", () => {
         sourceOffset: 8 + ARTIFACT_TEMPLATE.length,
       },
     ]);
+  });
+});
+
+describe("assistant status directives", () => {
+  const directive = '::browser-complete{title="Restored DNSSEC"}';
+  it("renders and copies only whole directives outside literal examples", () => {
+    const examples = [
+      "Example: " + directive,
+      " " + directive,
+      "`" + directive + "`",
+      "``example\n" + directive + "\nend``",
+      "````md\n```\n" + directive + "\n````",
+      "~~~\n" + directive + "\n~~~",
+      '::browser-complete{title="Unfinished"',
+      '::browser-complete{title="Done" broken}',
+    ].join("\n\n");
+    const markdown = `${examples}\r\n${directive}`;
+    expect(splitAssistantMarkdown(markdown)).toEqual([
+      { kind: "markdown", sourceOffset: 0, markdown: examples + "\r\n" },
+      {
+        kind: "status",
+        sourceOffset: examples.length + 2,
+        name: "browser-complete",
+        title: "Restored DNSSEC",
+      },
+    ]);
+    expect(renderCodexDirectivesForCopy(markdown)).toBe(
+      `${examples}\r\nBrowser task finished: Restored DNSSEC`,
+    );
+  });
+
+  it("keeps the title and body of unfamiliar directives as text", () => {
+    expect(
+      renderCodexDirectivesForCopy(
+        String.raw`::code-comment{file="src/index.ts" title="Check \"id\"" body='Missing guard'}`,
+      ),
+    ).toBe('Code comment: Check "id" Missing guard');
+  });
+
+  it("leaves unfamiliar directive-like lines without text unchanged", () => {
+    const prose = 'Use this syntax:\n::alert{type="warning"}';
+    expect(splitAssistantMarkdown(prose)).toEqual([
+      { kind: "markdown", sourceOffset: 0, markdown: prose },
+    ]);
+    expect(renderCodexDirectivesForCopy(prose)).toBe(prose);
   });
 });
 

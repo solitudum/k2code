@@ -1,9 +1,11 @@
+import { deriveLatestContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import {
   AuthSourceControlWriteScope,
   EnvironmentId,
   ProjectId,
   ThreadId,
+  ThreadUsageReportError,
   type AuthSessionState,
   type ScopedThreadRef,
   type ThreadPullRequestLink,
@@ -18,6 +20,7 @@ const SCRATCH_ROOT = "/home/user/.t3/scratch";
 
 const state = vi.hoisted(() => ({
   workspaceRoot: "",
+  usage: false,
   folder: "",
   pullRequests: [] as unknown[],
   configLoaded: true,
@@ -67,6 +70,11 @@ vi.mock(import("~/components/files/projectFilesQueryState"), async (importOrigin
   };
 });
 
+vi.mock(import("../usage/threadUsageDialogState"), async (original) => ({
+  ...(await original()),
+  canViewThreadUsageAtom: () => Atom.make(state.usage),
+}));
+
 vi.mock(import("~/state/entities"), async (importOriginal) => {
   const threadShell = (ref: unknown) =>
     ref === null || !state.hasServerThread
@@ -103,7 +111,9 @@ vi.mock(import("~/state/entities"), async (importOriginal) => {
                 EnvironmentId.make("environment"),
                 {
                   scratchWorkspaceRoot: SCRATCH_ROOT,
-                  environment: { capabilities: { pullRequests: true } },
+                  environment: {
+                    capabilities: { pullRequests: true, threadUsageSummary: state.usage },
+                  },
                 },
               ],
             ]
@@ -170,6 +180,11 @@ vi.mock(import("~/state/vcs"), async (importOriginal) => {
   };
 });
 
+import { serverEnvironment } from "~/state/server";
+import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
+import { getClientSettings, __setClientSettingsForTests } from "~/hooks/useSettings";
+import { closeThreadUsageDialog, threadUsageDialogAtom } from "../usage/threadUsageDialogState";
+import { ThreadUsageDialogHost } from "../usage/ThreadUsageDialog";
 import { render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -195,6 +210,7 @@ function setup(input: {
   workingTree?: { insertions: number; deletions: number };
   draftId?: DraftId;
 }) {
+  state.usage = false;
   state.configLoaded = input.configLoaded ?? true;
   state.workspaceRoot = input.workspaceRoot;
   state.folder = input.folder;
@@ -331,7 +347,17 @@ function Panel({
         onAddProjectScript={scriptResult}
         onUpdateProjectScript={scriptResult}
         onDeleteProjectScript={scriptResult}
-        usage={{} as never}
+        usage={{
+          providerInstanceId: null,
+          model: null,
+          providers: [],
+          sources: [],
+          contextWindow: deriveLatestContextWindowSnapshot([], {
+            usedTokens: 4000,
+            maxTokens: 10000,
+            updatedAt: "2026-12-15T12:00:00Z",
+          }),
+        }}
         taskList={null}
       />
     </ChatCanvasContext>
@@ -406,4 +432,38 @@ it("names the Changes row's line counts in words for screen readers", async () =
 
   const changes = page.getByRole("button", { name: /^Changes/ });
   await expect.element(changes).toHaveAccessibleName(/84 additions, 2 deletions/);
+});
+
+it("opens thread usage from Tokens and leaves Context as a meter", async () => {
+  using fixture = setup({ workspaceRoot: "/work/repo", folder: "/work/repo" });
+  state.usage = true;
+  const previous = getClientSettings();
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => __setClientSettingsForTests(previous));
+  cleanup.defer(closeThreadUsageDialog);
+  __setClientSettingsForTests({ ...previous, threadDetailsItems: { context: true } });
+  const summary = { inputTokens: 1_100_000, outputTokens: 100_000, costUsd: 3.4 };
+  using _summary = vi
+    .spyOn(serverEnvironment, "threadUsageSummary")
+    .mockReturnValue(Atom.make(AsyncResult.success(summary)));
+  using report = vi
+    .spyOn(serverEnvironment.threadUsageReport, "run")
+    .mockReturnValue(
+      Effect.fail(
+        new ThreadUsageReportError({ threadId: threadRef.threadId, reason: "readFailed" }),
+      ),
+    );
+  await using screen = await render(
+    <AppAtomRegistryProvider>
+      <Panel fixture={fixture} />
+      <ThreadUsageDialogHost />
+    </AppAtomRegistryProvider>,
+  );
+  await screen.getByText("Context", { exact: true }).click();
+  expect(appAtomRegistry.get(threadUsageDialogAtom)).toBeNull();
+  expect(report).not.toHaveBeenCalled();
+  await screen.getByRole("button", { name: "Tokens: 1.20M, $3.40" }).click();
+  await expect.element(page.getByRole("dialog", { name: "Thread usage" })).toBeVisible();
+  expect(appAtomRegistry.get(threadUsageDialogAtom)).toEqual(threadRef);
+  await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });

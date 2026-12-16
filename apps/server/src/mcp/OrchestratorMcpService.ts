@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import {
   advertisedModel,
   CommandId,
@@ -1303,8 +1304,9 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
   switch (item.type) {
     case "notification":
       return [item.summary, item.detail].filter((part) => part !== undefined).join("\n");
-    case "user_message":
     case "assistant_message":
+      return assistantTextForExport(item.text);
+    case "user_message":
     case "reasoning":
       return item.text;
     case "proposed_plan":

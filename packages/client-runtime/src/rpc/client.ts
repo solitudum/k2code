@@ -241,6 +241,7 @@ export const requestInSession = Effect.fn("EnvironmentRpc.request", { attributes
     session: RpcSession,
     tag: TTag,
     input: EnvironmentRpcInput<TTag>,
+    beforeDispatch?: () => boolean,
   ) {
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
     yield* Effect.annotateCurrentSpan({
@@ -257,7 +258,9 @@ export const requestInSession = Effect.fn("EnvironmentRpc.request", { attributes
       environmentLabel: supervisor.target.label,
       method: tag,
     });
-    return yield* method(input).pipe(Effect.ensuring(completeObservation));
+    return yield* Effect.suspend(() =>
+      beforeDispatch && !beforeDispatch() ? Effect.interrupt : method(input),
+    ).pipe(Effect.ensuring(completeObservation));
   },
 );
 

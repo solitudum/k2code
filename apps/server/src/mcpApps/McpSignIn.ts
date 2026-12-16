@@ -337,7 +337,10 @@ const make = Effect.gen(function* () {
         providerThread,
         server: input.server,
       });
-      if (authorizationUrl === null) yield* restoreNotice(input.server);
+      if (authorizationUrl === null) {
+        yield* notices.confirmNative(input);
+        yield* restoreNotice(input.server);
+      }
       return {
         authorizationUrl,
         signedInAt: authorizationUrl === null ? DateTime.formatIso(yield* DateTime.now) : null,
@@ -423,6 +426,7 @@ const make = Effect.gen(function* () {
         server: input.server,
         callbackUrl: input.callbackUrl,
       });
+      yield* notices.confirmNative(input);
       yield* restoreNotice(input.server);
       return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
     },

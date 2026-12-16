@@ -9,6 +9,8 @@ import {
   CommandId,
   GuestMessageId,
   MessageId,
+  ProjectId,
+  ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
@@ -61,6 +63,42 @@ const layerFailingDispatch = (captured: OrchestrationV2ServerCommand[]) =>
     dispatch: layerFailingDispatchHandler(captured),
     getThreadRecords: noPendingRuntimeRequests,
   });
+
+it.effect("distinguishes a disabled provider from a lost hands-free response", () =>
+  Effect.gen(function* () {
+    const speech = {
+      type: "message.dispatch",
+      handsFree: true,
+      threadId: ThreadId.make("voice"),
+      commandId: CommandId.make("speech"),
+      messageId: MessageId.make("speech"),
+      text: "hello",
+      createdBy: "user",
+      creationSource: "web",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+    } as const;
+    const disabled = Layer.mock(ThreadManagementService.ThreadManagementService)({
+      dispatch: () =>
+        Effect.fail(
+          new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
+            instanceId: ProviderInstanceId.make("disabled"),
+            projectId: ProjectId.make("project"),
+          }),
+        ),
+    });
+    const rejected = yield* dispatchCommand(speech).pipe(Effect.provide(disabled), Effect.flip);
+    expect(rejected).toMatchObject({
+      _tag: "hands_free_attention_required",
+      reason: "provider_disabled",
+    });
+    const unknown = yield* dispatchCommand(speech).pipe(
+      Effect.provide(layerFailingDispatch([])),
+      Effect.flip,
+    );
+    expect(unknown._tag).toBe("OrchestratorDispatchError");
+  }).pipe(Effect.provide(layerIntakeTest)),
+);
 
 it.effect("claims question uploads and passes readable paths through the V2 request command", () =>
   Effect.gen(function* () {

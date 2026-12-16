@@ -8,6 +8,8 @@ export type EnvironmentThreadStatus = "empty" | "cached" | "synchronizing" | "li
 export interface EnvironmentThreadState {
   readonly data: Option.Option<OrchestrationV2ThreadProjection>;
   readonly status: EnvironmentThreadStatus;
+  /** A warm view may still display "live" while its subscription waits for replay. */
+  readonly synchronized?: boolean;
   readonly error: Option.Option<string>;
   /**
    * Errors here are thread/history-local and must not be promoted into the environment

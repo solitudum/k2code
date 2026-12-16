@@ -335,6 +335,7 @@ import {
   OrchestrationV2StopWorkflowError,
   OrchestrationV2ForceStopThreadError,
   OrchestrationV2DispatchCommandError,
+  HandsFreeAttentionRequired,
   OrchestrationV2GetShellSnapshotError,
   OrchestrationV2CommandOutputError,
   OrchestrationV2GetThreadProjectionError,
@@ -468,6 +469,7 @@ import {
 } from "./providerUsageLimits.ts";
 import {
   ThreadUsageReport,
+  ThreadUsageSummary,
   ThreadUsageReportError,
   ThreadUsageReportInput,
   UsagePricing,
@@ -764,6 +766,7 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverGetThreadUsageReport: "server.getThreadUsageReport",
+  serverGetThreadUsageSummary: "server.getThreadUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -1435,6 +1438,12 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
 const WsServerGetThreadUsageReportRpc = Rpc.make(WS_METHODS.serverGetThreadUsageReport, {
   payload: ThreadUsageReportInput,
   success: ThreadUsageReport,
+  error: Schema.Union([EnvironmentAuthorizationError, ThreadUsageReportError]),
+});
+
+const WsServerGetThreadUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetThreadUsageSummary, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: ThreadUsageSummary,
   error: Schema.Union([EnvironmentAuthorizationError, ThreadUsageReportError]),
 });
 
@@ -2488,10 +2497,20 @@ const WsSubscribeDeviceStateRpc = Rpc.make(WS_METHODS.subscribeDeviceState, {
   stream: true,
 });
 
+const WsReconcileHandsFreeRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.reconcileHandsFree, {
+  payload: OrchestrationV2RpcSchemas.reconcileHandsFree.input,
+  success: OrchestrationV2RpcSchemas.reconcileHandsFree.output,
+  error: Schema.Union([OrchestrationV2DispatchCommandError, EnvironmentAuthorizationError]),
+});
+
 const WsOrchestrationV2DispatchCommandRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.dispatchCommand, {
   payload: OrchestrationV2RpcSchemas.dispatchCommand.input,
   success: OrchestrationV2RpcSchemas.dispatchCommand.output,
-  error: Schema.Union([OrchestrationV2DispatchCommandError, EnvironmentAuthorizationError]),
+  error: Schema.Union([
+    OrchestrationV2DispatchCommandError,
+    HandsFreeAttentionRequired,
+    EnvironmentAuthorizationError,
+  ]),
 });
 
 const WsOrchestrationV2GetTurnDiffRpc = Rpc.make(ORCHESTRATION_V2_WS_METHODS.getTurnDiff, {
@@ -3137,6 +3156,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerGetThreadUsageReportRpc,
+  WsServerGetThreadUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
@@ -3340,6 +3360,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,
   WsSubscribeResourceTelemetryRpc,
+  WsReconcileHandsFreeRpc,
   WsOrchestrationV2DispatchCommandRpc,
   WsOrchestrationV2GetWorkflowScriptRpc,
   WsOrchestrationV2GetNativeChildWorkRpc,

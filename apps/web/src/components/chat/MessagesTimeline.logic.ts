@@ -764,10 +764,12 @@ function viewedImagesRows(
 }
 
 export function resolveAssistantMessageCopyState({
+  browserLabel,
   text,
   showCopyButton,
   streaming,
 }: {
+  browserLabel?: string;
   text: string | null;
   showCopyButton: boolean;
   streaming: boolean;
@@ -775,7 +777,7 @@ export function resolveAssistantMessageCopyState({
   const hasText = text !== null && text.trim().length > 0;
   const visible = showCopyButton && hasText && !streaming;
   return {
-    text: hasText ? (visible ? renderCodexDirectivesForCopy(text) : text) : null,
+    text: hasText ? (visible ? renderCodexDirectivesForCopy(text, browserLabel) : text) : null,
     visible,
   };
 }

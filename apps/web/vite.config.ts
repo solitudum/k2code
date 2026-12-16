@@ -123,6 +123,7 @@ const browserTestProject = {
       "@base-ui/react/autocomplete",
       "@effect/vitest",
       "@pierre/diffs/ssr",
+      "@t3tools/client-runtime > gt-i18n/internal",
       "effect/testing",
       "saxes",
       "@noble/ciphers/aes.js",

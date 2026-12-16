@@ -109,6 +109,8 @@ On web and desktop, press `Cmd+S` (macOS) or `Ctrl+S` (Windows/Linux) to stash t
 
 ## Read replies aloud
 
+To send spoken messages and hear replies automatically, use [hands-free mode](./voice-input.md#work-hands-free). If K2 Code can’t confirm the thread is idle and ready, hands-free mode pauses. Review any requests on screen, then select **Resume**.
+
 Choose a speech provider in **Settings → Voice → Read aloud**, then use **Read aloud**
 beside a completed assistant reply. Select it again to stop playback. Leaving the
 thread stops it; on mobile, screens opened over the thread, such as a file preview, keep it

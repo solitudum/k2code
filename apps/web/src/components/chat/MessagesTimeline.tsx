@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import { readAloudController } from "../../speech/readAloud";
 import { setReadAloudRevealer } from "../../speech/readAloudHighlight";
 import { readAloudSourceAt } from "../../speech/readAloudHighlight";
@@ -779,7 +780,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
       row.message.role === "assistant" &&
       !row.message.streaming &&
       row.message.text.trim()
-      ? row.message.text
+      ? assistantTextForExport(row.message.text, gt`Browser task finished`)
       : null;
   };
   const readFromHere =

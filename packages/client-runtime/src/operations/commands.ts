@@ -238,6 +238,7 @@ export interface LaunchThreadInput extends ThreadCommandInput {
 }
 
 export interface StartThreadTurnInput extends ThreadCommandInput {
+  readonly handsFree?: { readonly beforeDispatch: () => boolean };
   readonly manualContinuationOfRunId?: RunId;
   readonly message: {
     readonly messageId: MessageId;
@@ -429,9 +430,25 @@ const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(functio
   command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
   resend: boolean,
   maxResends?: number,
+  beforeDispatch?: () => boolean,
 ) {
   const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
-  const attempt = dispatch(command).pipe(
+  const attempt = (
+    beforeDispatch
+      ? Effect.gen(function* () {
+          const session = yield* currentSession();
+          if ((yield* session.initialConfig).environment.capabilities.handsFreeDispatch !== true) {
+            return yield* Effect.interrupt;
+          }
+          return yield* requestInSession(
+            session,
+            ORCHESTRATION_V2_WS_METHODS.dispatchCommand,
+            command,
+            beforeDispatch,
+          );
+        })
+      : dispatch(command)
+  ).pipe(
     Effect.timeoutOrElse({
       duration: MESSAGE_DISPATCH_TIMEOUT,
       orElse: () =>
@@ -955,6 +972,25 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
   input: StartThreadTurnInput,
 ) {
   const commandId = yield* allocateCommandId(input);
+  if (input.handsFree) {
+    return yield* dispatchMessage(
+      {
+        type: "message.dispatch",
+        commandId,
+        createdBy: "user",
+        creationSource: input.creationSource ?? "web",
+        threadId: input.threadId,
+        messageId: input.message.messageId,
+        text: input.message.text,
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        handsFree: true,
+      },
+      false,
+      undefined,
+      input.handsFree.beforeDispatch,
+    );
+  }
   const attachments = yield* persistAttachments(
     input.threadId,
     input.message.messageId,
