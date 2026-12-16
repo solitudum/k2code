@@ -347,12 +347,15 @@ const makeLaptop = Effect.gen(function* () {
                   // Work another environment's link started on this laptop.
                   linkOrigin: { sessionId: "session:desk", label: "K2 Code · Desk" },
                 }
-              : liveThreadShell(
-                  threadId,
-                  threadId === ThreadId.make("thread:laptop-plan")
-                    ? { runtimeMode: "full-access", interactionMode: "plan" }
-                    : { runtimeMode: "full-access" },
-                ),
+              : threadId === ThreadId.make("thread:laptop-plan")
+                ? {
+                    ...liveThreadShell(threadId, {
+                      runtimeMode: "full-access",
+                      interactionMode: "plan",
+                    }),
+                    maintenanceAction: "report" as const,
+                  }
+                : liveThreadShell(threadId, { runtimeMode: "full-access" }),
           ),
         getProjectThreadRecords: ({ threadId }) =>
           Effect.succeed({
@@ -652,7 +655,11 @@ it.effect("launches in a linked environment with the caller's modes, retry-safe"
       const [launched, relaunched] = (yield* Ref.get(seen)).launches;
       // The thread there runs with the caller's own modes here, below the
       // link's full access, and a retry asks for the same thread.
-      expect(launched).toMatchObject({ runtimeMode: "full-access", interactionMode: "plan" });
+      expect(launched).toMatchObject({
+        runtimeMode: "full-access",
+        interactionMode: "plan",
+        inheritedMaintenanceAction: "report",
+      });
       expect(relaunched?.threadId).toBe(launched?.threadId);
       expect(retried.structuredContent).toEqual(first.structuredContent);
 

@@ -580,6 +580,16 @@ export const ThreadGroup = Schema.Struct({
 export type ThreadGroup = typeof ThreadGroup.Type;
 
 export const MaintenanceAction = Schema.Literals(["report", "fix", "draft"]);
+export type MaintenanceAction = typeof MaintenanceAction.Type;
+
+export function maintenanceForThread(
+  createdBy: OrchestrationV2Actor,
+  inherited: MaintenanceAction | undefined,
+  scheduled?: MaintenanceAction,
+) {
+  const maintenanceAction = scheduled ?? (createdBy === "user" ? undefined : inherited);
+  return maintenanceAction === undefined ? {} : { maintenanceAction };
+}
 
 export const OrchestrationV2AppThread = Schema.Struct({
   maintenanceAction: Schema.optionalKey(MaintenanceAction),
@@ -3728,6 +3738,7 @@ export const OrchestrationV2Command = Schema.Union([
     team: Schema.optional(ThreadTeam),
     /** The group the new thread starts in. Ignored while Thread groups is off. */
     group: Schema.optional(ThreadGroup),
+    inheritedMaintenanceAction: Schema.optional(MaintenanceAction),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */

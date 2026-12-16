@@ -1,5 +1,6 @@
 import {
   type AgentFeedbackMode,
+  type MaintenanceAction,
   type AuthMcpClientAccess,
   type EnvironmentId,
   McpCapabilityUnavailableError,
@@ -52,7 +53,9 @@ export interface McpClientCaller {
    * Narrower modes the client asked for on this request (`T3-Mode-Limit`):
    * another environment passing on the limits of the agent it calls for.
    */
-  readonly narrowedTo?: ClientModes | undefined;
+  readonly narrowedTo?:
+    | (ClientModes & { readonly maintenanceAction?: MaintenanceAction | undefined })
+    | undefined;
   /** A linked environment's thread this request is made for (`T3-Sender-Thread`). */
   readonly senderThread?: OrchestrationV2LinkedSender | undefined;
   /** An outside client's thread links go through this hosted app, as Copy thread's do. */
@@ -60,7 +63,7 @@ export interface McpClientCaller {
 }
 
 /**
- * `T3-Mode-Limit: <runtimeMode>/<interactionMode>` lets an OAuth client cap
+ * `T3-Mode-Limit: <runtimeMode>/<interactionMode>[/<maintenanceAction>]` lets an OAuth client cap
  * a request below what it was approved with: another environment passes on
  * the limits of the agent it calls for. It can only narrow (see
  * `clientModeCeiling`), so a client gains nothing by sending a broad one.

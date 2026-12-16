@@ -45,6 +45,7 @@ import {
   type ThreadPullRequestWatch,
   type PullRequestWatchUntil,
   type OrchestrationV2AppThread,
+  maintenanceForThread,
   type OrchestrationV2ContextHandoff,
   type OrchestrationV2ContextSourcePoint,
   type OrchestrationV2ContextTransfer,
@@ -4434,9 +4435,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const thread: OrchestrationV2AppThread = {
       createdBy: command.createdBy,
       creationSource: command.creationSource,
-      ...(command.initialMessage?.maintenanceAction
-        ? { maintenanceAction: command.initialMessage.maintenanceAction }
-        : {}),
+      ...maintenanceForThread(
+        command.createdBy,
+        command.inheritedMaintenanceAction ?? sideChatParent?.maintenanceAction,
+        command.initialMessage?.scheduledTaskId
+          ? command.initialMessage.maintenanceAction
+          : undefined,
+      ),
       id: command.threadId,
       projectId: command.projectId,
       title: command.title,

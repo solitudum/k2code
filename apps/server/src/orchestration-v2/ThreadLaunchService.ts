@@ -7,6 +7,7 @@ import {
   type ChatAttachment,
   type MessageId,
   type ModelSelection,
+  type MaintenanceAction,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2DelegatedFrom,
@@ -95,7 +96,7 @@ export type ThreadLaunchWorkspaceStrategy =
 export interface ThreadLaunchInitialMessage {
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
-  readonly maintenanceAction?: import("@t3tools/contracts").MaintenanceOptions["action"];
+  readonly maintenanceAction?: MaintenanceAction;
   readonly maintenanceNotify?: import("@t3tools/contracts").MaintenanceOptions["notify"];
   readonly senderThreadId?: ThreadId;
   readonly text: string;
@@ -123,6 +124,7 @@ export interface ThreadLaunchInput {
   readonly group?: ThreadGroup;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
+  readonly inheritedMaintenanceAction?: MaintenanceAction | undefined;
   readonly importedNativeThread?: {
     readonly ref: {
       readonly driver: ProviderDriverKind;
@@ -1648,6 +1650,7 @@ const make = Effect.gen(function* () {
                 ...(input.toolOverrides === undefined
                   ? {}
                   : { toolOverrides: input.toolOverrides }),
+                inheritedMaintenanceAction: input.inheritedMaintenanceAction,
                 ...(input.group === undefined ? {} : { group: input.group }),
                 ...(input.team === undefined ? {} : { team: input.team }),
                 ...(input.importedNativeThread === undefined
