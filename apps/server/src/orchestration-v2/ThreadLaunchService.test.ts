@@ -621,28 +621,54 @@ it.effect(
     }).pipe(Effect.provide(recipeLayer(null))),
 );
 
-it.effect("a user stopping maintenance settles the task without a failure alert", () =>
+it.effect("a maintenance failure after retrying stopped preparation stays visible", () =>
   Effect.gen(function* () {
-    const service = yield* ScheduledTasks.ScheduledTaskService;
     const threads = yield* ThreadManagement.ThreadManagementService;
-    const { task } = yield* service.upsert(maintenanceDefaults(projectId, modelSelection, "docs"));
-    const { threadId } = yield* service.runNow({ id: task.id });
-    const finished = yield* service.subscribeList().pipe(
-      Stream.filter((r) => r.tasks[0]?.maintenanceRun?.pending === false),
-      Stream.runHead,
-      Effect.forkChild,
-    );
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const input = launchInput({ command: "maintenance:start", thread: "thread:maintenance" });
+    const { threadId } = input;
+    yield* threads.dispatch({
+      ...input,
+      type: "thread.create",
+      branch: null,
+      worktreePath: null,
+      initialMessage: {
+        messageId: MessageId.make("maintenance:message"),
+        scheduledTaskId: ScheduledTaskId.make("maintenance"),
+        maintenanceNotify: "always",
+        maintenanceAction: "report",
+        workspaceStrategy: worktreeStrategy,
+        text: "Check the docs.",
+        attachments: [],
+      },
+    });
+    const runId = (yield* threads.getThreadProjection(threadId)).runs[0]!.id;
     yield* threads.interruptThread({
       projectId,
-      threadId: threadId!,
-      commandId: CommandId.make("user:stop-maintenance"),
+      threadId,
+      commandId: CommandId.make("maintenance:stop"),
     });
-    const recorded = Option.getOrThrow(yield* Fiber.join(finished)).tasks[0]!;
-    const shell = yield* threads.getThreadShell(threadId!);
-    assert.equal(shell?.latestMaintenanceOutcome, "stopped");
-    assert.equal(recorded.lastRunStatus, "stopped");
-    assert.isNull(recorded.lastRunError);
-  }).pipe(Effect.provide(recipeLayer())),
+    yield* launches.retryPreparation({
+      commandId: CommandId.make("maintenance:retry"),
+      threadId,
+      runId,
+    });
+    const run = (yield* preparationSettled(threadId)).runs[0]!;
+    assert.equal(run.id, runId);
+    assert.equal(run.status, "starting");
+    const occurredAt = DateTime.add(yield* DateTime.now, { seconds: 1 });
+    yield* store.apply({
+      id: EventId.make("event:provider-failure"),
+      type: "run.updated",
+      threadId,
+      occurredAt,
+      payload: { ...run, status: "failed", completedAt: occurredAt },
+    });
+    const shell = yield* threads.getThreadShell(threadId);
+    assert.equal(shell?.latestMaintenanceOutcome, "failed");
+    assert.notEqual(shell?.latestRunQuiet, true);
+  }).pipe(Effect.provide(ProjectionStore.layer.pipe(Layer.provideMerge(recipeLayer())))),
 );
 
 it.effect("maintenance interrupts its own turn at the configured deadline", () =>

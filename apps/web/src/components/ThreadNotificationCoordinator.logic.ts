@@ -11,7 +11,6 @@ export interface ThreadNotificationObservation {
   readonly attention: string | null;
   readonly needsInput?: boolean;
   readonly maintenanceOutcome?: OrchestrationV2ThreadShell["latestMaintenanceOutcome"];
-  readonly runId?: string | null;
   /** The pending request's id, when it has one; null whenever attention is. */
   readonly requestId: string | null;
   /** The thread is idle and its latest run completed. */
@@ -40,12 +39,9 @@ export function isSnoozedForNotification(
   return effectiveSnoozed(thread, { now: new Date(completedAt).toISOString() });
 }
 
-export function createThreadNotificationGate<Key extends string>(
+export function createThreadNotificationGate<Key>(
   notify: (key: Key, kind: ThreadNotificationKind) => void,
 ) {
-  const startedAt = Date.now();
-  // An archived thread may return in a later live snapshot with no prior observation.
-  const maintenanceReports = new Set<string>();
   // The newest completion already notified, or deliberately skipped.
   const handled = new Map<Key, number>();
   // Wake completions waiting out the grace, by completion time; no timer while paused.
@@ -109,22 +105,16 @@ export function createThreadNotificationGate<Key extends string>(
       const needsInput = next.needsInput ?? next.requestId !== null;
       if (next.maintenanceOutcome && !needsInput && next.completedAt !== null) {
         const at = next.completedAt;
-        const report = JSON.stringify([key, next.runId ?? at]);
-        if (at < startedAt || maintenanceReports.has(report)) return;
-        maintenanceReports.add(report);
-        if (maintenanceReports.size > 1024)
-          maintenanceReports.delete(maintenanceReports.values().next().value!);
-        skip(key, at);
-        if ((prior || options.arrivedLive) && !silenced) {
-          if (next.maintenanceOutcome === "failed") notify(key, "input");
-          if (next.maintenanceOutcome === "completed") notify(key, "completion");
-        }
+        if (at <= (handled.get(key) ?? -Infinity)) return;
+        handled.set(key, at);
+        if ((prior || options.arrivedLive) && !silenced && next.maintenanceOutcome !== "quiet")
+          notify(key, next.maintenanceOutcome === "failed" ? "input" : "completion");
         return;
       }
       // The first sighting, archived or snoozed threads, and stopped or silent runs never notify completion.
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
-      if ((!prior && !needsInput) || options.archived) return;
+      if (options.archived || (!prior && (!options.arrivedLive || !needsInput))) return;
       if (fresh && (!options.quiet || needsInput)) {
         notify(key, "input");
         return;
@@ -145,16 +135,18 @@ export function createThreadNotificationGate<Key extends string>(
         releases.set(key, { at, timer: undefined });
       }
     },
-    /** Forgets threads that left the snapshot. */
+    /** Keep recent completion times across eviction so returning threads do not replay reports. */
     retain(keys: ReadonlySet<Key>): void {
-      for (const key of handled.keys()) if (!keys.has(key)) handled.delete(key);
+      for (const key of handled.keys()) {
+        if (handled.size <= 4096) break;
+        if (!keys.has(key)) handled.delete(key);
+      }
       for (const key of releases.keys()) if (!keys.has(key)) cancel(key);
       for (const key of attended.keys()) if (!keys.has(key)) attended.delete(key);
     },
     clear(): void {
       for (const key of releases.keys()) cancel(key);
       handled.clear();
-      maintenanceReports.clear();
       attended.clear();
     },
   };

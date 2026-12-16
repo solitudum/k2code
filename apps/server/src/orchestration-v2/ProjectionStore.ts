@@ -1,7 +1,6 @@
 import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
-  RUN_STOPPED_BY_USER_REASON,
   isIntermediateCheckpointBaseline,
   findProviderHandoffAtRewindBoundary,
   applyOrchestrationV2ThreadVisit,
@@ -2872,16 +2871,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const [record] = yield* sql<{
         outcome: OrchestrationV2Run["maintenanceOutcome"] | null;
         deadline: string | null;
-        stopped: number;
       }>`
         SELECT (SELECT json_extract(payload_json,'$.maintenanceOutcome')
           FROM orchestration_v2_projection_runs WHERE run_id=${run.id} AND status=${run.status}) AS outcome,
-          (SELECT deadline FROM maintenance_deadlines WHERE message_id=${run.maintenanceMessageId ?? run.userMessageId}) AS deadline,
-          EXISTS (SELECT 1 FROM orchestration_v2_projection_turn_items
-            WHERE thread_id=${run.threadId} AND run_id=${run.id} AND type='run_interrupt_request'
-              AND status <> 'cancelled' AND json_extract(payload_json, '$.message')=${RUN_STOPPED_BY_USER_REASON}) AS stopped`;
+          (SELECT deadline FROM maintenance_deadlines WHERE message_id=${run.maintenanceMessageId ?? run.userMessageId}) AS deadline`;
       if (record?.outcome) return record.outcome;
-      if (record?.stopped) return "stopped" as const;
       // A restart or model switch can still resume these turns. Only the scheduler knows when recovery ended.
       if ((run.status === "failed" || run.status === "cancelled") && run.rootNodeId !== null)
         return run.maintenanceOutcome;

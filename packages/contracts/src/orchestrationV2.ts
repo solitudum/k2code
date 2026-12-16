@@ -931,9 +931,7 @@ export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
 export const OrchestrationV2Run = Schema.Struct({
   maintenanceMessageId: Schema.optionalKey(MessageId),
-  maintenanceOutcome: Schema.optionalKey(
-    Schema.Literals(["quiet", "completed", "failed", "stopped"]),
-  ),
+  maintenanceOutcome: Schema.optionalKey(Schema.Literals(["quiet", "completed", "failed"])),
   maintenanceNotify: Schema.optionalKey(Schema.Literals(["always", "findings", "never"])),
   id: RunId,
   threadId: ThreadId,

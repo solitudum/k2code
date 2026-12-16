@@ -141,11 +141,7 @@ export function projectThreadAwarenessV2(
   if (phase === null) {
     return null;
   }
-  if (
-    (thread.latestRunQuiet || thread.latestMaintenanceOutcome === "stopped") &&
-    (phase === "completed" || phase === "failed")
-  )
-    return null;
+  if (thread.latestRunQuiet && (phase === "completed" || phase === "failed")) return null;
   if (phase === "completed" && thread.latestRunStopRequested === true) return null;
   // Like a local subagent's, a linked environment's task outcome reaches the user through its parent.
   if (thread.delegatedFrom != null && (phase === "completed" || phase === "failed")) {

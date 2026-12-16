@@ -388,7 +388,6 @@ const RUN_STATUS_LABELS: Record<ScheduledTask["lastRunStatus"], string | Msg> = 
   never: msg("Never run"),
   running: msg({ context: "scheduled task run status" })`Running`,
   succeeded: msg("Succeeded"),
-  stopped: msg("Stopped"),
   failed: msg({ context: "scheduled task run status" })`Failed`,
 };
 

@@ -1267,11 +1267,6 @@ export const layer = Layer.effect(
           delay = Math.min(delay * 2, 30_000);
         }
       }
-      if (deadline && run?.maintenanceOutcome === "stopped") {
-        yield* sql`UPDATE scheduled_tasks SET last_run_status='stopped', last_run_error=NULL
-          WHERE task_id=${taskId} AND pending_outcome_message_id=${messageId}`;
-        return yield* finished;
-      }
       if (
         deadline &&
         run?.maintenanceNotify &&
