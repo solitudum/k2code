@@ -10,7 +10,7 @@ import {
   WorkLogPressable,
 } from "./work-log-layout";
 import { QuestionAnswerHistory } from "./QuestionAnswerHistory";
-import { McpSignInSheet, type McpSignInTarget } from "./McpSignInSheet";
+import { McpSignInSheet } from "./McpSignInSheet";
 import { ThreadCommandOutput, useCommandOutputStreaming } from "./thread-command-output";
 import {
   getQuestionAnswerPreview,
@@ -57,7 +57,6 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import * as DateTime from "effect/DateTime";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
 import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
@@ -98,6 +97,7 @@ import {
   type ThreadWorkGroupScrollPosition,
 } from "./thread-feed-scroll-position";
 import {
+  mcpSignInTarget,
   resolveWorkEntryToolPresentation,
   toolGroupAction,
   type ToolGroupSummaryKind,
@@ -949,8 +949,6 @@ function HighlightedCodeText({
   );
 }
 
-// Rows that aren't sign-in notices read this, so every row reads an atom.
-const NOT_SIGNED_IN = Atom.make(false);
 const NO_TARGET_ENVIRONMENT = Atom.make(null);
 
 function ThreadReadWorkLogLink(props: {
@@ -1047,15 +1045,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
     threadEnvironment.mcpSignInStart.permissionAtom(props.environmentId),
   );
   const [mcpSignInOpen, setMcpSignInOpen] = useState(false);
-  const signInNotice = row.projectedItem.item;
-  const mcpSignedIn = useAtomValue(
-    signInNotice.type === "system_notice" && signInNotice.mcpSignIn !== undefined
-      ? threadEnvironment.mcpSignedInAtom(props.environmentId, {
-          threadId: signInNotice.threadId,
-          server: signInNotice.mcpSignIn.server,
-          noticeAt: DateTime.toEpochMillis(signInNotice.updatedAt),
-        })
-      : NOT_SIGNED_IN,
+  const canDismissMcp = useAtomValue(
+    threadEnvironment.mcpSignInDismiss.permissionAtom(props.environmentId),
   );
   const streamsOutput =
     useCommandOutputStreaming(props.environmentId) &&
@@ -1167,19 +1158,8 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
       ? notificationChildThreadId(row.projectedItem.item.source)
       : undefined;
   const notice = row.projectedItem.item;
-  const mcpSignInTarget: McpSignInTarget | null =
-    canSignInToMcp &&
-    notice.type === "system_notice" &&
-    notice.mcpSignIn !== undefined &&
-    notice.providerThreadId !== null
-      ? {
-          threadId: notice.threadId,
-          providerThreadId: notice.providerThreadId,
-          server: notice.mcpSignIn.server,
-        }
-      : null;
-  // Signed in, the notice is an ordinary row again.
-  const opensMcpSignIn = mcpSignInTarget !== null && !mcpSignedIn;
+  const signInTarget = mcpSignInTarget(notice, canSignInToMcp, canDismissMcp);
+  const opensMcpSignIn = signInTarget !== null;
   // A sign-in notice opens its sheet instead; a nested button would be out of VoiceOver's reach.
   const canExpand = row.canExpand && notifiedSubagentThreadId === undefined && !opensMcpSignIn;
   const reasoning = row.projectedItem.item.type === "reasoning" ? row.projectedItem.item : null;
@@ -1310,11 +1290,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               : undefined
         }
         accessibilityLabel={
-          failed
-            ? gt`${{ preview: accessiblePreview }}, tool call failed`
-            : mcpSignInTarget !== null && mcpSignedIn
-              ? gt`${{ preview: accessiblePreview }}, signed in`
-              : accessiblePreview
+          failed ? gt`${{ preview: accessiblePreview }}, tool call failed` : accessiblePreview
         }
         accessibilityHint={
           notifiedSubagentThreadId !== undefined
@@ -1409,14 +1385,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             <Text className="pr-1 font-t3-medium text-3xs text-adaptive-emerald-600-400">
               <T>Copied</T>
             </Text>
-          ) : mcpSignInTarget !== null ? (
-            <Text
-              className={cn(
-                "pr-1 font-t3-medium text-sm",
-                mcpSignedIn ? "text-adaptive-emerald-600-400" : "text-primary",
-              )}
-            >
-              {mcpSignedIn ? <T>Signed in</T> : <T>Sign in</T>}
+          ) : signInTarget ? (
+            <Text className="pr-1 font-t3-medium text-sm text-primary">
+              {signInTarget.signIn ? <T>Sign in</T> : <T>Dismiss</T>}
             </Text>
           ) : null}
           {failed && toolIcon !== undefined ? (
@@ -1445,10 +1416,10 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           </View>
         </View>
       </WorkLogPressable>
-      {mcpSignInOpen && mcpSignInTarget !== null ? (
+      {mcpSignInOpen && signInTarget !== null ? (
         <McpSignInSheet
           environmentId={props.environmentId}
-          target={mcpSignInTarget}
+          target={signInTarget}
           onClose={() => setMcpSignInOpen(false)}
         />
       ) : null}

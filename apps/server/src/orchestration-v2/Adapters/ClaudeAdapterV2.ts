@@ -10090,12 +10090,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             if (status.status === "connected") announcedMcpSignIns.delete(key);
             // Every claude.ai connector the user never connected reports this too.
             if (status.scope === "claudeai") continue;
-            const needsSignIn =
-              status.status === "needs-auth" ||
-              (status.status === "failed" &&
-                (yield* gatewaySignInRequired(context.input.threadId, status.name)));
-            if (!needsSignIn) continue;
-            if (announcedMcpSignIns.has(key)) continue;
+            if (status.status !== "needs-auth" || announcedMcpSignIns.has(key)) continue;
+            if (yield* gatewaySignInRequired(context.input.threadId, status.name)) continue;
             if (yield* ServerSettings.mcpSignInNoticeDismissed(serverSettings, status.name))
               continue;
             announcedMcpSignIns.add(key);

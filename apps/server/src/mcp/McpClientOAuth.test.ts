@@ -4,10 +4,9 @@ import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import type { ResolvedMcpServer } from "@t3tools/contracts";
+import { type ResolvedMcpServer, TurnItemId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -162,20 +161,25 @@ it.effect("signs a server in, hands sessions its token and refreshes it before i
     };
     assert.strictEqual(yield* oauth.status(server), "signedOut");
 
-    const { authorizationUrl } = yield* oauth.start(server);
+    const notice = TurnItemId.make("setup");
+    const { authorizationUrl } = yield* oauth.start(server, notice);
     const approved = new URL(authorizationUrl);
     assert.strictEqual(approved.searchParams.get("client_id"), "registered");
     const callback = new URL(approved.searchParams.get("redirect_uri")!);
     callback.searchParams.set("code", "c");
     callback.searchParams.set("state", approved.searchParams.get("state")!);
     // A pasted address from another sign-in, or another page with this state, is refused.
-    const stale = yield* Effect.flip(oauth.complete(server, `${callback.origin}/?code=c&state=x`));
+    const stale = yield* Effect.flip(
+      oauth.complete(server, `${callback.origin}/?code=c&state=x`, notice),
+    );
     assert.include(stale.detail, "isn't from this sign-in");
     const elsewhere = new URL(callback);
     elsewhere.pathname = "/elsewhere";
-    const misrouted = yield* Effect.flip(oauth.complete(server, elsewhere.toString()));
+    const misrouted = yield* Effect.flip(oauth.complete(server, elsewhere.toString(), notice));
     assert.include(misrouted.detail, "isn't from this sign-in");
-    yield* oauth.complete(server, callback.toString());
+    yield* Effect.flip(oauth.complete(server, callback.toString(), TurnItemId.make("other")));
+    yield* Effect.flip(oauth.complete(server, callback.toString()));
+    yield* oauth.complete(server, callback.toString(), notice);
     assert.strictEqual(yield* oauth.status(server), "signedIn");
 
     // The first token is inside the refresh margin, so reading it refreshes it once.
@@ -372,14 +376,9 @@ it.effect("keeps a grant through a token-endpoint outage, and forgets one the is
     assert.isUndefined(yield* oauth.accessToken(server, "first"));
     assert.isTrue(yield* oauth.holdsToken(server));
 
-    const notice = { ...server, issuedAfter: 1 };
-    assert.strictEqual(yield* oauth.withGrantSnapshot([notice], Effect.succeed), 0);
-
     // Back up, and answering without `expires_in`: the new token carries no old expiry.
-    yield* TestClock.setTime(2);
     mock.refresh = { status: 200, body: { access_token: "third" } };
     assert.strictEqual(yield* oauth.accessToken(server, "first"), "third");
-    assert.strictEqual(yield* oauth.withGrantSnapshot([notice], Effect.succeed), Infinity);
     assert.strictEqual(yield* oauth.accessToken(server), "third");
 
     // A refused client is a settings problem: the grant stays for when it's fixed.
@@ -403,15 +402,7 @@ it.effect("keeps one grant per server address, even when two share a name", () =
       transport: { type: "http", url, headers: [] },
     });
     const oauth = yield* signedIn(named(first.url));
-    assert.strictEqual(
-      yield* oauth.withGrantSnapshot([named(first.url), named(second.url)], Effect.succeed),
-      0,
-    );
     yield* signedIn(named(second.url));
-    assert.isAbove(
-      yield* oauth.withGrantSnapshot([named(first.url), named(second.url)], Effect.succeed),
-      0,
-    );
     assert.isTrue(yield* oauth.holdsToken(named(first.url)));
     assert.isTrue(yield* oauth.holdsToken(named(second.url)));
   }).pipe(Effect.scoped, Effect.provide(layer)),

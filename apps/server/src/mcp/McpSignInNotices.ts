@@ -1,30 +1,31 @@
-import { CommandId, type ProviderMcpSignInStartInput, type ThreadId } from "@t3tools/contracts";
+import {
+  type ProviderMcpSignInDismissInput,
+  ProviderMcpSignInError,
+  type ProviderMcpSignInStartInput,
+  type ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Predicate from "effect/Predicate";
 
-import * as ServerSettings from "../serverSettings.ts";
 import * as EventSink from "../orchestration-v2/EventSink.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 
 export class McpSignInNotices extends Context.Service<
   McpSignInNotices,
   {
-    /**
-     * Shows the thread a Sign in notice for a server T3 holds no usable grant for. The agent's
-     * own client never sees the upstream, so only T3 can ask; once per run, and never for a
-     * server whose notice the user turned off. `requested` marks the sign-in that finishes a
-     * server an agent just added for the user, which always shows.
-     */
     readonly announce: (
       threadId: ThreadId,
       server: string,
       requested?: boolean,
-    ) => Effect.Effect<void>;
-    readonly confirmNative: (input: ProviderMcpSignInStartInput) => Effect.Effect<void>;
+    ) => Effect.Effect<void, ProviderMcpSignInError>;
+    readonly resolve: (
+      input: ProviderMcpSignInStartInput | ProviderMcpSignInDismissInput,
+      resolution: "signed-in" | "dismissed",
+    ) => Effect.Effect<void, ProviderMcpSignInError>;
   }
 >()("t3/mcp/McpSignInNotices") {}
 
@@ -32,43 +33,34 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const eventSink = yield* EventSink.EventSinkV2;
   const ids = yield* IdAllocator.IdAllocatorV2;
-  const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const announce = Effect.fn("McpSignInNotices.announce")(
     function* (threadId: ThreadId, server: string, requested?: boolean) {
-      if (!requested && (yield* ServerSettings.mcpSignInNoticeDismissed(settings, server))) return;
-      const records = yield* projections.getThreadRecords(threadId, ["runs"]);
-      const run = records.runs.findLast(
-        (candidate) =>
-          (candidate.status === "running" || candidate.status === "waiting") &&
-          candidate.providerThreadId !== null,
-      );
-      if (run === undefined) return;
+      // Handshakes can fail before a turn starts or while the session is idle.
+      const { thread, runs } = yield* projections.getThreadRecords(threadId, ["runs"], {
+        runStatuses: ["starting", "running", "waiting"],
+      });
+      const run = runs.at(-1);
       const now = yield* DateTime.now;
-      const kind = requested ? "requested-sign-in" : "sign-in";
-      const commandId = CommandId.make(`command:mcp-gateway:${kind}:${run.id}:${server}`);
+      const id = yield* ids.allocate.event({ threadId });
       yield* eventSink.write({
         events: [
           {
-            id: yield* ids.allocate.event({ threadId, commandId }),
+            id,
             type: "turn-item.updated",
             threadId,
-            runId: run.id,
-            ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-            providerInstanceId: run.providerInstanceId,
+            ...(run ? { runId: run.id } : {}),
+            ...(run?.rootNodeId ? { nodeId: run.rootNodeId } : {}),
+            providerInstanceId: run?.providerInstanceId ?? thread.providerInstanceId,
             occurredAt: now,
             payload: {
-              id: ids.derive.runSignalTurnItem({
-                runId: run.id,
-                signal: `mcp-gateway-${kind}:${server}`,
-              }),
+              id: TurnItemId.make(`mcp-sign-in:${id}`),
               threadId,
-              runId: run.id,
-              nodeId: run.rootNodeId,
-              providerThreadId: run.providerThreadId,
+              runId: run?.id ?? null,
+              nodeId: run?.rootNodeId ?? null,
+              providerThreadId: run?.providerThreadId ?? thread.activeProviderThreadId,
               providerTurnId: null,
               nativeItemRef: null,
               parentItemId: null,
-              // EventSink allocates the real position.
               ordinal: 0,
               status: "completed",
               title: requested ? `Sign in to ${server}` : `MCP server ${server} needs a sign-in`,
@@ -79,69 +71,76 @@ const make = Effect.gen(function* () {
               message: requested
                 ? `Sign in to ${server} to finish setting it up.`
                 : `Sign in to ${server} in K2 Code for the agent to use it.`,
-              mcpSignIn: requested ? { server, requested: true } : { server },
+              mcpSignIn: requested ? { server, requested: true } : { server, gateway: true },
             },
           },
         ],
       });
     },
-    (effect, threadId: ThreadId, server: string, _requested?: boolean) =>
+    (effect, _threadId, server) =>
       effect.pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("mcp-gateway.sign-in-notice-failed", {
-            threadId,
-            server,
-            cause: Predicate.hasProperty(cause, "_tag") ? cause._tag : "unknown",
-          }),
+        Effect.mapError(
+          () =>
+            new ProviderMcpSignInError({
+              server,
+              detail: `Couldn't record the sign-in request for ${server}.`,
+            }),
         ),
       ),
   );
-  // Provider-owned grants aren't in the gateway store. Clear only the notices this session
-  // actually answered, leaving a concurrent replacement and other providers' prompts intact.
-  const confirmNative = Effect.fn("McpSignInNotices.confirmNative")(
-    function* ({ threadId, providerThreadId, server }: ProviderMcpSignInStartInput) {
+
+  const resolve = Effect.fn("McpSignInNotices.resolve")(
+    function* (
+      input: ProviderMcpSignInStartInput | ProviderMcpSignInDismissInput,
+      resolution: "signed-in" | "dismissed",
+    ) {
+      const { threadId, noticeId, server } = input;
+      if (noticeId === undefined) return;
+      const item = yield* projections.getTurnItem({ threadId, itemId: noticeId });
+      if (
+        item?.type !== "system_notice" ||
+        item.mcpSignIn?.server !== server ||
+        ("providerThreadId" in input && item.providerThreadId !== input.providerThreadId)
+      )
+        return;
+
       const now = yield* DateTime.now;
-      const { turnItems } = yield* projections.getThreadRecords(threadId, ["turnItems"], {
-        turnItemTypes: ["system_notice"],
-      });
-      for (const item of turnItems) {
-        if (
-          item.type !== "system_notice" ||
-          item.mcpSignIn?.server !== server ||
-          item.providerThreadId !== providerThreadId ||
-          DateTime.isGreaterThan(item.updatedAt, now)
-        )
-          continue;
-        const { mcpSignIn: _resolved, ...notice } = item;
-        const message = `Signed in to ${server}.`;
-        yield* eventSink.writeIfTurnItemUnchanged({
-          expected: item,
-          events: [
-            {
-              id: yield* ids.allocate.event({
-                threadId,
-                commandId: CommandId.make(`signed-in:${item.id}`),
-              }),
-              type: "turn-item.updated",
-              threadId,
-              occurredAt: now,
-              payload: {
-                ...notice,
-                level: "info",
-                title: message,
-                message,
-                updatedAt: now,
-                status: "completed",
-                completedAt: now,
-              },
+      const { mcpSignIn: _resolved, ...notice } = item;
+      const message =
+        resolution === "signed-in" ? `Signed in to ${server}.` : `Dismissed sign-in to ${server}.`;
+      yield* eventSink.writeIfTurnItemUnchanged({
+        expected: item,
+        events: [
+          {
+            id: yield* ids.allocate.event({ threadId }),
+            type: "turn-item.updated",
+            threadId,
+            occurredAt: now,
+            payload: {
+              ...notice,
+              level: "info",
+              title: message,
+              message,
+              updatedAt: now,
+              status: "completed",
+              completedAt: now,
             },
-          ],
-        });
-      }
+          },
+        ],
+      });
     },
-    (effect) => effect.pipe(Effect.ignore({ log: true })),
+    (effect, { server }) =>
+      effect.pipe(
+        Effect.mapError(
+          () =>
+            new ProviderMcpSignInError({
+              server,
+              detail: `Couldn't update the sign-in request for ${server}.`,
+            }),
+        ),
+      ),
   );
-  return McpSignInNotices.of({ announce, confirmNative });
+  return McpSignInNotices.of({ announce, resolve });
 });
 
 export const layer = Layer.effect(McpSignInNotices, make);

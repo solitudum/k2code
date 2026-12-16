@@ -37,7 +37,7 @@ Hands-free mode skips dictionary replacements. If a transcript starts with `/`, 
 
 K2 Code checks the thread before accepting a spoken message. Hands-free mode pauses if K2 Code can’t confirm that the thread is idle and nothing needs your attention. This can happen when work is running or queued, a request or sign-in is pending in this thread or a child thread, or a child thread is on another server. Spoken messages won’t steer a running task or wait in the queue.
 
-Check the screen for the reason. Handle approvals, questions, and sign-ins there. If the queue is on hold, resume or clear it on screen. Then select **Resume**. For a remote child thread, send messages on screen instead. Moving the thread to another environment ends hands-free mode.
+Check the screen for the reason. Handle approvals and questions there. For each sign-in request, sign in from the notice or select **Dismiss** if you no longer need it. Signing in from Settings leaves the thread’s request open. If the queue is on hold, resume or clear it on screen. Then select **Resume**. For a remote child thread, send messages on screen instead. Moving the thread to another environment ends hands-free mode.
 
 If a send goes unconfirmed, K2 Code checks with the server. If the screen still says delivery is uncertain, select **Resume** to check again. This checks the original message without resending it. If the connection drops, hands-free mode can stop before K2 Code confirms delivery. After reconnecting, check the thread before repeating your message.
 

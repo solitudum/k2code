@@ -69,7 +69,7 @@ export interface McpProviderSessionConfig {
   readonly tools?: McpProviderSessionTools;
   /**
    * Labs MCP gateway: whether T3 must sign this routed server in again before it can serve it.
-   * Its failed startup then gets a Sign in card, which a plain gateway refusal never shows.
+   * The gateway has already posted the notice, so adapters must not duplicate it.
    */
   readonly gatewaySignInRequired?: (server: string) => Effect.Effect<boolean>;
 }

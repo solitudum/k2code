@@ -12,18 +12,12 @@ import {
   RunId,
   RuntimeRequestId,
   NodeId,
-  ProjectId,
-  ThreadToolOverrides,
+  type ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
-import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
-import * as McpGateway from "../mcp/McpGateway.ts";
-import { gatewayCandidate } from "../mcp/mcpGatewayPolicy.ts";
-import * as ServerSettings from "../serverSettings.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -810,8 +804,13 @@ const layerBase: Layer.Layer<
         return { receipt: existing.value, storedEvents };
       });
 
-    // Deleted forks can still have live descendants. Filter only after walking the full lineage.
-    const handsFreeSubtree = (threadId: ThreadId) => sql`
+    // Provider events and child threads can commit independently of the parent's dispatch lock.
+    const checkHandsFree = Effect.fn("orchestrationV2.EventSink.checkHandsFree")(function* ({
+      threadId,
+      events,
+    }: Parameters<EventSinkV2Shape["commitCommand"]>[0]) {
+      // Deleted forks can still have live descendants. Filter only after walking the full lineage.
+      const [check] = yield* sql<{ reason: HandsFreeAttentionRequired["reason"] | "ready" }>`
         WITH RECURSIVE family AS MATERIALIZED (
           SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') AS parent_id
           FROM orchestration_v2_projection_threads
@@ -827,109 +826,7 @@ const layerBase: Layer.Layer<
           SELECT id FROM subtree JOIN orchestration_v2_projection_threads ON thread_id = id
           WHERE deleted_at IS NULL
         )
-      `;
-
-    const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
-    const oauth = yield* Effect.serviceOption(McpClientOAuth.McpClientOAuth);
-    const gateway = yield* Effect.serviceOption(McpGateway.McpGateway);
-    const decodeDescendants = Schema.decodeUnknownEffect(
-      Schema.fromJsonString(Schema.Array(ThreadId)),
-    );
-    const encodeSignIns = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
-    const decodeSignIn = Schema.decodeUnknownOption(
-      Schema.fromJsonString(
-        Schema.Struct({
-          projectId: Schema.NullOr(ProjectId),
-          toolOverrides: Schema.NullOr(ThreadToolOverrides),
-          server: Schema.String,
-          noticeAt: Schema.DateTimeUtcFromString,
-          requested: Schema.NullOr(Schema.Literal(1)),
-        }),
-      ),
-    );
-    // A name can refer to different servers in two projects. Match the effective configuration
-    // again in the transaction, so a new notice or a changed override has no prior clearance.
-    const signIns = sql<{ key: string }>`
-      SELECT json_object(
-        'noticeAt', MAX(item.updated_at),
-        'projectId', t.project_id,
-        'toolOverrides', json_extract(t.payload_json, '$.toolOverrides'),
-        'server', json_extract(item.payload_json, '$.mcpSignIn.server'),
-        'requested', json_extract(item.payload_json, '$.mcpSignIn.requested')
-      ) AS key
-      FROM descendants
-      JOIN orchestration_v2_projection_threads t ON t.thread_id = descendants.id
-      JOIN orchestration_v2_projection_turn_items item ON item.thread_id = descendants.id
-      WHERE item.type = 'system_notice' AND json_type(item.payload_json, '$.mcpSignIn') IS NOT NULL
-      GROUP BY t.thread_id, json_extract(item.payload_json, '$.mcpSignIn.server'),
-        json_extract(item.payload_json, '$.mcpSignIn.requested')
-    `;
-    type GrantSnapshot = {
-      readonly keys: ReadonlyArray<string>;
-      readonly routes: ReadonlySet<McpGateway.McpGatewayUpstream>;
-      readonly validUntil: number;
-    };
-    const withHandsFreeSignIns = Effect.fn("orchestrationV2.EventSink.withHandsFreeSignIns")(
-      function* <A, E>(
-        threadId: ThreadId,
-        commit: (snapshot?: GrantSnapshot) => Effect.Effect<A, E>,
-      ) {
-        if (Option.isNone(settings)) return yield* commit();
-        const rows = yield* sql<{ id: ThreadId | null; key: string | null }>`
-          ${handsFreeSubtree(threadId)}
-          SELECT id, NULL AS key FROM descendants
-          UNION ALL SELECT NULL, key FROM (${signIns})
-        `;
-        const keys = rows.flatMap(({ key }) => (key === null ? [] : [key]));
-        const routed = Option.isSome(gateway)
-          ? yield* gateway.value.routedServers(rows.flatMap(({ id }) => (id === null ? [] : [id])))
-          : [];
-        if (!routed || (keys.length === 0 && routed.length === 0)) return yield* commit();
-        const routes = new Set(routed);
-        return yield* settings.value
-          .withSettingsSnapshot((current) => {
-            const servers: McpClientOAuth.GrantRequirement[] = [...routes];
-            for (const key of keys) {
-              const notice = decodeSignIn(key);
-              if (Option.isNone(notice)) return commit();
-              const { server, projectId, toolOverrides, requested, noticeAt } = notice.value;
-              if (!requested && current.dismissedMcpSignIns.includes(server)) continue;
-              const candidate = gatewayCandidate(
-                current,
-                { projectId, toolOverrides: toolOverrides ?? undefined },
-                server,
-              );
-              if (!candidate) return commit();
-              servers.push({ ...candidate, issuedAfter: DateTime.toEpochMillis(noticeAt) });
-            }
-            if (servers.length === 0) return commit({ keys, routes, validUntil: Infinity });
-            if (Option.isNone(oauth)) return commit();
-            return oauth.value.withGrantSnapshot(servers, (validUntil) =>
-              commit({ keys, routes, validUntil }),
-            );
-          })
-          .pipe(
-            Effect.catchTags({
-              ServerSettingsError: () =>
-                Effect.fail(new HandsFreeAttentionRequired({ threadId, reason: "request" })),
-            }),
-          );
-      },
-    );
-
-    // Provider events and child threads can commit independently of the parent's dispatch lock.
-    const checkHandsFree = Effect.fn("orchestrationV2.EventSink.checkHandsFree")(function* (
-      { threadId, events }: Parameters<EventSinkV2Shape["commitCommand"]>[0],
-      grants: GrantSnapshot | undefined,
-    ) {
-      const valid =
-        grants && grants.validUntil > (yield* Clock.currentTimeMillis) ? grants : undefined;
-      const [check] = yield* sql<{
-        ids: string;
-        reason: HandsFreeAttentionRequired["reason"] | "ready";
-      }>`
-        ${handsFreeSubtree(threadId)}
-        SELECT (SELECT json_group_array(id) FROM descendants) AS ids, CASE
+        SELECT CASE
           WHEN NOT EXISTS (
             SELECT 1 FROM orchestration_v2_projection_threads
             WHERE thread_id = ${threadId} AND deleted_at IS NULL AND archived_at IS NULL
@@ -953,9 +850,6 @@ const layerBase: Layer.Layer<
             WHERE thread_id = ${threadId} AND status NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back')
           ) THEN 'busy'
           WHEN EXISTS (
-            ${signIns} EXCEPT SELECT value FROM json_each(${yield* encodeSignIns(valid?.keys ?? [])})
-          ) THEN 'request'
-          WHEN EXISTS (
             SELECT 1 FROM descendants
             WHERE EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests
@@ -970,8 +864,8 @@ const layerBase: Layer.Layer<
                 WHEN 'link_request' THEN json_extract(payload_json, '$.linkStatus') = 'pending'
                 WHEN 'handoff_request' THEN json_extract(payload_json, '$.handoffStatus') = 'pending'
                 WHEN 'feedback_request' THEN json_extract(payload_json, '$.feedbackStatus') = 'pending'
-                WHEN 'system_notice' THEN status IN ('pending', 'waiting', 'running') AND
-                  (json_extract(payload_json, '$.level') IS NOT 'info' OR json_type(payload_json, '$.mcpSignIn') IS NOT NULL)
+                WHEN 'system_notice' THEN json_type(payload_json, '$.mcpSignIn') IS NOT NULL OR
+                  (status IN ('pending', 'waiting', 'running') AND json_extract(payload_json, '$.level') IS NOT 'info')
                 ELSE status IN ('pending', 'waiting', 'running')
               END
             ) OR EXISTS (
@@ -999,14 +893,6 @@ const layerBase: Layer.Layer<
           reason: check?.reason ?? "request",
         });
       }
-      if (Option.isSome(gateway)) {
-        // A handshake can fail before the adapter posts a notice. A replaced route has a
-        // different upstream object, so it cannot reuse the old route's clearance.
-        const routed = yield* gateway.value.routedServers(yield* decodeDescendants(check.ids));
-        if (!routed || routed.some((server) => !valid?.routes.has(server))) {
-          return yield* new HandsFreeAttentionRequired({ threadId, reason: "request" });
-        }
-      }
       if (
         !events.some(
           (event) =>
@@ -1021,7 +907,6 @@ const layerBase: Layer.Layer<
 
     const commitCommandEffect = Effect.fn("orchestrationV2.EventSink.commitCommand")(function* (
       input: Parameters<EventSinkV2Shape["commitCommand"]>[0],
-      grants?: GrantSnapshot,
     ) {
       const result = yield* commitThenPublish(
         [input.threadId, ...projectedThreadIds(input.events)],
@@ -1040,7 +925,7 @@ const layerBase: Layer.Layer<
             return { ...existing, committed: false as const, cancelledEffectIds: [] };
           }
 
-          if (input.handsFree) yield* checkHandsFree(input, grants);
+          if (input.handsFree) yield* checkHandsFree(input);
 
           // Planning does not lock the source. Once deletion commits, maintenance
           // can remove its checkpoints, so a new fork must not revive that history.
@@ -1513,10 +1398,7 @@ const layerBase: Layer.Layer<
           ),
         ),
       commitCommand: (input) =>
-        (input.handsFree
-          ? withHandsFreeSignIns(input.threadId, (grants) => commitCommandEffect(input, grants))
-          : commitCommandEffect(input)
-        ).pipe(
+        commitCommandEffect(input).pipe(
           Effect.mapError(
             (cause) =>
               new EventSinkWriteError({

@@ -2,7 +2,7 @@ import * as NodeSqlite from "node:sqlite";
 
 import { assert, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { HandsFreeController } from "../../../../packages/client-runtime/src/voice-input/handsFree.ts";
 import { handsFreeThread } from "../../../../packages/client-runtime/src/voice-input/handsFreeThread.ts";
 import { scopeThreadShell } from "../../../../packages/client-runtime/src/state/models.ts";
@@ -42,6 +42,9 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpGateway from "../mcp/McpGateway.ts";
 import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as ThreadManagementService from "./ThreadManagementService.ts";
+import * as McpSignIn from "../mcpApps/McpSignIn.ts";
 import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -3206,121 +3209,118 @@ it.effect("hands-free never queues behind an active run or promotes a queued mes
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("hands-free rechecks live MCP routes before a sign-in notice arrives", () => {
-  const upstream = {
-    name: "example",
-    transport: { type: "http", url: "https://example.test/mcp", headers: [] },
-  } as const;
-  let required = false;
-  let validUntil = 0;
-  let failHandshake = false;
-  const gateway = Layer.mock(McpGateway.McpGateway)({
-    routedServers: (ids) =>
-      Effect.succeed(ids.length === 0 ? [] : required ? undefined : [upstream]),
-  });
-  const oauth = Layer.mock(McpClientOAuth.McpClientOAuth)({
-    withGrantSnapshot: (servers, use) => {
-      assert.deepEqual(servers, [upstream]);
-      required = failHandshake;
-      return use(validUntil);
-    },
-  });
-  return Effect.gen(function* () {
-    const { refuse, speech, orchestrator } = yield* voiceThread();
-    yield* refuse("request");
-    validUntil = Infinity;
-    failHandshake = true;
-    yield* refuse("request");
-    required = false;
-    failHandshake = false;
-    yield* orchestrator.dispatch(speech);
-  }).pipe(
-    Effect.provide(
-      layerTest.pipe(
-        Layer.provide(gateway),
-        Layer.provide(oauth),
-        Layer.provide(ServerSettings.ServerSettingsService.layerTest({})),
-      ),
-    ),
-  );
-});
-
-it.effect("hands-free blocks a completed setup notice until its gateway grant is confirmed", () => {
-  let validUntil = 0;
-  const gateway = Layer.mock(McpClientOAuth.McpClientOAuth)({
-    withGrantSnapshot: (servers, use) => {
-      assert.deepEqual(
-        servers.map((server) => server.name),
-        ["example"],
-      );
-      return use(validUntil);
-    },
-  });
-  return Effect.gen(function* () {
-    const { threadId, start, setStatus, refuse, speech, orchestrator } = yield* voiceThread();
-    yield* start;
-    yield* setStatus(threadId, "running");
+it.effect("an idle gateway sign-in stays visible and blocks speech until dismissed", () =>
+  Effect.gen(function* () {
+    const { threadId, refuse, speech, orchestrator, projections } = yield* voiceThread();
     const notices = yield* McpSignInNotices.McpSignInNotices.pipe(
       Effect.provide(McpSignInNotices.layer.pipe(Layer.provide(IdAllocator.layer))),
     );
-    yield* notices.announce(threadId, "example", true);
-    yield* setStatus(threadId, "completed");
+    yield* notices.announce(threadId, "logs");
     yield* refuse("request");
-    validUntil = Infinity;
+    const { visibleTurnItems } = yield* projections.getThreadProjection(threadId);
+    const notice = visibleTurnItems.find(({ item }) => item.type === "system_notice")!.item;
+    assert.isNull(notice.runId);
+    yield* notices.resolve({ threadId, server: "logs", noticeId: notice.id }, "dismissed");
     yield* orchestrator.dispatch(speech);
-  }).pipe(
-    Effect.provide(
-      layerTest.pipe(
-        Layer.provide(gateway),
-        Layer.provide(
-          ServerSettings.ServerSettingsService.layerTest({
-            mcpGatewayEnabled: true,
-            dismissedMcpSignIns: ["example"],
-            mcpServers: {
-              example: {
-                enabled: true,
-                transport: { type: "http", url: "https://example.test/mcp", headers: [] },
-              },
-            },
-          }),
-        ),
-      ),
-    ),
-  );
-});
+  }).pipe(Effect.provide(layerTest)),
+);
 
-it.effect.each(["dismiss", "authenticate"] as const)(
-  "hands-free waits for a sign-in until %s",
-  (resolution) =>
-    Effect.gen(function* () {
-      const { threadId, start, setStatus, refuse, speech, orchestrator } = yield* voiceThread();
+it.effect(
+  "hands-free waits for each sign-in notice in a child even with a same-name gateway grant",
+  () => {
+    let signedIn = false;
+    const oauth = Layer.mock(McpClientOAuth.McpClientOAuth)({
+      start: (server) => {
+        assert.equal(
+          server.transport.type === "http" && server.transport.url,
+          "https://logs.example/mcp",
+        );
+        return Effect.succeed({ authorizationUrl: "https://logs.example/authorize" });
+      },
+      complete: () =>
+        Effect.sync(() => {
+          signedIn = true;
+        }),
+      holdsToken: () => Effect.succeed(signedIn),
+      status: () => Effect.succeed(signedIn ? "signedIn" : "signedOut"),
+    });
+    return Effect.gen(function* () {
+      const { threadId, start, fork, setStatus, refuse, speech, orchestrator, projections } =
+        yield* voiceThread();
       yield* start;
-      const run = yield* setStatus(threadId, "running");
+      const child = yield* fork(threadId, "child");
+      const run = yield* setStatus(child, "running");
       const notices = yield* McpSignInNotices.McpSignInNotices.pipe(
         Effect.provide(McpSignInNotices.layer.pipe(Layer.provide(IdAllocator.layer))),
       );
-      yield* notices.announce(threadId, "example");
-      yield* setStatus(threadId, "completed");
+      const service = yield* McpSignIn.McpSignIn.pipe(
+        Effect.provide(
+          McpSignIn.layer.pipe(
+            Layer.provide(Layer.succeed(McpSignInNotices.McpSignInNotices, notices)),
+            Layer.provide(
+              Layer.mock(ThreadManagementService.ThreadManagementService)({
+                getThreadRecords: orchestrator.getThreadRecords,
+              }),
+            ),
+          ),
+        ),
+      );
+      const server = McpServerName.make("logs");
+      yield* notices.announce(child, server, true);
+      const { turnItems } = yield* projections.getThreadRecords(child, ["turnItems"]);
+      const setup = turnItems.find((item) => item.type === "system_notice")!;
+      const native = TurnItemId.make("native");
+      yield* projections.apply({
+        type: "turn-item.updated",
+        id: EventId.make("provider-sign-in"),
+        threadId: child,
+        runId: run.id,
+        occurredAt: yield* DateTime.now,
+        payload: { ...setup, id: native, ordinal: setup.ordinal + 1, mcpSignIn: { server } },
+      });
+      yield* setStatus(child, "completed");
       yield* refuse("request");
-      if (resolution === "dismiss") {
-        const settings = yield* ServerSettings.ServerSettingsService;
-        yield* settings.updateSettings({ dismissedMcpSignIns: ["example"] });
-      } else {
-        const server = McpServerName.make("example");
-        yield* notices.confirmNative({
-          threadId,
-          providerThreadId: ProviderThreadId.make("other"),
-          server,
-        });
-        yield* refuse("request");
-        yield* notices.confirmNative({ threadId, providerThreadId: run.providerThreadId!, server });
-      }
+
+      const callbackUrl = "http://localhost/callback?code=c";
+      yield* service.gatewaySignInStart({ server });
+      yield* service.gatewaySignInComplete({ server, callbackUrl });
+      assert.equal((yield* service.gatewayServers).servers[0]?.signIn, "signed-in");
+      yield* refuse("request");
+
+      const target = {
+        threadId: child,
+        providerThreadId: run.providerThreadId!,
+        server,
+        noticeId: setup.id,
+      };
+      yield* service.start(target);
+      yield* service.complete({ ...target, callbackUrl });
+      const resolved = yield* projections.getTurnItem({ threadId: child, itemId: setup.id });
+      assert.equal(resolved?.title, "Signed in to logs.");
+      yield* refuse("request");
+      yield* service.dismiss({ threadId: child, server, noticeId: native });
       yield* orchestrator.dispatch(speech);
     }).pipe(
+      Effect.provideService(HostProcess.Environment, { ENDPOINT: "mcp" }),
       Effect.provide(
-        layerTest.pipe(Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest())),
+        layerTest.pipe(
+          Layer.provideMerge(McpGateway.layer.pipe(Layer.provideMerge(oauth))),
+          Layer.provideMerge(
+            ServerSettings.ServerSettingsService.layerTest({
+              mcpGatewayEnabled: true,
+              dismissedMcpSignIns: ["logs"],
+              mcpServers: {
+                logs: {
+                  enabled: true,
+                  transport: { type: "http", url: "https://logs.example/${ENDPOINT}", headers: [] },
+                },
+              },
+            }),
+          ),
+        ),
       ),
-    ),
+    );
+  },
 );
 
 it.effect("hands-free refuses a remote child with an unseen PIN request", () =>
@@ -3772,12 +3772,7 @@ it.effect(
         permissionAtom: Atom.make(true),
         supportedAtom: Atom.make(true),
         shells: { threadShellAtom: () => shell, childThreadInputsAtom: () => Atom.make([]) },
-        server: {
-          settingsValueAtom: () => Atom.make(null),
-          mcpGatewayServers: () => Atom.make(AsyncResult.initial()),
-        },
         commands: {
-          mcpSignedInAtom: () => Atom.make(false),
           reconcileHandsFree: {
             label: "receipt",
             run: () => Effect.die("unexpected receipt lookup"),

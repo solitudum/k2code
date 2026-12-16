@@ -1,91 +1,30 @@
-import type { EnvironmentId, ProviderThreadId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { T, useGT, useMessages } from "gt-react";
-import { CheckIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
-import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
+import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { threadEnvironment } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { McpServerIcon } from "../McpServerIcon";
-import { Button } from "../ui/button";
-import { useMcpSignInDialog } from "./McpSignInDialog";
-import { WorkLogRow } from "./WorkLog";
 
-/**
- * The sign-in that finishes a server an agent just added for the user: a card with the server's
- * icon and address, settling into a quiet row once T3 holds the sign-in.
- */
 export function McpSignInCard({
   environmentId,
-  threadId,
-  providerThreadId,
   server,
-  noticeAt,
+  children,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
-  readonly providerThreadId: ProviderThreadId;
   readonly server: string;
-  /** When the environment raised the notice, in epoch milliseconds. */
-  readonly noticeAt: number;
+  readonly children: ReactNode;
 }) {
   const gt = useGT();
-  const allowed = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
-  const signedInHere = useAtomValue(
-    threadEnvironment.mcpSignedInAtom(environmentId, { threadId, server, noticeAt }),
-  );
+  const canSignIn = useAtomValue(threadEnvironment.mcpSignInStart.permissionAtom(environmentId));
   // The icon and address Settings → Tools shows; absent for a server only the agent configures.
   const gateway = useEnvironmentQuery(
     serverEnvironment.mcpGatewayServers({ environmentId, input: {} }),
     useMessages(),
   ).data;
   const listed = gateway?.servers.find((candidate) => candidate.name === server);
-  // Another client may have signed T3 in. That grant serves this thread only through the gateway.
-  const signedIn = signedInHere || (gateway?.enabled === true && listed?.signIn === "signed-in");
-  const start = useAtomCommand(threadEnvironment.mcpSignInStart, { reportFailure: false });
-  const complete = useAtomCommand(threadEnvironment.mcpSignInComplete, { reportFailure: false });
-  const input = { threadId, providerThreadId, server };
-  const { begin, dialog } = useMcpSignInDialog({
-    server,
-    start: async () => {
-      const result = await start({ environmentId, input });
-      return result._tag === "Failure"
-        ? { ok: false, message: formatEnvironmentQueryError(result.cause) }
-        : { ok: true, value: result.value.authorizationUrl };
-    },
-    complete: async (callbackUrl) => {
-      const result = await complete({ environmentId, input: { ...input, callbackUrl } });
-      return result._tag === "Failure"
-        ? { ok: false, message: formatEnvironmentQueryError(result.cause) }
-        : { ok: true, value: result.value };
-    },
-  });
-  const icon = <McpServerIcon icon={listed?.icon} />;
-
-  if (signedIn || !allowed) {
-    return (
-      <WorkLogRow
-        data-v2-item-type="system_notice"
-        icon={icon}
-        label={
-          <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-            <span className="truncate">
-              {signedIn
-                ? gt`Signed in to ${{ server }}`
-                : gt`${{ server }} needs a sign-in in K2 Code`}
-            </span>
-            {signedIn ? (
-              <CheckIcon aria-hidden className="size-3.5 shrink-0 text-success-foreground" />
-            ) : null}
-          </span>
-        }
-      >
-        {dialog}
-      </WorkLogRow>
-    );
-  }
-
   return (
     <div
       data-v2-item-type="system_notice"
@@ -103,14 +42,13 @@ export function McpSignInCard({
             <p className="truncate text-xs text-muted-foreground">{listed.summary}</p>
           ) : null}
         </div>
-        <Button type="button" size="xs" className="shrink-0" onClick={() => void begin()}>
-          <T>Sign in</T>
-        </Button>
+        <div className="flex flex-wrap items-center justify-end gap-2">{children}</div>
       </div>
-      <p className="text-sm text-muted-foreground">
-        <T>The agent needs this sign-in to use the server. You'll finish it in your browser.</T>
-      </p>
-      {dialog}
+      {canSignIn ? (
+        <p className="text-sm text-muted-foreground">
+          <T>The agent needs this sign-in to use the server. You'll finish it in your browser.</T>
+        </p>
+      ) : null}
     </div>
   );
 }

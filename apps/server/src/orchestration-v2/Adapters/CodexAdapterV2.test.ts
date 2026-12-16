@@ -3640,13 +3640,18 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       );
       const mcpSignIn = harness.runtime.mcpSignIn;
       assert.isDefined(mcpSignIn);
-      const input = { providerThread: harness.providerThread, server: "linear" };
+      const input = {
+        providerThread: harness.providerThread,
+        server: "linear",
+        noticeId: TurnItemId.make("linear-sign-in"),
+      };
       assert.deepEqual(yield* mcpSignIn.start(input), { authorizationUrl: null });
       assert.deepEqual(yield* mcpSignIn.start(input), { authorizationUrl });
-      yield* mcpSignIn.complete({
-        ...input,
-        callbackUrl: "127.0.0.1:50123/callback/abc?code=c1&state=s1",
-      });
+      const callbackUrl = "127.0.0.1:50123/callback/abc?code=c1&state=s1";
+      yield* Effect.flip(
+        mcpSignIn.complete({ ...input, noticeId: TurnItemId.make("other"), callbackUrl }),
+      );
+      yield* mcpSignIn.complete({ ...input, callbackUrl });
     }).pipe(
       Effect.provide(
         Layer.mergeAll(

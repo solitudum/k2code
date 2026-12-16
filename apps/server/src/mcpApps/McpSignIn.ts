@@ -14,10 +14,12 @@ import {
   type ResolvedMcpServer,
   type ProviderMcpSignInCompleteInput,
   type ProviderMcpSignInCompleteResult,
+  type ProviderMcpSignInDismissInput,
   type ProviderMcpSignInStartInput,
   type ProviderMcpSignInStartResult,
   type ServerSettingsError,
   type ThreadId,
+  type TurnItemId,
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -60,6 +62,9 @@ export class McpSignIn extends Context.Service<
     readonly complete: (
       input: ProviderMcpSignInCompleteInput,
     ) => Effect.Effect<ProviderMcpSignInCompleteResult, ProviderMcpSignInError>;
+    readonly dismiss: (
+      input: ProviderMcpSignInDismissInput,
+    ) => Effect.Effect<void, ProviderMcpSignInError>;
     /** The environment's servers as the gateway sees them, for Settings → Tools. No secrets. */
     readonly gatewayServers: Effect.Effect<McpGatewayServers, ServerSettingsError>;
     /** Each server's icon, without the status checks `gatewayServers` makes. */
@@ -162,7 +167,10 @@ const make = Effect.gen(function* () {
    * Who runs each sign-in, fixed when it starts, so completion can't switch owners. Each start
    * stores a new entry, so a completion clears only its own, never a newer attempt's.
    */
-  const owners = new Map<string, { readonly owner: "t3" | "agent" }>();
+  const owners = new Map<
+    string,
+    { readonly owner: "t3" | "agent"; readonly noticeId: TurnItemId | undefined }
+  >();
   const ownerKey = (input: ProviderMcpSignInStartInput) =>
     `${input.threadId}\u0000${input.providerThreadId}\u0000${input.server}`;
 
@@ -317,9 +325,11 @@ const make = Effect.gen(function* () {
       owners.delete(key);
       const target = yield* gatewayTarget(input);
       if (target !== undefined) {
-        const started = yield* target.oauth.start(target.server).pipe(Effect.result);
+        const started = yield* target.oauth
+          .start(target.server, input.noticeId)
+          .pipe(Effect.result);
         if (started._tag === "Success") {
-          owners.set(key, { owner: "t3" });
+          owners.set(key, { owner: "t3", noticeId: input.noticeId });
           return { authorizationUrl: started.success.authorizationUrl, signedInAt: null };
         }
         // T3 refused where the server sends its sign-in: nothing else may sign it in either.
@@ -332,14 +342,16 @@ const make = Effect.gen(function* () {
         if (Option.isNone(native)) return yield* fail(input.server, started.failure.detail);
       }
       const { providerThread, mcpSignIn } = yield* resolve(input);
-      owners.set(key, { owner: "agent" });
       const { authorizationUrl } = yield* mcpSignIn.start({
         providerThread,
         server: input.server,
+        noticeId: input.noticeId,
       });
       if (authorizationUrl === null) {
-        yield* notices.confirmNative(input);
+        yield* notices.resolve(input, "signed-in");
         yield* restoreNotice(input.server);
+      } else {
+        owners.set(key, { owner: "agent", noticeId: input.noticeId });
       }
       return {
         authorizationUrl,
@@ -402,6 +414,9 @@ const make = Effect.gen(function* () {
     function* (input: ProviderMcpSignInCompleteInput) {
       const key = ownerKey(input);
       const attempt = owners.get(key);
+      if (attempt?.noticeId !== input.noticeId) {
+        return yield* fail(input.server, `Start the sign-in to ${input.server} again.`);
+      }
       const forget = () => {
         if (owners.get(key) === attempt) owners.delete(key);
       };
@@ -413,9 +428,10 @@ const make = Effect.gen(function* () {
           return yield* fail(input.server, `Start the sign-in to ${input.server} again.`);
         }
         yield* target.oauth
-          .complete(target.server, input.callbackUrl)
+          .complete(target.server, input.callbackUrl, attempt.noticeId)
           .pipe(Effect.mapError((error) => fail(input.server, error.detail)));
         forget();
+        yield* notices.resolve(input, "signed-in");
         yield* restoreNotice(input.server);
         yield* connectSignedIn(input);
         return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
@@ -425,8 +441,10 @@ const make = Effect.gen(function* () {
         providerThread,
         server: input.server,
         callbackUrl: input.callbackUrl,
+        noticeId: input.noticeId,
       });
-      yield* notices.confirmNative(input);
+      forget();
+      if (attempt) yield* notices.resolve(input, "signed-in");
       yield* restoreNotice(input.server);
       return { signedInAt: DateTime.formatIso(yield* DateTime.now) };
     },
@@ -831,6 +849,7 @@ const make = Effect.gen(function* () {
   return McpSignIn.of({
     start,
     complete,
+    dismiss: Effect.fn("McpSignIn.dismiss")((input) => notices.resolve(input, "dismissed")),
     gatewayServers,
     serverIcons,
     gatewaySignInStart,

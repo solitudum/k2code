@@ -759,6 +759,7 @@ export interface ProviderAdapterV2McpSignIn {
   readonly start: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly server: string;
+    readonly noticeId?: TurnItemId | undefined;
   }) => Effect.Effect<
     { readonly authorizationUrl: string | null },
     ProviderMcpSignInError | ProviderAdapterV2Error
@@ -766,6 +767,7 @@ export interface ProviderAdapterV2McpSignIn {
   readonly complete: (input: {
     readonly providerThread: OrchestrationV2ProviderThread;
     readonly server: string;
+    readonly noticeId?: TurnItemId | undefined;
     readonly callbackUrl: string;
   }) => Effect.Effect<void, ProviderMcpSignInError | ProviderAdapterV2Error>;
   /**

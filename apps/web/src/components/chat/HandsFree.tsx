@@ -22,7 +22,6 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { readAloudController } from "../../speech/readAloud";
 import type { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
-import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
 import { environmentShell } from "../../state/shell";
 import {
@@ -101,7 +100,6 @@ export function useHandsFree(input: {
         shellStatus: environmentShell.statusAtom(input.ref.environmentId),
         permissionAtom,
         supportedAtom,
-        server: serverEnvironment,
         creationSource: "web",
       }),
       capture: (target) =>

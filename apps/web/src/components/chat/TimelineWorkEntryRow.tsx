@@ -43,7 +43,6 @@ import { workGroupImageGallery } from "./markdownImageGallery";
 import { McpSignInAction } from "./McpSignInAction";
 import { useMcpServerIcon } from "./McpServerIconsContext";
 import { McpSignInCard } from "./McpSignInCard";
-import * as DateTime from "effect/DateTime";
 import {
   ChevronRightIcon,
   CircleAlertIcon,
@@ -464,17 +463,13 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   // The sign-in that finishes a server an agent added for the user; other notices stay rows.
   if (
     notice?.type === "system_notice" &&
-    notice.mcpSignIn?.requested === true &&
+    notice.mcpSignIn?.requested &&
     notice.providerThreadId !== null
   ) {
     return (
-      <McpSignInCard
-        environmentId={ctx.activeThreadEnvironmentId}
-        threadId={notice.threadId}
-        providerThreadId={notice.providerThreadId}
-        server={notice.mcpSignIn.server}
-        noticeAt={DateTime.toEpochMillis(notice.updatedAt)}
-      />
+      <McpSignInCard environmentId={ctx.activeThreadEnvironmentId} server={notice.mcpSignIn.server}>
+        <McpSignInAction environmentId={ctx.activeThreadEnvironmentId} notice={notice} />
+      </McpSignInCard>
     );
   }
   if (item?.type === "error" && item.status === "failed") {
@@ -580,16 +575,8 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   const viewedImagePath = workEntryViewedImagePath(workEntry);
   const payload = workEntry.structuredPayload;
   const mcpSignIn =
-    payload?.type === "system_notice" &&
-    payload.mcpSignIn !== undefined &&
-    payload.providerThreadId !== null ? (
-      <McpSignInAction
-        environmentId={ctx.activeThreadEnvironmentId}
-        threadId={payload.threadId}
-        providerThreadId={payload.providerThreadId}
-        server={payload.mcpSignIn.server}
-        noticeAt={DateTime.toEpochMillis(payload.updatedAt)}
-      />
+    payload?.type === "system_notice" && payload.mcpSignIn ? (
+      <McpSignInAction environmentId={ctx.activeThreadEnvironmentId} notice={payload} />
     ) : null;
   const skill =
     payload?.type === "dynamic_tool"
@@ -721,7 +708,12 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       label={
         <div className="min-w-0 flex-1 overflow-hidden">
-          <p className="flex min-w-0 w-full items-baseline gap-1.5 text-sm leading-relaxed">
+          <p
+            className={cn(
+              "flex min-w-0 w-full items-baseline gap-1.5 text-sm leading-relaxed",
+              mcpSignIn && "flex-wrap",
+            )}
+          >
             <span
               ref={labelRef}
               onClick={
