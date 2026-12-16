@@ -43,6 +43,14 @@ export function splitAssistantDirectives(
       resolveCodexArtifactTemplate(Object.fromEntries(attributes))
     )
       continue;
+    const title = [
+      attributes.get("title") ?? attributes.get("display_name"),
+      attributes.get("body") ?? attributes.get("message") ?? attributes.get("text"),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    // Without text to show, an unfamiliar line is more likely prose than a provider directive.
+    if (!title && name !== "browser-complete") continue;
     outsideCode ??= maskMarkdownCode(markdown);
     if (outsideCode[match.index] !== ":") continue;
 
@@ -53,12 +61,6 @@ export function splitAssistantDirectives(
         markdown: markdown.slice(cursor, match.index),
       });
     }
-    const title = [
-      attributes.get("title") ?? attributes.get("display_name"),
-      attributes.get("body") ?? attributes.get("message") ?? attributes.get("text"),
-    ]
-      .filter(Boolean)
-      .join(" ");
     segments.push({ kind: "status", sourceOffset: match.index, name, title });
     cursor = match.index + match[0].length;
   }

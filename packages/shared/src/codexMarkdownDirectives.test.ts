@@ -160,6 +160,14 @@ describe("assistant status directives", () => {
       ),
     ).toBe('Code comment: Check "id" Missing guard');
   });
+
+  it("leaves unfamiliar directive-like lines without text unchanged", () => {
+    const prose = 'Use this syntax:\n::alert{type="warning"}';
+    expect(splitAssistantMarkdown(prose)).toEqual([
+      { kind: "markdown", sourceOffset: 0, markdown: prose },
+    ]);
+    expect(renderCodexDirectivesForCopy(prose)).toBe(prose);
+  });
 });
 
 describe("directive copy adapter", () => {
