@@ -89,6 +89,7 @@ export function redact(text: string, maxChars = 32768) {
 const isStandardsError = Schema.is(StandardsError);
 const isProcessError = Schema.is(ProcessRunner.ProcessRunError);
 const isVcsError = Schema.is(VcsError);
+const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 function unverifiedReason(error: unknown): NonNullable<Job["reason"]> {
   if (PlatformError.isPlatformError(error)) return "directory";
@@ -284,6 +285,29 @@ const make = Effect.gen(function* () {
       }
     }
     return { fingerprint: hashes.join(":"), stale, head, ...(clean ? { commit: head } : {}) };
+  });
+  const matchesTree = Effect.fn("VerificationRunner.matchesTree")(function* (
+    root: string,
+    job: Job,
+    commit: string,
+  ) {
+    if (!objectId.test(commit)) return false;
+    const published = commit + "^{tree}";
+    if (job.commit) {
+      if (job.fingerprint !== job.commit || !objectId.test(job.commit)) return false;
+      const [tree, checked] = (yield* git(root, [
+        "--no-replace-objects",
+        "rev-parse",
+        published,
+        job.commit + "^{tree}",
+      ])).split("\n");
+      return !!tree && objectId.test(tree) && tree === checked;
+    }
+    const [base, tree, ...rest] = job.fingerprint.split(":");
+    if (!base || !objectId.test(base) || !tree || !objectId.test(tree) || rest.length) return false;
+    return (
+      tree === (yield* git(root, ["--no-replace-objects", "rev-parse", "--verify", published]))
+    );
   });
   const writer = Effect.fn("VerificationRunner.writer")(function* (job: Job, root: string) {
     const rows = yield* sql<{
@@ -527,6 +551,7 @@ const make = Effect.gen(function* () {
   return {
     run,
     snapshot,
+    matchesTree,
     checkout,
     cleanHead,
     projectDirectory,

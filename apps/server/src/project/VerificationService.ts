@@ -52,6 +52,16 @@ function requiresChecks(verification: VerificationPolicy | undefined) {
 function failures(job: Job) {
   return job.results.flatMap((r, index) => (r.status === "failed" ? [index] : []));
 }
+function coversCheckout(job: Job, root: string) {
+  const input = job.inputs[0];
+  if (!input) return job.commit !== undefined || job.cwd === root;
+  return (
+    job.inputs.length === 1 &&
+    input.valid &&
+    !input.excludePaths.length &&
+    (job.cwd === root || input.cwd === root)
+  );
+}
 const make = Effect.gen(function* () {
   const outbox = yield* Outbox.EffectOutboxV2;
   const store = yield* Store.VerificationStore;
@@ -563,8 +573,7 @@ const make = Effect.gen(function* () {
     head: Effect.Effect<string | undefined>,
   ) {
     const state = yield* standards.verificationState(projectId);
-    const checks = state.verification?.checks;
-    if (!checks?.length) return undefined;
+    if (!state.verification?.checks.length) return undefined;
     const commit = yield* head;
     const identity = state.identity;
     const receipt =
@@ -575,14 +584,35 @@ const make = Effect.gen(function* () {
               yield* fs.realPath(directory),
             );
             if (!cwd) return null;
-            return yield* store.latestForCheckout({
-              ...(yield* runner.checkout(cwd)),
-              head: commit,
-              digest: identity.digest,
-            });
+            const key = { ...(yield* runner.checkout(cwd)), head: commit, digest: identity.digest };
+            const onHead = yield* store.latestForCheckout(key);
+            const job =
+              onHead?.commit === commit ? onHead : yield* store.latestForCheckout(key, "folder");
+            if (
+              !job ||
+              job.projectId !== projectId ||
+              job.cwd !== cwd ||
+              !coversCheckout(job, key.root)
+            )
+              return null;
+            if (job.commit === commit) return job;
+            if (
+              job.revision !== state.revision ||
+              !(yield* runner.matchesTree(key.root, job, commit))
+            )
+              return null;
+            return { ...job, sameTreeAs: commit };
           }).pipe(Effect.orElseSucceed(() => null))
         : null;
-    return { checks, revision: state.revision, commit, receipt } satisfies PrEvidence;
+    const current = receipt ? yield* standards.verificationState(projectId) : state;
+    const checks = current.verification?.checks;
+    if (!checks?.length) return undefined;
+    return {
+      checks,
+      revision: current.revision,
+      commit,
+      receipt: current.identity?.digest === identity?.digest ? receipt : null,
+    } satisfies PrEvidence;
   });
   return {
     submit,

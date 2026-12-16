@@ -70,6 +70,7 @@ const make = Effect.gen(function* () {
     sequence INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL,
     root TEXT NOT NULL, directory TEXT NOT NULL, head TEXT NOT NULL, digest TEXT NOT NULL)`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_key ON k2_verification_completions(root, directory, head, digest, sequence)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_folder ON k2_verification_completions(root, directory, digest, sequence)`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_open ON k2_verification_jobs(state) WHERE state IN ('checking','queued')`;
   yield* sql`CREATE TABLE IF NOT EXISTS k2_verification_logs (job_id TEXT NOT NULL, position INTEGER NOT NULL, output TEXT NOT NULL, PRIMARY KEY(job_id, position))`;
   const changes = yield* SubscriptionRef.make<{ threadId: ThreadId } | null>(null);
@@ -105,10 +106,12 @@ const make = Effect.gen(function* () {
   }, Effect.mapError(storageError));
   const latestForCheckout = Effect.fn("VerificationStore.latestForCheckout")(function* (
     key: CheckoutKey,
+    scope: "head" | "folder" = "head",
   ) {
     const [row] = yield* sql<{ document: string }>`SELECT document FROM k2_verification_completions
       JOIN k2_verification_jobs ON id = job_id
-      WHERE root=${key.root} AND directory=${key.directory} AND head=${key.head} AND digest=${key.digest}
+      WHERE root=${key.root} AND directory=${key.directory} AND digest=${key.digest}
+        ${scope === "head" ? sql`AND head=${key.head}` : sql``}
       ORDER BY sequence DESC LIMIT 1`;
     return row ? yield* decode(row.document) : null;
   }, Effect.mapError(storageError));

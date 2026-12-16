@@ -34,15 +34,17 @@ const UNFINISHED = {
   timeout: "checks timed out",
 } satisfies Record<Exclude<VerificationStatus, "verified" | "failed">, string>;
 
+type PrReceipt = Pick<
+  Job,
+  "commit" | "fingerprint" | "revision" | "status" | "trigger" | "inputs" | "results"
+> & { readonly sameTreeAs?: string };
+
 export interface PrEvidence {
   readonly checks: readonly VerificationCheck[];
   readonly revision: string;
   /** The commit the pull request's head branch points at, when K2 Code could read it. */
   readonly commit: string | undefined;
-  readonly receipt: Pick<
-    Job,
-    "commit" | "fingerprint" | "revision" | "status" | "trigger" | "inputs" | "results"
-  > | null;
+  readonly receipt: PrReceipt | null;
 }
 
 function cell(name: string) {
@@ -71,17 +73,21 @@ const sameCheck = (check: VerificationCheck, result: VerificationResult | undefi
 
 function render({ checks, revision, commit, receipt }: PrEvidence) {
   const head = commit && /^[0-9a-f]{40,64}$/.test(commit) ? commit : undefined;
-  // A receipt counts only when the checked tree was exactly this commit, clean.
-  const exact = head && receipt?.commit === head && receipt.fingerprint === head ? receipt : null;
-  const ran = exact?.trigger === "turn" ? checks.filter((check) => check.phase === "fast") : checks;
+  const matched =
+    head &&
+    ((receipt?.commit === head && receipt.fingerprint === head) || receipt?.sameTreeAs === head)
+      ? receipt
+      : null;
+  const ran =
+    matched?.trigger === "turn" ? checks.filter((check) => check.phase === "fast") : checks;
   const current =
-    exact &&
-    exact.revision === revision &&
-    exact.inputs.length <= 1 &&
-    exact.status !== "stale" &&
-    exact.results.length === ran.length &&
-    ran.every((check, index) => sameCheck(check, exact.results[index]))
-      ? exact
+    matched &&
+    matched.revision === revision &&
+    matched.inputs.length <= 1 &&
+    matched.status !== "stale" &&
+    matched.results.length === ran.length &&
+    ran.every((check, index) => sameCheck(check, matched.results[index]))
+      ? matched
       : null;
   const status = current?.status;
   const complete = status === "verified" || status === "failed";
@@ -89,7 +95,7 @@ function render({ checks, revision, commit, receipt }: PrEvidence) {
 
   const rows = checks.map((check) => {
     const result = resultOf(check);
-    const label = !exact
+    const label = !matched
       ? LABELS.queued
       : !current
         ? LABELS.stale
@@ -114,7 +120,7 @@ function render({ checks, revision, commit, receipt }: PrEvidence) {
   const missing = outcomes.filter((outcome) => outcome === undefined).length;
   const summary = !head
     ? "Not verified: K2 Code couldn't confirm the published commit"
-    : !exact
+    : !matched
       ? "Not verified: no checks ran for this commit"
       : status === undefined
         ? `Not verified: ${UNFINISHED.stale}`
@@ -126,7 +132,8 @@ function render({ checks, revision, commit, receipt }: PrEvidence) {
               ...(missing ? [count(missing, kind, "not run")] : []),
             ].join(" · ");
   const subject = head ? `Commit \`${head.slice(0, 7)}\`` : "Published commit unknown";
-  return [HEADING, "", `${subject} · ${summary}`, "", COLUMNS, "|---|---|---:|", ...rows];
+  const basis = complete && current?.sameTreeAs ? " · checked the same content" : "";
+  return [HEADING, "", `${subject}${basis} · ${summary}`, "", COLUMNS, "|---|---|---:|", ...rows];
 }
 
 const nextFilled = (lines: readonly string[], from: number) => {
