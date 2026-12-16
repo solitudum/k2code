@@ -6,6 +6,7 @@ import {
   MICROPHONE_PERMISSION_ERROR,
   handsFreeCopy,
   handsFreePermissionAtom,
+  handsFreeSupportedAtom,
   handsFreeThread,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
@@ -26,6 +27,7 @@ import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
 import { environmentShell } from "../../state/shell";
 import {
@@ -42,6 +44,9 @@ const controller = new HandsFreeController();
 const permissions = Atom.family((environmentId: EnvironmentId) =>
   handsFreePermissionAtom(environmentSession.sessionStateAtom(environmentId)),
 );
+const support = Atom.family((environmentId: EnvironmentId) =>
+  handsFreeSupportedAtom(environmentSession.initialConfigValueAtom(environmentId)),
+);
 const native = requireOptionalNativeModule<{
   addListener(event: "onAudioRouteLost", listener: () => void): { remove(): void };
 }>("T3VoiceTranscription");
@@ -57,7 +62,10 @@ export function useHandsFree(
   const focused = useIsFocused();
   const permissionAtom = permissions(environmentId);
   const permitted = useAtomValue(permissionAtom);
-  const available = enabled && focused && permitted && !!native;
+  const supportedAtom = support(environmentId);
+  const supported = useAtomValue(supportedAtom);
+  const visible = enabled && focused && permitted && !!native;
+  const available = visible && supported;
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const phase = state?.ownerKey === ownerKey ? state.phase : null;
   const active = phase !== null;
@@ -139,6 +147,8 @@ export function useHandsFree(
         shells: environmentThreadShells,
         shellStatus: environmentShell.statusAtom(ref.environmentId),
         permissionAtom,
+        supportedAtom,
+        server: serverEnvironment,
         creationSource: "mobile",
       }),
       capture: (target) => session.start({ ...target, handsFree: target }),
@@ -146,7 +156,7 @@ export function useHandsFree(
       cancel: () => session.cancel(key),
     });
   };
-  return { phase, start: available && !active ? start : undefined };
+  return { phase, start: visible && !active ? start : undefined, supported };
 }
 
 export function HandsFreeBar({

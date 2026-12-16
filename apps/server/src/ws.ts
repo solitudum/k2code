@@ -2737,7 +2737,11 @@ export const layerWsRpc = (
                   ),
                   Effect.map((result) => ({ sequence: result.sequence })),
                   Effect.mapError((cause) => {
-                    if (cause._tag === "EnvironmentAuthorizationError") return cause;
+                    if (
+                      cause._tag === "EnvironmentAuthorizationError" ||
+                      cause._tag === "hands_free_attention_required"
+                    )
+                      return cause;
                     const detail = userFacingDispatchErrorMessage(cause);
                     return new OrchestrationV2DispatchCommandError({
                       commandId: command.commandId,

@@ -27,13 +27,15 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 
 Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone. On web and desktop, focus the composer you want to use, then press `mod+alt+v` or choose **Start hands-free mode** in the command palette.
 
+If the headphones are disabled, update the K2 Code server for this thread. Each environment needs its own update.
+
 Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
 
 Select **Pause** to discard a recording or cut playback short. While listening, you can also say “Pause” or “Pause hands-free mode”. Select **Resume** to continue. To end the session, select **Stop**, repeat the shortcut in the same composer, or say “Stop” or “Stop hands-free mode”. Stopping leaves submitted work running.
 
 Hands-free mode skips dictionary replacements. If a transcript starts with `/`, K2 Code discards it, reminds you to send commands on screen, and keeps listening.
 
-Hands-free mode never approves, declines, or answers requests by voice. When the agent needs your attention, K2 Code discards the recording, turns off the microphone, and asks you to look at the screen. Handle the request there, then select **Resume**.
+Hands-free mode never approves, declines, or answers requests by voice. When the agent needs your attention, K2 Code discards the recording, turns off the microphone, and asks you to look at the screen. Handle the request there, then select **Resume**. If the queue is on hold, resume or clear it on screen first. Moving the thread to another environment ends hands-free mode.
 
 If a recording reaches five minutes, K2 Code discards it and stops hands-free mode. Start again with a shorter message. If the turn ends without a readable reply or someone restarts it, hands-free mode pauses.
 

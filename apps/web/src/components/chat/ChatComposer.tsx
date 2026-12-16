@@ -4906,7 +4906,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {handsFree.available &&
                     !handsFree.phase &&
                     speechInput.state.phase === "idle" ? (
-                      <HandsFreeStart onClick={handsFree.toggle} />
+                      <HandsFreeStart onClick={handsFree.toggle} supported={handsFree.supported} />
                     ) : null}
                     {!handsFree.phase && speechInput.available ? (
                       <>

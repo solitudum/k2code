@@ -93,6 +93,7 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
   readonly loadEarlier?: () => Effect.Effect<ThreadHistoryController.ThreadHistoryLoadEarlierResult>;
   readonly reconcilePendingWork?: (threadId: ThreadId) => Effect.Effect<void>;
   readonly connected?: boolean;
+  readonly handsFreeDispatch?: boolean;
   /** Shared between harnesses to stand in for a restart. */
   readonly storage?: { value: string | null };
   /** Another tab's writes to `storage`. */
@@ -107,6 +108,9 @@ const makeHarness = Effect.fn("TestThreadCommands.makeHarness")(function* (optio
   }>();
   const reconciled = yield* Queue.unbounded<ThreadId>();
   const liveSession = Option.some({
+    initialConfig: Effect.succeed({
+      environment: { capabilities: { handsFreeDispatch: options?.handsFreeDispatch } },
+    }),
     client: {
       [ORCHESTRATION_V2_WS_METHODS.dispatchCommand]: (command: OrchestrationV2Command) =>
         Effect.gen(function* () {
@@ -213,8 +217,8 @@ it.effect(
   "checks whether a queued voice message can still be dispatched when its turn arrives",
   () =>
     Effect.gen(function* () {
-      const h = yield* makeHarness();
-      const start = (text: string, canDispatch: () => boolean) =>
+      const h = yield* makeHarness({ handsFreeDispatch: true });
+      const start = (text: string, beforeDispatch: () => boolean) =>
         Effect.forkChild(
           Effect.exit(
             h.commands.startTurn.run(h.registry, {
@@ -225,7 +229,7 @@ it.effect(
                 runtimeMode: "full-access",
                 interactionMode: "default",
                 dispatchMode: "queue",
-                canDispatch,
+                handsFree: { beforeDispatch },
               },
             }),
           ),
@@ -233,6 +237,11 @@ it.effect(
         );
       const first = yield* start("first", () => true);
       const request = yield* Queue.take(h.requests);
+      expect(request.command).toMatchObject({
+        type: "message.dispatch",
+        handsFree: true,
+        dispatchMode: { type: "queue_after_active" },
+      });
       let pending = false;
       const voice = yield* start("private", () => !pending);
       pending = true;
@@ -244,6 +253,31 @@ it.effect(
       );
       expect(result).toBe("Failure");
     }),
+);
+
+it.effect("refuses a hands-free send on a replacement session without the capability", () =>
+  Effect.gen(function* () {
+    const h = yield* makeHarness();
+    const result = yield* Effect.exit(
+      h.commands.startTurn.run(h.registry, {
+        environmentId: ENVIRONMENT_ID,
+        input: {
+          threadId: THREAD_ID,
+          message: {
+            messageId: MessageId.make("voice"),
+            role: "user",
+            text: "hello",
+            attachments: [],
+          },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          handsFree: { beforeDispatch: () => true },
+        },
+      }),
+    );
+    expect(Exit.isFailure(result)).toBe(true);
+    expect(yield* Queue.size(h.requests)).toBe(0);
+  }),
 );
 
 describe("history loading", () => {

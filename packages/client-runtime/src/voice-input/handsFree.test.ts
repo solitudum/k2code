@@ -1,8 +1,10 @@
 import {
   DEFAULT_HANDS_FREE_SETTINGS,
   DEFAULT_READ_ALOUD_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   GuestMessageId,
+  HandsFreeAttentionRequired,
   GuestShareId,
   MessageId,
   NodeId,
@@ -15,9 +17,10 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { initializeGT, mFallback } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
@@ -111,6 +114,9 @@ function setup({
   shell = v2ThreadShell,
   synchronized = true,
   shellStatus = "live" as EnvironmentShellStatus,
+  supported = true,
+  dismissSignIn = false,
+  reject = false,
 } = {}) {
   vi.useFakeTimers();
   const registry = AtomRegistry.make();
@@ -125,6 +131,8 @@ function setup({
   const owner = Atom.make(scopeThreadShell(environmentId, shell));
   const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
   const shellSync = Atom.make(shellStatus);
+  const capability = Atom.make(supported);
+  const signedInAt = Atom.make(0);
   registry.mount(shellSync);
   registry.mount(owner);
   let target: HandsFreeCapture;
@@ -140,12 +148,27 @@ function setup({
       shellStatus: shellSync,
       permissionAtom: Atom.make(true),
       creationSource: "web",
+      supportedAtom: capability,
+      server: {
+        settingsValueAtom: () =>
+          Atom.make(
+            dismissSignIn ? { ...DEFAULT_SERVER_SETTINGS, dismissedMcpSignIns: ["example"] } : null,
+          ),
+        mcpGatewayServers: () => Atom.make(AsyncResult.success({ enabled: false, servers: [] })),
+      },
       commands: {
+        mcpSignedInAtom: (_, { noticeAt }) => Atom.make((get) => get(signedInAt) >= noticeAt),
         startTurn: {
           label: "start-turn",
           run: (_, { input }) =>
-            Effect.sync(() => {
-              if (input.canDispatch?.()) dispatch(input.message.text);
+            Effect.gen(function* () {
+              if (!input.handsFree?.beforeDispatch()) return yield* Effect.interrupt;
+              if (reject)
+                return yield* new HandsFreeAttentionRequired({
+                  threadId: v2ThreadId,
+                  reason: "request",
+                });
+              dispatch(input.message.text);
               return { sequence: 1 };
             }),
         },
@@ -223,6 +246,8 @@ function setup({
     input,
     controller,
     start,
+    signIn: () => registry.set(signedInAt, DateTime.toEpochMillis(v2Now)),
+    supported: (value: boolean) => registry.set(capability, value),
     level,
     say,
     heard,
@@ -381,7 +406,9 @@ it("requires both replay markers and checks off-window user-only requests before
   expect(h.send).not.toHaveBeenCalled();
   expect(h.heard).toEqual([announcement, announcement]);
   expect(h.phase()).toBe("attention");
-  await expect(h.send(messageId, "123456", new AbortController().signal)).resolves.toBe(false);
+  await expect(h.send(messageId, "123456", new AbortController().signal)).resolves.toBe(
+    "cancelled",
+  );
   expect(h.dispatch).not.toHaveBeenCalled();
   h.shell(v2ThreadShell);
   h.controller.resume();
@@ -470,41 +497,157 @@ it("announces new completed hook warnings and sign-ins once, ignoring historical
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);
   h.update({ ...v2Projection, turnItems: [{ ...warning, status: "waiting" }] });
-  expect(h.phase()).toBe("listening");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("attention");
+  h.update({ ...v2Projection, turnItems: [warning] });
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
   const login = { ...notice("login", 15), mcpSignIn: { server: "example" } };
   h.update({ ...v2Projection, turnItems: [warning, login] });
   await vi.advanceTimersByTimeAsync(0);
-  expect(h.heard).toEqual([announcement, announcement]);
-  expect(h.phase()).toBe("paused");
+  expect(h.heard).toEqual([announcement, announcement, announcement]);
+  expect(h.phase()).toBe("attention");
   expect(h.send).not.toHaveBeenCalled();
   h.controller.stop();
 });
 
 it("resumes after a cancelled send and waits only for a matching unconfirmed message", async () => {
   const h = setup();
-  const queued = Promise.withResolvers<boolean>();
+  const queued = Promise.withResolvers<"cancelled">();
   h.send.mockReturnValueOnce(queued.promise);
   await h.say("queued");
   h.controller.pause();
-  queued.resolve(false);
+  queued.resolve("cancelled");
   await vi.advanceTimersByTimeAsync(0);
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);
   expect(h.phase()).toBe("listening");
   expect(h.dispatch).not.toHaveBeenCalled();
 
-  const inFlight = Promise.withResolvers<boolean>();
+  const inFlight = Promise.withResolvers<"uncertain">();
   h.send.mockReturnValueOnce(inFlight.promise);
   await h.say("started");
   h.controller.pause();
-  h.update({ ...completed, runs: completed.runs.map((run) => ({ ...run, status: "running" })) });
   h.controller.resume();
-  inFlight.resolve(false);
   await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("thinking");
+  expect(h.record).toHaveBeenCalledTimes(2);
+  inFlight.resolve("uncertain");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("thinking");
+  h.update({ ...completed, runs: completed.runs.map((run) => ({ ...run, status: "running" })) });
   expect(h.phase()).toBe("thinking");
   h.update(completed);
   expect(h.phase()).toBe("paused");
   h.controller.stop();
+});
+
+it("announces server rejection only once even if the card arrives later", async () => {
+  const h = setup({ reject: true });
+  await h.say("123456");
+  expect(h.phase()).toBe("paused");
+  expect(h.release).toHaveBeenCalledOnce();
+  expect(h.heard).toEqual([announcement]);
+  h.update(request());
+  await h.finishPlayback();
+  h.controller.resume();
+  expect(h.phase()).toBe("attention");
+  h.update(v2Projection);
+  expect(h.phase()).toBe("paused");
+  expect(h.heard).toEqual([announcement]);
+  expect(h.record).toHaveBeenCalledOnce();
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  expect(h.dispatch).not.toHaveBeenCalled();
+  h.controller.stop();
+});
+
+it("keeps requested sign-ins and waiting warnings blocked through start, Resume and dispatch", async () => {
+  const signIn = {
+    ...baseItem("login"),
+    type: "system_notice",
+    message: "Sign in",
+    mcpSignIn: { server: "example", requested: true },
+  } as const;
+  const warning = {
+    ...baseItem("warning"),
+    type: "system_notice",
+    status: "waiting",
+    message: "Warning",
+  } as const;
+  const h = setup({ projection: { ...v2Projection, turnItems: [signIn, warning] } });
+  await vi.advanceTimersByTimeAsync(0);
+  h.controller.resume();
+  expect(h.phase()).toBe("attention");
+  h.update({ ...v2Projection, turnItems: [signIn] });
+  h.controller.resume();
+  expect(h.phase()).toBe("attention");
+  expect(await h.send(messageId, "123456", new AbortController().signal)).toBe("cancelled");
+  expect(h.record).not.toHaveBeenCalled();
+  expect(h.heard).toEqual([announcement]);
+  h.signIn();
+  expect(h.phase()).toBe("paused");
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  h.controller.stop();
+});
+
+it("keeps a requested sign-in distinct from a newer dismissed advisory for the same server", async () => {
+  const request = {
+    ...baseItem("sign-in"),
+    type: "system_notice",
+    message: "Sign in",
+    mcpSignIn: { server: "example", requested: true },
+  } as const;
+  const advisory = {
+    ...request,
+    id: baseItem("advisory").id,
+    updatedAt: DateTime.add(v2Now, { seconds: 1 }),
+    mcpSignIn: { server: "example" },
+  };
+  const h = setup({
+    dismissSignIn: true,
+    projection: { ...v2Projection, turnItems: [request, advisory] },
+  });
+  expect(h.phase()).toBe("attention");
+  h.signIn();
+  expect(h.phase()).toBe("paused");
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  h.controller.stop();
+});
+
+it("requires the connected environment's capability and closes capture when it disappears", async () => {
+  const h = setup({ supported: false });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.record).not.toHaveBeenCalled();
+  h.supported(true);
+  h.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  h.supported(false);
+  expect(h.input.currentState.phase).toBe("idle");
+  expect(h.phase()).toBeUndefined();
+});
+
+it.each(["shell", "detail"])("ends capture on a pending handoff in the %s", async (source) => {
+  const h = setup();
+  await vi.advanceTimersByTimeAsync(0);
+  const handoff = {
+    state: "pending",
+    handoffId: "move",
+    environmentId: EnvironmentId.make("remote"),
+    label: "Remote",
+    acceptedAt: "2026-01-01T00:00:00Z",
+  } as const;
+  if (source === "shell") h.shell({ ...v2ThreadShell, handoff });
+  else h.update({ ...v2Projection, thread: { ...v2Projection.thread, handoff } });
+  expect(h.input.currentState.phase).toBe("idle");
+  expect(h.phase()).toBeUndefined();
+  expect(await h.send(messageId, "private", new AbortController().signal)).toBe("cancelled");
 });
 
 it("stops when a handoff closes the composer, even if the detail and shell change separately", async () => {

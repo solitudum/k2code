@@ -2,6 +2,7 @@ import {
   AuthOrchestrationOperateScope,
   CommandId,
   type MessageId,
+  type ServerConfig,
   isProviderNativeSubagentThread,
   latestProviderTurnForAttempt,
   pendingGuestMessageCount,
@@ -14,9 +15,12 @@ import {
   type RunId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
-import { threadHandoffClosesComposer } from "../state/peerLinks.ts";
+import type { createServerEnvironmentAtoms } from "../state/server.ts";
 import { runAtomCommand } from "../state/runtime.ts";
 import type { EnvironmentShellStatus } from "../state/shell.ts";
 import type { createThreadEnvironmentAtoms } from "../state/threadCommands.ts";
@@ -26,7 +30,6 @@ import type { EnvironmentThreadState } from "../state/threadState.ts";
 
 export type HandsFreeTurn = {
   messageId: MessageId;
-  unconfirmed?: boolean;
   runId?: RunId;
   attemptId?: RunAttemptId;
 };
@@ -42,7 +45,11 @@ type Turn = {
 export type HandsFreeThread = {
   read: (target: HandsFreeTurn | null) => Turn | null;
   subscribe: (listener: () => void) => () => void;
-  send: (messageId: MessageId, text: string, signal: AbortSignal) => Promise<boolean>;
+  send: (
+    messageId: MessageId,
+    text: string,
+    signal: AbortSignal,
+  ) => Promise<"accepted" | "cancelled" | "attention" | "uncertain">;
 };
 
 function pendingCard(item: OrchestrationV2TurnItem) {
@@ -55,6 +62,10 @@ function pendingCard(item: OrchestrationV2TurnItem) {
       return item.handoffStatus === "pending";
     case "feedback_request":
       return item.feedbackStatus === "pending";
+    case "system_notice":
+      if (item.level === "info" && !item.mcpSignIn) return false;
+      break;
+    case "error":
     case "approval_request":
     case "user_input_request":
       break;
@@ -62,13 +73,6 @@ function pendingCard(item: OrchestrationV2TurnItem) {
       return false;
   }
   return item.status === "pending" || item.status === "waiting" || item.status === "running";
-}
-
-function actionableNotice(item: OrchestrationV2TurnItem) {
-  return (
-    item.type === "error" ||
-    (item.type === "system_notice" && (item.level !== "info" || item.mcpSignIn !== undefined))
-  );
 }
 
 function handsFreeTurn(
@@ -94,11 +98,6 @@ function handsFreeTurn(
           projection.runs.some((candidate) => candidate.id === item.runId),
       );
     if (replaced) return { ...idle, status: "superseded" };
-    if (
-      target.unconfirmed &&
-      !projection.messages.some((message) => message.id === target.messageId)
-    )
-      return { ...idle, target: null };
     return idle;
   }
   const attemptId = run.activeAttemptId ?? target.attemptId;
@@ -133,6 +132,10 @@ function handsFreeTurn(
   return { ...turn, answer };
 }
 
+export function handsFreeSupportedAtom(config: Atom.Atom<ServerConfig | null>) {
+  return Atom.make((get) => get(config)?.environment.capabilities.handsFreeDispatch === true);
+}
+
 export function handsFreePermissionAtom(
   session: Atom.Atom<AsyncResult.AsyncResult<AuthSessionState, unknown>>,
 ) {
@@ -147,10 +150,12 @@ export function handsFreePermissionAtom(
 
 function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
   const seen = new Set<string>();
+  const signIns = new Map<string, { server: string; noticeAt: number; requested: boolean }>();
   let previous: EnvironmentThreadState | undefined;
-  let activity: { notice: string | undefined; pending: boolean } = {
+  let activity: { notice: string | undefined; pending: boolean; signIns: typeof signIns } = {
     notice: undefined,
     pending: false,
+    signIns,
   };
   return Atom.make((get) => {
     const state = get(stateAtom);
@@ -168,11 +173,21 @@ function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
         projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active"));
     for (const item of projection?.turnItems ?? []) {
       pending ||= pendingCard(item);
-      if (!actionableNotice(item) || seen.has(item.id)) continue;
+      if (item.type === "system_notice" && item.mcpSignIn) {
+        const { server, requested = false } = item.mcpSignIn;
+        const key = `${requested}:${server}`;
+        const noticeAt = DateTime.toEpochMillis(item.updatedAt);
+        if ((signIns.get(key)?.noticeAt ?? -Infinity) < noticeAt)
+          signIns.set(key, { server, noticeAt, requested });
+        continue;
+      }
+      if (item.type !== "error" && (item.type !== "system_notice" || item.level === "info"))
+        continue;
+      if (seen.has(item.id)) continue;
       seen.add(item.id);
       if (delivered) notice = item.id;
     }
-    activity = { notice, pending };
+    activity = { notice, pending, signIns };
     return activity;
   });
 }
@@ -185,10 +200,17 @@ export function handsFreeThread({
   shells,
   shellStatus,
   permissionAtom,
+  supportedAtom,
+  server,
   creationSource,
 }: {
   registry: AtomRegistry.AtomRegistry;
-  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn">;
+  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn" | "mcpSignedInAtom">;
+  server: Pick<
+    ReturnType<typeof createServerEnvironmentAtoms>,
+    "mcpGatewayServers" | "settingsValueAtom"
+  >;
+  supportedAtom: Atom.Atom<boolean>;
   ref: ScopedThreadRef;
   stateAtom: Atom.Atom<EnvironmentThreadState>;
   shells: Pick<
@@ -202,10 +224,12 @@ export function handsFreeThread({
   const { environmentId, threadId } = ref;
   const shellAtom = shells.threadShellAtom(ref);
   const childrenAtom = shells.childThreadInputsAtom(ref);
+  const activity = handsFreeActivityAtom(stateAtom);
   const eligibility = Atom.make((get) => {
     const state = get(stateAtom);
     const shell = get(shellAtom);
     if (
+      !get(supportedAtom) ||
       !get(permissionAtom) ||
       get(shellStatus) !== "live" ||
       state.status !== "live" ||
@@ -213,9 +237,25 @@ export function handsFreeThread({
       !shell ||
       shell.deletedAt ||
       shell.archivedAt ||
-      threadHandoffClosesComposer(shell.handoff)
+      (shell.handoff && shell.handoff.state !== "failed")
     )
       return "unavailable";
+    for (const { server: name, noticeAt, requested } of get(activity).signIns.values()) {
+      if (get(commands.mcpSignedInAtom(environmentId, { threadId, server: name, noticeAt })))
+        continue;
+      if (
+        !requested &&
+        get(server.settingsValueAtom(environmentId))?.dismissedMcpSignIns.includes(name)
+      )
+        continue;
+      const gateway = get(server.mcpGatewayServers({ environmentId, input: {} }));
+      if (
+        !AsyncResult.isSuccess(gateway) ||
+        !gateway.value.enabled ||
+        !gateway.value.servers.some((entry) => entry.name === name && entry.signIn === "signed-in")
+      )
+        return "pending";
+    }
     return shell.source.pendingRuntimeRequest ||
       shell.hasPendingUserInput ||
       shell.hasActionableProposedPlan ||
@@ -225,7 +265,6 @@ export function handsFreeThread({
       : "ready";
   });
 
-  const activity = handsFreeActivityAtom(stateAtom);
   let announced: string | undefined;
   const live = () => {
     const status = registry.get(eligibility);
@@ -237,7 +276,7 @@ export function handsFreeThread({
       projection.thread.id !== threadId ||
       projection.thread.deletedAt ||
       projection.thread.archivedAt ||
-      threadHandoffClosesComposer(projection.thread.handoff) ||
+      (projection.thread.handoff && projection.thread.handoff.state !== "failed") ||
       isProviderNativeSubagentThread(projection.thread)
     )
       return null;
@@ -268,7 +307,12 @@ export function handsFreeThread({
     },
     send: async (messageId, text, signal) => {
       const projection = ready();
-      if (!projection || signal.aborted || text.trimStart().startsWith("/")) return false;
+      if (!projection || signal.aborted || text.trimStart().startsWith("/")) return "cancelled";
+      // Only cancel the wait for the serial lane. Once sent, keep the acknowledgement alive across Pause.
+      const waiting = new AbortController();
+      const cancel = () => waiting.abort();
+      signal.addEventListener("abort", cancel, { once: true });
+      let dispatched = false;
       const { runtimeMode, interactionMode } = projection.thread;
       const result = await runAtomCommand(
         registry,
@@ -282,14 +326,23 @@ export function handsFreeThread({
             interactionMode,
             commandId: CommandId.make(`hands-free:${messageId}`),
             message: { messageId, role: "user", text, attachments: [] },
-            dispatchMode: "queue",
-            resendAfterSocketLoss: false,
-            canDispatch: () => !signal.aborted && ready() !== null,
+            handsFree: {
+              beforeDispatch: () => {
+                if (signal.aborted || !ready()) return false;
+                signal.removeEventListener("abort", cancel);
+                dispatched = true;
+                return true;
+              },
+            },
           },
         },
-        { signal },
+        { signal: waiting.signal, reportFailure: false },
       );
-      return result._tag === "Success";
+      signal.removeEventListener("abort", cancel);
+      if (result._tag === "Success") return "accepted";
+      const error = Option.getOrNull(Cause.findErrorOption(result.cause));
+      if (Predicate.isTagged(error, "hands_free_attention_required")) return "attention";
+      return dispatched ? "uncertain" : "cancelled";
     },
   };
 }

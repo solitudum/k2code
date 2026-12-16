@@ -1714,11 +1714,15 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (activeThread && canUseHandsFree && paletteRouteTarget?.kind === "server") {
+    const supported = activeThreadServerConfig?.environment.capabilities.handsFreeDispatch === true;
     actionItems.push({
       kind: "action",
       value: "action:hands-free",
       searchTerms: ["hands-free", "voice", "microphone"],
-      title: gt`Start hands-free mode`,
+      title: supported
+        ? gt`Start hands-free mode`
+        : gt`Update the K2 Code server to use hands-free mode.`,
+      disabled: !supported,
       icon: <HeadphonesIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "composer.handsFree",
       run: props.startHandsFree,

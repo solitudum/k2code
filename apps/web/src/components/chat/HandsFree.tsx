@@ -2,11 +2,12 @@ import {
   HandsFreeController,
   handsFreeCopy,
   handsFreePermissionAtom,
+  handsFreeSupportedAtom,
   handsFreeThread,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
@@ -21,6 +22,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { readAloudController } from "../../speech/readAloud";
 import type { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
+import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
 import { environmentShell } from "../../state/shell";
 import {
@@ -35,6 +37,9 @@ import { ComposerBanner } from "./ComposerBanner";
 const controller = new HandsFreeController();
 const permissions = Atom.family((environmentId: ScopedThreadRef["environmentId"]) =>
   handsFreePermissionAtom(environmentSession.sessionStateAtom(environmentId)),
+);
+const support = Atom.family((environmentId: EnvironmentId) =>
+  handsFreeSupportedAtom(environmentSession.initialConfigValueAtom(environmentId)),
 );
 const error = (title: string) => toastManager.add({ type: "error", title });
 
@@ -63,8 +68,11 @@ export function useHandsFree(input: {
   const ownerKey = `${scopedThreadKey(input.ref)}:${useId()}`;
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const phase = snapshot?.ownerKey === ownerKey ? snapshot.phase : null;
-  const enabled = input.enabled && canOperate;
-  const available = enabled && input.speechInput.available && !input.speechInput.busyElsewhere;
+  const supportedAtom = support(input.ref.environmentId);
+  const supported = useAtomValue(supportedAtom);
+  const enabled = input.enabled && canOperate && supported;
+  const available =
+    input.enabled && canOperate && input.speechInput.available && !input.speechInput.busyElsewhere;
   const toggle = useStableCallback(() => {
     if (controller.getSnapshot()?.ownerKey === ownerKey) return controller.stop();
     if (!enabled || !session || readAloud.provider === "off") {
@@ -92,6 +100,8 @@ export function useHandsFree(input: {
         shells: environmentThreadShells,
         shellStatus: environmentShell.statusAtom(input.ref.environmentId),
         permissionAtom,
+        supportedAtom,
+        server: serverEnvironment,
         creationSource: "web",
       }),
       capture: (target) =>
@@ -191,17 +201,24 @@ export function useHandsFree(input: {
       },
     );
   }, [enabled, formRef, view, toggle]);
-  return { available, phase, toggle };
+  return { available, supported, phase, toggle };
 }
 
-export function HandsFreeStart({ onClick }: { onClick: () => void }) {
+export function HandsFreeStart({
+  onClick,
+  supported,
+}: {
+  onClick: () => void;
+  supported: boolean;
+}) {
   const resolve = useMessages();
-  const label = resolve(handsFreeCopy.start);
+  const label = resolve(supported ? handsFreeCopy.start : handsFreeCopy.unsupported);
   return (
     <Button
       type="button"
       size="icon-sm"
       variant="ghost"
+      disabled={!supported}
       data-hands-free-start="true"
       aria-label={label}
       title={label}

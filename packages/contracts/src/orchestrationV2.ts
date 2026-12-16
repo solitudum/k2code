@@ -4026,6 +4026,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    handsFree: Schema.optionalKey(Schema.Literal(true)),
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),
@@ -5072,6 +5073,18 @@ export const OrchestrationV2ThreadStreamItem = withRecordIdTable(
   (item) => (item.kind === "snapshot" ? "projection" : undefined),
 );
 export type OrchestrationV2ThreadStreamItem = typeof OrchestrationV2ThreadStreamItem.Type;
+
+export class HandsFreeAttentionRequired extends Schema.TaggedError<HandsFreeAttentionRequired>()(
+  "hands_free_attention_required",
+  {
+    threadId: ThreadId,
+    reason: Schema.Literals(["request", "handoff", "held_queue", "invalid_message"]),
+  },
+) {
+  override get message(): string {
+    return "Review this thread on screen before resuming hands-free mode.";
+  }
+}
 
 export class OrchestrationV2DispatchCommandError extends Schema.TaggedError<OrchestrationV2DispatchCommandError>()(
   "OrchestrationV2DispatchCommandError",

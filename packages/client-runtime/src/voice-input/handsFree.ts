@@ -31,6 +31,7 @@ export const handsFreeCopy = {
   delay: msg("Silence before sending"),
   pauseCommand: msg("Pause hands-free mode"),
   setup: msg("Choose transcription and read aloud in Settings → Voice."),
+  unsupported: msg("Update the K2 Code server to use hands-free mode."),
 };
 
 type Phase = keyof typeof labels;
@@ -99,7 +100,7 @@ export class HandsFreeController {
   private timeout: ReturnType<typeof setTimeout> | undefined;
   private lastActivity = 0;
   private target: HandsFreeTurn | null = null;
-  private submitting: MessageId | null = null;
+  private announced = false;
   private playbackId: string | null = null;
 
   readonly getSnapshot = () => this.snapshot;
@@ -135,7 +136,7 @@ export class HandsFreeController {
     this.interrupt();
     this.options = null;
     this.target = null;
-    this.submitting = null;
+    this.announced = false;
     this.publish(null);
   };
 
@@ -148,10 +149,7 @@ export class HandsFreeController {
   readonly resume = () => {
     if (!this.options || (this.snapshot && this.snapshot.phase !== "paused")) return;
     if (this.snapshot) this.interrupt();
-    if (this.submitting) {
-      this.target = { messageId: this.submitting, unconfirmed: true };
-      this.submitting = null;
-    }
+    this.announced = false;
     this.publish("preparing");
     this.refresh();
     if (this.snapshot?.phase !== "preparing") return;
@@ -193,6 +191,19 @@ export class HandsFreeController {
     if (options) options.error(message ?? options.resolve(msg("Hands-free mode stopped.")));
   }
 
+  private attention(pending: boolean) {
+    const options = this.options;
+    if (!options) return;
+    if (this.announced) {
+      if (pending && this.snapshot?.phase !== "attention") this.publish("attention");
+      return;
+    }
+    this.announced = true;
+    this.interrupt();
+    this.publish(pending ? "attention" : "paused");
+    void this.speak(options.resolve(labels.attention), true);
+  }
+
   private current() {
     const options = this.options;
     const turn = options?.foreground() ? options.thread.read(this.target) : null;
@@ -202,11 +213,7 @@ export class HandsFreeController {
     }
     this.target = turn.target;
     if (turn.pending || turn.notice) {
-      if (turn.notice || this.snapshot?.phase !== "attention") {
-        this.interrupt();
-        this.publish(turn.pending ? "attention" : "paused");
-        void this.speak(options.resolve(labels.attention), true);
-      }
+      this.attention(turn.pending);
       return null;
     }
     if (this.snapshot?.phase === "attention") {
@@ -338,16 +345,20 @@ export class HandsFreeController {
       return this.speak(options.resolve(msg("Send commands from the screen.")), false);
     }
     const messageId = MessageId.make(options.uuid());
-    this.submitting = messageId;
+    const target = { messageId };
+    this.target = target;
     this.publish("thinking");
-    const accepted = await options.thread.send(messageId, text, signal);
-    if (signal.aborted) return;
-    this.submitting = null;
-    if (!accepted) {
-      if (this.current()) this.fail();
+    const result = await options.thread.send(messageId, text, signal);
+    // The matching run can arrive before the RPC reply, even while paused.
+    if (this.target !== target) return;
+    if (result === "accepted" || result === "uncertain") {
+      this.refresh();
       return;
     }
-    this.target = { messageId };
-    this.refresh();
+    this.target = null;
+    if (result === "attention") return this.attention(false);
+    if (!this.current()) return;
+    if (!signal.aborted) this.fail();
+    else if (this.snapshot?.phase === "thinking") this.listen();
   }
 }

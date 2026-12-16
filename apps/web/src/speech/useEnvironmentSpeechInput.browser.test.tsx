@@ -18,7 +18,7 @@ import {
 } from "@t3tools/contracts";
 
 import { act, render, stubGlobal } from "../../test/render";
-import { useHandsFree } from "../components/chat/HandsFree";
+import { HandsFreeStart, useHandsFree } from "../components/chat/HandsFree";
 import { ReadAloudBar } from "../components/chat/ReadAloudBar";
 import { readAloudController } from "./readAloud";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
@@ -77,7 +77,13 @@ vi.mock("../state/threads", () => ({
 }));
 vi.mock("../state/shell", () => ({ environmentShell: { statusAtom: () => Atom.make("live") } }));
 vi.mock("../state/session", () => ({
-  environmentSession: { sessionStateAtom: vi.fn() },
+  environmentSession: {
+    sessionStateAtom: vi.fn(),
+    initialConfigValueAtom: (id: string) =>
+      Atom.make({
+        environment: { capabilities: id === THREAD_ENV ? { handsFreeDispatch: true } : {} },
+      }),
+  },
   useEnvironmentScope: (id: string) => mocks.canDictate.has(id),
   usePreparedConnection: (environmentId: string | null) => {
     if (!environmentId || !mocks.connected.has(environmentId)) return Option.none();
@@ -328,9 +334,9 @@ function Probe(props: {
   ) : null;
 }
 
-function HandsFreeProbe({ id }: { id: string }) {
+function HandsFreeProbe({ id, environment = THREAD_ENV }: { id: string; environment?: string }) {
   const formRef = useRef<HTMLFormElement>(null);
-  const environmentId = EnvironmentId.make(THREAD_ENV);
+  const environmentId = EnvironmentId.make(environment);
   const speechInput = useEnvironmentSpeechInput({
     environmentId,
     projectId: "voice-project" as ProjectId,
@@ -338,7 +344,7 @@ function HandsFreeProbe({ id }: { id: string }) {
     readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
     commitDraft: mocks.committed,
   });
-  const { phase } = useHandsFree({
+  const { phase, supported, toggle } = useHandsFree({
     ref: { environmentId, threadId: ThreadId.make(id) },
     formRef,
     enabled: true,
@@ -347,10 +353,28 @@ function HandsFreeProbe({ id }: { id: string }) {
   return (
     <form ref={formRef}>
       <input aria-label={id} />
+      <HandsFreeStart onClick={toggle} supported={supported} />
       <output>{phase}</output>
     </form>
   );
 }
+
+it("disables hands-free only in the thread whose server lacks the dispatch guard", async () => {
+  setup({ destination: "env-a" });
+  await using screen = await render(
+    <>
+      <HandsFreeProbe id="current" />
+      <HandsFreeProbe id="older" environment="env-b" />
+    </>,
+  );
+  await expect.element(screen.getByRole("button", { name: "Start hands-free mode" })).toBeEnabled();
+  await expect
+    .element(
+      screen.getByRole("button", { name: "Update the K2 Code server to use hands-free mode." }),
+    )
+    .toBeDisabled();
+  expect(mocks.microphoneRequests).toEqual([]);
+});
 
 it("only records into the focused composer and discards capture when its panel becomes inert", async () => {
   setup({ destination: "env-a" });

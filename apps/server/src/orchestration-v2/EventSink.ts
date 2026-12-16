@@ -1,5 +1,6 @@
 import {
   CommandId,
+  HandsFreeAttentionRequired,
   type OrchestrationV2Run,
   OrchestrationV2DomainEvent,
   type OrchestrationV2ProviderThread,
@@ -210,6 +211,7 @@ export interface EventSinkV2Shape {
   >;
   readonly commitCommand: (input: {
     readonly commandId: CommandId;
+    readonly handsFree?: true;
     readonly threadId: ThreadId;
     readonly commandType: string;
     readonly acceptedAt: DateTime.Utc;
@@ -802,6 +804,76 @@ const layerBase: Layer.Layer<
         return { receipt: existing.value, storedEvents };
       });
 
+    // Provider events and child threads can commit independently of the parent's dispatch lock.
+    const checkHandsFree = Effect.fn("orchestrationV2.EventSink.checkHandsFree")(function* (
+      threadId: ThreadId,
+    ) {
+      const [blocker] = yield* sql<{ reason: HandsFreeAttentionRequired["reason"] | null }>`
+        WITH RECURSIVE family AS MATERIALIZED (
+          SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') AS parent_id
+          FROM orchestration_v2_projection_threads
+          WHERE CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.rootThreadId') END = (
+            SELECT json_extract(payload_json, '$.lineage.rootThreadId')
+            FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
+          ) AND deleted_at IS NULL
+        ), descendants(id) AS (
+          SELECT ${threadId}
+          UNION
+          SELECT family.thread_id FROM family JOIN descendants ON family.parent_id = descendants.id
+        )
+        SELECT CASE
+          WHEN json_extract(owner.payload_json, '$.handoff.state') IN ('pending', 'departing', 'departed') THEN 'handoff'
+          WHEN EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_runs
+            WHERE thread_id = owner.thread_id AND status = 'queued'
+              AND json_extract(payload_json, '$.queueHeld') IS 1
+          ) THEN 'held_queue'
+          WHEN EXISTS (
+            SELECT 1 FROM descendants
+            WHERE EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_runtime_requests
+              WHERE thread_id = descendants.id AND status = 'pending'
+            ) OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_turn_items
+              WHERE thread_id = descendants.id AND type IN (
+                'secret_request', 'link_request', 'handoff_request', 'feedback_request',
+                'approval_request', 'user_input_request', 'system_notice', 'error'
+              ) AND CASE type
+                WHEN 'secret_request' THEN json_extract(payload_json, '$.secretStatus') = 'pending'
+                WHEN 'link_request' THEN json_extract(payload_json, '$.linkStatus') = 'pending'
+                WHEN 'handoff_request' THEN json_extract(payload_json, '$.handoffStatus') = 'pending'
+                WHEN 'feedback_request' THEN json_extract(payload_json, '$.feedbackStatus') = 'pending'
+                WHEN 'system_notice' THEN status IN ('pending', 'waiting', 'running') AND
+                  (json_extract(payload_json, '$.level') IS NOT 'info' OR json_type(payload_json, '$.mcpSignIn') IS NOT NULL)
+                ELSE status IN ('pending', 'waiting', 'running')
+              END
+            ) OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_plans
+              WHERE thread_id = descendants.id AND kind = 'proposed_plan' AND status = 'active'
+            ) OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_provider_threads AS provider,
+                json_each(provider.payload_json, '$.pendingBackgroundTasks') AS task
+              WHERE provider.thread_id = descendants.id
+                AND CASE WHEN json_valid(provider.payload_json)
+                  THEN json_array_length(provider.payload_json, '$.pendingBackgroundTasks') > 0 ELSE 0 END
+                AND json_extract(task.value, '$.needsUserAction') = 1
+            ) OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_threads AS t,
+                json_each(t.payload_json, '$.guestShare.messages') AS guest
+              WHERE t.thread_id = descendants.id AND json_extract(guest.value, '$.status') = 'pending'
+            )
+          ) THEN 'request'
+        END AS reason
+        FROM orchestration_v2_projection_threads AS owner WHERE owner.thread_id = ${threadId}
+      `;
+      if (blocker?.reason !== null) {
+        return yield* new HandsFreeAttentionRequired({
+          threadId,
+          reason: blocker?.reason ?? "request",
+        });
+      }
+    });
+
     const commitCommandEffect = Effect.fn("orchestrationV2.EventSink.commitCommand")(function* (
       input: Parameters<EventSinkV2Shape["commitCommand"]>[0],
     ) {
@@ -821,6 +893,8 @@ const layerBase: Layer.Layer<
             const existing = yield* existingCommandResult(input.commandId);
             return { ...existing, committed: false as const, cancelledEffectIds: [] };
           }
+
+          if (input.handsFree) yield* checkHandsFree(input.threadId);
 
           // Planning does not lock the source. Once deletion commits, maintenance
           // can remove its checkpoints, so a new fork must not revive that history.

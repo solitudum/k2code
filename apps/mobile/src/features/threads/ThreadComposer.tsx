@@ -1109,7 +1109,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                 {props.handsFree?.start && voiceInput.isAvailable && !isSubmissionLocked ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}
-                    accessibilityLabel={messages(handsFreeCopy.start)}
+                    disabled={!props.handsFree.supported}
+                    accessibilityLabel={messages(
+                      props.handsFree.supported ? handsFreeCopy.start : handsFreeCopy.unsupported,
+                    )}
                     icon="headphones"
                     onPress={props.handsFree.start}
                   />
