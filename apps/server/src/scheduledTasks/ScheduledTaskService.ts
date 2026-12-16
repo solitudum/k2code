@@ -60,6 +60,8 @@ import { maintenancePrompt, maintenanceTemplatePrompt } from "@t3tools/shared/ma
 import * as Git from "../vcs/GitVcsDriver.ts";
 import * as Projects from "../project/ProjectService.ts";
 import * as Recipes from "../recipes/RecipeService.ts";
+import * as RecipeStorage from "../recipes/recipeStorage.ts";
+import * as MaintenanceDeadlines from "./maintenanceDeadlines.ts";
 import {
   type DispatchModes,
   exceededDispatchModeLimit,
@@ -543,12 +545,49 @@ const decodeRow = Effect.fnUntraced(
     ),
 );
 
+const selectTaskRows = (sql: SqlClient.SqlClient) => sql<ScheduledTaskRow>`
+  SELECT
+    task_id,
+    title,
+    coalesce(json_extract(r.draft_json, '$.name'), prompt) AS prompt,
+    ref.recipe_json,
+    ref.recipe_json IS NOT NULL AND r.id IS NULL AS recipe_missing,
+    r.revision AS recipe_revision,
+    enabled,
+    schedule_json,
+    pending_outcome_message_id,
+    project_id,
+    thread_id,
+    thread_mode,
+    coalesce(json_extract(defaults.draft_json, '$.workspaceStrategy'), workspace_strategy_json) AS workspace_strategy_json,
+    coalesce(json_extract(defaults.draft_json, '$.modelSelection'), model_selection_json) AS model_selection_json,
+    coalesce(json_extract(defaults.draft_json, '$.runtimeMode'), runtime_mode) AS runtime_mode,
+    coalesce(json_extract(defaults.draft_json, '$.interactionMode'), interaction_mode) AS interaction_mode,
+    created_by,
+    creation_source,
+    created_at,
+    updated_at,
+    next_run_at,
+    last_run_at,
+    last_run_status,
+    last_run_error,
+    run_count,
+    webhook_token,
+    webhook_secret
+  FROM scheduled_tasks
+  LEFT JOIN k2_scheduled_task_recipes ref USING (task_id)
+  LEFT JOIN k2_thread_recipes r
+    ON r.id = CASE WHEN json_valid(ref.recipe_json) THEN json_extract(ref.recipe_json, '$.id') END
+  -- A maintenance recipe supplies the prompt, while the task owns its runtime and workspace.
+  LEFT JOIN k2_thread_recipes defaults ON defaults.id = r.id
+    AND CASE WHEN json_valid(schedule_json) THEN json_extract(schedule_json, '$.maintenance') IS NULL END`;
+
 export const listDueTasks = Effect.fn("ScheduledTaskService.listDueTasks")(function* (
   now: DateTime.DateTime,
 ) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<ScheduledTaskRow>`
-    SELECT * FROM scheduled_tasks
+    ${selectTaskRows(sql)}
     WHERE enabled = 1 AND next_run_at IS NOT NULL
       AND next_run_at <= ${iso(now)} AND last_run_status <> 'running'
     ORDER BY next_run_at ASC, task_id ASC
@@ -717,40 +756,7 @@ export const layer = Layer.effect(
       Effect.asVoid,
     );
 
-    const taskRows = sql<ScheduledTaskRow>`
-      SELECT
-        task_id,
-        title,
-        coalesce(json_extract(r.draft_json, '$.name'), prompt) AS prompt,
-        recipe_json,
-        recipe_json IS NOT NULL AND r.id IS NULL AS recipe_missing,
-        r.revision AS recipe_revision,
-        enabled,
-        schedule_json,
-        pending_outcome_message_id,
-        project_id,
-        thread_id,
-        thread_mode,
-        coalesce(json_extract(defaults.draft_json, '$.workspaceStrategy'), workspace_strategy_json) AS workspace_strategy_json,
-        coalesce(json_extract(defaults.draft_json, '$.modelSelection'), model_selection_json) AS model_selection_json,
-        coalesce(json_extract(defaults.draft_json, '$.runtimeMode'), runtime_mode) AS runtime_mode,
-        coalesce(json_extract(defaults.draft_json, '$.interactionMode'), interaction_mode) AS interaction_mode,
-        created_by,
-        creation_source,
-        created_at,
-        updated_at,
-        next_run_at,
-        last_run_at,
-        last_run_status,
-        last_run_error,
-        run_count,
-        webhook_token,
-        webhook_secret
-      FROM scheduled_tasks
-      LEFT JOIN thread_recipes r ON r.id = json_extract(scheduled_tasks.recipe_json, '$.id')
-      -- A maintenance recipe supplies the prompt, while the task owns its runtime and workspace.
-      LEFT JOIN thread_recipes defaults ON defaults.id = r.id
-        AND CASE WHEN json_valid(schedule_json) THEN json_extract(schedule_json, '$.maintenance') IS NULL END`;
+    const taskRows = selectTaskRows(sql);
 
     const selectAllRows = () =>
       sql<ScheduledTaskRow>`${taskRows}
@@ -848,20 +854,20 @@ export const layer = Layer.effect(
       }
     });
 
-    const withModeCheck =
+    const withTaskTransaction =
       (id: ScheduledTaskId, limits?: DispatchModes, resolved?: Recipe) =>
       <A>(write: Effect.Effect<A, ScheduledTaskError>) =>
-        limits === undefined
-          ? write
-          : sql
-              .withTransaction(checkMutation(id, limits, resolved).pipe(Effect.andThen(write)))
-              .pipe(
-                Effect.mapError((cause) =>
-                  isScheduledTaskError(cause)
-                    ? cause
-                    : taskError("Could not update schedule task.", { taskId: id, cause }),
-                ),
-              );
+        sql
+          .withTransaction(
+            limits ? checkMutation(id, limits, resolved).pipe(Effect.andThen(write)) : write,
+          )
+          .pipe(
+            Effect.mapError((cause) =>
+              isScheduledTaskError(cause)
+                ? cause
+                : taskError("Could not update schedule task.", { taskId: id, cause }),
+            ),
+          );
 
     // Run transitions own run-state columns; settings saves must not overwrite them.
     // Check existence in the write so edits cannot undo concurrent deletion.
@@ -883,7 +889,6 @@ export const layer = Layer.effect(
           task_id,
           title,
           prompt,
-          recipe_json,
           enabled,
           schedule_json,
           project_id,
@@ -909,7 +914,6 @@ export const layer = Layer.effect(
           ${task.id},
           ${task.title},
           ${task.prompt},
-          ${task.recipe ? JSON.stringify(task.recipe) : null},
           ${task.enabled ? 1 : 0},
           ${JSON.stringify({ ...task.schedule, maintenance: task.maintenance })},
           ${task.projectId},
@@ -936,7 +940,6 @@ export const layer = Layer.effect(
         DO UPDATE SET
           title = excluded.title,
           prompt = excluded.prompt,
-          recipe_json = excluded.recipe_json,
           enabled = excluded.enabled,
           schedule_json = CASE WHEN json_extract(excluded.schedule_json, '$.maintenance') IS NOT NULL
             AND json_valid(scheduled_tasks.schedule_json)
@@ -980,13 +983,23 @@ export const layer = Layer.effect(
           END
         RETURNING task_id
       `.pipe(
-        Effect.mapError((cause) =>
-          taskError("Could not save schedule task.", { taskId: task.id, cause }),
-        ),
         Effect.flatMap((rows) =>
           rows.length > 0
             ? Effect.void
             : taskError("Schedule task not found.", { taskId: task.id }),
+        ),
+        Effect.andThen(
+          task.recipe
+            ? sql`INSERT INTO k2_scheduled_task_recipes (task_id, recipe_json)
+                VALUES (${task.id}, ${JSON.stringify(task.recipe)})
+                ON CONFLICT (task_id) DO UPDATE SET recipe_json = excluded.recipe_json`
+            : sql`DELETE FROM k2_scheduled_task_recipes WHERE task_id = ${task.id}`,
+        ),
+        Effect.asVoid,
+        Effect.mapError((cause) =>
+          isScheduledTaskError(cause)
+            ? cause
+            : taskError("Could not save schedule task.", { taskId: task.id, cause }),
         ),
       );
 
@@ -1202,7 +1215,7 @@ export const layer = Layer.effect(
             .withTransaction(
               clearPending.pipe(
                 Effect.andThen(
-                  sql`DELETE FROM maintenance_deadlines WHERE message_id = ${messageId}`,
+                  sql`DELETE FROM k2_maintenance_deadlines WHERE message_id = ${messageId}`,
                 ),
               ),
             )
@@ -1615,7 +1628,7 @@ export const layer = Layer.effect(
                   return yield* taskError("Maintenance fixes require a new worktree.");
                 if (!maintenanceThreadId || !deadline)
                   return yield* taskError("Missing maintenance deadline.");
-                yield* sql`INSERT INTO maintenance_deadlines (message_id, task_id, thread_id, started_at, deadline)
+                yield* sql`INSERT INTO k2_maintenance_deadlines (message_id, task_id, thread_id, started_at, deadline)
                   VALUES (${messageId}, ${active.id}, ${maintenanceThreadId}, ${startedAtIso}, ${deadline})`;
                 // A launch can fail after its first message commits, or the task can disappear mid-launch.
                 watchDeadline = watchRunOutcome(
@@ -2079,12 +2092,12 @@ export const layer = Layer.effect(
       deadline: string | null;
     }>`
       SELECT task_id, started_at AS last_run_at, thread_id AS pending_outcome_thread_id,
-        message_id AS pending_outcome_message_id, deadline FROM maintenance_deadlines
+        message_id AS pending_outcome_message_id, deadline FROM k2_maintenance_deadlines
       UNION ALL
       SELECT task_id, last_run_at, pending_outcome_thread_id, pending_outcome_message_id, NULL
       FROM scheduled_tasks
       WHERE pending_outcome_message_id IS NOT NULL AND last_run_at IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM maintenance_deadlines WHERE message_id = pending_outcome_message_id)
+        AND NOT EXISTS (SELECT 1 FROM k2_maintenance_deadlines WHERE message_id = pending_outcome_message_id)
     `.pipe(
       Effect.flatMap((rows) =>
         Effect.forEach(
@@ -2385,7 +2398,7 @@ export const layer = Layer.effect(
         scheduleUnchanged ? existingTask.schedule : null,
         threadId === null && input.unbindThread === true ? (existingTask?.threadId ?? null) : null,
         webhook,
-      ).pipe(withModeCheck(id, limits, recipe));
+      ).pipe(withTaskTransaction(id, limits, recipe));
       yield* notifyChanged;
       return { task: (yield* findTask(id)) ?? task };
     });
@@ -2459,7 +2472,7 @@ export const layer = Layer.effect(
         Effect.mapError((cause) =>
           taskError("Could not update schedule task.", { taskId: input.id, cause }),
         ),
-        withModeCheck(input.id, limits, resolved?.recipe),
+        withTaskTransaction(input.id, limits, resolved?.recipe),
       );
       if (updated.length === 0) {
         return yield* taskError("Schedule task not found.", { taskId: input.id });
@@ -3499,4 +3512,4 @@ export const layer = Layer.effect(
       triggerWebhook,
     });
   }),
-);
+).pipe(Layer.provide(Layer.merge(RecipeStorage.layer, MaintenanceDeadlines.layer)));

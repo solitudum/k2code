@@ -936,6 +936,33 @@ it.effect(
     }).pipe(Effect.provide(recipeLayer())),
 );
 
+it.effect("a scheduled task and its recipe reference change together", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const recipes = yield* Recipes.RecipeService;
+    const tasks = yield* ScheduledTasks.ScheduledTaskService;
+    const saved = yield* recipes.save({ draft: reviewRecipe });
+    const input = {
+      ...scheduledTaskInput("review", projectId),
+      workspaceStrategy: reviewRecipe.workspaceStrategy,
+      recipe: { id: saved.id, values: {} },
+    };
+    yield* tasks.upsert(input);
+    yield* sql`CREATE TRIGGER reject_recipe_delete BEFORE DELETE ON k2_scheduled_task_recipes
+      BEGIN SELECT RAISE(ABORT, 'cannot clear recipe'); END`;
+    const plain = { ...input, title: "Plain task", recipe: null };
+    yield* Effect.flip(tasks.upsert(plain));
+    assert.equal((yield* tasks.find(input.id))?.title, input.title);
+    yield* sql`DROP TRIGGER reject_recipe_delete`;
+    yield* tasks.upsert(plain);
+    assert.isUndefined((yield* tasks.find(input.id))?.recipe);
+    yield* tasks.upsert(input);
+    assert.deepEqual((yield* tasks.find(input.id))?.recipe, input.recipe);
+    yield* tasks.delete({ id: input.id });
+    assert.deepEqual(yield* sql`SELECT * FROM k2_scheduled_task_recipes`, []);
+  }).pipe(Effect.provide(recipeLayer())),
+);
+
 it.effect("interrupting a committed recipe write still refreshes cached and live summaries", () =>
   Effect.gen(function* () {
     const recipes = yield* Recipes.RecipeService;

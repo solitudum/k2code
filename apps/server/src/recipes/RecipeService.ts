@@ -36,6 +36,7 @@ import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
+import * as RecipeStorage from "./recipeStorage.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Projects from "../project/ProjectService.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
@@ -170,7 +171,7 @@ const make = Effect.gen(function* () {
         json_extract(draft_json, '$.updatedAt') AS updatedAt,
         (SELECT json_group_array(json_object('name', json_extract(value, '$.name')))
           FROM json_each(draft_json, '$.variables')) AS variables
-      FROM thread_recipes ORDER BY name COLLATE NOCASE, id`;
+      FROM k2_thread_recipes ORDER BY name COLLATE NOCASE, id`;
     const summaries = yield* decodeSummaries(rows);
     return summaries.filter(
       (item) =>
@@ -184,7 +185,7 @@ const make = Effect.gen(function* () {
   );
   const scheduleChanges = yield* PubSub.sliding<void>(1);
   const returningScheduled = (id: string) => sql`RETURNING EXISTS (
-    SELECT 1 FROM scheduled_tasks
+    SELECT 1 FROM k2_scheduled_task_recipes
     WHERE CASE WHEN json_valid(recipe_json) THEN json_extract(recipe_json, '$.id') END = ${id}
   ) AS scheduled`;
   const commit = Effect.fn("RecipeService.commit")(function* (
@@ -197,7 +198,7 @@ const make = Effect.gen(function* () {
     if (row.scheduled) yield* PubSub.publish(scheduleChanges, undefined);
   }, Effect.uninterruptible);
   const get = Effect.fn("RecipeService.get")(function* (input: { id: string; revision?: number }) {
-    const [row] = yield* sql<Row>`SELECT * FROM thread_recipes WHERE id=${input.id}`.pipe(
+    const [row] = yield* sql<Row>`SELECT * FROM k2_thread_recipes WHERE id=${input.id}`.pipe(
       Effect.mapError(storageError),
     );
     if (!row)
@@ -311,9 +312,9 @@ const make = Effect.gen(function* () {
     const revision = (editing?.revision ?? 0) + 1;
     yield* commit(
       editing
-        ? sql`UPDATE thread_recipes SET revision=${revision}, draft_json=${json}
+        ? sql`UPDATE k2_thread_recipes SET revision=${revision}, draft_json=${json}
               WHERE id=${id} AND revision=${editing.revision} ${returningScheduled(id)}`
-        : sql`INSERT INTO thread_recipes(id,revision,draft_json)
+        : sql`INSERT INTO k2_thread_recipes(id,revision,draft_json)
               VALUES (${id},${revision},${json}) ${returningScheduled(id)}`,
     );
     return { ...normalized, id, revision };
@@ -323,7 +324,7 @@ const make = Effect.gen(function* () {
     revision,
   }: Pick<Recipe, "id" | "revision">) {
     yield* commit(
-      sql`DELETE FROM thread_recipes WHERE id=${id} AND revision=${revision} ${returningScheduled(id)}`,
+      sql`DELETE FROM k2_thread_recipes WHERE id=${id} AND revision=${revision} ${returningScheduled(id)}`,
     );
   });
   const resolve = Effect.fn("RecipeService.resolve")(function* (
@@ -431,4 +432,4 @@ const make = Effect.gen(function* () {
     run,
   });
 });
-export const layer = Layer.effect(RecipeService, make);
+export const layer = Layer.effect(RecipeService, make).pipe(Layer.provide(RecipeStorage.layer));
