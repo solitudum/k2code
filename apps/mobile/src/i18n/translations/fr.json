@@ -1,4 +1,5 @@
 {
+  "79baf898c515333d": "Les vérifications requises ne sont plus valides pour cette pull request. Relancez-les et réessayez.",
   "05def9f02fdbac36": "La vérification stricte ne peut pas identifier le projet de cette branche. Ouvrez la PR depuis le fil du projet et vérifiez que son dossier existe dans l’arbre de travail de la branche.",
   "35d5e052687b9dbc": "La vérification stricte ne peut pas confirmer la source de la PR avec cette configuration des dépôts distants. Utilisez un seul dépôt distant avec la même URL pour récupérer et envoyer les modifications de la branche de la PR.",
   "f23d46bd26ff5d46": "Aide-moi à configurer les normes du projet. Examine les manifestes, les scripts et la configuration CI de ce dépôt sans lancer de vérifications. Utilise t3_standards avec detect et get. Demande-moi quelles sont les conventions, les restrictions, les vérifications rapides, la durée d’exécution acceptable et les exceptions. Propose ensuite une instruction avec les vérifications convenues à l’aide de t3_standards. Attends mon approbation dans les normes du projet.",

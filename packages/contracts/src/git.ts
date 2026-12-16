@@ -437,7 +437,7 @@ export class TextGenerationError extends Schema.TaggedError<TextGenerationError>
 
 export class GitManagerError extends Schema.TaggedError<GitManagerError>()("GitManagerError", {
   operation: Schema.String,
-  verificationRefusal: ForwardCompatibleOptional(Schema.Literals(["project", "remote"])),
+  verificationRefusal: ForwardCompatibleOptional(Schema.Literals(["project", "remote", "checks"])),
   cwd: Schema.String,
   detail: Schema.String,
   cause: Schema.optional(Schema.Defect()),

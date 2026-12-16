@@ -555,6 +555,9 @@ it.effect("a later failing fast check supersedes an older receipt on a clean com
     const turn = yield* gate.submit(threadId, "turn", { ...request, revision });
     expect((yield* wait(turn.id))?.status).toBe("failed");
     expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+    yield* fs.remove(cwd + "/.git/fail");
+    expect(yield* gate.beforePr(projectId, threadId, cwd, "confirm")).toBe(false);
+    expect((yield* gate.latest(threadId))?.id).toBe(turn.id);
   }).pipe(Effect.provide(layer)),
 );
 

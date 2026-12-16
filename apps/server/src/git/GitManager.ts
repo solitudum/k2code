@@ -1094,7 +1094,7 @@ export const make = Effect.gen(function* () {
           detail:
             "Required verification is pending or failed. Commit or set aside local changes, run the approved checks for this checkout and retry after they pass. Nothing was pushed.",
         });
-      return typeof receipt === "string" ? receipt : undefined;
+      return { projectId, cwd, commit: typeof receipt === "string" ? receipt : undefined };
     },
     Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
     (effect, input) =>
@@ -1111,6 +1111,7 @@ export const make = Effect.gen(function* () {
         ),
       ),
   );
+  type PrVerification = Effect.Success<ReturnType<typeof verifyPr>>;
   const projectSettingsFor = Effect.fnUntraced(function* (input: {
     readonly cwd: string;
     readonly threadId?: ThreadId | undefined;
@@ -3339,7 +3340,23 @@ export const make = Effect.gen(function* () {
   const confirmVerifiedHead = Effect.fn("GitManager.confirmVerifiedHead")(function* (
     cwd: string,
     head: VerifiedDestination | undefined,
+    gate: PrVerification,
   ) {
+    if (gate && verification) {
+      const refused = (cause?: unknown) =>
+        new GitManagerError({
+          operation: "createPullRequest",
+          cwd,
+          verificationRefusal: "checks",
+          detail:
+            "Required checks no longer cover this pull request. Run the checks again and retry.",
+          ...(cause === undefined ? {} : { cause }),
+        });
+      const current = yield* verification
+        .beforePr(gate.projectId, undefined, gate.cwd, "confirm")
+        .pipe(Effect.mapError(refused));
+      if (current !== true && current !== head?.commit) return yield* refused();
+    }
     if (!head) return;
     if ((yield* strictDestination(cwd, head.remote)) !== head.url) return yield* ambiguousHead(cwd);
     const ref = "refs/heads/" + head.branch;
@@ -3372,8 +3389,9 @@ export const make = Effect.gen(function* () {
       readonly baseRef: string;
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
-    expectedBranch?: string,
-    verifiedHead?: VerifiedHead,
+    expectedBranch: string | undefined,
+    verifiedHead: VerifiedHead,
+    gate: PrVerification,
   ) {
     const provider = verifiedHead?.provider ?? (yield* sourceControlProvider(cwd));
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
@@ -3453,7 +3471,7 @@ export const make = Effect.gen(function* () {
     });
     yield* Effect.gen(function* () {
       if (verifiedHead) yield* checkProviderHead(cwd, verifiedHead, headContext);
-      yield* confirmVerifiedHead(cwd, verifiedHead);
+      yield* confirmVerifiedHead(cwd, verifiedHead, gate);
       yield* provider.createChangeRequest({
         cwd,
         baseRefName: baseBranch,
@@ -3511,6 +3529,7 @@ export const make = Effect.gen(function* () {
     pushRemoteRef: { readonly remoteName: string; readonly upstreamRef: string } | undefined,
     expectedBranch: string | undefined,
     verifiedHead: VerifiedHead,
+    gate: PrVerification,
   ) =>
     openPrFromBranch(
       cwd,
@@ -3555,6 +3574,7 @@ export const make = Effect.gen(function* () {
         }),
       expectedBranch,
       verifiedHead,
+      gate,
     );
 
   /** The worktree found for a named head can change branch before each read of its status. */
@@ -3572,9 +3592,10 @@ export const make = Effect.gen(function* () {
 
   const openPrivatePullRequest = Effect.fn("GitManager.openPrivatePullRequest")(function* (
     input: Parameters<GitManager["Service"]["createPullRequest"]>[0],
-    verifiedCommit?: string,
+    gate: PrVerification,
   ) {
     const { cwd } = input;
+    const verifiedCommit = gate?.commit;
     const provider = yield* sourceControlProvider(cwd);
     const definition = sourceControlDefinitions.get(provider.kind);
     const terms = definition.changeRequest;
@@ -3707,7 +3728,7 @@ export const make = Effect.gen(function* () {
       afterPush,
     );
     yield* Effect.gen(function* () {
-      yield* confirmVerifiedHead(cwd, verifiedHead);
+      yield* confirmVerifiedHead(cwd, verifiedHead, gate);
       yield* provider.createChangeRequest({
         cwd,
         baseRefName: baseBranch,
@@ -3742,7 +3763,7 @@ export const make = Effect.gen(function* () {
 
   const pushAndOpenPullRequest = Effect.fn("GitManager.pushAndOpenPullRequest")(function* (
     input: Parameters<GitManager["Service"]["createPullRequest"]>[0],
-    verifiedCommit?: string,
+    gate: PrVerification,
   ) {
     const status = yield* gitCore.statusDetails(input.cwd);
     yield* requireHeadBranch(input, status.branch);
@@ -3750,7 +3771,7 @@ export const make = Effect.gen(function* () {
       input.cwd,
       status.branch,
       status.hasUpstream,
-      verifiedCommit,
+      gate?.commit,
     );
     const needsPush = yield* createPrNeedsPush(input.cwd, status);
     if (needsPush && status.branch) {
@@ -3796,6 +3817,7 @@ export const make = Effect.gen(function* () {
         () => Effect.succeed({ title: input.title, body: input.body }),
         input.headBranch,
         verifiedHead,
+        gate,
       );
       if (!status.branch || (push === null && !status.hasUpstream)) return yield* opened;
       return yield* opened.pipe(
@@ -3892,11 +3914,11 @@ export const make = Effect.gen(function* () {
               Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
             ),
     };
-    const verifiedCommit = yield* verifyPr({ ...input, requestingCwd: request.cwd });
+    const gate = yield* verifyPr({ ...input, requestingCwd: request.cwd });
     const opening =
       input.private === true
-        ? openPrivatePullRequest(input, verifiedCommit)
-        : pushAndOpenPullRequest(input, verifiedCommit);
+        ? openPrivatePullRequest(input, gate)
+        : pushAndOpenPullRequest(input, gate);
     const opened = yield* input.pushHooks === undefined
       ? opening
       : opening.pipe(
@@ -5220,12 +5242,12 @@ export const make = Effect.gen(function* () {
           : { status: "skipped_not_requested" as const };
         const { indexSyncFailed, ...commit } = { indexSyncFailed: false, ...commitStep };
 
-        const verifiedCommit = wantsPr ? yield* verifyPr(input) : undefined;
+        const gate = wantsPr ? yield* verifyPr(input) : undefined;
         const verifiedHead = yield* prepareVerifiedHead(
           input.cwd,
           currentBranch,
           !input.featureBranch && initialStatus.hasUpstream,
-          verifiedCommit,
+          gate?.commit,
         );
         const push = wantsPush
           ? yield* progress
@@ -5270,6 +5292,7 @@ export const make = Effect.gen(function* () {
                     // The push sent this branch, so the request must not follow a later checkout.
                     currentBranch ?? undefined,
                     verifiedHead,
+                    gate,
                   ),
                 ),
               )

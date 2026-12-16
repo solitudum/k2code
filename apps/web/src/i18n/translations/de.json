@@ -1,4 +1,5 @@
 {
+  "79baf898c515333d": "Die erforderlichen Prüfungen gelten für diesen Pull Request nicht mehr. Führe die Prüfungen erneut aus und versuche es noch einmal.",
   "05def9f02fdbac36": "Die strikte Überprüfung kann das Projekt für diesen Branch nicht bestimmen. Öffne den PR im Thread des Projekts und stelle sicher, dass der Projektordner im Worktree des Branches vorhanden ist.",
   "35d5e052687b9dbc": "Die strikte Überprüfung kann den Quellbranch des PR bei dieser Remote-Konfiguration nicht bestätigen. Verwende für den PR-Branch ein einzelnes Remote mit derselben URL für Fetch und Push.",
   "f23d46bd26ff5d46": "Hilf mir, Projektstandards einzurichten. Sieh dir die Manifeste, Skripte und die CI-Konfiguration dieses Repositorys an, ohne Prüfungen auszuführen. Verwende t3_standards mit detect und get. Frag mich nach Konventionen, Einschränkungen, schnellen Prüfungen, akzeptabler Laufzeit und Ausnahmen. Schlage dann mit t3_standards eine Anweisung mit den vereinbarten Prüfungen vor. Warte auf meine Freigabe unter „Projektstandards“.",

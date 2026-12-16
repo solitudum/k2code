@@ -443,8 +443,9 @@ const make = Effect.gen(function* () {
     projectId: ProjectId,
     threadId: ThreadId | undefined,
     directory: string,
+    phase: "prepare" | "confirm" = "prepare",
   ) {
-    let attempted = false;
+    let attempted = phase === "confirm";
     let expectedCommit: string | undefined;
     const inspect = Effect.fn("VerificationService.inspect")(function* () {
       const state = yield* standards.verificationState(projectId);
@@ -497,6 +498,7 @@ const make = Effect.gen(function* () {
             return { retry: true } as const;
           const running = yield* submitLock.withPermit(store.runningForCheckout(cwd));
           if (running) {
+            if (phase === "confirm") return { result: false } as const;
             // A queued turn may itself be waiting for this foreground writer to finish.
             if (
               running.trigger === "turn" &&

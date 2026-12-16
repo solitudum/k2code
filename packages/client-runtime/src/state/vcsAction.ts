@@ -347,6 +347,13 @@ export function consumeVcsActionProgress<E, R>(
       Effect.mapError((error) => {
         if (!isGitManagerError(error)) return error;
         switch (error.verificationRefusal) {
+          case "checks":
+            return withI18nMessage(
+              error,
+              msg(
+                "Required checks no longer cover this pull request. Run the checks again and retry.",
+              ),
+            );
           case "project":
             return withI18nMessage(
               error,

@@ -3836,6 +3836,38 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
     }),
   );
 
+  it.effect.each(["failed check", "strict activation"])(
+    "refuses a PR after a %s during content generation",
+    (change) =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir("k2-verify-generation-");
+        yield* initRepo(cwd);
+        const originUrl = yield* createBareRemote();
+        yield* runGit(cwd, ["remote", "add", "origin", originUrl]);
+        yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+        yield* runGit(cwd, ["checkout", "-b", "feature/verify"]);
+        yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+        const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        let receipt: boolean | string = change === "failed check" ? commit : true;
+        const { manager, providerCalls } = yield* makeManager({
+          seed: registerProject(ProjectId.make("owner"), cwd),
+          beforePr: () => Effect.succeed(receipt),
+          providerScenario: { originUrl },
+          textGeneration: {
+            generatePrContent: () => {
+              receipt = change === "failed check" ? false : commit;
+              return Effect.succeed({ title: "Feature", body: "Body" });
+            },
+          },
+        });
+        const error = yield* runStackedAction(manager, { cwd, action: "create_pr" }).pipe(
+          Effect.flip,
+        );
+        expect(error).toMatchObject({ verificationRefusal: "checks" });
+        expect(created(providerCalls)).toHaveLength(0);
+      }),
+  );
+
   it.effect("refuses a remote changed during PR generation even at the same verified commit", () =>
     Effect.gen(function* () {
       const cwd = yield* makeTempDir("k2-verify-destination-");
