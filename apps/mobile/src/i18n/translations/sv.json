@@ -14188,5 +14188,8 @@
   "f9486b6e65bc81f8": "Meddela",
   "5957a0f437d53271": "Tidsgräns (minuter)",
   "738be22472f68768": "Hoppa över om standardgrenen är oförändrad",
-  "de9e69b1a7d489fa": "Återställ till mallens standardvärden"
+  "de9e69b1a7d489fa": "Återställ till mallens standardvärden",
+  "6afda95dae87479f": "Uppgiften körs direkt i projektmappen utan ett isolerat arbetsträd. Agenten kan ändra dina filer.",
+  "7782ceeb03206915": "Kör i projektmappen",
+  "e998067b85acfce8": "Det gick inte att tillämpa tidsgränsen. Försöker igen."
 }

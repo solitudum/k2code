@@ -1,10 +1,13 @@
 import {
   maintenanceRows,
+  maintenanceWorkspaceWarning,
+  maintenanceWorkspaceChoice,
+  maintenanceWorktreeUnavailable,
   scheduledTaskTitle,
   maintenanceCatalog,
   maintenanceStatus,
 } from "@t3tools/client-runtime/maintenance";
-import { maintenanceDefaults } from "@t3tools/shared/maintenance";
+import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
 import type { MaintenanceTemplateId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
@@ -52,6 +55,7 @@ import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useLocale, useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
+import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { environmentProjects } from "../../state/threads.ts";
@@ -1502,22 +1506,60 @@ export function MaintenanceTasks({
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
+  const resetLabel = m(msg("Reset to template defaults"));
+  const save = async (input: ScheduledTaskUpsertInput) => {
+    if (!canOperate || busy) return;
+    setBusy(true);
+    const submit = (value: ScheduledTaskUpsertInput) =>
+      runAtomCommand(appAtomRegistry, serverEnvironment.upsertScheduledTask, {
+        environmentId,
+        input: value,
+      });
+    let result = await submit(input);
+    if (
+      result._tag === "Failure" &&
+      maintenanceWorktreeUnavailable(squashAtomCommandFailure(result))
+    ) {
+      const choice = await showAlert(
+        m(maintenanceWorkspaceChoice),
+        m(maintenanceWorkspaceWarning),
+        [{ title: m(msg("Cancel")), style: "cancel" }, { title: m(maintenanceWorkspaceChoice) }],
+      );
+      if (choice !== 1) {
+        setBusy(false);
+        return;
+      }
+      result = await submit({ ...input, workspaceStrategy: { type: "root" } });
+    }
+    setBusy(false);
+    alertFailure(m(msg("Could not save task")), result);
+  };
   const update = async (id: MaintenanceTemplateId | null, task: ScheduledTask | null) => {
     if (!canOperate || busy || !project) return;
+    if (!task) {
+      if (id && selection)
+        await save({ ...maintenanceDefaults(project.id, selection, id), creationSource: "mobile" });
+      return;
+    }
     setBusy(true);
-    const result = task
-      ? await runAtomCommand(appAtomRegistry, serverEnvironment.setScheduledTaskEnabled, {
-          environmentId,
-          input: { id: task.id, enabled: !task.enabled },
-        })
-      : id && selection
-        ? await runAtomCommand(appAtomRegistry, serverEnvironment.upsertScheduledTask, {
-            environmentId,
-            input: { ...maintenanceDefaults(project.id, selection, id), creationSource: "mobile" },
-          })
-        : null;
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.setScheduledTaskEnabled,
+      {
+        environmentId,
+        input: { id: task.id, enabled: !task.enabled },
+      },
+    );
     setBusy(false);
-    if (result) alertFailure(m(msg("Could not save task")), result);
+    alertFailure(m(msg("Could not save task")), result);
+  };
+  const reset = async (task: ScheduledTask) => {
+    if (!canOperate || busy || !selection) return;
+    const choice = await showAlert(resetLabel, scheduledTaskTitle(task, m), [
+      { title: m(msg("Cancel")), style: "cancel" },
+      { title: resetLabel },
+    ]);
+    if (choice === 1) await save(resetMaintenance(task, selection));
   };
   return (
     <GroupedSection title={label}>
@@ -1543,6 +1585,7 @@ export function MaintenanceTasks({
         maintenanceRows(tasks.tasks, project.id).map(({ id, task }) => {
           const title = task ? scheduledTaskTitle(task, m) : id ? m(maintenanceCatalog[id][0]) : "";
           const at = task?.maintenanceRun?.skippedAt ?? task?.lastRunAt;
+          const threadId = task?.maintenanceRun?.threadId;
           return (
             <View
               key={task?.id ?? id}
@@ -1570,6 +1613,22 @@ export function MaintenanceTasks({
                     {maintenanceStatus(task, m)}
                     {at ? " · " + new Date(at).toLocaleString() : ""}
                   </Text>
+                )}
+                {task && selection && canOperate && (
+                  <Pressable onPress={() => void reset(task)}>
+                    <Text fontSize={15} color={theme.primaryText}>
+                      {resetLabel}
+                    </Text>
+                  </Pressable>
+                )}
+                {threadId && (
+                  <Pressable
+                    onPress={() => openAppLink({ kind: "thread", environmentId, threadId })}
+                  >
+                    <Text fontSize={15} color={theme.primaryText}>
+                      {m(msg("Open thread"))}
+                    </Text>
+                  </Pressable>
                 )}
               </View>
               <Switch

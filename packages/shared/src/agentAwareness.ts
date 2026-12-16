@@ -116,6 +116,7 @@ export interface ProjectThreadAwarenessV2Input {
     | "id"
     | "lineage"
     | "latestRunBackgroundWake"
+    | "latestMaintenanceOutcome"
     | "latestRunQuiet"
     | "latestRunStopRequested"
     | "modelSelection"
@@ -202,6 +203,7 @@ function resolveThreadAwarenessPhaseV2(
   if (subagentRequest !== null) {
     return subagentRequest.waitsForInput === true ? "waiting_for_input" : "waiting_for_approval";
   }
+  if (!thread.activityRunStatus && thread.latestMaintenanceOutcome === "failed") return "failed";
   switch (thread.activityRunStatus ?? thread.status) {
     case "preparing":
     case "starting":

@@ -258,6 +258,35 @@ describe("scheduled task batched edits", () => {
       }),
     });
   });
+  it("keeps Plan mode when editing a maintenance task", async () => {
+    const task = {
+      ...mocks.tasks[0]!,
+      interactionMode: "plan" as const,
+      threadMode: "new_thread" as const,
+      maintenance: {
+        templateId: "docs" as const,
+        templateVersion: 1,
+        action: "report" as const,
+        skipUnchanged: false,
+        maxMinutes: 30,
+        defaultBranch: false,
+        notify: "findings" as const,
+      },
+    };
+    mocks.tasks = [task];
+    act(() =>
+      startScheduledTaskEditor({
+        environmentId: EnvironmentId.make("environment"),
+        environmentLabel: "Environment",
+        draft: editDraft(task),
+      }),
+    );
+    await act(async () => button("Save changes").click());
+    expect(mocks.upsert).toHaveBeenCalledWith({
+      environmentId: "environment",
+      input: expect.objectContaining({ interactionMode: "plan" }),
+    });
+  });
   it("saves only current inputs at the recipe's new fixed project", async () => {
     const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;
     if (!editor) throw new Error("Missing editor");

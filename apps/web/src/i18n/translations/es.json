@@ -23992,5 +23992,8 @@
   "5957a0f437d53271": "Límite de tiempo (minutos)",
   "738be22472f68768": "Omitir si la rama predeterminada no ha cambiado",
   "de9e69b1a7d489fa": "Restablecer los valores de la plantilla",
-  "46f653039b14d47d": "Tareas de mantenimiento"
+  "46f653039b14d47d": "Tareas de mantenimiento",
+  "6afda95dae87479f": "La tarea se ejecuta directamente en la carpeta del proyecto, sin un árbol de trabajo aislado. El agente puede modificar tus archivos.",
+  "7782ceeb03206915": "Ejecutar en la carpeta del proyecto",
+  "e998067b85acfce8": "No se pudo aplicar el límite de tiempo. Reintentando."
 }

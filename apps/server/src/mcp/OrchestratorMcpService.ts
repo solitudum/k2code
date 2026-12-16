@@ -146,6 +146,7 @@ import * as SpawnGroup from "./spawnGroup.ts";
 import * as Metrics from "../observability/Metrics.ts";
 import {
   interactionModeRank,
+  providerOptionDescriptors,
   refuseAgentModePick,
   resolveInteractionMode,
   resolveRuntimeMode,
@@ -381,7 +382,10 @@ function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): Orchestrato
     freshSession: scheduledTaskThreadMode(task) === "fresh_session",
     schedule: task.schedule,
     nextRunAt: task.nextRunAt,
-    lastRunStatus: task.maintenanceRun?.pending ? "running" : task.lastRunStatus,
+    lastRunStatus:
+      task.maintenanceRun?.pending && !task.maintenanceRun.limitEnforcementFailed
+        ? "running"
+        : task.lastRunStatus,
     ...(task.webhook?.url == null || !mayRun || task.blockedByPolicy !== undefined
       ? {}
       : { webhookUrl: task.webhook.url }),
@@ -2665,6 +2669,41 @@ const make = Effect.gen(function* () {
     return task;
   });
 
+  const checkMaintenanceModes = Effect.fn("OrchestratorMcpService.checkMaintenanceModes")(
+    function* (task: ScheduledTaskUpsertInput, callerRuntimeMode: RuntimeMode) {
+      yield* resolveRuntimeMode(callerRuntimeMode, task.runtimeMode);
+      const { instanceId, model, options } = task.modelSelection;
+      if (!options?.length) return;
+      const { workspaceRoot: cwd } = yield* requireProject(task.projectId);
+      const catalog = yield* loadProviders;
+      const instance = catalog.find((candidate) => candidate.instanceId === instanceId);
+      const providers =
+        instance && !instance.workspaceSnapshots?.some((snapshot) => snapshot.cwd === cwd)
+          ? yield* scanWorkspace(instanceId, cwd)
+          : catalog;
+      const provider = withWorkspaceModels(providers, cwd).find(
+        (candidate) => candidate.instanceId === instanceId,
+      );
+      yield* refuseAgentModePick({
+        callerRuntimeMode,
+        picked: options,
+        descriptors: [
+          ...providerOptionDescriptors(instance),
+          ...providerOptionDescriptors(provider),
+        ],
+        held: undefined,
+      });
+      if (!provider)
+        return yield* failure("provider_unavailable", "The maintenance provider is unavailable.");
+      yield* validateModelOptions(
+        provider,
+        model,
+        options,
+        advertisedModel(provider, model) ?? modelCatalogSwitchedByOptions(provider, model, options),
+      );
+    },
+  );
+
   return OrchestratorMcpService.of({
     scheduleTask: Effect.fn("OrchestratorMcpService.scheduleTask")(function* (scope, input) {
       const { parent, limits } = yield* loadCaller(scope, ["runs"]);
@@ -2720,7 +2759,7 @@ const make = Effect.gen(function* () {
               maintenanceDefaults(projectId, modelSelection, source),
             )
           : undefined;
-      if (defaults) yield* resolveRuntimeMode(limits.runtimeMode, defaults.runtimeMode);
+      if (defaults) yield* checkMaintenanceModes(defaults, limits.runtimeMode);
       const upsertInput: ScheduledTaskUpsertInput = {
         title: firstLineTitle(input.title) ?? defaults?.title ?? title,
         prompt: input.prompt,
@@ -2912,8 +2951,8 @@ const make = Effect.gen(function* () {
             schedule: input.schedule ?? base.schedule,
             title: firstLineTitle(input.title) ?? base.title,
           });
-          yield* resolveRuntimeMode(limits.runtimeMode, configured.runtimeMode);
         }
+        if (configured.maintenance) yield* checkMaintenanceModes(configured, limits.runtimeMode);
         const { task } = yield* scheduledTasks
           .upsert(configured, limits)
           .pipe(Effect.mapError(taskMutationFailure("update scheduled task")));

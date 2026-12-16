@@ -307,12 +307,9 @@ export function startThreadNotifications(
       const thread = presentThreadShell(environmentId, rawThread, subagentRequest);
       let status = resolveThreadListStatus(thread);
       if (status === "ready" && thread.latestRun?.status === "failed") status = "failed";
-      const needsAttention =
-        status === "input" ||
-        status === "request" ||
-        status === "approval" ||
-        status === "failed" ||
-        status === "limited";
+      const needsInput = status === "input" || status === "request" || status === "approval";
+      if (!needsInput && rawThread.latestMaintenanceOutcome === "failed") status = "failed";
+      const needsAttention = needsInput || status === "failed" || status === "limited";
       const requestId = needsAttention ? resolveBackgroundThreadRequest(thread).requestId : null;
       // Queued messages become the latest run while a request stays pending, so a request
       // with an id is keyed by that id alone and announces once.
@@ -333,13 +330,16 @@ export function startThreadNotifications(
         attention,
         requestId,
         settled,
-        completedAt: settled ? completedAt : null,
+        needsInput,
+        maintenanceOutcome: rawThread.latestMaintenanceOutcome,
+        completedAt: settled || rawThread.latestMaintenanceOutcome ? completedAt : null,
         backgroundWake: rawThread.latestRunBackgroundWake === true,
       };
       next.set(thread.id, state);
       changed.push([prior, state]);
       closeVisitedPending(environmentId, thread);
     }
+    const arrivedLive = !entry.reconnecting;
     entry.reconnecting = false;
     entry.previous = next;
     entry.gate.retain(new Set(next.keys()));
@@ -347,7 +347,10 @@ export function startThreadNotifications(
     for (const [prior, state] of changed) {
       entry.gate.observe(state.thread.id, prior, state, {
         archived: state.thread.archivedAt !== null,
-        quiet: state.raw.latestRunStopRequested === true || state.raw.latestRunQuiet === true,
+        arrivedLive,
+        quiet:
+          state.raw.latestRunQuiet === true ||
+          (!state.maintenanceOutcome && state.raw.latestRunStopRequested === true),
         snoozed: isSnoozedForNotification(state.thread, state.completedAt, now),
       });
     }
@@ -356,7 +359,7 @@ export function startThreadNotifications(
   const watchEnvironment = (environmentId: EnvironmentId): WatchedEnvironment => {
     const entry: WatchedEnvironment = {
       previous: new Map(),
-      reconnecting: false,
+      reconnecting: true,
       unsubscribe: () => {},
       gate: createThreadNotificationGate<ThreadId>((threadId, kind) => {
         const state = entry.previous.get(threadId);

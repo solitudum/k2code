@@ -95,6 +95,7 @@ export type ThreadLaunchWorkspaceStrategy =
 export interface ThreadLaunchInitialMessage {
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
+  readonly maintenanceAction?: import("@t3tools/contracts").MaintenanceOptions["action"];
   readonly maintenanceNotify?: import("@t3tools/contracts").MaintenanceOptions["notify"];
   readonly senderThreadId?: ThreadId;
   readonly text: string;
@@ -831,7 +832,7 @@ const make = Effect.gen(function* () {
               refName: startRef === "-" ? "@{-1}" : startRef,
             })
             .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId))));
-        if (!recordedBaseResolves) {
+        if (!recordedBaseResolves && input.initialMessage?.maintenanceAction === undefined) {
           const remoteName =
             remote?.remoteName ??
             (yield* git
@@ -1506,6 +1507,12 @@ const make = Effect.gen(function* () {
         (yield* managedFolders.isScratchProject(request.projectId))
           ? { ...request, workspaceStrategy: { type: "root" } }
           : request;
+      if (
+        request.initialMessage?.maintenanceAction &&
+        request.workspaceStrategy.type === "worktree" &&
+        input.workspaceStrategy.type !== "worktree"
+      )
+        return yield* mapError(input, "resolve-project")("Maintenance needs a Git worktree.");
       yield* ProjectCloneTracker.rejectCommandsDuringClone(cloneTracker, {
         type: "thread.create",
         projectId: input.projectId,
@@ -1599,6 +1606,9 @@ const make = Effect.gen(function* () {
                     .message({ threadId: candidateThreadId, ordinal: 1 })
                     .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
                 text: input.initialMessage.text,
+                ...(input.initialMessage.maintenanceAction === undefined
+                  ? {}
+                  : { maintenanceAction: input.initialMessage.maintenanceAction }),
                 ...(input.initialMessage.maintenanceNotify === undefined
                   ? {}
                   : { maintenanceNotify: input.initialMessage.maintenanceNotify }),
@@ -1937,6 +1947,9 @@ const make = Effect.gen(function* () {
           : {
               initialMessage: {
                 text: message.text,
+                ...(thread.maintenanceAction === undefined
+                  ? {}
+                  : { maintenanceAction: thread.maintenanceAction }),
                 attachments: message.attachments,
                 ...(message.context ? { context: message.context } : {}),
                 ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }),

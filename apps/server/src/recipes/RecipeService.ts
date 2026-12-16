@@ -50,6 +50,7 @@ import * as Duration from "effect/Duration";
 import * as Exit from "effect/Exit";
 
 type Selection = RecipeReference & {
+  readonly taskModes?: Pick<ScheduledTask, "runtimeMode" | "interactionMode">;
   readonly revision?: number;
   readonly projectId?: ProjectId;
   readonly modelSelection?: ModelSelection;
@@ -371,14 +372,17 @@ const make = Effect.gen(function* () {
         message: "Provider or model unavailable. Choose another model.",
       });
     const provider = catalog.find((p) => p.instanceId === instanceId);
-    if (recipe.interactionMode === "plan" && !recipeSupportsPlan(catalog, modelSelection))
+    const modes = input.taskModes ?? recipe;
+    if (modes.interactionMode === "plan" && !recipeSupportsPlan(catalog, modelSelection))
       return yield* new RecipeError({ message: planError });
     if (
       provider?.supportedRuntimeModes?.length &&
-      !provider.supportedRuntimeModes.includes(recipe.runtimeMode)
+      !provider.supportedRuntimeModes.includes(modes.runtimeMode)
     )
       return yield* new RecipeError({
-        message: "Provider does not support this permission mode. Edit the recipe.",
+        message: input.taskModes
+          ? "Provider does not support this permission mode. Edit the task."
+          : "Provider does not support this permission mode. Edit the recipe.",
       });
     return {
       recipe,

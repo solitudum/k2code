@@ -14391,5 +14391,8 @@
   "f9486b6e65bc81f8": "Notifier",
   "5957a0f437d53271": "Durée limite (minutes)",
   "738be22472f68768": "Ignorer si la branche par défaut n’a pas changé",
-  "de9e69b1a7d489fa": "Rétablir les valeurs du modèle"
+  "de9e69b1a7d489fa": "Rétablir les valeurs du modèle",
+  "6afda95dae87479f": "Cette tâche s’exécute directement dans le dossier du projet, sans arbre de travail isolé. L’agent peut modifier vos fichiers.",
+  "7782ceeb03206915": "Exécuter dans le dossier du projet",
+  "e998067b85acfce8": "Impossible de faire respecter la limite de temps. Nouvelle tentative en cours."
 }

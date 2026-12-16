@@ -8,6 +8,8 @@ export type ThreadNotificationKind = "input" | "completion";
 export interface ThreadNotificationObservation {
   /** Status and request key, or status and run without a request, while the thread needs attention. */
   readonly attention: string | null;
+  readonly needsInput?: boolean;
+  readonly maintenanceOutcome?: "quiet" | "failed" | "completed" | undefined;
   /** The pending request's id, when it has one; null whenever attention is. */
   readonly requestId: string | null;
   /** The thread is idle and its latest run completed. */
@@ -84,7 +86,12 @@ export function createThreadNotificationGate<Key>(
       key: Key,
       prior: ThreadNotificationObservation | undefined,
       next: ThreadNotificationObservation,
-      options: { readonly archived: boolean; readonly quiet: boolean; readonly snoozed: boolean },
+      options: {
+        readonly archived: boolean;
+        readonly quiet: boolean;
+        readonly snoozed: boolean;
+        readonly arrivedLive?: boolean;
+      },
     ): void {
       // The grace survives updates that keep the wake's completion; anything else cancels it.
       const pending = releases.get(key);
@@ -94,11 +101,19 @@ export function createThreadNotificationGate<Key>(
         return;
       }
       cancel(key);
+      if (next.maintenanceOutcome && !next.needsInput && next.completedAt !== null) {
+        const at = next.completedAt;
+        if (at <= (handled.get(key) ?? -Infinity)) return;
+        skip(key, at);
+        if ((prior || options.arrivedLive) && !silenced && next.maintenanceOutcome !== "quiet")
+          notify(key, next.maintenanceOutcome === "failed" ? "input" : "completion");
+        return;
+      }
       // The first sighting, archived or snoozed threads, and stopped or silent runs never notify completion.
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
       if (!prior || options.archived) return;
-      if (fresh) {
+      if (fresh && (!options.quiet || next.needsInput || next.requestId !== null)) {
         notify(key, "input");
         return;
       }

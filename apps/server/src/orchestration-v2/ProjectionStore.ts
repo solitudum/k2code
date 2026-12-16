@@ -1434,14 +1434,48 @@ export function quietMaintenanceRun(
   status: string | undefined,
   answer?: string | null,
 ) {
-  if (notify === "never") return status === "completed" || status === "failed";
+  if (notify === "never") return true;
   if (notify !== "findings" || status !== "completed" || !answer) return false;
   const verdict = "K2_MAINTENANCE=CLEAN";
   const text = answer.trimEnd();
-  return (
-    (text === verdict || text.endsWith("\n" + verdict)) &&
-    text.indexOf("K2_MAINTENANCE=") === text.length - verdict.length
-  );
+  if (text === verdict) return true;
+  if (
+    !text.endsWith("\n" + verdict) ||
+    text.indexOf("K2_MAINTENANCE=") !== text.length - verdict.length
+  )
+    return false;
+  let fence = "";
+  let quoted = false;
+  for (const line of text.slice(0, -verdict.length - 1).split(/\r?\n/)) {
+    const content = line.trim();
+    const marker = /^(`{3,}|~{3,})/.exec(content)?.[0];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && content === marker)
+        fence = "";
+      continue;
+    }
+    if (marker) {
+      if (marker.startsWith("`") && content.slice(marker.length).includes("`")) return false;
+      fence = marker;
+      continue;
+    }
+    if (/`{3,}|~{3,}|<\/?(?:pre|code|blockquote|q)\b|<!--/i.test(content)) return false;
+    if (/^["'“‘«]/.test(content)) return false;
+    // Markdown allows a block quote to continue without another > until a blank line.
+    if (content.startsWith(">")) quoted = true;
+    if (!content) quoted = false;
+  }
+  return !fence && !quoted;
+}
+
+function maintenanceShellFields(
+  outcome: OrchestrationV2Run["maintenanceOutcome"] | null,
+  notify: OrchestrationV2Run["maintenanceNotify"] | null,
+) {
+  return {
+    ...(outcome ? { latestMaintenanceOutcome: outcome } : {}),
+    ...(outcome === "quiet" || notify === "never" ? { latestRunQuiet: true } : {}),
+  };
 }
 
 export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
@@ -1471,7 +1505,7 @@ type ShellThreadRow = {
   readonly latest_run_started_at: string | null;
   readonly latest_run_completed_at: string | null;
   readonly maintenance_notify: OrchestrationV2Run["maintenanceNotify"] | null;
-  readonly maintenance_answer: string | null;
+  readonly maintenance_outcome: OrchestrationV2Run["maintenanceOutcome"] | null;
   readonly latest_run_stop_requested: number;
   readonly latest_run_background_wake: number;
   readonly active_run_id: string | null;
@@ -2209,6 +2243,9 @@ export function threadShellFromProjection(
     ...(projection.thread.delegatedFrom === undefined
       ? {}
       : { delegatedFrom: projection.thread.delegatedFrom }),
+    ...(projection.thread.maintenanceAction
+      ? { maintenanceAction: projection.thread.maintenanceAction }
+      : {}),
     ...(projection.thread.workflowRun === undefined
       ? {}
       : { workflowRun: projection.thread.workflowRun }),
@@ -2217,25 +2254,7 @@ export function threadShellFromProjection(
     latestRunRequestedAt: latestRun?.requestedAt ?? null,
     latestRunStartedAt: latestRun?.startedAt ?? null,
     latestRunCompletedAt: latestRun?.completedAt ?? null,
-    ...(quietMaintenanceRun(
-      latestRun?.maintenanceNotify,
-      latestRun?.status,
-      latestRun?.maintenanceNotify === "findings"
-        ? projection.messages.findLast(
-            (message) =>
-              message.runId === latestRun.id &&
-              message.role === "assistant" &&
-              !message.streaming &&
-              (message.nodeId === latestRun.rootNodeId ||
-                projection.nodes.some(
-                  (node) =>
-                    node.id === message.nodeId && node.parentNodeId === latestRun.rootNodeId,
-                )),
-          )?.text
-        : undefined,
-    )
-      ? { latestRunQuiet: true }
-      : {}),
+    ...maintenanceShellFields(latestRun?.maintenanceOutcome, latestRun?.maintenanceNotify),
     latestRunStopRequested:
       latestRun != null &&
       projection.turnItems.some(
@@ -2390,6 +2409,7 @@ type ShellThreadState = {
   readonly latestRunRequestedAt: DateTime.Utc | null;
   readonly latestRunStartedAt: DateTime.Utc | null;
   readonly latestRunCompletedAt: DateTime.Utc | null;
+  readonly latestMaintenanceOutcome?: OrchestrationV2Run["maintenanceOutcome"];
   readonly latestRunQuiet?: boolean;
   readonly latestRunStopRequested: boolean;
   readonly latestRunBackgroundWake: boolean;
@@ -2566,6 +2586,9 @@ function shellFromState(input: {
     ...(input.state.thread.delegatedFrom === undefined
       ? {}
       : { delegatedFrom: input.state.thread.delegatedFrom }),
+    ...(input.state.thread.maintenanceAction
+      ? { maintenanceAction: input.state.thread.maintenanceAction }
+      : {}),
     ...(input.state.thread.workflowRun === undefined
       ? {}
       : { workflowRun: input.state.thread.workflowRun }),
@@ -2574,6 +2597,9 @@ function shellFromState(input: {
     latestRunRequestedAt: input.state.latestRunRequestedAt,
     latestRunStartedAt: input.state.latestRunStartedAt,
     latestRunCompletedAt: input.state.latestRunCompletedAt,
+    ...(input.state.latestMaintenanceOutcome
+      ? { latestMaintenanceOutcome: input.state.latestMaintenanceOutcome }
+      : {}),
     ...(input.state.latestRunQuiet ? { latestRunQuiet: true } : {}),
     latestRunStopRequested: input.state.latestRunStopRequested,
     latestRunBackgroundWake: input.state.latestRunBackgroundWake,
@@ -2842,6 +2868,38 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       { readonly sequence: number; readonly index: TimelineIndex }
     >();
 
+    const maintenanceOutcome = Effect.fn("ProjectionStore.maintenanceOutcome")(function* (
+      run: OrchestrationV2Run,
+    ) {
+      if (run.maintenanceNotify === "never") return "quiet" as const;
+      if (run.status !== "completed") return "failed" as const;
+      const [record] = yield* sql<{
+        outcome: OrchestrationV2Run["maintenanceOutcome"] | null;
+        deadline: string | null;
+      }>`
+        SELECT (SELECT json_extract(payload_json,'$.maintenanceOutcome')
+          FROM orchestration_v2_projection_runs WHERE run_id=${run.id} AND status='completed') AS outcome,
+          (SELECT deadline FROM maintenance_deadlines WHERE message_id=${run.userMessageId}) AS deadline`;
+      if (record?.outcome) return record.outcome;
+      if (
+        record?.deadline &&
+        run.completedAt &&
+        DateTime.toEpochMillis(run.completedAt) >= Date.parse(record.deadline)
+      )
+        return "failed" as const;
+      if (run.maintenanceNotify === "always") return "completed" as const;
+      const [answer] = yield* sql<{ text: string }>`
+        SELECT json_extract(answer.payload_json, '$.text') AS text
+        FROM orchestration_v2_projection_messages AS answer INDEXED BY orchestration_v2_projection_messages_run_idx
+        LEFT JOIN orchestration_v2_projection_nodes AS owner ON owner.node_id = answer.node_id
+        WHERE answer.run_id = ${run.id} AND answer.role = 'assistant' AND answer.streaming = 0
+          AND ${run.rootNodeId} IN (answer.node_id, owner.parent_node_id)
+        ORDER BY answer.created_at DESC, answer.message_id DESC LIMIT 1`;
+      return quietMaintenanceRun(run.maintenanceNotify, run.status, answer?.text)
+        ? ("quiet" as const)
+        : ("completed" as const);
+    });
+
     const apply: ProjectionStoreV2Shape["apply"] =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(
@@ -3000,7 +3058,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             }
             case "run.created":
             case "run.updated": {
-              const payloadJson = yield* encodeRunPayload(event.payload);
+              const run = event.payload;
+              const payloadJson = yield* encodeRunPayload(
+                run.maintenanceNotify && run.completedAt && run.status !== "rolled_back"
+                  ? { ...run, maintenanceOutcome: yield* maintenanceOutcome(run) }
+                  : run,
+              );
               const payload = parseEncodedPayload(payloadJson);
               yield* sql`
               INSERT INTO orchestration_v2_projection_runs (
@@ -10542,15 +10605,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               json_extract(presented.payload_json, '$.startedAt') AS latest_run_started_at,
               presented.completed_at AS latest_run_completed_at,
               json_extract(presented.payload_json,'$.maintenanceNotify') AS maintenance_notify,
-              CASE WHEN presented.status='completed' AND json_extract(presented.payload_json,'$.maintenanceNotify')='findings'
-              THEN (SELECT json_extract(answer.payload_json, '$.text')
-                FROM orchestration_v2_projection_messages AS answer
-                  INDEXED BY orchestration_v2_projection_messages_run_idx
-                LEFT JOIN orchestration_v2_projection_nodes AS owner ON owner.node_id = answer.node_id
-                WHERE answer.run_id = presented.run_id AND answer.role = 'assistant' AND answer.streaming = 0
-                  AND json_extract(presented.payload_json, '$.rootNodeId') IN (answer.node_id, owner.parent_node_id)
-                ORDER BY answer.created_at DESC, answer.message_id DESC LIMIT 1)
-              END AS maintenance_answer,
+              json_extract(presented.payload_json,'$.maintenanceOutcome') AS maintenance_outcome,
               EXISTS (
                 SELECT 1 FROM orchestration_v2_projection_turn_items stop_request
                   INDEXED BY orchestration_v2_projection_turn_items_stop_request_idx
@@ -11477,9 +11532,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           latestRunRequestedAt,
           latestRunStartedAt,
           latestRunCompletedAt,
-          ...(quietMaintenanceRun(row.maintenance_notify, latestRunStatus, row.maintenance_answer)
-            ? { latestRunQuiet: true }
-            : {}),
+          ...maintenanceShellFields(row.maintenance_outcome, row.maintenance_notify),
           latestRunStopRequested,
           latestRunBackgroundWake,
           activeRunId: row.active_run_id === null ? null : RunId.make(row.active_run_id),
@@ -11900,6 +11953,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               status: state.latestRunStatus,
               activityRunStatus: state.activityRunStatus,
               latestRunCompletedAt: state.latestRunCompletedAt,
+              ...(state.latestMaintenanceOutcome
+                ? { latestMaintenanceOutcome: state.latestMaintenanceOutcome }
+                : {}),
               ...(state.latestRunQuiet ? { latestRunQuiet: true } : {}),
               latestRunStopRequested: state.latestRunStopRequested,
               latestRunBackgroundWake: state.latestRunBackgroundWake,

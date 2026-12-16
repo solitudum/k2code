@@ -432,7 +432,7 @@ const reviewRecipe = {
   workspaceStrategy: { type: "root" },
 } as const;
 
-function recipeLayer() {
+function recipeLayer(remoteHead: string | null = "main") {
   const harness = makeHarness({
     hasCommit: () => Effect.succeed(true),
     providers: [
@@ -473,7 +473,7 @@ function recipeLayer() {
     harness.layer,
     Layer.mock(GitVcsDriver.GitVcsDriver)({
       resolvePrimaryRemoteName: () => Effect.succeed("origin"),
-      resolveDefaultBranchName: () => Effect.succeed("main"),
+      readRemoteHead: () => Effect.succeed(remoteHead),
       fetchWorktreeBaseCommit: () =>
         Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
     }),
@@ -538,13 +538,19 @@ it.effect("nightly maintenance skips an unchanged default branch but Run now sti
       const { task } = yield* service.upsert(
         maintenanceDefaults(projectId, modelSelection, "docs"),
       );
-      yield* sql`UPDATE scheduled_tasks SET schedule_json = json_set(schedule_json, '$.maintenanceRun',
-        json('{"commit":"remote-main-sha","threadId":"thread:prior"}')), last_run_status='succeeded', run_count=1
-        WHERE task_id=${task.id}`;
+      const prior = yield* service.runNow({ id: task.id });
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const launched = yield* threads.getThreadProjection(prior.threadId!);
+      assert.equal(launched.thread.maintenanceAction, "report");
+      assert.deepInclude(launched.runs[0]?.workspacePreparation, {
+        baseRef: "remote-main-sha",
+        startFromOrigin: false,
+      });
+      yield* sql`UPDATE scheduled_tasks SET pending_outcome_message_id=NULL, pending_outcome_thread_id=NULL WHERE task_id=${task.id}`;
       yield* TestClock.adjust("6 seconds");
       const skipped = (yield* service.list()).tasks[0]!;
       assert.equal(skipped.maintenanceRun?.skipped, "unchanged");
-      assert.equal(skipped.maintenanceRun?.threadId, "thread:prior");
+      assert.equal(skipped.maintenanceRun?.threadId, prior.threadId);
       assert.equal(skipped.runCount, 1);
       assert.notEqual(skipped.nextRunAt, task.nextRunAt);
       const manual = yield* service.runNow({ id: task.id });
@@ -553,6 +559,64 @@ it.effect("nightly maintenance skips an unchanged default branch but Run now sti
       assert.equal(manual.task.maintenanceRun?.skipped, undefined);
     }).pipe(Effect.provide(recipeLayer()));
   }),
+);
+
+it.effect("maintenance rechecks the same SHA after a scope change or a recipe revision", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2026-07-01T02:59:57"));
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTasks.ScheduledTaskService;
+      const recipes = yield* Recipes.RecipeService;
+      const sql = yield* SqlClient.SqlClient;
+      const saved = yield* recipes.save({ draft: reviewRecipe });
+      const defaults = maintenanceDefaults(projectId, modelSelection, "docs");
+      const first = yield* service.upsert(defaults);
+      const second = yield* service.upsert(
+        maintenanceDefaults(projectId, modelSelection, { id: saved.id, values: {} }),
+      );
+      for (const { task } of [first, second]) {
+        const prior = yield* service.runNow({ id: task.id });
+        assert.isNotNull(prior.threadId);
+      }
+      yield* sql`UPDATE scheduled_tasks SET pending_outcome_message_id=NULL, pending_outcome_thread_id=NULL`;
+      yield* service.upsert({
+        ...defaults,
+        id: first.task.id,
+        maintenance: { ...defaults.maintenance, scope: "docs/user", action: "draft" },
+      });
+      yield* recipes.save({ editing: saved, draft: { ...reviewRecipe, template: "Review again" } });
+      yield* TestClock.adjust("6 seconds");
+      for (const task of (yield* service.list()).tasks) {
+        assert.equal(task.runCount, 2);
+        assert.isTrue(task.maintenanceRun?.pending);
+      }
+    }).pipe(Effect.provide(recipeLayer()));
+  }),
+);
+
+it.effect(
+  "an unknown remote HEAD records a failed maintenance report without starting a provider",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* ScheduledTasks.ScheduledTaskService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const defaults = maintenanceDefaults(projectId, modelSelection, "docs");
+      for (const notify of ["findings", "always", "never"] as const) {
+        const { task } = yield* service.upsert({
+          ...defaults,
+          maintenance: { ...defaults.maintenance, notify },
+        });
+        const failed = yield* service.runNow({ id: task.id });
+        assert.match(failed.task.lastRunError ?? "", /default branch/);
+        const report = failed.task.maintenanceRun?.threadId;
+        assert.isDefined(report);
+        const shell = yield* threads.getThreadShell(report!);
+        assert.equal(shell?.latestMaintenanceOutcome, notify === "never" ? "quiet" : "failed");
+        const projection = yield* threads.getThreadProjection(report!);
+        assert.lengthOf(projection.providerThreads, 0);
+        assert.equal(projection.turnItems[0]?.type, "error");
+      }
+    }).pipe(Effect.provide(recipeLayer(null))),
 );
 
 it.effect("maintenance interrupts its own turn at the configured deadline", () =>
@@ -580,6 +644,7 @@ it.effect("maintenance interrupts its own turn at the configured deadline", () =
     assert.match(recorded.lastRunError ?? "", /time limit/);
     const shell = yield* threads.getThreadShell(result.threadId!);
     assert.isTrue(shell?.latestRunStopRequested || shell?.status === "interrupted");
+    assert.equal(shell?.latestMaintenanceOutcome, "failed");
   }).pipe(Effect.provide(recipeLayer())),
 );
 
@@ -636,6 +701,8 @@ it.effect("maintenance reads a provider reply on a child node in both shell proj
       occurredAt,
       payload: { ...run, status: "completed", completedAt: occurredAt },
     });
+    const sqlClient = yield* SqlClient.SqlClient;
+    yield* sqlClient`UPDATE orchestration_v2_projection_messages SET payload_json=json_set(payload_json,'$.text','redacted') WHERE message_id='message:reply'`;
     const memory = ProjectionStore.threadShellFromProjection(
       yield* store.getThreadProjection(threadId),
     );
@@ -650,6 +717,16 @@ it("only a valid final clean maintenance verdict silences findings notifications
     null,
     "",
     "K2_MAINTENANCE=unknown",
+    "Failed\n```text\nK2_MAINTENANCE=CLEAN",
+    "~~~\nK2_MAINTENANCE=CLEAN",
+    "> Quoting output\nK2_MAINTENANCE=CLEAN",
+    "> ```\n\nK2_MAINTENANCE=CLEAN",
+    "- ```text\nK2_MAINTENANCE=CLEAN",
+    '"Quoted output\nK2_MAINTENANCE=CLEAN',
+    "Failed <blockquote>\nK2_MAINTENANCE=CLEAN",
+    "> K2_MAINTENANCE=CLEAN",
+    "    K2_MAINTENANCE=CLEAN",
+    "<blockquote>\nK2_MAINTENANCE=CLEAN",
     "K2_MAINTENANCE=CLEAN\nmore",
     "K2_MAINTENANCE=FINDINGS\nK2_MAINTENANCE=CLEAN",
   ]) {
@@ -657,6 +734,13 @@ it("only a valid final clean maintenance verdict silences findings notifications
   }
   assert.isTrue(
     ProjectionStore.quietMaintenanceRun("findings", "completed", "Done\nK2_MAINTENANCE=CLEAN\n"),
+  );
+  assert.isTrue(
+    ProjectionStore.quietMaintenanceRun(
+      "findings",
+      "completed",
+      "```text\nok\n```\nK2_MAINTENANCE=CLEAN",
+    ),
   );
   assert.isFalse(
     ProjectionStore.quietMaintenanceRun("always", "completed", "K2_MAINTENANCE=CLEAN"),
@@ -1827,6 +1911,14 @@ it.effect.each([false])(
         scheduledTaskInput("scheduled-task:plain-upsert", projectId),
       );
       assert.deepEqual(plain.task.workspaceStrategy, { type: "root" });
+      const defaults = maintenanceDefaults(projectId, modelSelection, "docs");
+      assert.isTrue((yield* Effect.flip(tasks.upsert(defaults))).worktreeUnavailable);
+      const explicit = yield* tasks.upsert({ ...defaults, workspaceStrategy: { type: "root" } });
+      assert.isTrue(
+        (yield* Effect.flip(tasks.upsert(resetMaintenance(explicit.task, modelSelection))))
+          .worktreeUnavailable,
+      );
+      assert.deepEqual((yield* tasks.find(explicit.task.id))?.workspaceStrategy, { type: "root" });
       const git = yield* tasks.upsert(
         scheduledTaskInput("scheduled-task:git-upsert", otherProjectId),
       );

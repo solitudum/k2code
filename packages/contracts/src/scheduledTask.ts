@@ -13,6 +13,7 @@ import {
 import { RecipeReference } from "./recipe.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
+  MaintenanceAction,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
@@ -270,7 +271,7 @@ export const MaintenanceOptions = Schema.Struct({
   templateId: Schema.optionalKey(MaintenanceTemplateId),
   templateVersion: Schema.optionalKey(Schema.Int),
   scope: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8192))),
-  action: Schema.Literals(["report", "fix", "draft"]),
+  action: MaintenanceAction,
   notify: Schema.Literals(["always", "findings", "never"]),
   skipUnchanged: Schema.Boolean,
   maxMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1440 })),
@@ -281,6 +282,8 @@ export type MaintenanceOptions = typeof MaintenanceOptions.Type;
 export const MaintenanceRun = Schema.Struct({
   threadId: Schema.optionalKey(ThreadId),
   commit: Schema.optionalKey(Schema.String),
+  checkDigest: Schema.optionalKey(Schema.String),
+  limitEnforcementFailed: Schema.optionalKey(Schema.Boolean),
   skipped: Schema.optionalKey(Schema.Literals(["busy", "unchanged"])),
   skippedAt: Schema.optionalKey(IsoDateTime),
   pending: Schema.optionalKey(Schema.Boolean),
@@ -474,6 +477,7 @@ export class ScheduledTaskError extends Schema.TaggedError<ScheduledTaskError>()
   {
     message: Schema.String,
     taskId: Schema.optional(ScheduledTaskId),
+    worktreeUnavailable: Schema.optionalKey(Schema.Boolean),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}

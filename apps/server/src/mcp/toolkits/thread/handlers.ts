@@ -154,7 +154,10 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               link: McpInvocationContext.threadLinkFor(scope, threadId),
             }),
         ...(task.maintenanceRun?.skipped ? { skipped: task.maintenanceRun.skipped } : {}),
-        lastRunStatus: task.maintenanceRun?.pending ? "running" : task.lastRunStatus,
+        lastRunStatus:
+          task.maintenanceRun?.pending && !task.maintenanceRun.limitEnforcementFailed
+            ? "running"
+            : task.lastRunStatus,
         lastRunError: task.lastRunError,
         runCount: task.runCount,
         nextRunAt: task.nextRunAt,

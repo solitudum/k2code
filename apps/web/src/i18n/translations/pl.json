@@ -25650,5 +25650,8 @@
   "5957a0f437d53271": "Limit czasu (minuty)",
   "738be22472f68768": "Pomiń, jeśli domyślna gałąź się nie zmieniła",
   "de9e69b1a7d489fa": "Przywróć ustawienia domyślne szablonu",
-  "46f653039b14d47d": "Zadania konserwacyjne"
+  "46f653039b14d47d": "Zadania konserwacyjne",
+  "6afda95dae87479f": "Zadanie zostanie uruchomione bezpośrednio w folderze projektu, bez osobnego drzewa roboczego. Agent może zmienić Twoje pliki.",
+  "7782ceeb03206915": "Uruchom w folderze projektu",
+  "e998067b85acfce8": "Nie udało się wyegzekwować limitu czasu. Ponawianie próby."
 }

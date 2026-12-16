@@ -56,6 +56,35 @@ describe("createThreadNotificationGate", () => {
     expect(notify.mock.calls).toEqual([["thread", "input"]]);
   });
 
+  it("keeps quiet failures silent without hiding approvals or input", () => {
+    const { notify, observe } = harness();
+    const quiet = { ...visible, quiet: true };
+    observe(working);
+    observe({ ...working, attention: "run:failed" }, quiet);
+    observe({ ...working, attention: "run:limited" }, quiet);
+    observe({ ...working, attention: "run:approval", requestId: "approval" }, quiet);
+    observe({ ...working, attention: "run:input", needsInput: true }, quiet);
+    expect(notify.mock.calls).toEqual([
+      ["thread", "input"],
+      ["thread", "input"],
+    ]);
+  });
+
+  it("delivers one live maintenance outcome even if no running shell was observed", () => {
+    const { gate, notify } = harness();
+    const failed = {
+      ...working,
+      attention: "run:failed",
+      maintenanceOutcome: "failed" as const,
+      completedAt: 1,
+    };
+    gate.observe("existing", undefined, failed, visible);
+    gate.observe("new", undefined, failed, { ...visible, arrivedLive: true });
+    gate.observe("new", failed, failed, visible);
+    gate.observe("never", working, { ...failed, maintenanceOutcome: "quiet" }, visible);
+    expect(notify.mock.calls).toEqual([["new", "input"]]);
+  });
+
   it("notifies a completion immediately and only once", () => {
     const { notify, observe } = harness();
     observe(working);

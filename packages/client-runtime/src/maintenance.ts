@@ -1,6 +1,16 @@
+import * as Schema from "effect/Schema";
+import { ScheduledTaskError } from "@t3tools/contracts";
 import { maintenanceTemplates } from "@t3tools/shared/maintenance";
 import { msg, type M } from "gt-i18n";
 import type { MaintenanceTemplateId, MaintenanceOptions, ScheduledTask } from "@t3tools/contracts";
+
+export const maintenanceWorkspaceWarning = msg(
+  "This runs directly in the project folder without worktree isolation. The agent may change your files.",
+);
+export const maintenanceWorkspaceChoice = msg("Run in the project folder");
+const isScheduledTaskError = Schema.is(ScheduledTaskError);
+export const maintenanceWorktreeUnavailable = (error: unknown) =>
+  isScheduledTaskError(error) && error.worktreeUnavailable === true;
 
 export const maintenanceCatalog = {
   dependencies: [
@@ -45,6 +55,7 @@ export function scheduledTaskTitle(task: ScheduledTask, resolve: M) {
 
 export function maintenanceStatus(task: ScheduledTask, resolve: M) {
   const run = task.maintenanceRun;
+  if (run?.limitEnforcementFailed) return resolve(msg("Time limit enforcement failed. Retrying."));
   if (run?.skipped === "busy") return resolve(msg("Skipped while the project was busy"));
   if (run?.skipped === "unchanged") return resolve(msg("Skipped because nothing changed"));
   if (run?.pending || task.lastRunStatus === "running") return resolve(msg("Running"));

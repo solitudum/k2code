@@ -23689,5 +23689,8 @@
   "5957a0f437d53271": "Time limit (minutes)",
   "738be22472f68768": "Skip when the default branch is unchanged",
   "de9e69b1a7d489fa": "Reset to template defaults",
-  "46f653039b14d47d": "Maintenance tasks"
+  "46f653039b14d47d": "Maintenance tasks",
+  "6afda95dae87479f": "This runs directly in the project folder without worktree isolation. The agent may change your files.",
+  "7782ceeb03206915": "Run in the project folder",
+  "e998067b85acfce8": "Time limit enforcement failed. Retrying."
 }

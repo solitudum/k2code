@@ -118,6 +118,16 @@ it.effect(
       skills: [],
       slashCommands: [],
     };
+    const maintenanceModel = {
+      ...modelSelection,
+      instanceId: ProviderInstanceId.make("supervised"),
+    };
+    const supervised: ServerProvider = {
+      ...provider,
+      instanceId: maintenanceModel.instanceId,
+      supportedRuntimeModes: ["approval-required"],
+      models: [{ slug: "workspace", name: "Workspace", isCustom: false, capabilities: null }],
+    };
     const services = Layer.mergeAll(
       dependencies,
       ManagedPolicy.layerTest({
@@ -140,7 +150,7 @@ it.effect(
         workspaceScanDirectory: Effect.succeed,
       }),
       Layer.mock(Providers.ProviderRegistry)({
-        getProviders: Effect.succeed([provider]),
+        getProviders: Effect.succeed([provider, supervised]),
         refreshWorkspaceSnapshot: ({ cwd }) =>
           Effect.succeed([
             {
@@ -152,7 +162,22 @@ it.effect(
                   skills: [],
                   slashCommands: [],
                   models: [
-                    { slug: "workspace", name: "Workspace", isCustom: false, capabilities: null },
+                    {
+                      slug: "workspace",
+                      name: "Workspace",
+                      isCustom: false,
+                      capabilities: {
+                        optionDescriptors: [
+                          {
+                            id: "permission",
+                            role: "mode",
+                            type: "select",
+                            label: "Mode",
+                            options: [{ id: "all", label: "All" }],
+                          },
+                        ],
+                      },
+                    },
                   ],
                 },
               ],
@@ -254,19 +279,50 @@ it.effect(
         editing: current,
         draft: { ...draft, runtimeMode: "full-access" },
       });
+      const pick = { ...modelSelection, options: [{ id: "permission", value: "all" }] };
+      expect(
+        (yield* Effect.flip(
+          mcp.scheduleTask(limited, {
+            projectId,
+            prompt: "Maintenance",
+            schedule: { type: "fixed_time", timeOfDay: "03:00" },
+            maintenance: { templateId: "docs", modelSelection: pick },
+          }),
+        )).code,
+      ).toBe("runtime_mode_escalation_denied");
       const maintenance = yield* mcp.scheduleTask(limited, {
         projectId,
         prompt: "Maintenance",
         schedule: { type: "fixed_time", timeOfDay: "04:30" },
-        maintenance: { recipe, modelSelection, notify: "never" },
+        maintenance: { recipe, modelSelection: maintenanceModel, notify: "never" },
       });
       const maintenanceTarget = { scheduledTaskId: maintenance.scheduledTaskId };
+      const unsupportedPlan = yield* Effect.flip(
+        recipes.resolve({
+          ...recipe,
+          modelSelection: maintenanceModel,
+          taskModes: { runtimeMode: "approval-required", interactionMode: "plan" },
+        }),
+      );
+      expect(unsupportedPlan.message).toMatch(/Plan mode/);
       expect(yield* schedules.find(maintenance.scheduledTaskId)).toMatchObject({
         recipe,
         runtimeMode: "approval-required",
         workspaceStrategy: { type: "worktree" },
         maintenance: { notify: "never" },
       });
+      for (const reset of [false, true]) {
+        const blocked = yield* Effect.flip(
+          mcp.updateScheduledTask(limited, {
+            ...maintenanceTarget,
+            maintenance: { reset, modelSelection: pick },
+          }),
+        );
+        expect(blocked.code).toBe("runtime_mode_escalation_denied");
+      }
+      expect((yield* schedules.find(maintenance.scheduledTaskId))?.modelSelection).toEqual(
+        maintenanceModel,
+      );
       const raised = yield* Effect.flip(
         mcp.updateScheduledTask(limited, {
           ...maintenanceTarget,

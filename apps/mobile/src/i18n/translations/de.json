@@ -14382,5 +14382,8 @@
   "f9486b6e65bc81f8": "Benachrichtigen",
   "5957a0f437d53271": "Zeitlimit (Minuten)",
   "738be22472f68768": "Bei unverändertem Standardbranch überspringen",
-  "de9e69b1a7d489fa": "Vorlagenstandards wiederherstellen"
+  "de9e69b1a7d489fa": "Vorlagenstandards wiederherstellen",
+  "6afda95dae87479f": "Diese Aufgabe läuft direkt im Projektordner, ohne isolierten Worktree. Der Agent kann deine Dateien ändern.",
+  "7782ceeb03206915": "Im Projektordner ausführen",
+  "e998067b85acfce8": "Zeitlimit konnte nicht durchgesetzt werden. Neuer Versuch läuft."
 }

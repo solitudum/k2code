@@ -1,5 +1,8 @@
 import {
   maintenanceRows,
+  maintenanceWorkspaceWarning,
+  maintenanceWorkspaceChoice,
+  maintenanceWorktreeUnavailable,
   scheduledTaskTitle,
   maintenanceCatalog,
   maintenanceActions,
@@ -804,10 +807,19 @@ function TaskForm({
       : (selectedRecipe?.modelSelection ?? draft.modelSelection);
     const rendered = selectedRecipe ? renderRecipe(selectedRecipe, currentValues) : null;
     if (selectedRecipe) {
-      const problem = recipeFormProblem(selectedRecipe, currentValues, m, {
+      const effective =
+        draft.maintenance && selection
+          ? {
+              ...selectedRecipe,
+              modelSelection: selection,
+              runtimeMode: draft.runtimeMode,
+              interactionMode: draft.interactionMode,
+            }
+          : selectedRecipe;
+      const problem = recipeFormProblem(effective, currentValues, m, {
         prompt: rendered?.prompt,
         canManageProviders: false,
-        supportsPlan: recipeSupportsPlan(config?.providers ?? [], selectedRecipe.modelSelection),
+        supportsPlan: recipeSupportsPlan(config?.providers ?? [], effective.modelSelection),
       });
       if (problem) {
         Dialog.alert(gt`Could not save task`, problem);
@@ -867,7 +879,7 @@ function TaskForm({
               }),
       runtimeMode:
         clampManagedRuntimeMode(config?.managedPolicy, draft.runtimeMode) ?? draft.runtimeMode,
-      interactionMode: draft.maintenance ? "default" : (draft.task?.interactionMode ?? "default"),
+      interactionMode: draft.interactionMode,
       creationSource: draft.task?.creationSource ?? "mobile",
     };
     submissionPending.current = true;
@@ -1015,6 +1027,7 @@ function TaskForm({
                       modelSelection: selection,
                       modelSelectionIsExplicit: false,
                       runtimeMode: defaults.runtimeMode,
+                      interactionMode: defaults.interactionMode,
                       schedule: {
                         ...current.schedule,
                         mode: "fixed_time",
@@ -1119,6 +1132,7 @@ function TaskForm({
                 modelSelection: selection,
                 modelSelectionIsExplicit: false,
                 runtimeMode: defaults.runtimeMode,
+                interactionMode: defaults.interactionMode,
                 schedule: {
                   ...current.schedule,
                   mode: "fixed_time",
@@ -1218,6 +1232,11 @@ function TaskForm({
                     setDraft((current) => ({ ...current, workspace: id }));
                 }}
               />
+              {draft.maintenance && draft.workspace === "root" && (
+                <Text className="px-4 py-2 text-danger-foreground">
+                  {m(maintenanceWorkspaceWarning)}
+                </Text>
+              )}
               {draft.workspace === "worktree" ? (
                 <PickerRow
                   label={gt`Base branch`}
@@ -1926,7 +1945,11 @@ export function MaintenanceTasks({
   const { startEditor } = useScheduledTaskEditor();
   const navigation = useNavigation<NativeStackNavigationProp<ScheduledTaskRoutes>>();
   const selectDetail = useSelectWorkspaceDetail();
-  const update = async (id: MaintenanceTemplateId | null, task: ScheduledTask | null) => {
+  const update = async (
+    id: MaintenanceTemplateId | null,
+    task: ScheduledTask | null,
+    root = false,
+  ) => {
     if (!project || busy || !canOperate) return;
     setBusy(true);
     const result = task
@@ -1934,12 +1957,25 @@ export function MaintenanceTasks({
       : id && selection
         ? await create({
             environmentId,
-            input: { ...maintenanceDefaults(project.id, selection, id), creationSource: "mobile" },
+            input: {
+              ...maintenanceDefaults(project.id, selection, id),
+              ...(root ? { workspaceStrategy: { type: "root" as const } } : {}),
+              creationSource: "mobile",
+            },
           })
         : null;
     setBusy(false);
-    if (result?._tag === "Failure" && !isAtomCommandInterrupted(result))
-      Dialog.alert(gt`Could not save task`, String(squashAtomCommandFailure(result)));
+    if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      if (!task && !root && maintenanceWorktreeUnavailable(error))
+        Dialog.confirm({
+          title: m(maintenanceWorkspaceChoice),
+          message: m(maintenanceWorkspaceWarning),
+          confirmText: m(maintenanceWorkspaceChoice),
+          onConfirm: () => void update(id, null, true),
+        });
+      else Dialog.alert(gt`Could not save task`, String(error));
+    }
   };
   return (
     <SettingsSection title={label}>

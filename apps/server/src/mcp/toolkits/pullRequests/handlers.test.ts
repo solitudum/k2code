@@ -149,6 +149,7 @@ function makeLink(
 }
 
 interface HarnessOptions {
+  readonly maintenanceAction?: "report" | "fix" | "draft";
   readonly thread?: PullRequestTestThread | null;
   readonly project?: OrchestrationProjectShell | null;
   readonly reject?: (command: OrchestrationCommand) => string | null;
@@ -211,7 +212,16 @@ const makeHarness = Effect.fn("makePullRequestsToolkitHarness")(function* (
     }),
     Layer.mock(Orchestrator.OrchestratorV2)({
       getThreadShell: (id) =>
-        Effect.succeed(id === thread?.id ? v2PullRequestThread(thread) : null),
+        Effect.succeed(
+          id === thread?.id
+            ? {
+                ...v2PullRequestThread(thread),
+                ...(options.maintenanceAction
+                  ? { maintenanceAction: options.maintenanceAction }
+                  : {}),
+              }
+            : null,
+        ),
       dispatch,
     }),
     Layer.mock(PullRequestService.PullRequestService)({
@@ -1041,6 +1051,40 @@ describe("source control tools", () => {
       // Nothing re-ran, or the watch has no answer to clear.
       expect(yield* rerun(false, false)).toEqual([]);
       expect(yield* rerun(undefined, true)).toEqual([]);
+    }),
+  );
+
+  it.effect("maintenance refuses publishing before push approval and forces drafts", () =>
+    Effect.gen(function* () {
+      const input = { title: "Maintenance", body: "Updates", draft: false };
+      for (const maintenanceAction of ["report", "fix"] as const) {
+        const harness = yield* makeHarness({
+          maintenanceAction,
+          git: { createPullRequest: () => Effect.die("must not push") },
+        });
+        const error = yield* Effect.flip(harness.call("pull_request_create", input));
+        expect(error.message).toContain("cannot push");
+      }
+      const draft = yield* makeHarness({
+        maintenanceAction: "draft",
+        git: {
+          createPullRequest: (request) => {
+            expect(request.draft).toBe(true);
+            expect(request.threadId).toBe(THREAD_ID);
+            return Effect.succeed({
+              status: "created" as const,
+              url: "https://github.com/t3tools/t3code/pull/43",
+              number: 43,
+              baseBranch: "main",
+              headBranch: "tools",
+              title: request.title,
+            });
+          },
+        },
+      });
+      expect(yield* draft.call("pull_request_create", input)).toMatchObject({ created: true });
+      const ready = yield* Effect.flip(draft.call("pull_request_update", { ready: true }));
+      expect(ready.message).toContain("cannot mark pull requests ready");
     }),
   );
 

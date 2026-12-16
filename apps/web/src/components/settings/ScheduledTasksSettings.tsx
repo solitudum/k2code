@@ -1,6 +1,8 @@
 import {
   maintenanceCatalog,
   maintenanceRows,
+  maintenanceWorkspaceWarning,
+  maintenanceWorktreeUnavailable,
   scheduledTaskTitle,
   maintenanceActions,
   maintenanceNotifications,
@@ -116,6 +118,8 @@ import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from ".
 import {
   WEBHOOK_SIGNATURE_DEFAULTS,
   changeDraftProject,
+  changeDraftEnvironment,
+  supportsDraftSource,
   moveDraftToThread,
   scheduleDraftErrors,
   scheduledTaskDestinationThreads,
@@ -452,10 +456,26 @@ function MaintenanceEnvironment({
   const enable = async (id: MaintenanceTemplateId) => {
     if (!project || !selection || busy || !canOperate) return;
     setBusy(true);
-    const result = await upsert({
-      environmentId,
-      input: maintenanceDefaults(project.id, selection, id),
-    });
+    const input = maintenanceDefaults(project.id, selection, id);
+    let result = await upsert({ environmentId, input });
+    if (
+      result._tag === "Failure" &&
+      maintenanceWorktreeUnavailable(squashAtomCommandFailure(result))
+    ) {
+      const warning = m(maintenanceWorkspaceWarning);
+      const confirmed =
+        (await requestConfirmDialog(warning, { variant: "destructive" })) ??
+        window.confirm(warning);
+      if (confirmed)
+        result = await upsert({
+          environmentId,
+          input: { ...input, workspaceStrategy: { type: "root" } },
+        });
+      else {
+        setBusy(false);
+        return;
+      }
+    }
     setBusy(false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
       toastManager.add(
@@ -1676,22 +1696,6 @@ function ScheduledTaskEditorForm({
     environment?.serverConfig?.environment.capabilities.oneTimeSchedules === true ||
     task?.schedule.type === "once";
   const offersRecipes = environment?.serverConfig?.environment.capabilities.recipes === true;
-  const [maintenance, setMaintenance] = useState(task?.maintenance);
-  const [reference, setReference] = useState<RecipeReference | null>(task?.recipe ?? null);
-  const recipes = useEnvironmentQuery(
-    offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
-  );
-  const summary = reference ? recipes.data?.find((item) => item.id === reference.id) : undefined;
-  const detail = useEnvironmentQuery(
-    summary
-      ? serverEnvironment.getRecipe({
-          environmentId,
-          input: { id: summary.id, revision: summary.revision },
-        })
-      : null,
-  );
-  const recipe = detail.data;
-  const values = recipe && reference ? currentRecipeValues(recipe, reference.values) : {};
   const offersThreadModes =
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const connected =
@@ -1728,6 +1732,29 @@ function ScheduledTaskEditorForm({
           projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
         },
   );
+  const { maintenance, reference } = draft;
+  const setMaintenance = (value: ScheduledTask["maintenance"]) =>
+    setDraft((current) => ({ ...current, maintenance: value }));
+  const setReference = (value: RecipeReference | null) =>
+    setDraft((current) => ({ ...current, reference: value }));
+  const sourceSupported = supportsDraftSource(
+    draft,
+    environment?.serverConfig?.environment.capabilities,
+  );
+  const recipes = useEnvironmentQuery(
+    offersRecipes ? serverEnvironment.recipesLive({ environmentId, input: {} }) : null,
+  );
+  const summary = reference ? recipes.data?.find((item) => item.id === reference.id) : undefined;
+  const detail = useEnvironmentQuery(
+    summary
+      ? serverEnvironment.getRecipe({
+          environmentId,
+          input: { id: summary.id, revision: summary.revision },
+        })
+      : null,
+  );
+  const recipe = detail.data;
+  const values = recipe && reference ? currentRecipeValues(recipe, reference.values) : {};
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = scopedProjects
     .filter(
@@ -1821,16 +1848,26 @@ function ScheduledTaskEditorForm({
       editingTaskMissing ||
       !connected ||
       tasksQuery.data === null ||
+      !sourceSupported ||
       automaticBaseRefLoading
     )
       return;
     const selection = maintenance ? activeSelection : (recipe?.modelSelection ?? activeSelection);
     const rendered = recipe ? renderRecipe(recipe, values) : null;
     if (recipe) {
-      const problem = recipeFormProblem(recipe, values, messages, {
+      const effective =
+        maintenance && selection
+          ? {
+              ...recipe,
+              modelSelection: selection,
+              runtimeMode: draft.runtimeMode,
+              interactionMode: draft.interactionMode,
+            }
+          : recipe;
+      const problem = recipeFormProblem(effective, values, messages, {
         prompt: rendered?.prompt,
         canManageProviders: false,
-        supportsPlan: recipeSupportsPlan(providers, recipe.modelSelection),
+        supportsPlan: recipeSupportsPlan(providers, effective.modelSelection),
       });
       if (problem) {
         reportFailure(gt`Could not save scheduled task`, problem);
@@ -1963,15 +2000,12 @@ function ScheduledTaskEditorForm({
                 const next = connectedEnvironments.find((entry) => entry.environmentId === id);
                 if (!next) return;
                 setEnvironmentId(next.environmentId);
-                setReference(null);
-                setDraft((current) => ({
-                  ...unbindDraftFromThread(current),
-                  projectId: defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
-                  modelSelection: null,
-                  baseRef: "",
-                  startFromOrigin: true,
-                  existingWorktreePath: "",
-                }));
+                setDraft((current) =>
+                  changeDraftEnvironment(
+                    current,
+                    defaultScheduledTaskProjectId(projectsOn(next.environmentId), scope),
+                  ),
+                );
               }}
             >
               <SelectTrigger id="scheduled-task-environment" size="sm">
@@ -2055,10 +2089,10 @@ function ScheduledTaskEditorForm({
                   .map((item) => ({ id: item.id, label: item.name })),
               ]}
               onChange={(id) => {
-                setReference(id ? { id, values: {} } : null);
-                if (!id) setMaintenance(undefined);
                 setDraft((current) => ({
                   ...unbindDraftFromThread(current),
+                  reference: id ? { id, values: {} } : null,
+                  maintenance: id ? current.maintenance : undefined,
                   threadMode: "new_thread",
                   prompt: current.prompt === task?.prompt && task.recipe ? "" : current.prompt,
                 }));
@@ -2099,9 +2133,9 @@ function ScheduledTaskEditorForm({
                               activeSelection,
                               reference,
                             );
-                            setMaintenance(defaults.maintenance);
                             setDraft((current) => ({
                               ...current,
+                              maintenance: defaults.maintenance,
                               title: current.title || recipe.name,
                               scheduleMode: "fixed",
                               weekdays: new Set([0, 1, 2, 3, 4, 5, 6]),
@@ -2225,6 +2259,9 @@ function ScheduledTaskEditorForm({
                 </Field>
               </div>
 
+              {maintenance && draft.workspaceMode === "root" && (
+                <p className="text-sm text-destructive">{messages(maintenanceWorkspaceWarning)}</p>
+              )}
               {draft.workspaceMode === "worktree" ? (
                 <Field label={gt`Base branch`} htmlFor="scheduled-task-base-ref">
                   <WorktreeBaseBranchPicker
@@ -2284,9 +2321,9 @@ function ScheduledTaskEditorForm({
                     );
                     if (!model) return;
                     const defaults = resetMaintenance(task, model);
-                    setMaintenance(defaults.maintenance);
                     setDraft({
                       ...draft,
+                      maintenance: defaults.maintenance,
                       title: defaults.title,
                       modelSelection: model,
                       runtimeMode: defaults.runtimeMode,
@@ -2756,6 +2793,7 @@ function ScheduledTaskEditorForm({
             editingTaskMissing ||
             !connected ||
             !tasksQuery.data ||
+            !sourceSupported ||
             automaticBaseRefLoading ||
             (draft.enabled && draft.scheduleMode === "webhook" && webhookDenial !== undefined)
           }

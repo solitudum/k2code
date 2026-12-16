@@ -579,7 +579,10 @@ export const ThreadGroup = Schema.Struct({
 });
 export type ThreadGroup = typeof ThreadGroup.Type;
 
+export const MaintenanceAction = Schema.Literals(["report", "fix", "draft"]);
+
 export const OrchestrationV2AppThread = Schema.Struct({
+  maintenanceAction: Schema.optionalKey(MaintenanceAction),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
   projectId: ProjectId,
@@ -917,6 +920,7 @@ export const OrchestrationV2RunOutput = Schema.Struct({
 export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
 export const OrchestrationV2Run = Schema.Struct({
+  maintenanceOutcome: Schema.optionalKey(Schema.Literals(["quiet", "completed", "failed"])),
   maintenanceNotify: Schema.optionalKey(Schema.Literals(["always", "findings", "never"])),
   id: RunId,
   threadId: ThreadId,
@@ -2660,6 +2664,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunCompletedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  maintenanceAction: OrchestrationV2AppThread.fields.maintenanceAction,
+  latestMaintenanceOutcome: OrchestrationV2Run.fields.maintenanceOutcome,
   latestRunQuiet: Schema.optional(Schema.Boolean),
   latestRunStopRequested: Schema.optional(Schema.Boolean),
   /** The latest run answers a background-work progress wake, like a Monitor line, not a terminal one. Absent from older servers. */
@@ -2759,6 +2765,8 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,
   latestRunCompletedAt: OrchestrationV2ThreadShell.fields.latestRunCompletedAt,
+  maintenanceAction: OrchestrationV2ThreadShell.fields.maintenanceAction,
+  latestMaintenanceOutcome: OrchestrationV2ThreadShell.fields.latestMaintenanceOutcome,
   latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,
   latestRunStopRequested: OrchestrationV2ThreadShell.fields.latestRunStopRequested,
   latestRunBackgroundWake: OrchestrationV2ThreadShell.fields.latestRunBackgroundWake,
@@ -3754,6 +3762,8 @@ export const OrchestrationV2Command = Schema.Union([
         titleSeed: Schema.optional(TrimmedNonEmptyString),
         scheduledTaskId: Schema.optional(ScheduledTaskId),
         maintenanceNotify: OrchestrationV2Run.fields.maintenanceNotify,
+        maintenanceAction: OrchestrationV2AppThread.fields.maintenanceAction,
+        maintenanceFailure: Schema.optionalKey(Schema.String),
         senderThreadId: Schema.optional(ThreadId),
         outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),

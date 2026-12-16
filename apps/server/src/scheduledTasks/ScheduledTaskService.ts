@@ -50,6 +50,7 @@ import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
@@ -224,6 +225,7 @@ const webhookFilters = (filters: ReadonlyArray<ScheduledTaskWebhookFilter> | und
 const decodeTask = Schema.decodeUnknownEffect(ScheduledTask);
 const decodeTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
 const decodeRecipeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(RecipeReference));
+const encodeMaintenanceConfig = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeMaintenance = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -584,38 +586,73 @@ export const layer = Layer.effect(
     const recipes = yield* Recipes.RecipeService;
     const projects = yield* Projects.ProjectService;
     const git = yield* Git.GitVcsDriver;
-    const defaultBranch = Effect.fn("ScheduledTaskService.defaultBranch")(function* (
-      projectId: ProjectId,
-    ) {
-      const project = yield* projects
-        .getById(projectId)
-        .pipe(Effect.orElseSucceed(() => Option.none()));
-      if (Option.isNone(project)) return null;
-      const cwd = project.value.workspaceRoot;
-      const remoteName = yield* git
-        .resolvePrimaryRemoteName(cwd)
-        .pipe(Effect.orElseSucceed(() => null));
-      if (remoteName) {
-        const branch = yield* git
-          .resolveDefaultBranchName(cwd, remoteName)
-          .pipe(Effect.orElseSucceed(() => null));
-        for (const branchName of branch ? [branch] : ["main", "master"]) {
-          const refName = remoteName + "/" + branchName;
-          const base = yield* git
-            .fetchWorktreeBaseCommit({ cwd, refName, remote: { remoteName, branchName } })
-            .pipe(Effect.orElseSucceed(() => null));
-          if (base)
-            return { baseRef: "refs/remotes/" + base.remoteRefName, commit: base.commitSha };
+    const maintenanceBase = Effect.fn("ScheduledTaskService.maintenanceBase")(
+      function* (task: ScheduledTask, maintenance: MaintenanceOptions) {
+        const strategy = task.workspaceStrategy;
+        if (strategy.type !== "worktree") return null;
+        const project = yield* projects.getById(task.projectId);
+        if (Option.isNone(project)) return null;
+        const cwd = project.value.workspaceRoot;
+        if (maintenance.defaultBranch) {
+          const remoteName = yield* git.resolvePrimaryRemoteName(cwd);
+          const branchName = yield* git.readRemoteHead(cwd, remoteName);
+          if (!branchName) return null;
+          return yield* git.fetchWorktreeBaseCommit({
+            cwd,
+            refName: remoteName + "/" + branchName,
+            remote: { remoteName, branchName },
+          });
         }
-        return null;
+        const refName = strategy.baseRef;
+        if (strategy.startFromOrigin) {
+          const remote = yield* git.resolveWorktreeBaseRemote({ cwd, refName });
+          if (remote) return yield* git.fetchWorktreeBaseCommit({ cwd, refName, remote });
+        }
+        const { commitSha } = yield* git.resolveCommit({ cwd, revision: refName });
+        return { commitSha, remoteRefName: refName };
+      },
+      Effect.orElseSucceed(() => null),
+    );
+    const prepareMaintenance = Effect.fn("ScheduledTaskService.prepareMaintenance")(function* (
+      task: ScheduledTask,
+      maintenance: MaintenanceOptions,
+    ) {
+      const resolved = task.recipe
+        ? yield* recipes.resolve({
+            ...task.recipe,
+            projectId: task.projectId,
+            modelSelection: task.modelSelection,
+            taskModes: task,
+          })
+        : undefined;
+      const text = maintenancePrompt(resolved?.prompt ?? task.prompt, maintenance.action);
+      const modelSelection = resolved?.modelSelection ?? task.modelSelection;
+      const base = yield* maintenanceBase(task, maintenance);
+      if (task.workspaceStrategy.type === "worktree" && !base) {
+        return yield* taskError(
+          maintenance.defaultBranch
+            ? "Could not resolve the default branch for maintenance. Check the remote HEAD or choose a base."
+            : "Could not resolve the maintenance worktree base.",
+        );
       }
-      for (const baseRef of ["main", "master"]) {
-        const base = yield* git
-          .resolveCommit({ cwd, revision: "refs/heads/" + baseRef })
-          .pipe(Effect.orElseSucceed(() => null));
-        if (base) return { baseRef, commit: base.commitSha };
-      }
-      return null;
+      const config = yield* encodeMaintenanceConfig({
+        projectId: task.projectId,
+        title: task.title,
+        schedule: task.schedule,
+        maintenance,
+        recipe: task.recipe,
+        revision: resolved?.recipe.revision,
+        text,
+        modelSelection,
+        runtime: task.runtimeMode,
+        interaction: task.interactionMode,
+        workspace: task.workspaceStrategy,
+        ref: base?.remoteRefName,
+      }).pipe(Effect.orDie);
+      const checkDigest = yield* digest
+        .digestHex(Digest.sha256, new TextEncoder().encode(config))
+        .pipe(Effect.orDie);
+      return { text, modelSelection, base, checkDigest };
     });
     const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
@@ -630,10 +667,14 @@ export const layer = Layer.effect(
     // since stopped being a repository, still carry a worktree strategy. Selected tracked
     // repositories get worktrees whether or not the project folder is a repository.
     const resolveWorkspaceStrategy = Effect.fn("ScheduledTaskService.resolveWorkspaceStrategy")(
-      function* (projectId: ProjectId, strategy: ScheduledTask["workspaceStrategy"]) {
+      function* (
+        projectId: ProjectId,
+        strategy: ScheduledTask["workspaceStrategy"],
+        maintenance = false,
+      ) {
         return strategy.type === "worktree" &&
           ((yield* managedFolders.isScratchProject(projectId)) ||
-            ((strategy.repositories ?? []).length === 0 &&
+            ((maintenance || (strategy.repositories ?? []).length === 0) &&
               (yield* threadLaunch.isNonGitProject(projectId))))
           ? ({ type: "root" } as const)
           : strategy;
@@ -898,7 +939,6 @@ export const layer = Layer.effect(
           recipe_json = excluded.recipe_json,
           enabled = excluded.enabled,
           schedule_json = CASE WHEN json_extract(excluded.schedule_json, '$.maintenance') IS NOT NULL
-            AND scheduled_tasks.project_id = excluded.project_id
             AND json_valid(scheduled_tasks.schedule_json)
             THEN json_set(excluded.schedule_json, '$.maintenanceRun', json_extract(scheduled_tasks.schedule_json,'$.maintenanceRun'))
             ELSE excluded.schedule_json END,
@@ -1151,11 +1191,23 @@ export const layer = Layer.effect(
       messageId: MessageId,
       deadline?: string,
     ) {
-      const finished = sql`
+      const clearPending = sql`
         UPDATE scheduled_tasks
         SET pending_outcome_thread_id = NULL, pending_outcome_message_id = NULL
+          ${deadline ? sql`, schedule_json=json_remove(schedule_json,'$.maintenanceRun.limitEnforcementFailed')` : sql``}
         WHERE task_id = ${taskId} AND pending_outcome_message_id = ${messageId}
-      `.pipe(Effect.tap(() => (deadline ? notifyChanged : Effect.void)));
+      `;
+      const finished = deadline
+        ? sql
+            .withTransaction(
+              clearPending.pipe(
+                Effect.andThen(
+                  sql`DELETE FROM maintenance_deadlines WHERE message_id = ${messageId}`,
+                ),
+              ),
+            )
+            .pipe(Effect.tap(() => notifyChanged))
+        : clearPending;
       const shell = yield* threadManagement.getThreadShell(threadId);
       if (shell === null) return yield* finished;
       const thread = { projectId: shell.projectId, threadId };
@@ -1168,26 +1220,55 @@ export const layer = Layer.effect(
       const timeoutMs = deadline
         ? Math.max(1, Date.parse(deadline) - DateTime.toEpochMillis(yield* localNow))
         : RUN_OUTCOME_WAIT_MS;
-      const { run, timedOut } = yield* threadManagement.waitForThread({
-        ...thread,
-        runId: dispatched.id,
-        timeoutMs,
-      });
-      if (timedOut && deadline) {
-        yield* threadManagement
-          .interruptThread({
-            ...thread,
-            runId: dispatched.id,
-            followRestart: true,
-            commandId: CommandId.make("maintenance-timeout:" + messageId),
-            reason: "Maintenance time limit reached.",
-          })
-          .pipe(
-            Effect.catch((cause) =>
-              Effect.logWarning("Maintenance interrupt failed", { taskId, cause }),
-            ),
+      const wait = (timeoutMs: number) =>
+        threadManagement.waitForThread({
+          ...thread,
+          runId: dispatched.id,
+          timeoutMs,
+        });
+      let { run, timedOut } = yield* wait(timeoutMs);
+      if (
+        deadline &&
+        (timedOut ||
+          (run?.completedAt && DateTime.toEpochMillis(run.completedAt) >= Date.parse(deadline)))
+      ) {
+        let delay = 1000;
+        let attempt = 0;
+        while (timedOut) {
+          const interrupted = yield* Effect.result(
+            threadManagement.interruptThread({
+              ...thread,
+              runId: dispatched.id,
+              followRestart: true,
+              commandId: CommandId.make(`maintenance-timeout:${messageId}:${++attempt}`),
+              reason: "Maintenance time limit reached.",
+            }),
           );
-        yield* sql`UPDATE scheduled_tasks SET last_run_status='failed', last_run_error='Maintenance time limit reached.'
+          if (Result.isSuccess(interrupted)) {
+            if (interrupted.success.type === "already_terminal") {
+              run = interrupted.success.run;
+              break;
+            }
+            ({ run, timedOut } = yield* wait(5_000));
+            if (!timedOut) break;
+          } else
+            yield* Effect.logWarning("Maintenance interrupt failed", {
+              taskId,
+              cause: interrupted.failure,
+            });
+          const changed = yield* sql`UPDATE scheduled_tasks SET last_run_status='failed',
+            last_run_error='Maintenance limit enforcement failed.',
+            schedule_json=json_set(schedule_json,'$.maintenanceRun.limitEnforcementFailed',json('true'))
+            WHERE task_id=${taskId} AND pending_outcome_message_id=${messageId}
+              AND json_extract(schedule_json,'$.maintenanceRun.limitEnforcementFailed') IS NOT 1
+            RETURNING task_id`;
+          if (changed.length) yield* notifyChanged;
+          ({ run, timedOut } = yield* wait(delay));
+          delay = Math.min(delay * 2, 30_000);
+        }
+        const stopped = run?.status === "interrupted" || run?.status === "cancelled";
+        yield* sql`UPDATE scheduled_tasks SET last_run_status='failed',
+          last_run_error=${stopped ? "Maintenance time limit reached." : "Maintenance exceeded its time limit."}
           WHERE task_id=${taskId} AND pending_outcome_message_id=${messageId}`;
         return yield* finished;
       }
@@ -1258,6 +1339,14 @@ export const layer = Layer.effect(
       deadline?: string,
     ) =>
       recordRunOutcome(taskId, startedAtIso, threadId, messageId, deadline).pipe(
+        Effect.retry({
+          while: () => deadline !== undefined,
+          schedule: Schedule.exponential("1 second").pipe(
+            Schedule.modifyDelay(({ duration }) =>
+              Effect.succeed(Duration.min(duration, Duration.seconds(30))),
+            ),
+          ),
+        }),
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not record scheduled run outcome", { taskId, cause }),
         ),
@@ -1278,6 +1367,7 @@ export const layer = Layer.effect(
       // Read before reserving: nothing between the reservation and its release may fail.
       const startedAt = yield* localNow;
       const startedAtIso = iso(startedAt);
+      let watchDeadline: Effect.Effect<void> | undefined;
       const run = Effect.gen(function* () {
         // Re-read stale poll snapshots so deleted, paused or postponed tasks cannot fire.
         const active = yield* findTask(task.id);
@@ -1386,14 +1476,17 @@ export const layer = Layer.effect(
           return { task: yield* loadTask(active.id), threadId: null, dispatchFailed: false };
         });
         if (maintenance && active.maintenanceRun?.pending) return yield* skip("busy");
-        const base = maintenance ? yield* defaultBranch(active.projectId) : null;
+        const prepared = maintenance
+          ? yield* Effect.exit(prepareMaintenance(active, maintenance))
+          : undefined;
+        const check = prepared?._tag === "Success" ? prepared.value : undefined;
         if (
-          maintenance &&
+          maintenance?.skipUnchanged &&
           trigger === "scheduled" &&
-          maintenance.skipUnchanged &&
-          base &&
+          check?.base &&
           active.lastRunStatus === "succeeded" &&
-          active.maintenanceRun?.commit === base.commit
+          active.maintenanceRun?.commit === check.base.commitSha &&
+          active.maintenanceRun.checkDigest === check.checkDigest
         )
           return yield* skip("unchanged");
         if (maintenance) {
@@ -1429,6 +1522,12 @@ export const layer = Layer.effect(
             : `${active.id}:webhook:${webhook.deliveryId}`;
         const commandId = CommandId.make(`scheduled-task:${fireKey}`);
         const messageId = MessageId.make(`scheduled-task-message:${fireKey}`);
+        const deadline = maintenance
+          ? iso(DateTime.add(startedAt, { minutes: maintenance.maxMinutes }))
+          : undefined;
+        const maintenanceThreadId = maintenance
+          ? ThreadId.make(yield* random.uuidV4().pipe(Effect.orDie))
+          : undefined;
         const prompt = webhook?.prompt ?? active.prompt;
         const threadMode = scheduledTaskThreadMode(active);
 
@@ -1473,31 +1572,23 @@ export const layer = Layer.effect(
         const result = maintenance
           ? yield* Effect.exit(
               Effect.gen(function* () {
-                const body = active.recipe
-                  ? (yield* recipes.resolve({
-                      ...active.recipe,
-                      projectId: active.projectId,
-                      modelSelection: active.modelSelection,
-                    })).prompt
-                  : active.prompt;
-                const text = maintenancePrompt(body, maintenance.action);
+                if (!check) {
+                  if (prepared?._tag === "Failure") return yield* Effect.failCause(prepared.cause);
+                  return yield* taskError("Could not prepare maintenance.");
+                }
+                const { text, modelSelection, base } = check;
                 if (text.length > PROVIDER_SEND_TURN_MAX_INPUT_CHARS)
                   return yield* taskError(PROMPT_TOO_LONG);
                 const workspaceStrategy = active.workspaceStrategy;
                 let strategy = workspaceStrategy;
                 if (workspaceStrategy.type === "worktree") {
-                  if (maintenance.defaultBranch) {
-                    if (!base)
-                      return yield* taskError(
-                        "Could not resolve the default branch for maintenance.",
-                      );
-                    strategy = {
-                      type: "worktree",
-                      baseRef: base.baseRef,
-                      // The skip check already fetched this remote branch.
-                      startFromOrigin: false,
-                    };
-                  }
+                  if (!base)
+                    return yield* taskError("Could not resolve the maintenance worktree base.");
+                  strategy = {
+                    ...workspaceStrategy,
+                    baseRef: base.commitSha,
+                    startFromOrigin: false,
+                  };
                   yield* threadLaunch.checkWorktreeBase({
                     projectId: active.projectId,
                     workspaceStrategy: strategy,
@@ -1507,12 +1598,25 @@ export const layer = Layer.effect(
                     return yield* taskError("Maintenance needs a Git worktree.");
                 } else if (maintenance.action !== "report")
                   return yield* taskError("Maintenance fixes require a new worktree.");
+                if (!maintenanceThreadId || !deadline)
+                  return yield* taskError("Missing maintenance deadline.");
+                yield* sql`INSERT INTO maintenance_deadlines (message_id, task_id, thread_id, started_at, deadline)
+                  VALUES (${messageId}, ${active.id}, ${maintenanceThreadId}, ${startedAtIso}, ${deadline})`;
+                // A launch can fail after its first message commits, or the task can disappear mid-launch.
+                watchDeadline = watchRunOutcome(
+                  active.id,
+                  startedAtIso,
+                  maintenanceThreadId,
+                  messageId,
+                  deadline,
+                );
                 const launched = yield* threadLaunch.launch({
                   commandId,
+                  threadId: maintenanceThreadId,
                   projectId: active.projectId,
                   title: active.title,
                   titleRenamed: true,
-                  modelSelection: active.modelSelection,
+                  modelSelection,
                   runtimeMode: active.runtimeMode,
                   interactionMode: active.interactionMode,
                   workspaceStrategy: strategy,
@@ -1522,6 +1626,7 @@ export const layer = Layer.effect(
                     messageId,
                     scheduledTaskId: active.id,
                     maintenanceNotify: maintenance.notify,
+                    maintenanceAction: maintenance.action,
                   },
                   createdBy: active.createdBy,
                   creationSource: active.creationSource,
@@ -1591,15 +1696,60 @@ export const layer = Layer.effect(
         const completedAt = yield* localNow;
         const lastRunStatus = runSucceeded ? ("succeeded" as const) : ("failed" as const);
         const lastRunError = runSucceeded ? null : dispatchErrorMessage(result.cause);
-        const threadId = runSucceeded ? result.value : null;
-        const deadline =
-          maintenance && threadId
-            ? iso(DateTime.add(startedAt, { minutes: maintenance.maxMinutes }))
-            : undefined;
+        const threadId = runSucceeded
+          ? result.value
+          : watchDeadline && maintenanceThreadId
+            ? ((yield* threadManagement
+                .getThreadShell(maintenanceThreadId)
+                .pipe(
+                  Effect.mapError((cause) =>
+                    taskError("Could not check the maintenance launch.", { cause }),
+                  ),
+                ))?.id ?? null)
+            : null;
+        let reportThreadId = threadId;
+        if (maintenance && maintenanceThreadId && lastRunError && !threadId) {
+          reportThreadId = yield* threadManagement
+            .dispatch({
+              type: "thread.create",
+              commandId: CommandId.make("maintenance-failure:" + messageId),
+              threadId: maintenanceThreadId,
+              projectId: active.projectId,
+              title: active.title,
+              titleRenamed: true,
+              modelSelection: active.modelSelection,
+              runtimeMode: active.runtimeMode,
+              interactionMode: active.interactionMode,
+              branch: null,
+              worktreePath: null,
+              createdBy: active.createdBy,
+              creationSource: active.creationSource,
+              initialMessage: {
+                messageId,
+                text: active.title,
+                attachments: [],
+                scheduledTaskId: active.id,
+                maintenanceNotify: maintenance.notify,
+                maintenanceAction: maintenance.action,
+                maintenanceFailure: lastRunError.slice(0, 4096).trim(),
+              },
+            })
+            .pipe(
+              Effect.as(maintenanceThreadId),
+              Effect.catch((cause) =>
+                Effect.logWarning("Could not record maintenance failure", { cause }).pipe(
+                  Effect.as(null),
+                ),
+              ),
+            );
+        }
         const maintenanceRun = maintenance
           ? {
-              ...(threadId && deadline ? { threadId, deadline } : {}),
-              ...(base ? { commit: base.commit } : {}),
+              ...(reportThreadId ? { threadId: reportThreadId } : {}),
+              ...(threadId && deadline ? { deadline } : {}),
+              ...(check?.base
+                ? { commit: check.base.commitSha, checkDigest: check.checkDigest }
+                : {}),
             }
           : undefined;
         const moved = result._tag === "Failure" && threadMovedAway(result.cause);
@@ -1674,8 +1824,8 @@ export const layer = Layer.effect(
             ),
           );
         if (written) yield* notifyChanged;
-        if ((written || deadline) && threadId !== null) {
-          yield* watchRunOutcome(active.id, startedAtIso, threadId, messageId, deadline);
+        if (written && !watchDeadline && threadId !== null) {
+          yield* watchRunOutcome(active.id, startedAtIso, threadId, messageId);
         }
         // The stored row can belong to a replacement, so report this dispatch separately.
         return { task: recorded, threadId, dispatchFailed: !runSucceeded };
@@ -1683,6 +1833,7 @@ export const layer = Layer.effect(
         Effect.onError((cause) =>
           releaseStuckRun(task, startedAtIso, errorMessage(cause), webhook?.deliveryId),
         ),
+        Effect.ensuring(Effect.suspend(() => watchDeadline ?? Effect.void)),
       );
 
       // Reserve and release as one bracket so an interrupt cannot leave the task marked busy.
@@ -1912,10 +2063,13 @@ export const layer = Layer.effect(
       pending_outcome_message_id: MessageId;
       deadline: string | null;
     }>`
-      SELECT task_id, last_run_at, pending_outcome_thread_id, pending_outcome_message_id,
-        CASE WHEN json_valid(schedule_json) THEN json_extract(schedule_json,'$.maintenanceRun.deadline') END AS deadline
+      SELECT task_id, started_at AS last_run_at, thread_id AS pending_outcome_thread_id,
+        message_id AS pending_outcome_message_id, deadline FROM maintenance_deadlines
+      UNION ALL
+      SELECT task_id, last_run_at, pending_outcome_thread_id, pending_outcome_message_id, NULL
       FROM scheduled_tasks
       WHERE pending_outcome_message_id IS NOT NULL AND last_run_at IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM maintenance_deadlines WHERE message_id = pending_outcome_message_id)
     `.pipe(
       Effect.flatMap((rows) =>
         Effect.forEach(
@@ -2052,7 +2206,7 @@ export const layer = Layer.effect(
             .resolve({
               ...input.recipe,
               projectId: input.projectId,
-              ...(maintenance ? { modelSelection: input.modelSelection } : {}),
+              ...(maintenance ? { modelSelection: input.modelSelection, taskModes: input } : {}),
             })
             .pipe(Effect.mapError((cause) => taskError(cause.message, { taskId: id, cause }))))
             .recipe
@@ -2158,7 +2312,18 @@ export const layer = Layer.effect(
           : { token: null, secret: null, secretChanged: true };
       const workspaceStrategy =
         recipe?.workspaceStrategy ??
-        (yield* resolveWorkspaceStrategy(input.projectId, input.workspaceStrategy));
+        (yield* resolveWorkspaceStrategy(input.projectId, input.workspaceStrategy, !!maintenance));
+      if (
+        maintenance &&
+        input.workspaceStrategy.type === "worktree" &&
+        workspaceStrategy.type !== "worktree"
+      )
+        return yield* new ScheduledTaskError({
+          message:
+            "Maintenance needs a Git worktree. To run without isolation, explicitly choose the project folder.",
+          worktreeUnavailable: true,
+          taskId: id,
+        });
       if (maintenance && maintenance.action !== "report" && workspaceStrategy.type !== "worktree")
         return yield* taskError("Maintenance fixes require a new worktree.", { taskId: id });
       const scheduleUnchanged =
@@ -2215,13 +2380,26 @@ export const layer = Layer.effect(
     )(function* (input, limits) {
       const existing = yield* loadTask(input.id);
       if (existing.enabled === input.enabled) return { task: existing };
+      if (
+        input.enabled &&
+        existing.maintenance &&
+        existing.workspaceStrategy.type === "worktree" &&
+        (yield* resolveWorkspaceStrategy(existing.projectId, existing.workspaceStrategy, true))
+          .type !== "worktree"
+      )
+        return yield* taskError(
+          "Maintenance needs a Git worktree. To run without isolation, explicitly choose the project folder.",
+          { taskId: input.id },
+        );
       const resolved =
         input.enabled && existing.recipe
           ? yield* recipes
               .resolve({
                 ...existing.recipe,
                 projectId: existing.projectId,
-                ...(existing.maintenance ? { modelSelection: existing.modelSelection } : {}),
+                ...(existing.maintenance
+                  ? { modelSelection: existing.modelSelection, taskModes: existing }
+                  : {}),
               })
               .pipe(
                 Effect.mapError((cause) => taskError(cause.message, { taskId: input.id, cause })),

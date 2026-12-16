@@ -14326,5 +14326,8 @@
   "f9486b6e65bc81f8": "Notificar",
   "5957a0f437d53271": "Limite de tempo (minutos)",
   "738be22472f68768": "Ignorar se a branch padrão não mudou",
-  "de9e69b1a7d489fa": "Restaurar os padrões do modelo"
+  "de9e69b1a7d489fa": "Restaurar os padrões do modelo",
+  "6afda95dae87479f": "A tarefa é executada diretamente na pasta do projeto, sem uma árvore de trabalho isolada. O agente pode alterar seus arquivos.",
+  "7782ceeb03206915": "Executar na pasta do projeto",
+  "e998067b85acfce8": "Não foi possível aplicar o limite de tempo. Tentando novamente."
 }

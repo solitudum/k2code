@@ -4434,6 +4434,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const thread: OrchestrationV2AppThread = {
       createdBy: command.createdBy,
       creationSource: command.creationSource,
+      ...(command.initialMessage?.maintenanceAction
+        ? { maintenanceAction: command.initialMessage.maintenanceAction }
+        : {}),
       id: command.threadId,
       projectId: command.projectId,
       title: command.title,
@@ -17633,6 +17636,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.create": {
         if (
           command.initialMessage?.maintenanceNotify !== undefined &&
+          command.initialMessage.maintenanceFailure === undefined &&
           (yield* projectionStore
             .hasActiveUserRun(command.projectId, command.worktreePath ?? null)
             .pipe(
@@ -17648,6 +17652,89 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           });
         }
         yield* dispatchThreadCreate(command, events);
+        const report = command.initialMessage;
+        if (report?.maintenanceFailure && report.scheduledTaskId && report.maintenanceNotify) {
+          // A check that could not launch still needs a report and a single notification target.
+          const threadId = command.threadId;
+          const runId = idAllocator.derive.run({ threadId, ordinal: 1 });
+          const now = yield* DateTime.now;
+          const emitEvent = emit(events, command);
+          const identity = {
+            threadId,
+            runId,
+            occurredAt: now,
+            providerInstanceId: command.modelSelection.instanceId,
+          };
+          yield* emitEvent({
+            ...identity,
+            type: "run.created",
+            payload: {
+              id: runId,
+              threadId,
+              ordinal: 1,
+              status: "failed",
+              modelSelection: command.modelSelection,
+              providerInstanceId: identity.providerInstanceId,
+              providerThreadId: null,
+              userMessageId: report.messageId,
+              rootNodeId: null,
+              activeAttemptId: null,
+              requestedAt: now,
+              startedAt: null,
+              completedAt: now,
+              checkpointId: null,
+              contextHandoffId: null,
+              maintenanceNotify: report.maintenanceNotify,
+            },
+          });
+          yield* emitEvent({
+            ...identity,
+            type: "message.updated",
+            payload: {
+              id: report.messageId,
+              threadId,
+              runId,
+              nodeId: null,
+              createdBy: command.createdBy,
+              creationSource: command.creationSource,
+              scheduledTaskId: report.scheduledTaskId,
+              role: "user",
+              text: report.text,
+              attachments: [],
+              streaming: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+          });
+          yield* emitEvent({
+            ...identity,
+            type: "turn-item.updated",
+            payload: {
+              id: TurnItemId.make(`turn-item:maintenance-failure:${runId}`),
+              threadId,
+              runId,
+              nodeId: null,
+              providerThreadId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "failed",
+              title: "Maintenance could not start",
+              startedAt: now,
+              completedAt: now,
+              updatedAt: now,
+              type: "error",
+              failure: {
+                class: "validation_error",
+                message: report.maintenanceFailure,
+                code: null,
+                retryable: null,
+              },
+            },
+          });
+          break;
+        }
         const initialMessage = threadCreateInitialMessage(command);
         if (initialMessage !== undefined) {
           cancelUnsettledEffects = yield* dispatchMessage(
