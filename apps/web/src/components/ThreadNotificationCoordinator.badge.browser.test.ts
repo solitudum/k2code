@@ -280,6 +280,34 @@ it.each(["hasPendingApprovals"] as const)(
   },
 );
 
+it("notifies each maintenance result when preparation retries reuse the run id", async () => {
+  await using app = setup();
+  using _timers = fakeTimers();
+  vi.setSystemTime(0);
+  app.start();
+  const finish = (status: "interrupted" | "failed" | "completed", at: number) => {
+    const result = {
+      ...toV2ThreadShell(thread),
+      status,
+      latestRunStopRequested: status === "interrupted",
+      latestMaintenanceOutcome: status === "completed" ? "completed" : "failed",
+      latestRunCompletedAt: DateTime.makeUnsafe(at),
+    };
+    state.shells.set("one", { status: "live", snapshot: Option.some({ threads: [result] }) });
+  };
+  finish("interrupted", 1);
+  state.shells.set("one", shell());
+  finish("failed", 2);
+  finish("failed", 2);
+  state.shells.set("one", shell());
+  finish("completed", 3);
+  expect(TestNotification.sent.map(({ title }) => title)).toEqual([
+    "Thread failed",
+    "Thread failed",
+    "Thread completed",
+  ]);
+});
+
 it.each([false])(
   "presents one completion when a monitor ends with a final wake (disconnected: %s)",
   async (disconnect) => {

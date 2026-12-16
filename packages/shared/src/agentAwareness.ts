@@ -116,6 +116,8 @@ export interface ProjectThreadAwarenessV2Input {
     | "id"
     | "lineage"
     | "latestRunBackgroundWake"
+    | "latestMaintenanceOutcome"
+    | "latestRunQuiet"
     | "latestRunStopRequested"
     | "modelSelection"
     | "pendingBackgroundTasks"
@@ -139,6 +141,7 @@ export function projectThreadAwarenessV2(
   if (phase === null) {
     return null;
   }
+  if (thread.latestRunQuiet && (phase === "completed" || phase === "failed")) return null;
   if (phase === "completed" && thread.latestRunStopRequested === true) return null;
   // Like a local subagent's, a linked environment's task outcome reaches the user through its parent.
   if (thread.delegatedFrom != null && (phase === "completed" || phase === "failed")) {
@@ -200,6 +203,7 @@ function resolveThreadAwarenessPhaseV2(
   if (subagentRequest !== null) {
     return subagentRequest.waitsForInput === true ? "waiting_for_input" : "waiting_for_approval";
   }
+  if (!thread.activityRunStatus && thread.latestMaintenanceOutcome === "failed") return "failed";
   switch (thread.activityRunStatus ?? thread.status) {
     case "preparing":
     case "starting":

@@ -10,8 +10,10 @@ import {
   ThreadId,
   TrimmedNonEmptyString,
 } from "./baseSchemas.ts";
+import { RecipeReference } from "./recipe.ts";
 import { ModelSelection } from "./modelSelection.ts";
 import {
+  MaintenanceAction,
   OrchestrationV2Actor,
   OrchestrationV2CreationSource,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
@@ -251,9 +253,50 @@ export function scheduledTaskThreadMode(
   return task.threadMode ?? (task.threadId === null ? "new_thread" : "continue");
 }
 
+export const MaintenanceTemplateId = Schema.Literals([
+  "dependencies",
+  "advisories",
+  "tests",
+  "lint",
+  "todos",
+  "docs",
+  "unused",
+  "translations",
+  "branches",
+  "release",
+]);
+export type MaintenanceTemplateId = typeof MaintenanceTemplateId.Type;
+
+export const MaintenanceOptions = Schema.Struct({
+  templateId: Schema.optionalKey(MaintenanceTemplateId),
+  templateVersion: Schema.optionalKey(Schema.Int),
+  scope: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8192))),
+  action: MaintenanceAction,
+  notify: Schema.Literals(["always", "findings", "never"]),
+  skipUnchanged: Schema.Boolean,
+  maxMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1440 })),
+  defaultBranch: Schema.Boolean,
+});
+export type MaintenanceOptions = typeof MaintenanceOptions.Type;
+
+export const MaintenanceRun = Schema.Struct({
+  threadId: Schema.optionalKey(ThreadId),
+  commit: Schema.optionalKey(Schema.String),
+  checkDigest: Schema.optionalKey(Schema.String),
+  limitEnforcementFailed: Schema.optionalKey(Schema.Boolean),
+  skipped: Schema.optionalKey(Schema.Literals(["busy", "unchanged"])),
+  skippedAt: Schema.optionalKey(IsoDateTime),
+  pending: Schema.optionalKey(Schema.Boolean),
+  deadline: Schema.optionalKey(IsoDateTime),
+});
+
 export const ScheduledTask = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenanceOptions),
+  maintenanceRun: Schema.optionalKey(MaintenanceRun),
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
+  recipe: Schema.optionalKey(RecipeReference),
+  recipeMissing: Schema.optionalKey(Schema.Boolean),
   prompt: TrimmedNonEmptyString,
   enabled: Schema.Boolean,
   schedule: ScheduledTaskSchedule,
@@ -290,14 +333,16 @@ export const ScheduledTaskListResult = Schema.Struct({
 export type ScheduledTaskListResult = typeof ScheduledTaskListResult.Type;
 
 export const ScheduledTaskUpsertInput = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenanceOptions),
   id: Schema.optional(ScheduledTaskId),
   requireExisting: Schema.optional(Schema.Boolean).annotate({
     description:
       "Reject the save if the task no longer exists, for edits based on an earlier read.",
   }),
   commandId: Schema.optional(CommandId),
+  recipe: Schema.optionalKey(Schema.NullOr(RecipeReference)),
   title: TrimmedNonEmptyString,
-  prompt: TrimmedNonEmptyString,
+  prompt: Schema.optionalKey(TrimmedNonEmptyString),
   enabled: Schema.Boolean,
   schedule: ScheduledTaskUpsertSchedule,
   projectId: ProjectId,
@@ -432,6 +477,7 @@ export class ScheduledTaskError extends Schema.TaggedError<ScheduledTaskError>()
   {
     message: Schema.String,
     taskId: Schema.optional(ScheduledTaskId),
+    worktreeUnavailable: Schema.optionalKey(Schema.Boolean),
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}

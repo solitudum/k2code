@@ -196,6 +196,9 @@ export interface GitCreatePullRequestResult {
   readonly notDrafted?: string;
 }
 
+export const MAINTENANCE_PUBLISH_DENIED =
+  "This maintenance task cannot push or open pull requests. Choose Fix and open a draft PR to allow publishing.";
+
 export class GitManager extends Context.Service<
   GitManager,
   {
@@ -1037,7 +1040,11 @@ export const make = Effect.gen(function* () {
           !roots.some((root) => contains(root, requested)) ||
           !(yield* fileSystem
             .exists(path.join(main, ".git"))
-            .pipe(Effect.orElseSucceed(() => false))));
+            .pipe(Effect.orElseSucceed(() => false))) ||
+          (yield* fileSystem.readDirectory(main).pipe(
+            Effect.map((entries) => entries.length === 1 && entries[0] === ".git"),
+            Effect.orElseSucceed(() => false),
+          )));
       if (!roots.includes(checkout)) roots.push(checkout);
       roots.sort((a, b) => b.length - a.length);
       const projectsInScope = yield* projects.listShells();
@@ -1172,6 +1179,37 @@ export const make = Effect.gen(function* () {
         ),
       );
     return evidence ? withPrVerification(body, evidence) : body;
+  });
+  const maintenanceDraft = Effect.fn("GitManager.maintenanceDraft")(function* (
+    input: { readonly threadId?: ThreadId | undefined; readonly cwd: string },
+    operation: "runStackedAction" | "createPullRequest",
+  ) {
+    if (!input.threadId) return false;
+    const thread = yield* threads.getThreadShell(input.threadId).pipe(
+      Effect.mapError(
+        (cause) =>
+          new GitManagerError({
+            operation,
+            cwd: input.cwd,
+            detail: "Could not check thread publishing permissions.",
+            cause,
+          }),
+      ),
+    );
+    if (!thread?.maintenanceAction) return false;
+    if (thread.maintenanceAction !== "draft")
+      return yield* new GitManagerError({
+        operation,
+        cwd: input.cwd,
+        detail: MAINTENANCE_PUBLISH_DENIED,
+      });
+    if ((yield* sourceControlProvider(input.cwd)).createsDraftChangeRequests !== true)
+      return yield* new GitManagerError({
+        operation,
+        cwd: input.cwd,
+        detail: "This host cannot open a draft pull request. Maintenance changes will stay local.",
+      });
+    return true;
   });
   const projectSettingsFor = Effect.fnUntraced(function* (input: {
     readonly cwd: string;
@@ -3601,6 +3639,7 @@ export const make = Effect.gen(function* () {
     cwd: string,
     fallbackBranch: string | null,
     threadId: ThreadId | undefined,
+    draft: boolean,
     emit: GitActionProgressEmitter,
     pushRemoteRef: { readonly remoteName: string; readonly upstreamRef: string } | undefined,
     expectedBranch: string | undefined,
@@ -3613,7 +3652,7 @@ export const make = Effect.gen(function* () {
       emit,
       pushRemoteRef,
       undefined,
-      false,
+      draft,
       ({ provider, baseBranch, baseRef, headBranch }) =>
         Effect.gen(function* () {
           const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
@@ -3976,6 +4015,8 @@ export const make = Effect.gen(function* () {
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
     "GitManager.createPullRequest",
   )(function* (request) {
+    if (yield* maintenanceDraft(request, "createPullRequest"))
+      request = { ...request, draft: true };
     const headBranch =
       request.headBranch ??
       (yield* gitCore
@@ -5181,6 +5222,8 @@ export const make = Effect.gen(function* () {
         GitRunStackedActionResult,
         GitManagerServiceError
       > {
+        const draft =
+          input.action !== "commit" && (yield* maintenanceDraft(input, "runStackedAction"));
         const initialStatus = yield* gitCore.statusDetails(input.cwd);
         const wantsCommit = isCommitAction(input.action);
         const wantsPush =
@@ -5368,6 +5411,7 @@ export const make = Effect.gen(function* () {
                     input.cwd,
                     currentBranch,
                     input.threadId,
+                    draft,
                     progress.emit,
                     "pushRemote" in push && push.pushRemote && push.upstreamBranch
                       ? { remoteName: push.pushRemote, upstreamRef: push.upstreamBranch }

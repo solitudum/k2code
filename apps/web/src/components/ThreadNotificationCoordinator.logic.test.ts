@@ -56,6 +56,81 @@ describe("createThreadNotificationGate", () => {
     expect(notify.mock.calls).toEqual([["thread", "input"]]);
   });
 
+  it("keeps quiet failures silent without hiding approvals or input", () => {
+    const { notify, observe } = harness();
+    const quiet = { ...visible, quiet: true };
+    observe(working);
+    observe({ ...working, attention: "run:failed" }, quiet);
+    observe({ ...working, attention: "run:limited" }, quiet);
+    observe({ ...working, attention: "run:approval", requestId: "approval" }, quiet);
+    observe({ ...working, attention: "run:input", needsInput: true }, quiet);
+    expect(notify.mock.calls).toEqual([
+      ["thread", "input"],
+      ["thread", "input"],
+    ]);
+  });
+
+  it("delivers one live maintenance outcome even if no running shell was observed", () => {
+    const { gate, notify } = harness();
+    const failed = {
+      ...working,
+      attention: "run:failed",
+      maintenanceOutcome: "failed" as const,
+      completedAt: 1,
+    };
+    gate.observe("existing", undefined, failed, visible);
+    gate.observe("new", undefined, failed, { ...visible, arrivedLive: true });
+    gate.observe("new", failed, failed, visible);
+    gate.observe("never", working, { ...failed, maintenanceOutcome: "quiet" }, visible);
+    expect(notify.mock.calls).toEqual([["new", "input"]]);
+  });
+
+  it("notifies once when an observed maintenance run fails behind the client clock", () => {
+    using _timers = fakeTimers();
+    vi.setSystemTime(10_000);
+    const { observe, notify } = harness();
+    const failed = { ...working, completedAt: 9_995, maintenanceOutcome: "failed" as const };
+    observe(working);
+    observe(failed);
+    observe(failed);
+    expect(notify.mock.calls).toEqual([["thread", "input"]]);
+  });
+
+  it("does not replay an evicted maintenance report when other threads finish", () => {
+    using _timers = fakeTimers();
+    vi.setSystemTime(0);
+    const { gate, notify } = harness();
+    const live = { ...visible, arrivedLive: true };
+    const report = { ...completed(1), maintenanceOutcome: "completed" as const };
+    gate.observe("thread", undefined, report, live);
+    gate.retain(new Set());
+    for (let i = 0; i < 1024; i++) {
+      gate.observe(String(i), working, { ...report, maintenanceOutcome: "quiet" }, live);
+    }
+    gate.observe("thread", undefined, report, live);
+    expect(notify.mock.calls).toEqual([["thread", "completion"]]);
+  });
+
+  it("only announces an approval on first sight if the thread arrived live or is maintenance", () => {
+    const { gate, notify } = harness();
+    const pending = { ...working, needsInput: true, attention: "approval:a", requestId: "a" };
+    const live = { ...visible, quiet: true, arrivedLive: true };
+    gate.observe("existing", undefined, pending, { ...live, arrivedLive: false });
+    gate.observe("existing", pending, pending, live);
+    gate.observe("new", undefined, pending, live);
+    gate.observe("new", pending, pending, live);
+    gate.observe(
+      "scheduled",
+      undefined,
+      { ...pending, maintenance: true },
+      { ...live, arrivedLive: false },
+    );
+    expect(notify.mock.calls).toEqual([
+      ["new", "input"],
+      ["scheduled", "input"],
+    ]);
+  });
+
   it("notifies a completion immediately and only once", () => {
     const { notify, observe } = harness();
     observe(working);

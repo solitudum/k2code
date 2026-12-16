@@ -1,3 +1,14 @@
+import {
+  maintenanceRows,
+  maintenanceWorkspaceWarning,
+  maintenanceWorkspaceChoice,
+  maintenanceWorktreeUnavailable,
+  scheduledTaskTitle,
+  maintenanceCatalog,
+  maintenanceStatus,
+} from "@t3tools/client-runtime/maintenance";
+import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
+import type { MaintenanceTemplateId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -44,6 +55,7 @@ import { Text, TextInput, View } from "nitro-ui-renderer";
 
 import { type MessageResolver, useLocale, useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
+import { openAppLink } from "../../navigation/rootNavigation.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { environmentProjects } from "../../state/threads.ts";
@@ -219,13 +231,40 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
             paddingBottom: 12,
           }}
         >
-          <Pressable onPress={() => edit(task)} layout={{ flex: 1, gap: 4 }}>
+          <Pressable
+            onPress={() => {
+              if (task.maintenance) void showAlert(task.title, maintenanceStatus(task, m));
+              else if (task.recipe)
+                void showAlert(
+                  m(msg("Recipes")),
+                  task.recipeMissing
+                    ? m(msg("Recipe deleted. Choose another recipe."))
+                    : task.prompt,
+                );
+              else edit(task);
+            }}
+            layout={{ flex: 1, gap: 4 }}
+          >
             <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="label">
-              {task.title}
+              {scheduledTaskTitle(task, m)}
             </Text>
             <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
               {taskSummary(task, data?.timeZone, props.now, m, locale)}
             </Text>
+            {task.maintenance && (
+              <Text fontSize={14} color={theme.secondary}>
+                {m(msg("Maintenance"))} · {maintenanceStatus(task, m)}
+              </Text>
+            )}
+            {task.recipeMissing ? (
+              <Text fontSize={14} color={theme.danger} numberOfLines={2}>
+                {m(msg("Recipe deleted. Choose another recipe."))}
+              </Text>
+            ) : task.recipe ? (
+              <Text fontSize={14} color={theme.secondary} numberOfLines={1}>
+                {m(msg("Recipes"))} · {task.prompt}
+              </Text>
+            ) : null}
             {task.blockedByPolicy ? (
               <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
                 {task.blockedByPolicy}
@@ -240,7 +279,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
           <EllipsisMenu
             accessibilityTitle={m(msg`Actions for ${{ title: task.title }}`)}
             items={[
-              { id: "edit", title: m(msg("Edit")) },
+              ...(task.recipe || task.maintenance ? [] : [{ id: "edit", title: m(msg("Edit")) }]),
               {
                 id: "toggle",
                 title: task.enabled ? m(msg("Pause")) : m(msg("Resume")),
@@ -248,7 +287,13 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
               },
               ...(task.schedule.type === "webhook"
                 ? []
-                : [{ id: "run", title: m(msg("Run now")), disabled: !canOperate }]),
+                : [
+                    {
+                      id: "run",
+                      title: m(msg("Run now")),
+                      disabled: !canOperate || task.recipeMissing === true,
+                    },
+                  ]),
               { id: "delete", title: m(msg("Delete")), destructive: true, disabled: !canOperate },
             ]}
             onSelect={(id) => {
@@ -1432,5 +1477,168 @@ function WebhookFilterRows(props: {
         </Caption>
       ) : null}
     </View>
+  );
+}
+
+export function MaintenanceTasks({
+  environmentId,
+  projectId,
+  label,
+}: {
+  environmentId: EnvironmentId;
+  projectId: ProjectId | null;
+  label: string;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const projects = useAtomValue(environmentProjects.projectsAtom).filter(
+    (p) =>
+      p.environmentId === environmentId &&
+      p.archivedAt == null &&
+      (!projectId || p.id === projectId),
+  );
+  const [selected, setSelected] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const project = projects.find((p) => p.id === selected) ?? projects[0];
+  const selection = scheduledTaskDefaultModel(config, project ?? null);
+  const tasks = AsyncResult.getOrElse(useAtomValue(tasksAtom(environmentId)), () => null);
+  const canOperate = useAtomValue(
+    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
+  );
+  const resetLabel = m(msg("Reset to template defaults"));
+  const save = async (input: ScheduledTaskUpsertInput) => {
+    if (!canOperate || busy) return;
+    setBusy(true);
+    const submit = (value: ScheduledTaskUpsertInput) =>
+      runAtomCommand(appAtomRegistry, serverEnvironment.upsertScheduledTask, {
+        environmentId,
+        input: value,
+      });
+    let result = await submit(input);
+    if (
+      result._tag === "Failure" &&
+      maintenanceWorktreeUnavailable(squashAtomCommandFailure(result))
+    ) {
+      const choice = await showAlert(
+        m(maintenanceWorkspaceChoice),
+        m(maintenanceWorkspaceWarning),
+        [{ title: m(msg("Cancel")), style: "cancel" }, { title: m(maintenanceWorkspaceChoice) }],
+      );
+      if (choice !== 1) {
+        setBusy(false);
+        return;
+      }
+      result = await submit({ ...input, workspaceStrategy: { type: "root" } });
+    }
+    setBusy(false);
+    alertFailure(m(msg("Could not save task")), result);
+  };
+  const update = async (id: MaintenanceTemplateId | null, task: ScheduledTask | null) => {
+    if (!canOperate || busy || !project) return;
+    if (!task) {
+      if (id && selection)
+        await save({ ...maintenanceDefaults(project.id, selection, id), creationSource: "mobile" });
+      return;
+    }
+    setBusy(true);
+    const result = await runAtomCommand(
+      appAtomRegistry,
+      serverEnvironment.setScheduledTaskEnabled,
+      {
+        environmentId,
+        input: { id: task.id, enabled: !task.enabled },
+      },
+    );
+    setBusy(false);
+    alertFailure(m(msg("Could not save task")), result);
+  };
+  const reset = async (task: ScheduledTask) => {
+    if (!canOperate || busy || !selection) return;
+    const choice = await showAlert(resetLabel, scheduledTaskTitle(task, m), [
+      { title: m(msg("Cancel")), style: "cancel" },
+      { title: resetLabel },
+    ]);
+    if (choice === 1) await save(resetMaintenance(task, selection));
+  };
+  return (
+    <GroupedSection title={label}>
+      <ValueRow
+        label={m(msg("Project"))}
+        value={project?.title ?? m(msg("No projects available"))}
+        chevron="down"
+        disabled={!projects.length}
+        menu={
+          <MenuOverlay
+            items={projects.map((p) => ({
+              id: p.id,
+              title: p.title,
+              group: "project",
+              on: p.id === project?.id,
+            }))}
+            onSelect={setSelected}
+          />
+        }
+      />
+      {project &&
+        tasks &&
+        maintenanceRows(tasks.tasks, project.id).map(({ id, task }) => {
+          const title = task ? scheduledTaskTitle(task, m) : id ? m(maintenanceCatalog[id][0]) : "";
+          const at = task?.maintenanceRun?.skippedAt ?? task?.lastRunAt;
+          const threadId = task?.maintenanceRun?.threadId;
+          return (
+            <View
+              key={task?.id ?? id}
+              layout={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingLeft: 18,
+                paddingRight: 18,
+                paddingTop: 12,
+                paddingBottom: 12,
+              }}
+            >
+              <View layout={{ flex: 1, gap: 4 }}>
+                <Text fontSize={17} color={theme.foreground}>
+                  {title}
+                </Text>
+                {id && (
+                  <Text fontSize={14} color={theme.secondary}>
+                    {m(maintenanceCatalog[id][1])}
+                  </Text>
+                )}
+                {task && (
+                  <Text fontSize={14} color={theme.secondary}>
+                    {maintenanceStatus(task, m)}
+                    {at ? " · " + new Date(at).toLocaleString() : ""}
+                  </Text>
+                )}
+                {task && selection && canOperate && (
+                  <Pressable onPress={() => void reset(task)}>
+                    <Text fontSize={15} color={theme.primaryText}>
+                      {resetLabel}
+                    </Text>
+                  </Pressable>
+                )}
+                {threadId && (
+                  <Pressable
+                    onPress={() => openAppLink({ kind: "thread", environmentId, threadId })}
+                  >
+                    <Text fontSize={15} color={theme.primaryText}>
+                      {m(msg("Open thread"))}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              <Switch
+                disabled={!canOperate || busy || (!task && !selection)}
+                value={task?.enabled ?? false}
+                onChange={() => void update(id, task)}
+              />
+            </View>
+          );
+        })}
+    </GroupedSection>
   );
 }

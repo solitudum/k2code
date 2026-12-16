@@ -2407,7 +2407,7 @@ export function ThreadsSettingsPanel() {
   );
 }
 
-export function MaintenanceSettingsPanel() {
+export function MaintenanceSettingsPanel({ children }: { children?: import("react").ReactNode }) {
   const setting = useSearchableSetting();
   const gt = useGT();
   const settings = useScopedSettings();
@@ -2419,6 +2419,7 @@ export function MaintenanceSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      {children}
       <SettingsSection id="updates" title={gt`Updates`}>
         <SettingsRow
           serverScoped

@@ -1,6 +1,7 @@
 import {
   DESIGN_BOARD_HTML_MAX_CHARS,
   DesignBoardId,
+  DesignBoardRevision,
   DesignBoardSize,
   DesignBoardTitle,
   DesignCanvasCoordinate,
@@ -88,11 +89,12 @@ const DesignWriteTool = Tool.make("design_write", {
 
 const DesignEditTool = Tool.make("design_edit", {
   description:
-    "Change part of a design board: each oldText must appear exactly once in the board's current HTML and is replaced by newText, in order. Prefer this to rewriting a board, so the user's own edits elsewhere stay. Pass the ids of comments this change addresses in resolveComments.",
+    "Edit board HTML in order: each oldText must occur once. Prefer edits to rewrites to keep user changes. Pass addressed comment ids in resolveComments. Or pass only boardId, baseRevision and restoreSnapshotId from design_read to request a restore with user approval.",
   parameters: Schema.Struct({
     boardId: DesignBoardId,
     baseRevision: BaseRevision,
-    edits: Edits,
+    edits: Schema.optional(Edits),
+    restoreSnapshotId: Schema.optional(PositiveInt),
     resolveComments: ResolveComments,
   }),
   success: Schema.Struct({ board: Board }),
@@ -109,12 +111,20 @@ const DesignEditTool = Tool.make("design_edit", {
 
 const DesignReadTool = Tool.make("design_read", {
   description:
-    "List this thread's design boards, open comments and named style sets with their revisions, CSS and SVG sizes and board ids, with boardId return that board's HTML, or with styleSet return that set's CSS, SVG and revision. The user may have edited text or moved boards since you wrote them.",
+    "List this thread's boards, open comments and style sets. Pass styleSet for CSS, SVG and revision, boardId for current HTML (users can edit it), or boardId and history:true for saved revisions newest first.",
   parameters: Schema.Struct({
     boardId: Schema.optional(DesignBoardId),
     styleSet: Schema.optional(DesignStyleSetName),
+    history: Schema.optional(Schema.Boolean),
   }),
   success: Schema.Struct({
+    revisions: Schema.optional(
+      Schema.Array(
+        DesignBoardRevision.mapFields(
+          Struct.pick(["snapshotId", "revision", "title", "updatedAt", "origin"]),
+        ),
+      ),
+    ),
     boards: Schema.optional(Schema.Array(Board)),
     sets: Schema.optional(Schema.Array(StyleSetSummary)),
     comments: Schema.optional(

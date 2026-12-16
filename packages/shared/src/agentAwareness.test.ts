@@ -49,6 +49,22 @@ describe("projectThreadAwarenessV2", () => {
     ...overrides,
   });
 
+  it("reports maintenance interruptions once as failures unless the task is quiet", () => {
+    const result = (quiet: boolean) =>
+      projectThreadAwarenessV2({
+        environmentId: "env-1" as EnvironmentId,
+        project,
+        thread: {
+          ...v2Thread({ status: "interrupted" }),
+          latestRunStopRequested: true,
+          latestMaintenanceOutcome: quiet ? "quiet" : "failed",
+          latestRunQuiet: quiet,
+        },
+      });
+    expect(result(false)?.phase).toBe("failed");
+    expect(result(true)).toBeNull();
+  });
+
   it.each([
     ["holds a wake run", true, [{ taskId: "watch", kind: "monitor" as const }], "running"],
     [
