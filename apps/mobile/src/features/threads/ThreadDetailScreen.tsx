@@ -2011,7 +2011,7 @@ function ThreadDetailBody(
                       </Animated.View>
                     ) : null}
                     {handsFree.phase ? (
-                      <HandsFreeBar phase={handsFree.phase} />
+                      <HandsFreeBar phase={handsFree.phase} reason={handsFree.reason} />
                     ) : (
                       <ReadAloudBar
                         environmentId={props.environmentId}

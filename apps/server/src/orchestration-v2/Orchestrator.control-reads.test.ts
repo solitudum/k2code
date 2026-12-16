@@ -18,8 +18,11 @@ import {
   GuestShareId,
   GuestMessageId,
   MessageId,
+  McpServerName,
   EventId,
   NodeId,
+  type HandsFreeAttentionRequired,
+  handsFreeCommandId,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
   PlanId,
@@ -35,6 +38,11 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ServerSettings from "../serverSettings.ts";
+import * as McpGateway from "../mcp/McpGateway.ts";
+import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
+import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -3054,10 +3062,10 @@ it.effect("deletes a thread without reading its finished runs' history", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
-const voiceThread = Effect.fn("Test.voiceThread")(function* () {
+const voiceThread = Effect.fn("Test.voiceThread")(function* (id = "thread:voice") {
   const orchestrator = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
-  const threadId = ThreadId.make("thread:voice");
+  const threadId = ThreadId.make(id);
   yield* orchestrator.dispatch({
     type: "thread.create",
     commandId: CommandId.make("create-voice"),
@@ -3080,13 +3088,18 @@ const voiceThread = Effect.fn("Test.voiceThread")(function* () {
       messageId: MessageId.make(`message:${text}`),
       text,
       attachments: [],
-      dispatchMode: { type: "queue_after_active" },
+      dispatchMode: { type: "start_immediately" },
       createdBy: "user",
       creationSource: "mobile",
     }) as const;
-  const speech = { ...message("123456"), handsFree: true } as const;
+  const spoken = message("123456");
+  const speech = {
+    ...spoken,
+    commandId: handsFreeCommandId(spoken.messageId),
+    handsFree: true,
+  } as const;
   const refuse = Effect.fn("Test.refuseSpeech")(function* (
-    reason: "request" | "handoff" | "held_queue",
+    reason: HandsFreeAttentionRequired["reason"],
   ) {
     const error = yield* Effect.flip(orchestrator.dispatch(speech));
     assert.deepInclude(error, { _tag: "hands_free_attention_required", threadId, reason });
@@ -3104,14 +3117,316 @@ const voiceThread = Effect.fn("Test.voiceThread")(function* () {
       commandId: CommandId.make("voice:card"),
     };
   });
-  return { orchestrator, projections, threadId, message, speech, refuse, start };
+  const setStatus = Effect.fn("Test.voiceRunStatus")(function* (
+    id: ThreadId,
+    status: "running" | "completed",
+  ) {
+    const run = (yield* projections.getThreadRecords(id, ["runs"])).runs.find(
+      (candidate) => candidate.status !== "queued" && candidate.status !== "completed",
+    )!;
+    const now = yield* DateTime.now;
+    yield* projections.apply({
+      type: "run.updated",
+      id: EventId.make(`${id}:${status}`),
+      threadId: id,
+      runId: run.id,
+      occurredAt: now,
+      payload: { ...run, status, startedAt: now, completedAt: status === "completed" ? now : null },
+    });
+    return run;
+  });
+  const fork = Effect.fn("Test.voiceFork")(function* (sourceThreadId: ThreadId, name: string) {
+    const targetThreadId = ThreadId.make(name);
+    const source = yield* setStatus(sourceThreadId, "completed");
+    yield* orchestrator.dispatch({
+      type: "thread.fork",
+      commandId: CommandId.make(`fork:${name}`),
+      sourceThreadId,
+      targetThreadId,
+      sourcePoint: { type: "run", runId: source.id },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({ ...message(name), threadId: targetThreadId });
+    return targetThreadId;
+  });
+  return { orchestrator, projections, threadId, message, speech, refuse, start, setStatus, fork };
 });
+
+it.effect(
+  "reconciles lost hands-free acknowledgements without resending or accepting a late frame",
+  () =>
+    Effect.gen(function* () {
+      const { orchestrator, threadId, speech, projections } = yield* voiceThread();
+      yield* orchestrator.dispatch(speech);
+      assert.equal(yield* orchestrator.reconcileHandsFree(threadId, speech.messageId), "accepted");
+      const late = MessageId.make("late");
+      assert.equal(yield* orchestrator.reconcileHandsFree(threadId, late), "rejected");
+      const error = yield* Effect.flip(
+        orchestrator.dispatch({
+          ...speech,
+          messageId: late,
+          commandId: handsFreeCommandId(late),
+        }),
+      );
+      assert.equal(error._tag, "OrchestratorCommandPreviouslyRejectedError");
+      const { messages } = yield* projections.getThreadRecords(threadId, ["messages"]);
+      assert.deepEqual(
+        messages.map((message) => message.id),
+        [speech.messageId],
+      );
+    }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect.each(["thread.archive", "thread.delete"] as const)(
+  "hands-free refuses an inactive owner after %s",
+  (type) =>
+    Effect.gen(function* () {
+      const { orchestrator, threadId, refuse } = yield* voiceThread();
+      yield* orchestrator.dispatch({ type, commandId: CommandId.make(type), threadId });
+      yield* refuse("inactive");
+    }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("hands-free never queues behind an active run or promotes a queued message", () =>
+  Effect.gen(function* () {
+    const { threadId, orchestrator, projections, start, message, refuse, setStatus } =
+      yield* voiceThread();
+    yield* start;
+    yield* setStatus(threadId, "running");
+    yield* refuse("busy");
+    yield* orchestrator.dispatch(message("Queued"));
+    yield* setStatus(threadId, "completed");
+    yield* refuse("busy");
+    const { runs } = yield* projections.getThreadRecords(threadId, ["runs"]);
+    assert.deepEqual(
+      runs.map((run) => run.status),
+      ["completed", "queued"],
+    );
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("hands-free rechecks live MCP routes before a sign-in notice arrives", () => {
+  const upstream = {
+    name: "example",
+    transport: { type: "http", url: "https://example.test/mcp", headers: [] },
+  } as const;
+  let required = false;
+  let validUntil = 0;
+  let failHandshake = false;
+  const gateway = Layer.mock(McpGateway.McpGateway)({
+    routedServers: (ids) =>
+      Effect.succeed(ids.length === 0 ? [] : required ? undefined : [upstream]),
+  });
+  const oauth = Layer.mock(McpClientOAuth.McpClientOAuth)({
+    withGrantSnapshot: (servers, use) => {
+      assert.deepEqual(servers, [upstream]);
+      required = failHandshake;
+      return use(validUntil);
+    },
+  });
+  return Effect.gen(function* () {
+    const { refuse, speech, orchestrator } = yield* voiceThread();
+    yield* refuse("request");
+    validUntil = Infinity;
+    failHandshake = true;
+    yield* refuse("request");
+    required = false;
+    failHandshake = false;
+    yield* orchestrator.dispatch(speech);
+  }).pipe(
+    Effect.provide(
+      layerTest.pipe(
+        Layer.provide(gateway),
+        Layer.provide(oauth),
+        Layer.provide(ServerSettings.ServerSettingsService.layerTest({})),
+      ),
+    ),
+  );
+});
+
+it.effect("hands-free blocks a completed setup notice until its gateway grant is confirmed", () => {
+  let validUntil = 0;
+  const gateway = Layer.mock(McpClientOAuth.McpClientOAuth)({
+    withGrantSnapshot: (servers, use) => {
+      assert.deepEqual(
+        servers.map((server) => server.name),
+        ["example"],
+      );
+      return use(validUntil);
+    },
+  });
+  return Effect.gen(function* () {
+    const { threadId, start, setStatus, refuse, speech, orchestrator } = yield* voiceThread();
+    yield* start;
+    yield* setStatus(threadId, "running");
+    const notices = yield* McpSignInNotices.McpSignInNotices.pipe(
+      Effect.provide(McpSignInNotices.layer.pipe(Layer.provide(IdAllocator.layer))),
+    );
+    yield* notices.announce(threadId, "example", true);
+    yield* setStatus(threadId, "completed");
+    yield* refuse("request");
+    validUntil = Infinity;
+    yield* orchestrator.dispatch(speech);
+  }).pipe(
+    Effect.provide(
+      layerTest.pipe(
+        Layer.provide(gateway),
+        Layer.provide(
+          ServerSettings.ServerSettingsService.layerTest({
+            mcpGatewayEnabled: true,
+            dismissedMcpSignIns: ["example"],
+            mcpServers: {
+              example: {
+                enabled: true,
+                transport: { type: "http", url: "https://example.test/mcp", headers: [] },
+              },
+            },
+          }),
+        ),
+      ),
+    ),
+  );
+});
+
+it.effect.each(["dismiss", "authenticate"] as const)(
+  "hands-free waits for a sign-in until %s",
+  (resolution) =>
+    Effect.gen(function* () {
+      const { threadId, start, setStatus, refuse, speech, orchestrator } = yield* voiceThread();
+      yield* start;
+      const run = yield* setStatus(threadId, "running");
+      const notices = yield* McpSignInNotices.McpSignInNotices.pipe(
+        Effect.provide(McpSignInNotices.layer.pipe(Layer.provide(IdAllocator.layer))),
+      );
+      yield* notices.announce(threadId, "example");
+      yield* setStatus(threadId, "completed");
+      yield* refuse("request");
+      if (resolution === "dismiss") {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({ dismissedMcpSignIns: ["example"] });
+      } else {
+        const server = McpServerName.make("example");
+        yield* notices.confirmNative({
+          threadId,
+          providerThreadId: ProviderThreadId.make("other"),
+          server,
+        });
+        yield* refuse("request");
+        yield* notices.confirmNative({ threadId, providerThreadId: run.providerThreadId!, server });
+      }
+      yield* orchestrator.dispatch(speech);
+    }).pipe(
+      Effect.provide(
+        layerTest.pipe(Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest())),
+      ),
+    ),
+);
+
+it.effect("hands-free refuses a remote child with an unseen PIN request", () =>
+  Effect.gen(function* () {
+    const remoteChild = yield* Effect.gen(function* () {
+      const remote = yield* voiceThread("remote");
+      const card = yield* remote.start;
+      yield* remote.orchestrator.dispatch({
+        ...card,
+        type: "secret_request.record",
+        label: "PIN",
+        reason: "Sign in",
+        secretStatus: "pending",
+      });
+      yield* remote.setStatus(remote.threadId, "completed");
+      yield* remote.refuse("request");
+      return {
+        environmentId: EnvironmentId.make("remote"),
+        threadId: remote.threadId,
+        label: "Remote",
+      };
+    }).pipe(Effect.provide(Layer.fresh(layerTest)));
+    const { orchestrator, threadId, refuse, start, setStatus } = yield* voiceThread();
+    const parent = yield* start;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.remote.request",
+      commandId: CommandId.make("remote-task"),
+      parentThreadId: threadId,
+      parentRunId: parent.runId,
+      parentNodeId: parent.nodeId,
+      task: "Sign in",
+      driver: adapter.driver,
+      modelSelection,
+      remoteChild,
+    });
+    yield* setStatus(threadId, "completed");
+    yield* refuse("remote_subtree");
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect.each(["secret", "handoff"] as const)(
+  "hands-free sees a grandchild %s across a deleted fork",
+  (kind) =>
+    Effect.gen(function* () {
+      const { orchestrator, threadId, projections, start, refuse, fork } = yield* voiceThread();
+      const card = yield* start;
+      const child = yield* fork(threadId, "child");
+      const grandchild = yield* fork(child, "grandchild");
+      const run = (yield* projections.getThreadRecords(grandchild, ["runs"])).runs[0]!;
+      if (kind === "secret") {
+        yield* orchestrator.dispatch({
+          ...card,
+          threadId: grandchild,
+          runId: run.id,
+          nodeId: run.rootNodeId!,
+          type: "secret_request.record",
+          label: "PIN",
+          reason: "Sign in",
+          secretStatus: "pending",
+        });
+      } else {
+        yield* orchestrator.dispatch({
+          ...card,
+          threadId: grandchild,
+          runId: run.id,
+          nodeId: run.rootNodeId!,
+          type: "handoff_request.record",
+          handoffStatus: "pending",
+        });
+        yield* orchestrator.dispatch({
+          type: "thread.handoff.update",
+          commandId: CommandId.make("move-grandchild"),
+          threadId: grandchild,
+          acceptRequestId: card.turnItemId,
+          expected: null,
+          handoff: {
+            state: "pending",
+            environmentId: EnvironmentId.make("remote"),
+            handoffId: "move",
+            label: "Remote",
+            acceptedAt: DateTime.formatIso(yield* DateTime.now),
+          },
+        });
+        const accepted = yield* projections.getTurnItem({
+          threadId: grandchild,
+          itemId: card.turnItemId,
+        });
+        assert.deepInclude(accepted, { status: "completed", handoffStatus: "accepted" });
+      }
+      const reason = kind === "secret" ? "request" : "handoff";
+      yield* refuse(reason);
+      yield* orchestrator.dispatch({
+        type: "thread.delete",
+        threadId: child,
+        commandId: CommandId.make("delete-child"),
+      });
+      assert.isNull((yield* projections.getThread(grandchild)).deletedAt);
+      yield* refuse(reason);
+    }).pipe(Effect.provide(layerTest)),
+);
 
 it.effect(
   "hands-free refuses a secret created after the client synchronized and accepts fresh speech once resolved",
   () =>
     Effect.gen(function* () {
-      const { orchestrator, threadId, refuse, start, message } = yield* voiceThread();
+      const { orchestrator, threadId, refuse, start, message, setStatus } = yield* voiceThread();
       const card = yield* start;
       const stale = yield* orchestrator.getThreadSnapshot(threadId);
       assert.isFalse(stale.projection.turnItems.some((item) => item.type === "secret_request"));
@@ -3122,6 +3437,7 @@ it.effect(
         reason: "Sign in",
       } as const;
       yield* orchestrator.dispatch({ ...secret, secretStatus: "pending" });
+      yield* setStatus(threadId, "completed");
       yield* refuse("request");
       yield* orchestrator.dispatch({
         ...secret,
@@ -3136,7 +3452,7 @@ it.effect.each(["handoff", "feedback", "link"] as const)(
   "hands-free sees a pending %s card outside the history window after a later manual message",
   (kind) =>
     Effect.gen(function* () {
-      const { orchestrator, threadId, refuse, start, message } = yield* voiceThread();
+      const { orchestrator, threadId, refuse, start, message, setStatus } = yield* voiceThread();
       const card = yield* start;
       switch (kind) {
         case "handoff":
@@ -3169,26 +3485,10 @@ it.effect.each(["handoff", "feedback", "link"] as const)(
             reason: "Connect",
           });
       }
-      const completedAt = yield* DateTime.now;
-      const sink = yield* EventSink.EventSinkV2;
-      yield* sink.write({
-        events: [
-          {
-            id: EventId.make("ended"),
-            type: "run.updated",
-            threadId,
-            runId: card.runId,
-            occurredAt: completedAt,
-            payload: {
-              ...(yield* orchestrator.getThreadProjection(threadId)).runs[0]!,
-              status: "completed",
-              completedAt,
-            },
-          },
-        ],
-      });
+      yield* setStatus(threadId, "completed");
       yield* TestClock.adjust("1 second");
       yield* orchestrator.dispatch(message("Manual follow-up"));
+      yield* setStatus(threadId, "completed");
       const window = buildBoundedThreadProjection({
         ...(yield* orchestrator.getThreadSnapshot(threadId)),
         policy: { ...THREAD_HISTORY_PAGE_POLICY, maxUserTurns: 1, maxItems: 1, maxTurnItems: 1 },
@@ -3227,7 +3527,7 @@ it.effect("hands-free cannot release a held /logout or dispatch a slash command"
 
 it.effect("hands-free checks a finished child's unanswered user-only link", () =>
   Effect.gen(function* () {
-    const { orchestrator, threadId, projections, start, refuse } = yield* voiceThread();
+    const { orchestrator, threadId, projections, start, refuse, setStatus } = yield* voiceThread();
     const parent = yield* start;
     yield* orchestrator.dispatch({
       type: "delegated_task.request",
@@ -3265,6 +3565,7 @@ it.effect("hands-free checks a finished child's unanswered user-only link", () =
       occurredAt: now,
       payload: { ...run, status: "completed", completedAt: now },
     });
+    yield* setStatus(threadId, "completed");
     yield* refuse("request");
   }).pipe(Effect.provide(layerTest)),
 );
@@ -3292,49 +3593,82 @@ it.effect("hands-free cannot cancel an accepted mid-turn handoff", () =>
   }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("hands-free refuses a provider question committed after dispatch planning", () =>
+it.effect("hands-free rechecks an idle thread after dispatch planning", () =>
   Effect.gen(function* () {
-    const { threadId, start, refuse } = yield* voiceThread();
-    const { runId, nodeId } = yield* start;
+    const { threadId, start, refuse, setStatus } = yield* voiceThread();
+    yield* start;
+    const run = yield* setStatus(threadId, "completed");
     const sink = yield* EventSink.EventSinkV2;
     const commit = sink.commitCommand;
     const now = yield* DateTime.now;
-    using _lateQuestion = vi.spyOn(sink, "commitCommand").mockImplementationOnce((input) =>
+    using _lateRun = vi.spyOn(sink, "commitCommand").mockImplementationOnce((input) =>
       sink
         .write({
           events: [
             {
-              id: EventId.make("late-question"),
-              type: "runtime-request.updated",
+              id: EventId.make("late-run"),
+              type: "run.updated",
               threadId,
-              runId,
+              runId: run.id,
               occurredAt: now,
-              payload: {
-                id: RuntimeRequestId.make("late-question"),
-                nodeId,
-                providerTurnId: null,
-                nativeRequestRef: null,
-                responseCapability: { type: "message" },
-                kind: "user_input",
-                status: "pending",
-                createdAt: now,
-                resolvedAt: null,
-              },
+              payload: { ...run, status: "running", startedAt: now, completedAt: null },
             },
           ],
         })
         .pipe(Effect.andThen(commit(input))),
     );
-    yield* refuse("request");
+    yield* refuse("busy");
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect.each(["command", "user_input", "mcp-elicitation"] as const)(
+  "hands-free refuses a %s request committed after dispatch planning",
+  (kind) =>
+    Effect.gen(function* () {
+      const { threadId, start, refuse, setStatus } = yield* voiceThread();
+      const { runId, nodeId } = yield* start;
+      yield* setStatus(threadId, "completed");
+      const sink = yield* EventSink.EventSinkV2;
+      const commit = sink.commitCommand;
+      const now = yield* DateTime.now;
+      using _lateQuestion = vi.spyOn(sink, "commitCommand").mockImplementationOnce((input) =>
+        sink
+          .write({
+            events: [
+              {
+                id: EventId.make("late-question"),
+                type: "runtime-request.updated",
+                threadId,
+                runId,
+                occurredAt: now,
+                payload: {
+                  id: RuntimeRequestId.make("late-question"),
+                  nodeId,
+                  providerTurnId: null,
+                  nativeRequestRef: null,
+                  responseCapability: { type: "message" },
+                  kind,
+                  status: "pending",
+                  createdAt: now,
+                  resolvedAt: null,
+                },
+              },
+            ],
+          })
+          .pipe(Effect.andThen(commit(input))),
+      );
+      yield* refuse("request");
+    }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect.each(["warning", "sign-in"] as const)(
   "hands-free checks a %s while the server records it as waiting",
   (kind) =>
     Effect.gen(function* () {
-      const { threadId, orchestrator, projections, start, refuse, speech } = yield* voiceThread();
+      const { threadId, orchestrator, projections, start, refuse, speech, setStatus } =
+        yield* voiceThread();
       const { runId, nodeId, turnItemId } = yield* start;
+      yield* setStatus(threadId, "completed");
       const now = yield* DateTime.now;
       for (const status of ["waiting", "completed"] as const) {
         yield* projections.apply({
@@ -3365,7 +3699,7 @@ it.effect.each(["warning", "sign-in"] as const)(
               : ({ level: "info", mcpSignIn: { server: "example", requested: true } } as const)),
           },
         });
-        if (status === "waiting") yield* refuse("request");
+        if (status === "waiting" || kind === "sign-in") yield* refuse("request");
         else yield* orchestrator.dispatch(speech);
       }
     }).pipe(Effect.provide(layerTest)),
@@ -3444,6 +3778,10 @@ it.effect(
         },
         commands: {
           mcpSignedInAtom: () => Atom.make(false),
+          reconcileHandsFree: {
+            label: "receipt",
+            run: () => Effect.die("unexpected receipt lookup"),
+          },
           startTurn: {
             label: "voice",
             run: (_, { input }) =>

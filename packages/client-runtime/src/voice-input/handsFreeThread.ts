@@ -1,6 +1,7 @@
 import {
   AuthOrchestrationOperateScope,
-  CommandId,
+  handsFreeCommandId,
+  HandsFreeAttentionRequired,
   type MessageId,
   type ServerConfig,
   isProviderNativeSubagentThread,
@@ -19,6 +20,8 @@ import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+import type { HandsFreeRefusal } from "./handsFreeRefusals.ts";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import type { createServerEnvironmentAtoms } from "../state/server.ts";
 import { runAtomCommand } from "../state/runtime.ts";
@@ -32,6 +35,7 @@ export type HandsFreeTurn = {
   messageId: MessageId;
   runId?: RunId;
   attemptId?: RunAttemptId;
+  unconfirmed?: true;
 };
 
 type Turn = {
@@ -49,8 +53,28 @@ export type HandsFreeThread = {
     messageId: MessageId,
     text: string,
     signal: AbortSignal,
-  ) => Promise<"accepted" | "cancelled" | "attention" | "uncertain">;
+  ) => Promise<"accepted" | "cancelled" | "uncertain" | HandsFreeRefusal>;
+  reconcile: (messageId: MessageId) => Promise<"accepted" | "rejected" | "uncertain">;
 };
+
+const isAttentionRequired = Schema.is(HandsFreeAttentionRequired);
+
+function refusal(error: unknown): HandsFreeRefusal | undefined {
+  if (isAttentionRequired(error)) return error.reason;
+  if (Predicate.isTagged(error, "EnvironmentAuthorizationError")) return "permission";
+  if (Predicate.isTagged(error, "ThreadManagementProviderInstanceDisabledError"))
+    return "provider_disabled";
+  if (
+    Schema.isSchemaError(error) ||
+    Predicate.isTagged(error, "ValidationError") ||
+    Predicate.isTagged(error, "DecodeError")
+  )
+    return "invalid_message";
+  if (Predicate.isTagged(error, "OrchestrationV2DispatchCommandError") && "cause" in error) {
+    return refusal(error.cause);
+  }
+  return undefined;
+}
 
 function pendingCard(item: OrchestrationV2TurnItem) {
   switch (item.type) {
@@ -173,12 +197,14 @@ function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
         projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active"));
     for (const item of projection?.turnItems ?? []) {
       pending ||= pendingCard(item);
+      if (item.type === "system_notice" && !item.mcpSignIn) signIns.delete(item.id);
       if (item.type === "system_notice" && item.mcpSignIn) {
         const { server, requested = false } = item.mcpSignIn;
-        const key = `${requested}:${server}`;
-        const noticeAt = DateTime.toEpochMillis(item.updatedAt);
-        if ((signIns.get(key)?.noticeAt ?? -Infinity) < noticeAt)
-          signIns.set(key, { server, noticeAt, requested });
+        signIns.set(item.id, {
+          server,
+          noticeAt: DateTime.toEpochMillis(item.updatedAt),
+          requested,
+        });
         continue;
       }
       if (item.type !== "error" && (item.type !== "system_notice" || item.level === "info"))
@@ -205,7 +231,15 @@ export function handsFreeThread({
   creationSource,
 }: {
   registry: AtomRegistry.AtomRegistry;
-  commands: Pick<ReturnType<typeof createThreadEnvironmentAtoms>, "startTurn" | "mcpSignedInAtom">;
+  commands: Pick<
+    ReturnType<typeof createThreadEnvironmentAtoms>,
+    "startTurn" | "mcpSignedInAtom"
+  > & {
+    reconcileHandsFree: Pick<
+      ReturnType<typeof createThreadEnvironmentAtoms>["reconcileHandsFree"],
+      "label" | "run"
+    >;
+  };
   server: Pick<
     ReturnType<typeof createServerEnvironmentAtoms>,
     "mcpGatewayServers" | "settingsValueAtom"
@@ -305,6 +339,18 @@ export function handsFreeThread({
         unsubscribe();
       };
     },
+    reconcile: async (messageId) => {
+      const result = await runAtomCommand(
+        registry,
+        commands.reconcileHandsFree,
+        {
+          environmentId,
+          input: { threadId, messageId },
+        },
+        { reportFailure: false },
+      );
+      return result._tag === "Success" ? result.value : "uncertain";
+    },
     send: async (messageId, text, signal) => {
       const projection = ready();
       if (!projection || signal.aborted || text.trimStart().startsWith("/")) return "cancelled";
@@ -324,7 +370,7 @@ export function handsFreeThread({
             creationSource,
             runtimeMode,
             interactionMode,
-            commandId: CommandId.make(`hands-free:${messageId}`),
+            commandId: handsFreeCommandId(messageId),
             message: { messageId, role: "user", text, attachments: [] },
             handsFree: {
               beforeDispatch: () => {
@@ -340,8 +386,8 @@ export function handsFreeThread({
       );
       signal.removeEventListener("abort", cancel);
       if (result._tag === "Success") return "accepted";
-      const error = Option.getOrNull(Cause.findErrorOption(result.cause));
-      if (Predicate.isTagged(error, "hands_free_attention_required")) return "attention";
+      const rejected = refusal(Cause.squash(result.cause));
+      if (rejected) return rejected;
       return dispatched ? "uncertain" : "cancelled";
     },
   };

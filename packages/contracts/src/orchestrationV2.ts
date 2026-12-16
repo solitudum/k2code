@@ -3688,6 +3688,91 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
 ]);
 export type OrchestrationV2DomainEventJson = typeof OrchestrationV2DomainEventJson.Type;
 
+const ManualMessageDispatch = Schema.Struct({
+  type: Schema.Literal("message.dispatch"),
+  handsFree: Schema.optionalKey(Schema.Never),
+  notification: Schema.optional(OrchestrationV2Notification),
+  /** Sends this pending guest message; the server uses the guest's text, not `text`. */
+  guestMessageId: Schema.optional(GuestMessageId),
+  ...OrchestrationV2CreationFields,
+  scheduledTaskId: Schema.optional(ScheduledTaskId),
+  senderThreadId: Schema.optional(ThreadId),
+  linkedSender: Schema.optional(OrchestrationV2LinkedSender),
+  idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
+  /** Start a new provider session without the thread's earlier context. Never steers. */
+  freshContext: Schema.optional(Schema.Boolean),
+  /** Asks the run for a result as data matching this JSON Schema. Never steers. */
+  outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
+  commandId: CommandId,
+  threadId: ThreadId,
+  messageId: MessageId,
+  text: Schema.String,
+  context: Schema.optional(OrchestrationMessageContext),
+  attachments: Schema.Array(ChatAttachment),
+  titleSeed: Schema.optional(TrimmedNonEmptyString),
+  modelSelection: Schema.optional(ModelSelection),
+  sourcePlanRef: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
+  restartContinuationOfRunId: Schema.optional(RunId),
+  usageLimitContinuationOfRunId: Schema.optional(RunId),
+  manualContinuationOfRunId: Schema.optional(RunId),
+  steerFollowUpOfRunId: Schema.optional(RunId),
+  steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
+  usageLimitRecoveryRequestId: Schema.optional(CommandId),
+  deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
+  explicitQueue: Schema.optional(Schema.Literal(true)),
+  delegatedCompletion: Schema.optional(
+    Schema.Struct({
+      parentRunId: RunId,
+      generation: PositiveInt,
+      taskIds: Schema.Array(NodeId),
+    }),
+  ),
+  dispatchMode: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("defer_start"),
+      workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
+    }),
+    Schema.Struct({ type: Schema.Literal("steer_active"), targetRunId: RunId }),
+    Schema.Struct({ type: Schema.Literal("restart_active"), targetRunId: RunId }),
+    Schema.Struct({ type: Schema.Literal("queue_after_active") }),
+    Schema.Struct({ type: Schema.Literal("start_immediately") }),
+  ]),
+});
+
+const handsFreeFields = {
+  type: Schema.Literal("message.dispatch"),
+  handsFree: Schema.Literal(true),
+  createdBy: Schema.Literal("user"),
+  creationSource: Schema.Literals(["web", "mobile"]),
+  commandId: CommandId,
+  threadId: ThreadId,
+  messageId: MessageId,
+  text: Schema.String.check(Schema.isPattern(/^\s*[^/\s]/u)),
+  attachments: Schema.Tuple([]),
+  dispatchMode: Schema.StructWithRest(
+    Schema.Struct({ type: Schema.Literal("start_immediately") }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
+};
+
+// Preserve excess keys until validation. Struct alone silently strips them before checks run.
+export const HandsFreeMessageDispatch = Schema.StructWithRest(Schema.Struct(handsFreeFields), [
+  Schema.Record(Schema.String, Schema.Unknown),
+]).check(
+  Schema.makeFilter(
+    (value) =>
+      Object.keys(value).every((key) => Object.hasOwn(handsFreeFields, key)) &&
+      Object.keys(value.dispatchMode).length === 1,
+  ),
+);
+
+// Both decode to ordinary dispatches internally. Only the marked wire shape is closed.
+type DispatchFields<T> = Omit<T, "handsFree"> & { readonly handsFree?: true };
+const MessageDispatch: Schema.Codec<
+  DispatchFields<typeof ManualMessageDispatch.Type>,
+  DispatchFields<typeof ManualMessageDispatch.Encoded>
+> = Schema.Union([HandsFreeMessageDispatch, ManualMessageDispatch]);
+
 export const OrchestrationV2Command = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("thread.stop"),
@@ -4024,56 +4109,7 @@ export const OrchestrationV2Command = Schema.Union([
     providerSessionId: ProviderSessionId,
     reason: Schema.optional(Schema.String),
   }),
-  Schema.Struct({
-    type: Schema.Literal("message.dispatch"),
-    handsFree: Schema.optionalKey(Schema.Literal(true)),
-    notification: Schema.optional(OrchestrationV2Notification),
-    /** Sends this pending guest message; the server uses the guest's text, not `text`. */
-    guestMessageId: Schema.optional(GuestMessageId),
-    ...OrchestrationV2CreationFields,
-    scheduledTaskId: Schema.optional(ScheduledTaskId),
-    senderThreadId: Schema.optional(ThreadId),
-    linkedSender: Schema.optional(OrchestrationV2LinkedSender),
-    idleCompaction: Schema.optional(OrchestrationV2IdleCompaction),
-    /** Start a new provider session without the thread's earlier context. Never steers. */
-    freshContext: Schema.optional(Schema.Boolean),
-    /** Asks the run for a result as data matching this JSON Schema. Never steers. */
-    outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
-    commandId: CommandId,
-    threadId: ThreadId,
-    messageId: MessageId,
-    text: Schema.String,
-    context: Schema.optional(OrchestrationMessageContext),
-    attachments: Schema.Array(ChatAttachment),
-    titleSeed: Schema.optional(TrimmedNonEmptyString),
-    modelSelection: Schema.optional(ModelSelection),
-    sourcePlanRef: Schema.optional(Schema.Struct({ threadId: ThreadId, planId: PlanId })),
-    restartContinuationOfRunId: Schema.optional(RunId),
-    usageLimitContinuationOfRunId: Schema.optional(RunId),
-    manualContinuationOfRunId: Schema.optional(RunId),
-    steerFollowUpOfRunId: Schema.optional(RunId),
-    steerFollowUpAfterRunOrdinal: Schema.optional(NonNegativeInt),
-    usageLimitRecoveryRequestId: Schema.optional(CommandId),
-    deliveryIntent: Schema.optional(Schema.Literals(["auto", "steer", "restart"])),
-    explicitQueue: Schema.optional(Schema.Literal(true)),
-    delegatedCompletion: Schema.optional(
-      Schema.Struct({
-        parentRunId: RunId,
-        generation: PositiveInt,
-        taskIds: Schema.Array(NodeId),
-      }),
-    ),
-    dispatchMode: Schema.Union([
-      Schema.Struct({
-        type: Schema.Literal("defer_start"),
-        workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
-      }),
-      Schema.Struct({ type: Schema.Literal("steer_active"), targetRunId: RunId }),
-      Schema.Struct({ type: Schema.Literal("restart_active"), targetRunId: RunId }),
-      Schema.Struct({ type: Schema.Literal("queue_after_active") }),
-      Schema.Struct({ type: Schema.Literal("start_immediately") }),
-    ]),
-  }),
+  MessageDispatch,
   Schema.Struct({
     type: Schema.Literal("prepared-run.release"),
     commandId: CommandId,
@@ -4578,7 +4614,11 @@ export type OrchestrationV2InternalCommand = typeof OrchestrationV2InternalComma
 
 export type OrchestrationV2ServerCommand = OrchestrationV2Command | OrchestrationV2InternalCommand;
 
+export const handsFreeCommandId = (messageId: MessageId) =>
+  CommandId.make(`hands-free:${messageId}`);
+
 export const ORCHESTRATION_V2_WS_METHODS = {
+  reconcileHandsFree: "orchestration.reconcileHandsFree",
   dispatchCommand: "orchestration.dispatchCommand",
   getTurnDiff: "orchestration.getTurnDiff",
   getFullThreadDiff: "orchestration.getFullThreadDiff",
@@ -5078,7 +5118,17 @@ export class HandsFreeAttentionRequired extends Schema.TaggedError<HandsFreeAtte
   "hands_free_attention_required",
   {
     threadId: ThreadId,
-    reason: Schema.Literals(["request", "handoff", "held_queue", "invalid_message"]),
+    reason: Schema.Literals([
+      "request",
+      "handoff",
+      "held_queue",
+      "invalid_message",
+      "inactive",
+      "busy",
+      "remote_subtree",
+      "provider_disabled",
+      "refused",
+    ]),
   },
 ) {
   override get message(): string {
@@ -5403,6 +5453,10 @@ export const OrchestrationV2RpcSchemas = {
   searchThread: {
     input: OrchestrationV2SearchThreadInput,
     output: OrchestrationV2SearchThreadResult,
+  },
+  reconcileHandsFree: {
+    input: Schema.Struct({ threadId: ThreadId, messageId: MessageId }),
+    output: Schema.Literals(["accepted", "rejected"]),
   },
   dispatchCommand: {
     input: OrchestrationV2Command,

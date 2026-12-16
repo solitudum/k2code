@@ -201,7 +201,7 @@ export function useHandsFree(input: {
       },
     );
   }, [enabled, formRef, view, toggle]);
-  return { available, supported, phase, toggle };
+  return { available, supported, phase, reason: snapshot?.reason, toggle };
 }
 
 export function HandsFreeStart({
@@ -231,7 +231,9 @@ export function HandsFreeStart({
 
 export function HandsFreeBar({
   phase,
+  reason,
 }: {
+  reason: NonNullable<ReturnType<typeof controller.getSnapshot>>["reason"];
   phase: NonNullable<ReturnType<typeof controller.getSnapshot>>["phase"];
 }) {
   const resolve = useMessages();
@@ -243,7 +245,7 @@ export function HandsFreeBar({
         <ComposerBanner.Row>
           <ComposerBanner.Icon>{listening ? <MicIcon /> : <HeadphonesIcon />}</ComposerBanner.Icon>
           <ComposerBanner.Content role="status">
-            {resolve(handsFreeCopy[phase])}
+            {resolve(handsFreeCopy[reason ?? phase])}
           </ComposerBanner.Content>
           <ComposerBanner.Actions>
             {phase !== "attention" && (

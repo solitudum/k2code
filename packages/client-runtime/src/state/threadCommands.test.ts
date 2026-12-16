@@ -240,7 +240,7 @@ it.effect(
       expect(request.command).toMatchObject({
         type: "message.dispatch",
         handsFree: true,
-        dispatchMode: { type: "queue_after_active" },
+        dispatchMode: { type: "start_immediately" },
       });
       let pending = false;
       const voice = yield* start("private", () => !pending);

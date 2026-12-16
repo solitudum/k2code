@@ -35,7 +35,11 @@ Select **Pause** to discard a recording or cut playback short. While listening, 
 
 Hands-free mode skips dictionary replacements. If a transcript starts with `/`, K2 Code discards it, reminds you to send commands on screen, and keeps listening.
 
-Hands-free mode never approves, declines, or answers requests by voice. When the agent needs your attention, K2 Code discards the recording, turns off the microphone, and asks you to look at the screen. Handle the request there, then select **Resume**. If the queue is on hold, resume or clear it on screen first. Moving the thread to another environment ends hands-free mode.
+K2 Code checks the thread before accepting a spoken message. Hands-free mode pauses if K2 Code can’t confirm that the thread is idle and nothing needs your attention. This can happen when work is running or queued, a request or sign-in is pending in this thread or a child thread, or a child thread is on another server. Spoken messages won’t steer a running task or wait in the queue.
+
+Check the screen for the reason. Handle approvals, questions, and sign-ins there. If the queue is on hold, resume or clear it on screen. Then select **Resume**. For a remote child thread, send messages on screen instead. Moving the thread to another environment ends hands-free mode.
+
+If a send goes unconfirmed, K2 Code checks with the server. If the screen still says delivery is uncertain, select **Resume** to check again. This checks the original message without resending it.
 
 If a recording reaches five minutes, K2 Code discards it and stops hands-free mode. Start again with a shorter message. If the turn ends without a readable reply or someone restarts it, hands-free mode pauses.
 

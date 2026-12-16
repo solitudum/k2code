@@ -8,6 +8,7 @@ import {
   type VoiceDraftSnapshot,
   type VoiceInputState,
 } from "./controller.ts";
+import { handsFreeRefusals, type HandsFreeRefusal } from "./handsFreeRefusals.ts";
 import type { HandsFreeTurn, HandsFreeThread } from "./handsFreeThread.ts";
 
 const labels = {
@@ -17,11 +18,12 @@ const labels = {
   thinking: msg("Thinking"),
   speaking: msg("Speaking"),
   paused: msg("Paused"),
-  attention: msg("A request needs your attention. Review it on screen."),
+  attention: handsFreeRefusals.request,
 };
 
 export const handsFreeCopy = {
   ...labels,
+  ...handsFreeRefusals,
   name: msg("Hands-free mode"),
   start: msg("Start hands-free mode"),
   stop: msg("Stop hands-free mode"),
@@ -89,7 +91,7 @@ async function speechCommand(text: string, locale: string, resolve: M) {
   return reservedCommand(phrase, await getMessages({ locale: output, enableI18n: true }));
 }
 
-type Snapshot = { ownerKey: string; phase: Phase } | null;
+type Snapshot = { ownerKey: string; phase: Phase; reason?: HandsFreeRefusal } | null;
 
 export class HandsFreeController {
   private options: Options | null = null;
@@ -153,13 +155,17 @@ export class HandsFreeController {
     this.publish("preparing");
     this.refresh();
     if (this.snapshot?.phase !== "preparing") return;
-    if (this.target) this.publish("thinking");
-    else this.listen();
+    if (!this.target) return this.listen();
+    this.publish("thinking");
+    if (this.target.unconfirmed) void this.reconcile(this.target);
   };
 
-  private publish(phase: Phase | null) {
+  private publish(phase: Phase | null, reason?: HandsFreeRefusal) {
     clearTimeout(this.timeout);
-    this.snapshot = phase && this.options ? { ownerKey: this.options.ownerKey, phase } : null;
+    this.snapshot =
+      phase && this.options
+        ? { ownerKey: this.options.ownerKey, phase, ...(reason && { reason }) }
+        : null;
     if (phase && phase !== "attention" && phase !== "paused") {
       const idle = phase === "thinking" || phase === "speaking" ? 15 * 60_000 : 60_000;
       this.lastActivity = performance.now();
@@ -191,7 +197,7 @@ export class HandsFreeController {
     if (options) options.error(message ?? options.resolve(msg("Hands-free mode stopped.")));
   }
 
-  private attention(pending: boolean) {
+  private attention(pending: boolean, reason?: HandsFreeRefusal) {
     const options = this.options;
     if (!options) return;
     if (this.announced) {
@@ -200,8 +206,8 @@ export class HandsFreeController {
     }
     this.announced = true;
     this.interrupt();
-    this.publish(pending ? "attention" : "paused");
-    void this.speak(options.resolve(labels.attention), true);
+    this.publish(pending ? "attention" : "paused", reason);
+    void this.speak(options.resolve(reason ? handsFreeRefusals[reason] : labels.attention), true);
   }
 
   private current() {
@@ -332,6 +338,22 @@ export class HandsFreeController {
       );
   }
 
+  private async reconcile(target: HandsFreeTurn) {
+    const result = await this.options?.thread.reconcile(target.messageId);
+    if (this.target !== target) return;
+    if (result === "accepted") {
+      this.target = { messageId: target.messageId };
+      return this.refresh();
+    }
+    if (result === "rejected") {
+      this.target = null;
+      return this.attention(false, "refused");
+    }
+    this.target = { ...target, unconfirmed: true };
+    this.interrupt();
+    this.publish("paused", "unconfirmed");
+  }
+
   private async submit(text: string, locale: string) {
     const options = this.options;
     if (!options || !this.current()) return;
@@ -351,12 +373,10 @@ export class HandsFreeController {
     const result = await options.thread.send(messageId, text, signal);
     // The matching run can arrive before the RPC reply, even while paused.
     if (this.target !== target) return;
-    if (result === "accepted" || result === "uncertain") {
-      this.refresh();
-      return;
-    }
+    if (result === "accepted") return this.refresh();
+    if (result === "uncertain") return this.reconcile(target);
     this.target = null;
-    if (result === "attention") return this.attention(false);
+    if (result !== "cancelled") return this.attention(false, result);
     if (!this.current()) return;
     if (!signal.aborted) this.fail();
     else if (this.snapshot?.phase === "thinking") this.listen();

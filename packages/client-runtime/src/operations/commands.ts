@@ -983,7 +983,7 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
         messageId: input.message.messageId,
         text: input.message.text,
         attachments: [],
-        dispatchMode: { type: "queue_after_active" },
+        dispatchMode: { type: "start_immediately" },
         handsFree: true,
       },
       false,

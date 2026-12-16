@@ -3,6 +3,10 @@ import {
   DEFAULT_READ_ALOUD_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  EnvironmentAuthorizationError,
+  AuthOrchestrationOperateScope,
+  OrchestrationV2DispatchCommandError,
+  handsFreeCommandId,
   GuestMessageId,
   HandsFreeAttentionRequired,
   GuestShareId,
@@ -24,7 +28,8 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { initializeGT, mFallback } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
-import { HandsFreeController, type HandsFreeCapture } from "./handsFree.ts";
+import { errorDisplayMessage } from "../errors/translatable.ts";
+import { HandsFreeController, handsFreeCopy, type HandsFreeCapture } from "./handsFree.ts";
 import { handsFreeThread } from "./handsFreeThread.ts";
 import { scopeThreadShell, type EnvironmentThreadShell } from "../state/models.ts";
 import {
@@ -116,7 +121,7 @@ function setup({
   shellStatus = "live" as EnvironmentShellStatus,
   supported = true,
   dismissSignIn = false,
-  reject = false,
+  reject = undefined as unknown,
 } = {}) {
   vi.useFakeTimers();
   const registry = AtomRegistry.make();
@@ -139,6 +144,9 @@ function setup({
   let transcription = Promise.resolve("hello");
   let finishPlayback = () => {};
   const dispatch = vi.fn();
+  const receipt = vi.fn<
+    (id: MessageId) => Effect.Effect<"accepted" | "rejected", { readonly _tag: "RpcClientError" }>
+  >(() => Effect.succeed("accepted"));
   const thread = () =>
     handsFreeThread({
       registry,
@@ -158,16 +166,16 @@ function setup({
       },
       commands: {
         mcpSignedInAtom: (_, { noticeAt }) => Atom.make((get) => get(signedInAt) >= noticeAt),
+        reconcileHandsFree: {
+          label: "receipt",
+          run: (_, { input }) => receipt(input.messageId),
+        },
         startTurn: {
           label: "start-turn",
           run: (_, { input }) =>
             Effect.gen(function* () {
               if (!input.handsFree?.beforeDispatch()) return yield* Effect.interrupt;
-              if (reject)
-                return yield* new HandsFreeAttentionRequired({
-                  threadId: v2ThreadId,
-                  reason: "request",
-                });
+              if (reject) return yield* Effect.fail(reject);
               dispatch(input.message.text);
               return { sequence: 1 };
             }),
@@ -253,6 +261,7 @@ function setup({
     heard,
     send,
     dispatch,
+    receipt,
     shell: (next: OrchestrationV2ThreadShell) =>
       registry.set(owner, scopeThreadShell(environmentId, next)),
     children: (next: ReadonlyArray<EnvironmentThreadShell>) => registry.set(children, next),
@@ -534,6 +543,7 @@ it("resumes after a cancelled send and waits only for a matching unconfirmed mes
   expect(h.record).toHaveBeenCalledTimes(2);
   inFlight.resolve("uncertain");
   await vi.advanceTimersByTimeAsync(0);
+  expect(h.receipt).toHaveBeenCalledWith(messageId);
   expect(h.phase()).toBe("thinking");
   h.update({ ...completed, runs: completed.runs.map((run) => ({ ...run, status: "running" })) });
   expect(h.phase()).toBe("thinking");
@@ -542,8 +552,68 @@ it("resumes after a cancelled send and waits only for a matching unconfirmed mes
   h.controller.stop();
 });
 
+it.each([
+  [
+    "permission",
+    new EnvironmentAuthorizationError({
+      requiredScope: AuthOrchestrationOperateScope,
+      message: "Denied",
+    }),
+  ],
+  [
+    "provider_disabled",
+    new OrchestrationV2DispatchCommandError({
+      commandId: handsFreeCommandId(messageId),
+      commandType: "message.dispatch",
+      message: "Disabled",
+      cause: { _tag: "ThreadManagementProviderInstanceDisabledError" },
+    }),
+  ],
+  ["invalid_message", { _tag: "ValidationError" }],
+  ["invalid_message", { _tag: "DecodeError" }],
+  ["busy", new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "busy" })],
+] as const)(
+  "pauses with %s on a definite refusal and forgets the target",
+  async (reason, reject) => {
+    const h = setup({ reject });
+    await h.say("hello");
+    expect(h.controller.getSnapshot()).toMatchObject({ phase: "paused", reason });
+    expect(h.input.currentState.phase).toBe("idle");
+    expect(h.release).toHaveBeenCalledOnce();
+    expect(h.receipt).not.toHaveBeenCalled();
+    expect(h.heard).toEqual([handsFreeCopy[reason]]);
+    if (reason === "busy") expect(errorDisplayMessage(reject)).toBe(handsFreeCopy[reason]);
+    h.controller.resume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.phase()).toBe("listening");
+    h.controller.stop();
+  },
+);
+
+it("checks the receipt again on Resume without replaying unconfirmed speech", async () => {
+  const h = setup({ reject: { _tag: "RpcClientError" } });
+  h.receipt
+    .mockReturnValueOnce(Effect.fail({ _tag: "RpcClientError" as const }))
+    .mockReturnValueOnce(Effect.succeed("rejected"));
+  await h.say("hello");
+  expect(h.controller.getSnapshot()).toMatchObject({ phase: "paused", reason: "unconfirmed" });
+  expect(h.release).toHaveBeenCalledOnce();
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.controller.getSnapshot()).toMatchObject({ phase: "paused", reason: "refused" });
+  expect(h.receipt.mock.calls).toEqual([[messageId], [messageId]]);
+  expect(h.send).toHaveBeenCalledOnce();
+  expect(h.record).toHaveBeenCalledOnce();
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  h.controller.stop();
+});
+
 it("announces server rejection only once even if the card arrives later", async () => {
-  const h = setup({ reject: true });
+  const h = setup({
+    reject: new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "request" }),
+  });
   await h.say("123456");
   expect(h.phase()).toBe("paused");
   expect(h.release).toHaveBeenCalledOnce();

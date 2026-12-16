@@ -2,6 +2,7 @@ import { remapComposerContextAttachments } from "@t3tools/shared/composerContext
 import { appendUserInputAttachmentPaths } from "../provider/userInputAttachments.ts";
 import {
   AuthProvidersManageScope,
+  HandsFreeAttentionRequired,
   type ChatAttachment,
   type OrchestrationV2Command,
 } from "@t3tools/contracts";
@@ -141,6 +142,21 @@ export const dispatchCommand = Effect.fn("ThreadMessageIntake.dispatchCommand")(
         ? yield* withQueuedAttachmentsOnSignOutText(incoming)
         : incoming;
   const threads = yield* ThreadManagement.ThreadManagementService;
+  if (command.type === "message.dispatch" && command.handsFree) {
+    return yield* threads.dispatch(command).pipe(
+      Effect.mapError((error) =>
+        error._tag === "hands_free_attention_required" || !dispatchWasNotAccepted(error)
+          ? error
+          : new HandsFreeAttentionRequired({
+              threadId: command.threadId,
+              reason:
+                error._tag === "ThreadManagementProviderInstanceDisabledError"
+                  ? "provider_disabled"
+                  : "refused",
+            }),
+      ),
+    );
+  }
   if (command.type === "runtime-request.respond" && command.attachmentsByQuestionId) {
     const config = yield* ServerConfig.ServerConfig;
     const incomingByQuestionId = command.attachmentsByQuestionId;

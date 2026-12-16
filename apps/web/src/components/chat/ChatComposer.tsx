@@ -4468,7 +4468,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
-          {handsFree.phase ? <HandsFreeBar phase={handsFree.phase} /> : <ReadAloudBar />}
+          {handsFree.phase ? (
+            <HandsFreeBar phase={handsFree.phase} reason={handsFree.reason} />
+          ) : (
+            <ReadAloudBar />
+          )}
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">

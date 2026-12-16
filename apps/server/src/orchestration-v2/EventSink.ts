@@ -12,12 +12,18 @@ import {
   RunId,
   RuntimeRequestId,
   NodeId,
-  type ProjectId,
+  ProjectId,
+  ThreadToolOverrides,
   ThreadId,
 } from "@t3tools/contracts";
 import * as ProviderCommitBatch from "./ProviderCommitBatch.ts";
 import * as ThreadViewers from "./ThreadViewers.ts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
+import * as McpGateway from "../mcp/McpGateway.ts";
+import { gatewayCandidate } from "../mcp/mcpGatewayPolicy.ts";
+import * as ServerSettings from "../serverSettings.ts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -804,30 +810,151 @@ const layerBase: Layer.Layer<
         return { receipt: existing.value, storedEvents };
       });
 
-    // Provider events and child threads can commit independently of the parent's dispatch lock.
-    const checkHandsFree = Effect.fn("orchestrationV2.EventSink.checkHandsFree")(function* (
-      threadId: ThreadId,
-    ) {
-      const [blocker] = yield* sql<{ reason: HandsFreeAttentionRequired["reason"] | null }>`
+    // Deleted forks can still have live descendants. Filter only after walking the full lineage.
+    const handsFreeSubtree = (threadId: ThreadId) => sql`
         WITH RECURSIVE family AS MATERIALIZED (
           SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') AS parent_id
           FROM orchestration_v2_projection_threads
           WHERE CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.lineage.rootThreadId') END = (
             SELECT json_extract(payload_json, '$.lineage.rootThreadId')
             FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
-          ) AND deleted_at IS NULL
-        ), descendants(id) AS (
+          )
+        ), subtree(id) AS (
           SELECT ${threadId}
           UNION
-          SELECT family.thread_id FROM family JOIN descendants ON family.parent_id = descendants.id
+          SELECT family.thread_id FROM family JOIN subtree ON family.parent_id = subtree.id
+        ), descendants(id) AS (
+          SELECT id FROM subtree JOIN orchestration_v2_projection_threads ON thread_id = id
+          WHERE deleted_at IS NULL
         )
-        SELECT CASE
-          WHEN json_extract(owner.payload_json, '$.handoff.state') IN ('pending', 'departing', 'departed') THEN 'handoff'
+      `;
+
+    const settings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
+    const oauth = yield* Effect.serviceOption(McpClientOAuth.McpClientOAuth);
+    const gateway = yield* Effect.serviceOption(McpGateway.McpGateway);
+    const decodeDescendants = Schema.decodeUnknownEffect(
+      Schema.fromJsonString(Schema.Array(ThreadId)),
+    );
+    const encodeSignIns = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
+    const decodeSignIn = Schema.decodeUnknownOption(
+      Schema.fromJsonString(
+        Schema.Struct({
+          projectId: Schema.NullOr(ProjectId),
+          toolOverrides: Schema.NullOr(ThreadToolOverrides),
+          server: Schema.String,
+          noticeAt: Schema.DateTimeUtcFromString,
+          requested: Schema.NullOr(Schema.Literal(1)),
+        }),
+      ),
+    );
+    // A name can refer to different servers in two projects. Match the effective configuration
+    // again in the transaction, so a new notice or a changed override has no prior clearance.
+    const signIns = sql<{ key: string }>`
+      SELECT json_object(
+        'noticeAt', MAX(item.updated_at),
+        'projectId', t.project_id,
+        'toolOverrides', json_extract(t.payload_json, '$.toolOverrides'),
+        'server', json_extract(item.payload_json, '$.mcpSignIn.server'),
+        'requested', json_extract(item.payload_json, '$.mcpSignIn.requested')
+      ) AS key
+      FROM descendants
+      JOIN orchestration_v2_projection_threads t ON t.thread_id = descendants.id
+      JOIN orchestration_v2_projection_turn_items item ON item.thread_id = descendants.id
+      WHERE item.type = 'system_notice' AND json_type(item.payload_json, '$.mcpSignIn') IS NOT NULL
+      GROUP BY t.thread_id, json_extract(item.payload_json, '$.mcpSignIn.server'),
+        json_extract(item.payload_json, '$.mcpSignIn.requested')
+    `;
+    type GrantSnapshot = {
+      readonly keys: ReadonlyArray<string>;
+      readonly routes: ReadonlySet<McpGateway.McpGatewayUpstream>;
+      readonly validUntil: number;
+    };
+    const withHandsFreeSignIns = Effect.fn("orchestrationV2.EventSink.withHandsFreeSignIns")(
+      function* <A, E>(
+        threadId: ThreadId,
+        commit: (snapshot?: GrantSnapshot) => Effect.Effect<A, E>,
+      ) {
+        if (Option.isNone(settings)) return yield* commit();
+        const rows = yield* sql<{ id: ThreadId | null; key: string | null }>`
+          ${handsFreeSubtree(threadId)}
+          SELECT id, NULL AS key FROM descendants
+          UNION ALL SELECT NULL, key FROM (${signIns})
+        `;
+        const keys = rows.flatMap(({ key }) => (key === null ? [] : [key]));
+        const routed = Option.isSome(gateway)
+          ? yield* gateway.value.routedServers(rows.flatMap(({ id }) => (id === null ? [] : [id])))
+          : [];
+        if (!routed || (keys.length === 0 && routed.length === 0)) return yield* commit();
+        const routes = new Set(routed);
+        return yield* settings.value
+          .withSettingsSnapshot((current) => {
+            const servers: McpClientOAuth.GrantRequirement[] = [...routes];
+            for (const key of keys) {
+              const notice = decodeSignIn(key);
+              if (Option.isNone(notice)) return commit();
+              const { server, projectId, toolOverrides, requested, noticeAt } = notice.value;
+              if (!requested && current.dismissedMcpSignIns.includes(server)) continue;
+              const candidate = gatewayCandidate(
+                current,
+                { projectId, toolOverrides: toolOverrides ?? undefined },
+                server,
+              );
+              if (!candidate) return commit();
+              servers.push({ ...candidate, issuedAfter: DateTime.toEpochMillis(noticeAt) });
+            }
+            if (servers.length === 0) return commit({ keys, routes, validUntil: Infinity });
+            if (Option.isNone(oauth)) return commit();
+            return oauth.value.withGrantSnapshot(servers, (validUntil) =>
+              commit({ keys, routes, validUntil }),
+            );
+          })
+          .pipe(
+            Effect.catchTags({
+              ServerSettingsError: () =>
+                Effect.fail(new HandsFreeAttentionRequired({ threadId, reason: "request" })),
+            }),
+          );
+      },
+    );
+
+    // Provider events and child threads can commit independently of the parent's dispatch lock.
+    const checkHandsFree = Effect.fn("orchestrationV2.EventSink.checkHandsFree")(function* (
+      { threadId, events }: Parameters<EventSinkV2Shape["commitCommand"]>[0],
+      grants: GrantSnapshot | undefined,
+    ) {
+      const valid =
+        grants && grants.validUntil > (yield* Clock.currentTimeMillis) ? grants : undefined;
+      const [check] = yield* sql<{
+        ids: string;
+        reason: HandsFreeAttentionRequired["reason"] | "ready";
+      }>`
+        ${handsFreeSubtree(threadId)}
+        SELECT (SELECT json_group_array(id) FROM descendants) AS ids, CASE
+          WHEN NOT EXISTS (
+            SELECT 1 FROM orchestration_v2_projection_threads
+            WHERE thread_id = ${threadId} AND deleted_at IS NULL AND archived_at IS NULL
+              AND json_type(payload_json, '$.lineage.rootThreadId') = 'text'
+          ) THEN 'inactive'
+          WHEN EXISTS (
+            SELECT 1 FROM subtree JOIN orchestration_v2_projection_subagents AS task ON task.thread_id = subtree.id
+            WHERE task.child_thread_id IS NULL AND json_type(task.payload_json, '$.remoteChild') IS NOT NULL
+          ) THEN 'remote_subtree'
+          WHEN EXISTS (
+            SELECT 1 FROM descendants JOIN orchestration_v2_projection_threads AS t ON t.thread_id = descendants.id
+            WHERE json_type(t.payload_json, '$.handoff') IS NOT NULL
+              AND json_extract(t.payload_json, '$.handoff.state') IS NOT 'failed'
+          ) THEN 'handoff'
+          WHEN EXISTS (
+            SELECT 1 FROM descendants JOIN orchestration_v2_projection_runs AS run ON run.thread_id = descendants.id
+            WHERE run.status = 'queued' AND json_extract(run.payload_json, '$.queueHeld') IS 1
+          ) THEN 'held_queue'
           WHEN EXISTS (
             SELECT 1 FROM orchestration_v2_projection_runs
-            WHERE thread_id = owner.thread_id AND status = 'queued'
-              AND json_extract(payload_json, '$.queueHeld') IS 1
-          ) THEN 'held_queue'
+            WHERE thread_id = ${threadId} AND status NOT IN ('completed', 'failed', 'cancelled', 'interrupted', 'rolled_back')
+          ) THEN 'busy'
+          WHEN EXISTS (
+            ${signIns} EXCEPT SELECT value FROM json_each(${yield* encodeSignIns(valid?.keys ?? [])})
+          ) THEN 'request'
           WHEN EXISTS (
             SELECT 1 FROM descendants
             WHERE EXISTS (
@@ -863,19 +990,38 @@ const layerBase: Layer.Layer<
               WHERE t.thread_id = descendants.id AND json_extract(guest.value, '$.status') = 'pending'
             )
           ) THEN 'request'
+          ELSE 'ready'
         END AS reason
-        FROM orchestration_v2_projection_threads AS owner WHERE owner.thread_id = ${threadId}
       `;
-      if (blocker?.reason !== null) {
+      if (check?.reason !== "ready") {
         return yield* new HandsFreeAttentionRequired({
           threadId,
-          reason: blocker?.reason ?? "request",
+          reason: check?.reason ?? "request",
         });
+      }
+      if (Option.isSome(gateway)) {
+        // A handshake can fail before the adapter posts a notice. A replaced route has a
+        // different upstream object, so it cannot reuse the old route's clearance.
+        const routed = yield* gateway.value.routedServers(yield* decodeDescendants(check.ids));
+        if (!routed || routed.some((server) => !valid?.routes.has(server))) {
+          return yield* new HandsFreeAttentionRequired({ threadId, reason: "request" });
+        }
+      }
+      if (
+        !events.some(
+          (event) =>
+            event.type === "run.created" &&
+            event.threadId === threadId &&
+            event.payload.status === "starting",
+        )
+      ) {
+        return yield* new HandsFreeAttentionRequired({ threadId, reason: "busy" });
       }
     });
 
     const commitCommandEffect = Effect.fn("orchestrationV2.EventSink.commitCommand")(function* (
       input: Parameters<EventSinkV2Shape["commitCommand"]>[0],
+      grants?: GrantSnapshot,
     ) {
       const result = yield* commitThenPublish(
         [input.threadId, ...projectedThreadIds(input.events)],
@@ -894,7 +1040,7 @@ const layerBase: Layer.Layer<
             return { ...existing, committed: false as const, cancelledEffectIds: [] };
           }
 
-          if (input.handsFree) yield* checkHandsFree(input.threadId);
+          if (input.handsFree) yield* checkHandsFree(input, grants);
 
           // Planning does not lock the source. Once deletion commits, maintenance
           // can remove its checkpoints, so a new fork must not revive that history.
@@ -1367,7 +1513,10 @@ const layerBase: Layer.Layer<
           ),
         ),
       commitCommand: (input) =>
-        commitCommandEffect(input).pipe(
+        (input.handsFree
+          ? withHandsFreeSignIns(input.threadId, (grants) => commitCommandEffect(input, grants))
+          : commitCommandEffect(input)
+        ).pipe(
           Effect.mapError(
             (cause) =>
               new EventSinkWriteError({
