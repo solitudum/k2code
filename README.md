@@ -2,52 +2,115 @@
 
 K2 Code is an unofficial source fork of T3 Code, independent of T3 Tools, Inc.
 
-This fork adds [usage by Codex account](./docs/user/usage.md) and account quotas in the model picker. Provider switches use [T3’s portable handoff](./docs/user/portable-handoffs.md).
+K2 Code runs coding agents on your machine. Use your existing subscriptions and pick up the same thread on desktop, in a browser, or on your phone. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
 
-Install Vite+, then run these commands from this checkout. [Vite+ setup](https://viteplus.dev/guide/)
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent.
+
+[Install K2 Code](#install-k2-code) or [build from source](#build-from-source).
+
+## What K2 Code adds
+
+Everything T3 Code does, plus the features below. Each one links to its full guide.
+
+### Accounts, quotas and usage
+
+**Multiple accounts.** Keep work and personal accounts signed in side by side. Open **Settings → Providers → Add account** and sign in to another [ChatGPT](./docs/user/providers-codex.md#use-multiple-accounts), [Claude](./docs/user/providers-claude.md#multiple-accounts-and-presets) or [Antigravity](./docs/user/providers-antigravity.md#multiple-accounts-and-removal) account. Click the model in the composer to compare quotas and reset times, then pick the account, model and effort. Compatible Codex accounts can continue the same thread.
+
+**Usage by account.** Open **Usage** in the sidebar, allow access to Codex history, and choose **Tokens** or **Cost** to see **Usage by Codex account**. Costs are estimates at API prices. For Antigravity quotas, open **Usage → Limits** and choose **Verify account** if asked. [Usage and limits](./docs/user/usage.md)
+
+**Thread usage.** Click **Tokens** on the thread details card, or choose **Thread usage** in the thread menu. You see tokens, estimated cost and tool calls for the thread and its subagents, delegates, reviews and audits. Filter by role, agent or model, and use **Turns → Cache misses** to find turns where the prompt cache stopped hitting. [Thread usage](./docs/user/usage.md#one-threads-usage)
+
+**Switching at usage limits.** Turn on **Settings → Threads → Usage limits → Switch models at usage limits**. When 5% or less of a model's quota remains, K2 Code moves the thread to another model before the next turn. If a limit cuts a turn short, it continues right away. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
+
+**Auto-compaction.** Hover over the ring beside the attach button to see how full the context is. To choose when a long conversation is summarized, open a [Codex](./docs/user/providers-codex.md#features-and-options) or [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) account in **Settings → Providers** and set **Runtime → Auto-compact after** (50,000 tokens or more; Antigravity also takes a percentage such as `80%`).
+
+**Claude API credits.** New Claude sessions can draw on your plan's monthly API credits. Open a Claude account in **Settings → Providers** and turn on **Runtime → Use API credits**. The account must be signed in through Anthropic Console or use an API key from the organization linked to your plan. [Claude setup](./docs/user/providers-claude.md#use-your-plans-api-credits)
+
+### Teams and reviews
+
+**Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. [Teams](./docs/user/subagents.md#teams)
+
+**Cross-review and audits.** In the thread menu, choose **Cross-review…** to have other models review the thread's changes, or **Full audit…** to review the whole project. Pick reviewers and rounds, or send `/cross-review` or `/audit` to reuse your saved choices (`/audit sign-in` focuses on one area). The agent fixes the findings it accepts and explains the rest. [Cross-review and audits](./docs/user/cross-review.md)
+
+**Reviewer track record.** Expand **Track record** under **Reviewers** to see how often each reviewer's findings held up in this project. After a review, **Details → Disagreements** shows each disputed finding next to the agent's reasoning. **Side with reviewer** requires a fix; **Side with implementer** marks it as a false alarm for future reviews. [Resolve disagreements](./docs/user/cross-review.md#resolve-disagreements)
+
+### Design canvas
+
+**Boards from a prompt or a screenshot.** Send `/design` with a description, or attach a screenshot and send `/recreate`, to get editable boards beside the conversation. Drag boards around, double-click text to edit it, and select an element to style it or pin a comment. **Preview size** checks other screen widths. **Open canvas** on the thread details card brings the canvas back; on mobile, tap the paintbrush in the thread header. [Design canvas](./docs/user/design-canvas.md)
+
+![Two product page boards on the design canvas, one with a numbered comment pin](docs/user/images/k2/design-canvas.webp)
+
+**Shared styles and code.** In **Shared styles**, **Import from code** asks the agent for your project's design tokens, and **Sync with code** queues token updates in the composer as you edit. Choose **Code** on a board or element to send a prepared implementation request. Hover over a board title to view it full screen or export HTML or PNG. [Working with boards](./docs/user/design-canvas.md#work-on-boards)
+
+**Revisions and time travel.** Hover over a board title and choose **Compare revisions** to see two versions side by side. **Restore** brings the older one back as a new revision. **Time travel** in the **Diff** or **Design** panel steps through earlier turns with a slider without touching your checkout; **Back to now** returns. [Turn diffs](./docs/user/diffs.md#diff-pane) and [board revisions](./docs/user/design-canvas.md#compare-and-restore-revisions)
+
+![Two revisions of a board compared side by side](docs/user/images/k2/design-revisions.webp)
+
+### Project rules and checks
+
+**Project standards.** Give agents, reviewers and scheduled tasks the same project rules in **Settings → Projects → Project standards → Add rule**. To reuse rules across projects, select the environment instead of a project and choose **Create profile**. When an agent proposes a rule change, choose **Review** in the thread to accept or reject it. [Project standards](./docs/user/project-standards.md)
+
+**Verification checks.** Send `/standards` and choose **Use a preset**. Review the commands, decide whether they may run on their own, and choose **Approve**. In **Full access** with the default interaction mode, trusted fast checks run after every turn that changes files; slower checks run before a pull request. **Run checks** in the command palette runs them all, and **Automatic repairs** lets the agent fix failures. [Verification](./docs/user/project-standards.md)
+
+**Pull request evidence.** When you open a pull request from **Git actions**, K2 Code adds a **Checks run by K2 Code** table with each check's result and duration for the published commit. Turn on **Require checks before opening a PR** to block the pull request until required checks pass. [Verification results](./docs/user/project-standards.md)
+
+### Recipes and maintenance
+
+**Recipes.** Choose **Save as recipe** in the thread menu to keep a thread's first prompt and launch settings. Replace the parts that change with inputs such as `{{area}}`. Later, choose **Run** in **Settings → Recipes**, fill in the inputs, and select **Open as draft** or **Start now**. Scheduled tasks can run recipes too. [Recipes](./docs/user/recipes.md)
+
+**Nightly maintenance.** In **Settings → Maintenance**, pick a project and turn on a template to look for outdated dependencies, flaky tests or documentation drift. It runs daily at 03:00 host time and reports what it finds. Edit the task to change the schedule, let it fix things in a worktree, or open a draft PR. The host must stay on. [Maintenance tasks](./docs/user/maintenance.md)
+
+### Voice and mobile
+
+**Hands-free mode.** Set up transcription and **Read aloud** in **Settings → Voice**. In a thread, select the headphones beside the microphone, press `mod+alt+v`, or choose **Start hands-free mode** in the command palette. Speak when you see **Listening**. After a pause, K2 Code sends your message, reads the reply aloud and listens again. When a request needs you, handle it on screen and choose **Resume**. Say "Stop" to end. Hands-free mode is off while the thread or one of its child threads uses an HTTP MCP server. [Voice input](./docs/user/voice-input.md)
+
+**Approval inbox on mobile.** Tap **Waiting for you** at the top of the thread list to see every request waiting across your connected environments, even without push notifications. Tap **Approve** to allow a request once, or **Decline**. Open the thread to answer a question or sign in. [Mobile requests](./docs/user/mobile-notifications.md#review-requests-in-k2-code)
+
+### Smaller differences
+
+- With both `origin` and `upstream` remotes, GitHub issues and pull requests target `origin`. Run `gh repo set-default` to choose another repository. [Source control](./docs/user/source-control.md)
+- When Codex finishes a browser task, the reply shows **Browser task finished** with the task title instead of a raw `::browser-complete` line. [Agent browser access](./docs/user/browser.md#agent-browser-access)
+- **Settings → Appearance → Environment identification** offers a **Mist** background for the sidebar header with built-in themes. [Appearance](./docs/user/appearance.md)
+
+## Install K2 Code
+
+| Platform              | How to install                                                                                                                                                                                   |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS (Apple Silicon) | Download the signed `.dmg` from the [latest K2 Code release](https://github.com/solitudum/k2code/releases/latest). Move K2 Code to Applications.                                                 |
+| Windows x64           | Download the unsigned `.exe` installer from the [latest K2 Code release](https://github.com/solitudum/k2code/releases/latest). Windows SmartScreen may show a warning.                           |
+| iOS                   | If you have an invitation to an internal K2 Code testing group, install the app and updates through TestFlight.                                                                                  |
+| Android               | Download and open the signed `.apk` from the newest [K2 Code Mobile release](https://github.com/solitudum/k2code/releases?q=mobile-v) tagged `mobile-v*`. Install a newer APK over it to update. |
+
+Both desktop apps update automatically and store local data in `~/.k2` by default. If the `k2` command is missing, choose **Settings → About → k2 command → Install**. Follow [remote access](./docs/user/remote-access.md) to connect your phone.
+
+### Sign in to an agent
+
+Install and sign in to at least one agent on the host machine. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. See [provider setup](./docs/user/install.md#providers) for other agents.
+
+## Build from source
+
+Install [Vite+](https://viteplus.dev/guide/) and run these commands from the repository root.
 
 ```sh
 vp i
 vp run dev --home-dir "$PWD/.t3" --no-seed
 ```
 
-Open the pairing URL printed by the dev runner. See the [development guide](./docs/operations/00_development.md) for desktop and mobile setup.
-
-K2 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
-
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, K2 Code can control it.
-
-## What you get
-
-- **Your subscriptions.** K2 Code does not resell tokens. It drives the agents you are already signed in to.
-- **Every agent in one place.** Change models in the middle of a thread. Let Claude hand a task to Codex.
-- **Desktop, web, and phone.** One server, and every client shows the same threads. There are apps for iOS and Android.
-- **Remote ready.** Run agents on any machine. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
-- **Git built in.** Each thread can work in its own worktree. Review the diff, then commit, push, and open a pull request with one button.
-- **Fast.** Performance is a feature here. We measure it, and we treat a dropped frame as a bug.
-- **Open.** Source code is MIT licensed. If you don't like something, fork it under your own branding (see [Trademarks and forks](#trademarks-and-forks)).
-
-## Install the Mac app
-
-On an Apple Silicon Mac, download the DMG from the [latest release](https://github.com/solitudum/k2code/releases/latest). The app updates itself when a new release is published.
-
-## Build the Mac app
-
-On an Apple Silicon Mac, run this from the repository root after installing dependencies:
+Open the pairing URL printed by the dev runner. To build the app on an Apple Silicon Mac, run the following command after `vp i`.
 
 ```sh
 vp run dist:desktop:artifact --platform mac --target dir --arch arm64 --output-dir release/k2-builds.noindex
 ```
 
-Copy the K2 Code app from `release/k2-builds.noindex/mac-arm64` to Applications. Spotlight skips the build directory. The app uses `~/.k2` for local data, and the desktop command is `k2`.
+Copy K2 Code.app from `release/k2-builds.noindex/mac-arm64` to Applications. See the [development guide](./docs/operations/00_development.md) for prerequisites and other platforms.
 
 ## Official T3 Code downloads
 
-These downloads install the upstream T3 Code apps.
+These downloads install the upstream T3 Code apps. The [T3 Code installation guide](https://github.com/pingdotgg/t3code/blob/main/docs/user/install.md) covers agent setup, nightly builds, AppImage, WSL, and NixOS.
 
 ### Desktop app
 
-[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager:
+[Download T3 Code](https://t3.codes/download) for macOS, Windows, or Linux. You can also use a package manager.
 
 | Platform       | Command                                                              |
 | -------------- | -------------------------------------------------------------------- |
@@ -67,7 +130,7 @@ This installs the `t3` command. Run `t3` to start the server and open the web ap
 curl -fsSL https://t3.codes/install.sh | sh
 ```
 
-On Windows, in PowerShell:
+On Windows, run this in PowerShell.
 
 ```powershell
 irm https://t3.codes/install.ps1 | iex
@@ -78,12 +141,6 @@ To try it once without an install, run `npx t3@latest`.
 ### Phone
 
 Get the app from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824) or [Google Play](https://play.google.com/store/apps/details?id=com.t3tools.t3code). Then follow [remote access](./docs/user/remote-access.md) to connect it to your computer.
-
-### Sign in to an agent
-
-K2 Code needs one agent that is installed and signed in. For example, install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`.
-
-[Provider setup](./docs/user/install.md#providers) has the steps for each agent. [Install T3 Code](./docs/user/install.md) covers nightly builds, AppImage, WSL, and NixOS.
 
 ## Documentation
 
