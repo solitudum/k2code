@@ -164,7 +164,7 @@ export function useHandsFree(
   };
   return {
     phase,
-    reason: state?.reason,
+    reason: state?.reasonLabel,
     start: visible && !active ? start : undefined,
     disabledReason,
   };
@@ -174,7 +174,7 @@ export function HandsFreeBar({
   phase,
   reason,
 }: {
-  reason: NonNullable<ReturnType<typeof controller.getSnapshot>>["reason"];
+  reason: string | undefined;
   phase: NonNullable<ReturnType<typeof controller.getSnapshot>>["phase"];
 }) {
   const resolve = useMessages();
@@ -185,7 +185,7 @@ export function HandsFreeBar({
         accessibilityLiveRegion="polite"
         className="flex-1 text-sm font-medium text-foreground"
       >
-        {resolve(handsFreeCopy[reason ?? phase])}
+        {resolve(reason ?? handsFreeCopy[phase])}
       </AppText>
       {phase !== "attention" && (
         <Pressable

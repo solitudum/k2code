@@ -38,10 +38,8 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
-import * as McpSignInNotices from "../mcp/McpSignInNotices.ts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -3213,6 +3211,7 @@ it.effect(
         yield* voiceThread();
       yield* refuse("mcp_sign_in");
       yield* start;
+      yield* refuse("busy");
       const child = yield* fork(threadId, "child");
       yield* setStatus(child, "completed");
       for (const id of [threadId, child]) {
@@ -3626,7 +3625,7 @@ it.effect.each(["command", "user_input", "mcp-elicitation"] as const)(
 );
 
 it.effect.each(["warning", "sign-in"] as const)(
-  "hands-free waits for a %s until the provider clears it",
+  "hands-free accepts speech after a %s without clearing the notice",
   (kind) =>
     Effect.gen(function* () {
       const { threadId, orchestrator, projections, start, refuse, speech, setStatus } =
@@ -3663,23 +3662,18 @@ it.effect.each(["warning", "sign-in"] as const)(
               : ({ level: "info", mcpSignIn: { server: "example" } } as const)),
           },
         });
-        if (kind === "sign-in") yield* refuse("mcp_sign_in");
-        else if (status === "waiting") yield* refuse("request");
-      }
-      if (kind === "sign-in") {
-        const notices = yield* McpSignInNotices.McpSignInNotices.pipe(
-          Effect.provide(McpSignInNotices.layer.pipe(Layer.provide(IdAllocator.layer))),
-        );
-        const server = McpServerName.make("example");
-        yield* notices.confirmNative({
-          threadId,
-          providerThreadId: ProviderThreadId.make("other"),
-          server,
+        if (status === "waiting" && kind === "warning") {
+          yield* refuse("request");
+          continue;
+        }
+        const messageId = MessageId.make(`speech:${status}`);
+        yield* orchestrator.dispatch({
+          ...speech,
+          messageId,
+          commandId: handsFreeCommandId(messageId),
         });
-        yield* refuse("mcp_sign_in");
-        yield* notices.confirmNative({ threadId, providerThreadId: run.providerThreadId!, server });
+        if (status === "waiting") yield* setStatus(threadId, "completed");
       }
-      yield* orchestrator.dispatch(speech);
     }).pipe(Effect.provide(layerTest)),
 );
 

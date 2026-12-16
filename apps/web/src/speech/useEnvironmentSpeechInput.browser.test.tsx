@@ -73,7 +73,9 @@ vi.mock("../components/sidebar/mainAppLocation", () => ({
 vi.mock("../state/threads", () => ({
   threadEnvironment: {},
   environmentThreadDetails: { stateAtom: vi.fn() },
-  environmentThreadShells: { threadShellAtom: () => Atom.make(null) },
+  environmentThreadShells: {
+    environmentThreadIndexAtom: () => Atom.make(new Map<ThreadId, never>()),
+  },
 }));
 vi.mock("../state/shell", () => ({ environmentShell: { statusAtom: () => Atom.make("live") } }));
 vi.mock("../state/session", () => ({

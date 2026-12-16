@@ -1,15 +1,12 @@
 import {
   HandsFreeController,
-  createHandsFreeMcpAtom,
   handsFreeCopy,
   handsFreePermissionAtom,
-  handsFreeStartReason,
-  handsFreeSupportedAtom,
   handsFreeThread,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import { useMessages } from "gt-react";
@@ -24,7 +21,6 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { registerCommands } from "../../shortcuts/dispatcher";
 import { readAloudController } from "../../speech/readAloud";
 import type { useEnvironmentSpeechInput } from "../../speech/useEnvironmentSpeechInput";
-import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";
 import { environmentShell } from "../../state/shell";
 import {
@@ -35,14 +31,11 @@ import {
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { ComposerBanner } from "./ComposerBanner";
+import { useHandsFreeAvailability } from "./handsFreeAvailability";
 
 const controller = new HandsFreeController();
-const mcpSignIn = createHandsFreeMcpAtom(serverEnvironment, environmentThreadShells);
 const permissions = Atom.family((environmentId: ScopedThreadRef["environmentId"]) =>
   handsFreePermissionAtom(environmentSession.sessionStateAtom(environmentId)),
-);
-const support = Atom.family((environmentId: EnvironmentId) =>
-  handsFreeSupportedAtom(environmentSession.initialConfigValueAtom(environmentId)),
 );
 const error = (title: string) => toastManager.add({ type: "error", title });
 
@@ -71,10 +64,9 @@ export function useHandsFree(input: {
   const ownerKey = `${scopedThreadKey(input.ref)}:${useId()}`;
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const phase = snapshot?.ownerKey === ownerKey ? snapshot.phase : null;
-  const supportedAtom = support(input.ref.environmentId);
-  const supported = useAtomValue(supportedAtom);
-  const mcpSignInAtom = mcpSignIn(input.ref);
-  const disabledReason = handsFreeStartReason(supported, useAtomValue(mcpSignInAtom));
+  const { supportedAtom, supported, mcpSignInAtom, disabledReason } = useHandsFreeAvailability(
+    input.ref,
+  );
   const enabled = input.enabled && canOperate && supported;
   const available =
     input.enabled && canOperate && input.speechInput.available && !input.speechInput.busyElsewhere;
@@ -207,7 +199,7 @@ export function useHandsFree(input: {
       },
     );
   }, [enabled, formRef, view, toggle]);
-  return { available, disabledReason, phase, reason: snapshot?.reason, toggle };
+  return { available, disabledReason, phase, reason: snapshot?.reasonLabel, toggle };
 }
 
 export function HandsFreeStart({
@@ -215,7 +207,7 @@ export function HandsFreeStart({
   disabledReason,
 }: {
   onClick: () => void;
-  disabledReason: ReturnType<typeof handsFreeStartReason>;
+  disabledReason: ReturnType<typeof useHandsFreeAvailability>["disabledReason"];
 }) {
   const resolve = useMessages();
   const label = resolve(handsFreeCopy[disabledReason ?? "start"]);
@@ -240,7 +232,7 @@ export function HandsFreeBar({
   phase,
   reason,
 }: {
-  reason: NonNullable<ReturnType<typeof controller.getSnapshot>>["reason"];
+  reason: string | undefined;
   phase: NonNullable<ReturnType<typeof controller.getSnapshot>>["phase"];
 }) {
   const resolve = useMessages();
@@ -252,7 +244,7 @@ export function HandsFreeBar({
         <ComposerBanner.Row>
           <ComposerBanner.Icon>{listening ? <MicIcon /> : <HeadphonesIcon />}</ComposerBanner.Icon>
           <ComposerBanner.Content role="status">
-            {resolve(handsFreeCopy[reason ?? phase])}
+            {resolve(reason ?? handsFreeCopy[phase])}
           </ComposerBanner.Content>
           <ComposerBanner.Actions>
             {phase !== "attention" && (

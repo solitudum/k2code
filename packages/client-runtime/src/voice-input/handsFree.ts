@@ -30,6 +30,7 @@ export const handsFreeCopy = {
   stopButton: msg("Stop"),
   pause: msg("Pause"),
   resume: msg("Resume"),
+  providerSignIn: msg("Sign in to the MCP server on screen, then press Resume."),
   delay: msg("Silence before sending"),
   pauseCommand: msg("Pause hands-free mode"),
   setup: msg("Choose transcription and read aloud in Settings → Voice."),
@@ -97,7 +98,12 @@ async function speechCommand(text: string, locale: string, resolve: M) {
   return reservedCommand(phrase, await getMessages({ locale: output, enableI18n: true }));
 }
 
-type Snapshot = { ownerKey: string; phase: Phase; reason?: HandsFreeRefusal } | null;
+type Snapshot = {
+  ownerKey: string;
+  phase: Phase;
+  reason?: HandsFreeRefusal;
+  reasonLabel?: string;
+} | null;
 
 export class HandsFreeController {
   private options: Options | null = null;
@@ -166,11 +172,15 @@ export class HandsFreeController {
     if (this.target.unconfirmed) void this.reconcile(this.target);
   };
 
-  private publish(phase: Phase | null, reason?: HandsFreeRefusal) {
+  private publish(phase: Phase | null, reason?: HandsFreeRefusal, label?: string) {
     clearTimeout(this.timeout);
     this.snapshot =
       phase && this.options
-        ? { ownerKey: this.options.ownerKey, phase, ...(reason && { reason }) }
+        ? {
+            ownerKey: this.options.ownerKey,
+            phase,
+            ...(reason && { reason, reasonLabel: label ?? handsFreeCopy[reason] }),
+          }
         : null;
     if (phase && phase !== "attention" && phase !== "paused") {
       const idle = phase === "thinking" || phase === "speaking" ? 15 * 60_000 : 60_000;
@@ -214,7 +224,10 @@ export class HandsFreeController {
     this.announced = true;
     this.interrupt();
     this.publish(pending ? "attention" : "paused", reason);
-    void this.speak(options.resolve(reason ? handsFreeRefusals[reason] : labels.attention), true);
+    void this.speak(
+      options.resolve(reason ? handsFreeRefusals[reason] : labels.attention),
+      "announce",
+    );
   }
 
   private current() {
@@ -250,13 +263,18 @@ export class HandsFreeController {
           return;
         }
         this.target = null;
-        if (!turn.answer) return this.pause();
+        if (!turn.answer) return turn.mcpSignIn ? this.pauseForSignIn() : this.pause();
         this.publish("speaking");
-        void this.speak(turn.answer, false);
+        void this.speak(turn.answer, turn.mcpSignIn ? "mcp_sign_in" : "listen");
     }
   };
 
-  private async speak(text: string, announcement: boolean) {
+  private pauseForSignIn() {
+    this.interrupt();
+    this.publish("paused", "mcp_sign_in", handsFreeCopy.providerSignIn);
+  }
+
+  private async speak(text: string, after: "announce" | "listen" | "mcp_sign_in") {
     const options = this.options;
     if (!options) return;
     const { signal } = this.operation;
@@ -273,9 +291,10 @@ export class HandsFreeController {
       .catch(() => false);
     if (signal.aborted) return;
     this.playbackId = null;
-    if (played === "empty") return this.pause();
     if (!played) return this.fail(options.player.getSnapshot().error);
-    if (!announcement) this.listen();
+    if (after === "mcp_sign_in") return this.pauseForSignIn();
+    if (played === "empty") return this.pause();
+    if (after === "listen") this.listen();
   }
 
   private listen() {
@@ -371,7 +390,7 @@ export class HandsFreeController {
     if (command === "pause") return this.pause();
     if (text.startsWith("/")) {
       this.publish("speaking");
-      return this.speak(options.resolve(msg("Send commands from the screen.")), false);
+      return this.speak(options.resolve(msg("Send commands from the screen.")), "listen");
     }
     const messageId = MessageId.make(options.uuid());
     const target = { messageId };

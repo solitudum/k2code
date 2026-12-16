@@ -29,15 +29,17 @@ Choose transcription and **Read aloud** in **Settings → Voice**. In an existin
 
 If the headphones ask you to update K2 Code, update the server for this thread. Each environment needs its own update.
 
-Hands-free mode is off if this thread or a child thread uses an [HTTP MCP server](./tools.md), which can ask you to sign in again at any time. Turn off the server for the affected threads or the project, or send messages on screen.
+Hands-free mode is unavailable if an [HTTP MCP server](./tools.md) is enabled in K2 Code for this thread or any of its child threads, even if you’re signed in. Turn off the server for the affected threads or the project, or send messages on screen.
 
 Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
+
+If your provider asks you to sign in to an MCP server during a hands-free turn, K2 Code reads the reply and pauses. Sign in on screen, then select **Resume**. You can resume even if the notice stays in the thread.
 
 Select **Pause** to discard a recording or cut playback short. While listening, you can also say “Pause” or “Pause hands-free mode”. Select **Resume** to continue. To end the session, select **Stop**, repeat the shortcut in the same composer, or say “Stop” or “Stop hands-free mode”. Stopping leaves submitted work running.
 
 Hands-free mode skips dictionary replacements. If a transcript starts with `/`, K2 Code discards it, reminds you to send commands on screen, and keeps listening.
 
-K2 Code checks the thread before accepting a spoken message. Hands-free mode pauses if K2 Code can’t confirm that the thread is idle and nothing needs your attention. This can happen when work is running or queued, a request or sign-in is pending in this thread or a child thread, or a child thread is on another server. Spoken messages won’t steer a running task or wait in the queue.
+K2 Code checks the thread before accepting a spoken message. Hands-free mode pauses if K2 Code can’t confirm that the thread is idle and nothing needs your attention. This can happen when work is running or queued, a request is pending in this thread or a child thread, or a child thread is on another server. Spoken messages won’t steer a running task or wait in the queue.
 
 Check the screen for the reason. Handle approvals, questions, and sign-ins there. If the queue is on hold, resume or clear it on screen. Then select **Resume**. For a remote child thread, send messages on screen instead. Moving the thread to another environment ends hands-free mode.
 

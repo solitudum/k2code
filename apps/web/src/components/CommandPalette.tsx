@@ -1,5 +1,4 @@
-import { handsFreeCopy, handsFreeStartReason } from "@t3tools/client-runtime/voice-input";
-import { hasHttpMcpServer } from "@t3tools/shared/agentTools";
+import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -295,6 +294,7 @@ import { Checkbox } from "./ui/checkbox";
 import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
+import { useHandsFreeAvailability } from "./chat/handsFreeAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { openUseInAnotherApp } from "./mcp/useInAnotherAppDialogStore";
 import { openAddAccount, useAccountServer } from "./settings/addAccountDialogStore";
@@ -588,6 +588,9 @@ function OpenCommandPaletteDialog(props: {
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
   const paletteRouteTarget = useThreadRouteTarget();
+  const { disabledReason: handsFreeDisabledReason } = useHandsFreeAvailability(
+    paletteRouteTarget?.kind === "server" ? paletteRouteTarget.threadRef : null,
+  );
   const canUseHandsFree = useEnvironmentScope(
     activeThread?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -1716,21 +1719,12 @@ function OpenCommandPaletteDialog(props: {
   }
 
   if (activeThread && canUseHandsFree && paletteRouteTarget?.kind === "server") {
-    const supported = activeThreadServerConfig?.environment.capabilities.handsFreeDispatch === true;
-    const mcpBlocked =
-      supported &&
-      hasHttpMcpServer(
-        activeThreadServerConfig.settings,
-        activeThread.projectId,
-        activeThread.source.toolOverrides,
-      );
-    const disabledReason = handsFreeStartReason(supported, mcpBlocked);
     actionItems.push({
       kind: "action",
       value: "action:hands-free",
       searchTerms: ["hands-free", "voice", "microphone"],
-      title: messages(handsFreeCopy[disabledReason ?? "start"]),
-      disabled: !!disabledReason,
+      title: messages(handsFreeCopy[handsFreeDisabledReason ?? "start"]),
+      disabled: !!handsFreeDisabledReason,
       icon: <HeadphonesIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "composer.handsFree",
       run: props.startHandsFree,

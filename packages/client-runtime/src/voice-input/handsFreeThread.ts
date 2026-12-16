@@ -4,6 +4,7 @@ import {
   HandsFreeAttentionRequired,
   type MessageId,
   type ServerConfig,
+  type ThreadId,
   isProviderNativeSubagentThread,
   latestProviderTurnForAttempt,
   pendingGuestMessageCount,
@@ -42,6 +43,7 @@ export type HandsFreeTurn = {
 type Turn = {
   pending: boolean | "mcp_sign_in";
   notice: boolean;
+  mcpSignIn?: boolean;
   target: HandsFreeTurn | null;
   status: OrchestrationV2RunStatus | "superseded" | null;
   answer: string | null;
@@ -89,7 +91,7 @@ function pendingCard(item: OrchestrationV2TurnItem) {
     case "feedback_request":
       return item.feedbackStatus === "pending";
     case "system_notice":
-      if (item.level === "info" && !item.mcpSignIn) return false;
+      if (item.level === "info") return false;
       break;
     case "error":
     case "approval_request":
@@ -106,6 +108,7 @@ function handsFreeTurn(
   target: HandsFreeTurn | null,
   pending: Turn["pending"],
   notice: boolean,
+  signIns: ReadonlySet<RunId>,
 ): Turn {
   const idle = { pending, notice, target, status: null, answer: null };
   if (!target) return idle;
@@ -136,7 +139,7 @@ function handsFreeTurn(
     return { ...idle, status: "superseded" };
 
   const matched = { messageId: target.messageId, runId: run.id, ...(attemptId && { attemptId }) };
-  const turn = { ...idle, target: matched, status: run.status };
+  const turn = { ...idle, target: matched, status: run.status, mcpSignIn: signIns.has(run.id) };
   if (run.status !== "completed") return turn;
   const providerTurnId =
     latestProviderTurnForAttempt(projection.providerTurns, attemptId)?.id ??
@@ -176,16 +179,42 @@ export function handsFreePermissionAtom(
 
 export function createHandsFreeMcpAtom(
   server: Pick<ReturnType<typeof createServerEnvironmentAtoms>, "settingsValueAtom">,
-  shells: Pick<ReturnType<typeof createEnvironmentThreadShellAtoms>, "threadShellAtom">,
+  shells: Pick<ReturnType<typeof createEnvironmentThreadShellAtoms>, "environmentThreadIndexAtom">,
 ) {
   const family = Atom.family((key: string) => {
     const ref = parseThreadKey(key);
     return Atom.make((get) => {
       const settings = get(server.settingsValueAtom(ref.environmentId));
-      const thread = get(shells.threadShellAtom(ref))?.source;
-      return (
-        !!settings && !!thread && hasHttpMcpServer(settings, thread.projectId, thread.toolOverrides)
-      );
+      if (
+        !settings ||
+        (Object.keys(settings.mcpServers).length === 0 &&
+          !Object.values(settings.projectSettingsOverrides).some((project) => project.mcpServers))
+      )
+        return false;
+      const threads = get(shells.environmentThreadIndexAtom(ref.environmentId));
+      const owner = threads.get(ref.threadId);
+      if (!owner || owner.deletedAt) return false;
+      if (hasHttpMcpServer(settings, owner.projectId, owner.toolOverrides)) return true;
+      for (const thread of threads.values()) {
+        if (
+          thread.id === owner.id ||
+          thread.deletedAt ||
+          thread.lineage.rootThreadId !== owner.lineage.rootThreadId ||
+          (thread.projectId === owner.projectId &&
+            thread.toolOverrides?.mcpServers === owner.toolOverrides?.mcpServers) ||
+          !hasHttpMcpServer(settings, thread.projectId, thread.toolOverrides)
+        )
+          continue;
+        if (thread.lineage.rootThreadId === owner.id) return true;
+        const seen = new Set<ThreadId>();
+        let parent = thread.lineage.parentThreadId;
+        while (parent && !seen.has(parent)) {
+          if (parent === owner.id) return true;
+          seen.add(parent);
+          parent = threads.get(parent)?.lineage.parentThreadId ?? null;
+        }
+      }
+      return false;
     });
   });
   return (ref: ScopedThreadRef) => family(threadKey(ref));
@@ -193,9 +222,11 @@ export function createHandsFreeMcpAtom(
 
 function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
   const seen = new Set<string>();
+  const signIns = new Set<RunId>();
   let previous: EnvironmentThreadState | undefined;
-  let activity: { notice: string | undefined; pending: Turn["pending"] } = {
-    notice: undefined,
+  let activity = {
+    signIns,
+    notice: undefined as string | undefined,
     pending: false,
   };
   return Atom.make((get) => {
@@ -207,28 +238,24 @@ function handsFreeActivityAtom(stateAtom: Atom.Atom<EnvironmentThreadState>) {
     previous = state;
     if (before && projection && sameThreadStructure(before, projection)) return activity;
     let { notice } = activity;
-    let pending: Turn["pending"] =
+    let pending =
       !!projection &&
       (projection.runtimeRequests.some((request) => request.status === "pending") ||
         pendingGuestMessageCount(projection.thread.guestShare) > 0 ||
         projection.plans.some((plan) => plan.kind === "proposed_plan" && plan.status === "active"));
     for (const item of projection?.turnItems ?? []) {
-      pending ||= pendingCard(item);
       if (item.type === "system_notice" && item.mcpSignIn) {
-        if (
-          item.nativeItemRef &&
-          !projection?.runs.some((run) => run.id === item.runId && run.status === "rolled_back")
-        )
-          pending = "mcp_sign_in";
+        if (item.runId) signIns.add(item.runId);
         continue;
       }
+      pending ||= pendingCard(item);
       if (item.type !== "error" && (item.type !== "system_notice" || item.level === "info"))
         continue;
       if (seen.has(item.id)) continue;
       seen.add(item.id);
       if (delivered) notice = item.id;
     }
-    activity = { notice, pending };
+    activity = { notice, pending, signIns };
     return activity;
   });
 }
@@ -309,9 +336,10 @@ export function handsFreeThread({
     )
       return null;
 
-    const { notice, pending } = registry.get(activity);
+    const { notice, pending, signIns } = registry.get(activity);
     return {
       projection,
+      signIns,
       pending: status === "mcp_sign_in" ? status : pending || status === "pending",
       notice,
     } as const;
@@ -327,7 +355,7 @@ export function handsFreeThread({
       const { projection, pending, notice } = current;
       const fresh = notice !== announced;
       announced = notice;
-      return handsFreeTurn(projection, target, pending, fresh);
+      return handsFreeTurn(projection, target, pending, fresh, current.signIns);
     },
     subscribe: (listener) => {
       const unwatch = registry.subscribe(activity, listener);

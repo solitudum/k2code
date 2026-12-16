@@ -43,6 +43,7 @@ import { createReadAloudController } from "../readAloud.ts";
 import {
   v2MessageRow,
   v2Now,
+  v2Project,
   v2Projection,
   v2ThreadId,
   v2ThreadShell,
@@ -136,12 +137,16 @@ function setup({
   registry.mount(state);
   const owner = Atom.make(scopeThreadShell(environmentId, shell));
   const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
+  const relatives = Atom.make<ReadonlyArray<OrchestrationV2ThreadShell>>([]);
+  const index = Atom.make(
+    (get) => new Map([get(owner).source, ...get(relatives)].map((thread) => [thread.id, thread])),
+  );
   const shellSync = Atom.make(shellStatus);
   const capability = Atom.make(supported);
   const serverSettings = Atom.make(DEFAULT_SERVER_SETTINGS);
   const mcpSignInAtom = createHandsFreeMcpAtom(
     { settingsValueAtom: () => serverSettings },
-    { threadShellAtom: () => owner },
+    { environmentThreadIndexAtom: () => index },
   )({ environmentId, threadId: v2ThreadId });
   registry.mount(shellSync);
   registry.mount(owner);
@@ -263,6 +268,8 @@ function setup({
     shell: (next: OrchestrationV2ThreadShell) =>
       registry.set(owner, scopeThreadShell(environmentId, next)),
     children: (next: ReadonlyArray<EnvironmentThreadShell>) => registry.set(children, next),
+    relatives: (next: ReadonlyArray<OrchestrationV2ThreadShell>) => registry.set(relatives, next),
+    mcpBlocked: () => registry.get(mcpSignInAtom),
     sync: (value: boolean) =>
       registry.update(state, (current) => ({ ...current, synchronized: value })),
     shellSync: (value: EnvironmentShellStatus) => registry.set(shellSync, value),
@@ -477,7 +484,7 @@ it("discards speech for child inputs and guest reviews arriving on either subscr
   h.controller.stop();
 });
 
-it("announces new completed hook warnings and sign-ins once, ignoring historical and paged notices", async () => {
+it("announces new completed hook warnings once, ignoring historical and paged notices", async () => {
   const notice = (id: string, ordinal: number) =>
     ({
       ...baseItem(id),
@@ -509,8 +516,17 @@ it("announces new completed hook warnings and sign-ins once, ignoring historical
   h.update({ ...v2Projection, turnItems: [warning] });
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);
+  expect(h.heard).toEqual([announcement, announcement]);
+  expect(h.send).not.toHaveBeenCalled();
+  h.controller.stop();
+});
+
+it("finishes reading the followed run before pausing for MCP sign-in and resumes with the notice still present", async () => {
   const login = {
-    ...notice("login", 15),
+    ...baseItem("login"),
+    type: "system_notice",
+    runId,
+    message: "Private",
     nativeItemRef: {
       driver: ProviderDriverKind.make("codex"),
       nativeId: "login",
@@ -518,11 +534,46 @@ it("announces new completed hook warnings and sign-ins once, ignoring historical
     },
     mcpSignIn: { server: "example" },
   } as const;
-  h.update({ ...v2Projection, turnItems: [warning, login] });
+  const old = { ...login, id: baseItem("old").id, runId: RunId.make("earlier") };
+  const h = setup({ projection: { ...v2Projection, turnItems: [old] } });
   await vi.advanceTimersByTimeAsync(0);
-  expect(h.heard).toEqual([announcement, announcement, handsFreeCopy.mcp_sign_in]);
-  expect(h.phase()).toBe("attention");
-  expect(h.send).not.toHaveBeenCalled();
+  expect(h.phase()).toBe("listening");
+  await h.say("hello");
+  const turnItems = [old, login];
+  h.update({
+    ...completed,
+    runs: completed.runs.map((run) => ({ ...run, status: "running" })),
+    turnItems,
+  });
+  expect(h.phase()).toBe("thinking");
+  const answer = {
+    ...baseItem("reply"),
+    type: "assistant_message",
+    runId,
+    streaming: false,
+    text: "Here is the reply.",
+  } as const;
+  const result = {
+    ...completed,
+    turnItems,
+    visibleTurnItems: [{ ...v2MessageRow("reply", 2), item: answer }],
+  };
+  h.update(result);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.heard).toEqual([answer.text]);
+  expect(h.phase()).toBe("speaking");
+  await h.finishPlayback();
+  expect(h.controller.getSnapshot()).toMatchObject({
+    phase: "paused",
+    reason: "mcp_sign_in",
+    reasonLabel: handsFreeCopy.providerSignIn,
+  });
+  expect(h.record).toHaveBeenCalledOnce();
+  h.controller.resume();
+  h.update(result);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  expect(h.record).toHaveBeenCalledTimes(2);
   h.controller.stop();
 });
 
@@ -692,6 +743,51 @@ it("releases the microphone when an HTTP MCP server is enabled and waits for an 
   expect(await h.send(messageId, "123456", new AbortController().signal)).toBe("cancelled");
   expect(h.heard).toEqual([handsFreeCopy.mcp_sign_in]);
   h.shell({ ...v2ThreadShell, toolOverrides: { mcpServers: { logs: false } } });
+  expect(h.phase()).toBe("paused");
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  h.controller.stop();
+});
+
+it("releases the parent's microphone when a loaded fork enables HTTP MCP and ignores deleted or unrelated forks", async () => {
+  const rootThreadId = ThreadId.make("root");
+  const fork = (id: string, parentThreadId: ThreadId) => ({
+    ...v2ThreadShell,
+    id: ThreadId.make(id),
+    lineage: { rootThreadId, parentThreadId, relationshipToParent: "fork" as const },
+  });
+  const h = setup({ shell: fork(v2ThreadId, rootThreadId) });
+  h.configure({
+    ...DEFAULT_SERVER_SETTINGS,
+    projectSettingsOverrides: {
+      [v2Project.id]: {
+        mcpServers: {
+          logs: {
+            enabled: false,
+            transport: { type: "http", url: "https://logs.test/mcp", headers: [] },
+          },
+        },
+      },
+    },
+  });
+  const toolOverrides = { mcpServers: { logs: true } };
+  const sibling = { ...fork("sibling", rootThreadId), toolOverrides };
+  const child = fork("child", v2ThreadId);
+  h.relatives([sibling, child]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.phase()).toBe("listening");
+  h.relatives([sibling, { ...child, toolOverrides }]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.mcpBlocked()).toBe(true);
+  expect(h.controller.getSnapshot()).toMatchObject({ phase: "attention", reason: "mcp_sign_in" });
+  expect(h.release).toHaveBeenCalledOnce();
+  expect(h.input.currentState.phase).toBe("idle");
+  const deleted = { ...child, toolOverrides, deletedAt: v2Now };
+  h.relatives([sibling, deleted, { ...fork("grandchild", child.id), toolOverrides }]);
+  expect(h.mcpBlocked()).toBe(true);
+  h.relatives([sibling, deleted]);
+  expect(h.mcpBlocked()).toBe(false);
   expect(h.phase()).toBe("paused");
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);

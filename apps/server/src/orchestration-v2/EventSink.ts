@@ -866,17 +866,6 @@ const layerBase: Layer.Layer<
           ) THEN 'busy'
           WHEN EXISTS (
             SELECT 1 FROM descendants
-            JOIN orchestration_v2_projection_turn_items item ON item.thread_id = descendants.id
-            WHERE item.type = 'system_notice'
-              AND json_type(item.payload_json, '$.mcpSignIn') = 'object'
-              AND json_type(item.payload_json, '$.nativeItemRef') = 'object'
-              AND NOT EXISTS (
-                SELECT 1 FROM orchestration_v2_projection_runs run
-                WHERE run.run_id = item.run_id AND run.status = 'rolled_back'
-              )
-          ) THEN 'mcp_sign_in'
-          WHEN EXISTS (
-            SELECT 1 FROM descendants
             WHERE EXISTS (
               SELECT 1 FROM orchestration_v2_projection_runtime_requests
               WHERE thread_id = descendants.id AND status = 'pending'
@@ -891,7 +880,7 @@ const layerBase: Layer.Layer<
                 WHEN 'handoff_request' THEN json_extract(payload_json, '$.handoffStatus') = 'pending'
                 WHEN 'feedback_request' THEN json_extract(payload_json, '$.feedbackStatus') = 'pending'
                 WHEN 'system_notice' THEN status IN ('pending', 'waiting', 'running') AND
-                  (json_extract(payload_json, '$.level') IS NOT 'info' OR json_type(payload_json, '$.mcpSignIn') IS NOT NULL)
+                  json_extract(payload_json, '$.level') IS NOT 'info' AND json_type(payload_json, '$.mcpSignIn') IS NULL
                 ELSE status IN ('pending', 'waiting', 'running')
               END
             ) OR EXISTS (
