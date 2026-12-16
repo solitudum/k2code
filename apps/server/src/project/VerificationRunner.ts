@@ -1,5 +1,6 @@
 import {
   CheckpointRef,
+  VcsError,
   verificationActive,
   StandardsError,
   type VerificationStatus,
@@ -7,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
+import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -15,8 +17,11 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
+import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as SqlError from "effect/sql/SqlError";
 import * as Checkpoints from "../checkpointing/CheckpointStore.ts";
 import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
 import * as ProcessRunner from "../processRunner.ts";
@@ -24,7 +29,7 @@ import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
 import * as Store from "./VerificationStore.ts";
 import type { Job } from "./VerificationStore.ts";
 
-function redact(text: string) {
+function redact(text: string, maxChars = 32768) {
   return scrubFeedbackText(
     text
       .replaceAll(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
@@ -34,9 +39,41 @@ function redact(text: string) {
       )
       .replaceAll(/-----BEGIN [^\n]*PRIVATE KEY-----[\s\S]*/g, "[redacted]"),
     [],
-    32768,
+    maxChars,
   );
 }
+
+const isStandardsError = Schema.is(StandardsError);
+const isProcessError = Schema.is(ProcessRunner.ProcessRunError);
+const isVcsError = Schema.is(VcsError);
+
+function unverifiedReason(error: unknown): NonNullable<Job["reason"]> {
+  if (PlatformError.isPlatformError(error)) return "directory";
+  if (SqlError.isSqlError(error)) return "storage";
+  if (isProcessError(error)) return error.command === "git" ? "checkpoint" : "command";
+  if (isVcsError(error)) return "checkpoint";
+  if (isStandardsError(error)) {
+    if (error.reason === "invalid") return "checkpoint";
+    if (error.reason === "storage") return "storage";
+  }
+  return "internal";
+}
+
+// Child process causes can include the entire shell command. Keep the error chain and system codes only.
+function diagnostic(error: unknown) {
+  const parts: string[] = [];
+  while (error instanceof Error && parts.length < 4) {
+    let part = error.name;
+    if (isStandardsError(error)) part += ` (${error.reason})`;
+    else if (PlatformError.isPlatformError(error) || SqlError.isSqlError(error))
+      part += ` (${error.reason._tag})`;
+    else if ("code" in error && typeof error.code === "string") part += ` (${error.code})`;
+    parts.push(part);
+    error = error.cause;
+  }
+  return redact(parts.join(" → "), 240).text || "Unknown";
+}
+
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -193,15 +230,18 @@ const make = Effect.gen(function* () {
         continue;
       }
       const cwd = yield* fs.realPath(path.resolve(job.cwd, check.cwd));
-      if (cwd !== job.cwd && !cwd.startsWith(job.cwd + path.sep)) return yield* persist("blocked");
+      if (cwd !== job.cwd && !cwd.startsWith(path.join(job.cwd, path.sep)))
+        return yield* persist("blocked");
       const began = yield* Clock.currentTimeMillis;
       update(index, { ...check, status: "checking" });
       yield* persist("checking");
       const denied = yield* validate(job);
       if (denied) return yield* persist(denied);
       const output = yield* processRunner.run({
-        command: windows ? "cmd.exe" : "/bin/sh",
-        args: windows ? ["/d", "/s", "/c", check.command] : ["-c", check.command],
+        // Node's cmd.exe shell mode preserves embedded quotes with /d /s /c and verbatim arguments.
+        ...(windows
+          ? { command: windowsSystem32Path(host, "cmd.exe"), args: [], shellScript: check.command }
+          : { command: "/bin/sh", args: ["-c", check.command] }),
         cwd,
         env,
         extendEnv: false,
@@ -249,16 +289,25 @@ const make = Effect.gen(function* () {
       Effect.timeout("15 minutes"),
       Effect.catchCause((cause) =>
         Effect.gen(function* () {
-          const last = yield* store.get(job.threadId, job.id);
-          const updated = yield* Clock.currentTimeMillis;
+          const error = Cause.squash(cause);
           const status = Cause.hasInterruptsOnly(cause)
             ? "cancelled"
-            : Cause.isTimeoutError(Cause.squash(cause))
+            : Cause.isTimeoutError(error)
               ? "timeout"
               : "unverified";
+          const reason = status === "unverified" ? unverifiedReason(error) : undefined;
+          if (reason)
+            yield* Effect.logWarning("Verification could not finish", {
+              trigger: job.trigger,
+              reason,
+              cause: diagnostic(error),
+            });
+          const last = yield* store.get(job.threadId, job.id);
+          const updated = yield* Clock.currentTimeMillis;
           const ended: Job = {
             ...last,
             status,
+            ...(reason ? { reason } : {}),
             updated,
             durationMs: updated - last.started,
             results: last.results.map((result) =>

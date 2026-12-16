@@ -244,6 +244,7 @@ it.effect.each(["unreadable", "missing"] as const)("never verifies a %s checkpoi
       ],
     });
     expect(yield* wait(job.id)).toMatchObject({ status: "unverified", completed: 0 });
+    expect((yield* gate.get(threadId, job.id)).reason).toBe("checkpoint");
   }).pipe(Effect.provide(layer)),
 );
 it.effect("requires project trust and full access, but lets a human run restricted checks", () =>

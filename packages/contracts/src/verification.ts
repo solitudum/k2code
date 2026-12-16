@@ -87,6 +87,9 @@ export const VerificationResult = Schema.Struct({
 export type VerificationResult = typeof VerificationResult.Type;
 export const VerificationDetails = Schema.Struct({
   ...VerificationSummary.fields,
+  reason: Schema.optionalKey(
+    Schema.Literals(["checkpoint", "directory", "command", "storage", "internal"]),
+  ),
   results: Schema.Array(VerificationResult),
 });
 export type VerificationDetails = typeof VerificationDetails.Type;

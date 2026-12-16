@@ -14080,5 +14080,10 @@
   "0bc09378e571be37": "Use a preset",
   "993661922239afe1": "Use a saved profile",
   "95a58ec7e4e4c390": "No saved profiles",
-  "e69429a848531f67": "Set up with the agent"
+  "e69429a848531f67": "Set up with the agent",
+  "de4f5287db6c1f70": "K2 Code couldn’t read the project’s Git checkpoints.",
+  "7b80050719140461": "K2 Code couldn’t access the working directory.",
+  "a2977064ea64f195": "K2 Code couldn’t run the check command.",
+  "e601bf45745e897e": "K2 Code couldn’t access the verification data.",
+  "163568e65f13c0c3": "An unexpected error stopped verification. Try again."
 }

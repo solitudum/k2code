@@ -23822,5 +23822,10 @@
   "3a2d43defe4a9c81": "Lägg till kontroll",
   "0ae7a994d2432671": "Kräv kontroller innan en PR öppnas",
   "6b0af5113ecf9d19": "Automatiska korrigeringar",
-  "cc768e03ff5c1269": "Lita på kommandona och kör dem automatiskt i det här projektet"
+  "cc768e03ff5c1269": "Lita på kommandona och kör dem automatiskt i det här projektet",
+  "de4f5287db6c1f70": "K2 Code kunde inte läsa projektets Git-kontrollpunkter.",
+  "7b80050719140461": "K2 Code kunde inte komma åt arbetskatalogen.",
+  "a2977064ea64f195": "K2 Code kunde inte köra kontrollkommandot.",
+  "e601bf45745e897e": "K2 Code kunde inte komma åt verifieringsdata.",
+  "163568e65f13c0c3": "Ett oväntat fel avbröt verifieringen. Försök igen."
 }

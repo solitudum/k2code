@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { checkStatus, verificationLabel } from "@t3tools/client-runtime/state/threads";
+import {
+  checkStatus,
+  verificationLabel,
+  verificationReason,
+} from "@t3tools/client-runtime/state/threads";
 import {
   type ScopedThreadRef,
   type VerificationDetails,
@@ -71,6 +75,7 @@ function Results({ thread, job }: { thread: ScopedThreadRef; job: VerificationSu
       </Button>
       {details && (
         <div className="my-1 space-y-2 rounded-lg border p-3">
+          {details.reason && <p>{verificationReason(details.reason, m)}</p>}
           {details.results.map((result, index) => (
             <div
               key={JSON.stringify([result.name, result.command, result.cwd])}

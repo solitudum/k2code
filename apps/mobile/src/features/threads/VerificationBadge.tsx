@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   checkStatus,
   verificationLabel,
+  verificationReason,
   standardsPrompt,
   presetLabel,
   emptyPolicy,
@@ -79,6 +80,11 @@ export function VerificationBadge({ thread }: { thread: ScopedThreadRef }) {
       </View>
       {expanded && (
         <ScrollView className="max-h-44">
+          {details.reason && (
+            <Text className="text-sm text-foreground" selectable>
+              {verificationReason(details.reason, m)}
+            </Text>
+          )}
           {details.results.map((result) => (
             <Text
               className="text-sm text-foreground"

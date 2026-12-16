@@ -174,6 +174,28 @@ describe("runProcess", () => {
     }),
   );
 
+  it.effect("preserves a fast exit unless there was input to deliver", () =>
+    Effect.gen(function* () {
+      const closed = Sink.fail(
+        PlatformError.systemError({
+          _tag: "Unknown",
+          module: "ChildProcess",
+          method: "fromWritable(stdin)",
+          cause: new Error("write EPIPE"),
+        }),
+      );
+      const run = runWith(
+        makeSpawner(() => Effect.succeed(makeHandle({ code: 7, stdin: closed }))),
+      );
+      const input = { command: "check", args: [] };
+      expect((yield* run({ ...input, stdin: "" })).code).toBe(7);
+      expect(yield* run({ ...input, stdin: "data" }).pipe(Effect.flip)).toMatchObject({
+        _tag: "ProcessStdinError",
+        stdinBytes: 4,
+      });
+    }),
+  );
+
   it.effect("writes stdin before waiting for exit", () =>
     Effect.gen(function* () {
       const stdinWritten = yield* Deferred.make<void>();

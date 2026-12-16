@@ -23677,5 +23677,10 @@
   "3a2d43defe4a9c81": "Add check",
   "0ae7a994d2432671": "Require checks before opening a PR",
   "6b0af5113ecf9d19": "Automatic repairs",
-  "cc768e03ff5c1269": "Trust these commands to run automatically in this project"
+  "cc768e03ff5c1269": "Trust these commands to run automatically in this project",
+  "de4f5287db6c1f70": "K2 Code couldn’t read the project’s Git checkpoints.",
+  "7b80050719140461": "K2 Code couldn’t access the working directory.",
+  "a2977064ea64f195": "K2 Code couldn’t run the check command.",
+  "e601bf45745e897e": "K2 Code couldn’t access the verification data.",
+  "163568e65f13c0c3": "An unexpected error stopped verification. Try again."
 }

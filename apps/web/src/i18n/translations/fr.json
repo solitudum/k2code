@@ -24088,5 +24088,10 @@
   "3a2d43defe4a9c81": "Ajouter une vérification",
   "0ae7a994d2432671": "Exiger les vérifications avant d’ouvrir une PR",
   "6b0af5113ecf9d19": "Corrections automatiques",
-  "cc768e03ff5c1269": "Autoriser l’exécution automatique de ces commandes dans ce projet"
+  "cc768e03ff5c1269": "Autoriser l’exécution automatique de ces commandes dans ce projet",
+  "de4f5287db6c1f70": "K2 Code n’a pas pu lire les points de contrôle Git du projet.",
+  "7b80050719140461": "K2 Code n’a pas pu accéder au répertoire de travail.",
+  "a2977064ea64f195": "K2 Code n’a pas pu exécuter la commande de vérification.",
+  "e601bf45745e897e": "K2 Code n’a pas pu accéder aux données de vérification.",
+  "163568e65f13c0c3": "Une erreur inattendue a interrompu la vérification. Réessayez."
 }

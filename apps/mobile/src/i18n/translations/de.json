@@ -14343,5 +14343,10 @@
   "0bc09378e571be37": "Vorlage verwenden",
   "993661922239afe1": "Gespeichertes Profil verwenden",
   "95a58ec7e4e4c390": "Keine gespeicherten Profile",
-  "e69429a848531f67": "Mit dem Agenten einrichten"
+  "e69429a848531f67": "Mit dem Agenten einrichten",
+  "de4f5287db6c1f70": "K2 Code konnte die Git-Checkpoints des Projekts nicht lesen.",
+  "7b80050719140461": "K2 Code konnte nicht auf das Arbeitsverzeichnis zugreifen.",
+  "a2977064ea64f195": "K2 Code konnte den Prüfbefehl nicht ausführen.",
+  "e601bf45745e897e": "K2 Code konnte nicht auf die Prüfdaten zugreifen.",
+  "163568e65f13c0c3": "Ein unerwarteter Fehler hat die Überprüfung unterbrochen. Versuche es erneut."
 }

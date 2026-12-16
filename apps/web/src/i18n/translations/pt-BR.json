@@ -23989,5 +23989,10 @@
   "3a2d43defe4a9c81": "Adicionar verificação",
   "0ae7a994d2432671": "Exigir verificações antes de abrir um PR",
   "6b0af5113ecf9d19": "Correções automáticas",
-  "cc768e03ff5c1269": "Confiar nestes comandos e permitir a execução automática neste projeto"
+  "cc768e03ff5c1269": "Confiar nestes comandos e permitir a execução automática neste projeto",
+  "de4f5287db6c1f70": "O K2 Code não conseguiu ler os pontos de verificação do Git do projeto.",
+  "7b80050719140461": "O K2 Code não conseguiu acessar o diretório de trabalho.",
+  "a2977064ea64f195": "O K2 Code não conseguiu executar o comando de verificação.",
+  "e601bf45745e897e": "O K2 Code não conseguiu acessar os dados de verificação.",
+  "163568e65f13c0c3": "Um erro inesperado interrompeu a verificação. Tente novamente."
 }

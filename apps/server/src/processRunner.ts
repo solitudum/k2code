@@ -19,6 +19,8 @@ import {
 export interface ProcessRunInput {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
+  /** Run a script with command as its shell. Node requires an empty args list in this mode. */
+  readonly shellScript?: string;
   readonly cwd?: string | undefined;
   readonly spawnCwd?: string | undefined;
   readonly timeout?: Duration.Input | undefined;
@@ -280,6 +282,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
     input.args,
     input.env === undefined ? {} : { env: input.env, extendEnv },
   );
+  const shell = input.shellScript === undefined ? spawnCommand.shell : spawnCommand.command;
 
   const toSpawnError = (cause: unknown) =>
     new ProcessSpawnError({
@@ -289,13 +292,14 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
       spawnCwd: input.spawnCwd,
       resolvedCommand: spawnCommand.command,
       resolvedArgumentCount: spawnCommand.args.length,
-      shell: spawnCommand.shell,
+      shell: Boolean(shell),
       cause,
     });
 
+  const stdin = input.stdin;
   const spawn = spawner
     .spawn(
-      ChildProcess.make(spawnCommand.command, spawnCommand.args, {
+      ChildProcess.make(input.shellScript ?? spawnCommand.command, spawnCommand.args, {
         ...((input.spawnCwd ?? input.cwd) ? { cwd: input.spawnCwd ?? input.cwd } : {}),
         ...(input.env !== undefined
           ? {
@@ -303,7 +307,9 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
               extendEnv,
             }
           : {}),
-        shell: spawnCommand.shell,
+        shell,
+        // Give the child EOF at spawn. Even a zero-byte write can race a fast exit with EPIPE.
+        stdin: stdin === "" ? "ignore" : "pipe",
         forceKillAfter: FORCE_KILL_AFTER,
       }),
     )
@@ -319,10 +325,9 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
         Effect.uninterruptible,
       );
 
-  const stdin = input.stdin;
   const onStdoutChunk = input.onStdoutChunk;
   const writeStdin =
-    stdin === undefined
+    stdin === undefined || stdin === ""
       ? Effect.void
       : Stream.run(Stream.encodeText(Stream.make(stdin)), child.stdin).pipe(
           Effect.mapError(

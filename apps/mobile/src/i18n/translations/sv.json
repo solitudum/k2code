@@ -14149,5 +14149,10 @@
   "0bc09378e571be37": "Använd en förinställning",
   "993661922239afe1": "Använd en sparad profil",
   "95a58ec7e4e4c390": "Inga sparade profiler",
-  "e69429a848531f67": "Konfigurera med agenten"
+  "e69429a848531f67": "Konfigurera med agenten",
+  "de4f5287db6c1f70": "K2 Code kunde inte läsa projektets Git-kontrollpunkter.",
+  "7b80050719140461": "K2 Code kunde inte komma åt arbetskatalogen.",
+  "a2977064ea64f195": "K2 Code kunde inte köra kontrollkommandot.",
+  "e601bf45745e897e": "K2 Code kunde inte komma åt verifieringsdata.",
+  "163568e65f13c0c3": "Ett oväntat fel avbröt verifieringen. Försök igen."
 }
