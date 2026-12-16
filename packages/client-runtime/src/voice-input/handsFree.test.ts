@@ -6,6 +6,7 @@ import {
   EnvironmentAuthorizationError,
   AuthOrchestrationOperateScope,
   OrchestrationV2DispatchCommandError,
+  OrchestrationV2RpcSchemas,
   handsFreeCommandId,
   GuestMessageId,
   HandsFreeAttentionRequired,
@@ -24,6 +25,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { initializeGT, mFallback } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
@@ -569,8 +571,10 @@ it.each([
       cause: { _tag: "ThreadManagementProviderInstanceDisabledError" },
     }),
   ],
-  ["invalid_message", { _tag: "ValidationError" }],
-  ["invalid_message", { _tag: "DecodeError" }],
+  [
+    "invalid_message",
+    new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "invalid_message" }),
+  ],
   ["busy", new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "busy" })],
 ] as const)(
   "pauses with %s on a definite refusal and forgets the target",
@@ -589,6 +593,37 @@ it.each([
     h.controller.stop();
   },
 );
+
+const decodeAck = Schema.decodeUnknownResult(OrchestrationV2RpcSchemas.dispatchCommand.output);
+
+it("reconciles a malformed acknowledgement after dispatch and waits for the accepted turn", async () => {
+  const decoded = decodeAck({});
+  if (decoded._tag !== "Failure") throw new Error("Expected an invalid acknowledgement");
+  const h = setup({ reject: decoded.failure });
+  await h.say("hello");
+  expect(h.receipt).toHaveBeenCalledExactlyOnceWith(messageId);
+  expect(h.phase()).toBe("thinking");
+  h.update(completed);
+  expect(h.phase()).toBe("paused");
+  expect(h.send).toHaveBeenCalledOnce();
+  h.controller.stop();
+});
+
+it("pauses on an unanswered receipt and retries only the lookup on Resume", async () => {
+  const h = setup({ reject: { _tag: "RpcClientError" } });
+  h.receipt.mockReturnValueOnce(Effect.never);
+  await h.say("hello");
+  expect(h.phase()).toBe("thinking");
+  await vi.advanceTimersByTimeAsync(15_000);
+  expect(h.controller.getSnapshot()).toMatchObject({ phase: "paused", reason: "unconfirmed" });
+  h.controller.resume();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(h.receipt.mock.calls).toEqual([[messageId], [messageId]]);
+  expect(h.phase()).toBe("thinking");
+  expect(h.send).toHaveBeenCalledOnce();
+  expect(h.record).toHaveBeenCalledOnce();
+  h.controller.stop();
+});
 
 it("checks the receipt again on Resume without replaying unconfirmed speech", async () => {
   const h = setup({ reject: { _tag: "RpcClientError" } });

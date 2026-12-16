@@ -59,19 +59,20 @@ export type HandsFreeThread = {
 
 const isAttentionRequired = Schema.is(HandsFreeAttentionRequired);
 
-function refusal(error: unknown): HandsFreeRefusal | undefined {
+function refusal(error: unknown, dispatched: boolean): HandsFreeRefusal | undefined {
   if (isAttentionRequired(error)) return error.reason;
   if (Predicate.isTagged(error, "EnvironmentAuthorizationError")) return "permission";
   if (Predicate.isTagged(error, "ThreadManagementProviderInstanceDisabledError"))
     return "provider_disabled";
   if (
-    Schema.isSchemaError(error) ||
-    Predicate.isTagged(error, "ValidationError") ||
-    Predicate.isTagged(error, "DecodeError")
+    !dispatched &&
+    (Schema.isSchemaError(error) ||
+      Predicate.isTagged(error, "ValidationError") ||
+      Predicate.isTagged(error, "DecodeError"))
   )
     return "invalid_message";
   if (Predicate.isTagged(error, "OrchestrationV2DispatchCommandError") && "cause" in error) {
-    return refusal(error.cause);
+    return refusal(error.cause, dispatched);
   }
   return undefined;
 }
@@ -340,15 +341,15 @@ export function handsFreeThread({
       };
     },
     reconcile: async (messageId) => {
+      const lookup = new AbortController();
+      // @effect-diagnostics-next-line globalTimers:off - The controller also runs outside an Effect runtime.
+      const deadline = setTimeout(() => lookup.abort(), 12_000);
       const result = await runAtomCommand(
         registry,
         commands.reconcileHandsFree,
-        {
-          environmentId,
-          input: { threadId, messageId },
-        },
-        { reportFailure: false },
-      );
+        { environmentId, input: { threadId, messageId } },
+        { signal: lookup.signal, reportFailure: false },
+      ).finally(() => clearTimeout(deadline));
       return result._tag === "Success" ? result.value : "uncertain";
     },
     send: async (messageId, text, signal) => {
@@ -386,7 +387,7 @@ export function handsFreeThread({
       );
       signal.removeEventListener("abort", cancel);
       if (result._tag === "Success") return "accepted";
-      const rejected = refusal(Cause.squash(result.cause));
+      const rejected = refusal(Cause.squash(result.cause), dispatched);
       if (rejected) return rejected;
       return dispatched ? "uncertain" : "cancelled";
     },
