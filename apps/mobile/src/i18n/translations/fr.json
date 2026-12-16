@@ -2642,8 +2642,8 @@
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Connectez un environnement pour voir et créer des tâches planifiées.",
-  "fa68c8daf15dc314": [["schedule"], " · En pause"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
+  "bfcbf118d0120073": [["schedule"], " (En pause)"],
+  "b4b9dad7d71e2687": [["schedule"], " (", ["nextRun"], ")"],
   "97b1c933652c3404": "La connexion a été interrompue avant le chargement des tâches.",
   "cb6c176a5f29dbc6": "Impossible de charger les tâches planifiées.",
   "4fe2e7eaec4b8f59": "Chargement des tâches…",
@@ -3179,11 +3179,12 @@
   "b08c65636c1e0169": ["Téléchargement de ", ["model"], " · ", ["percent"], " %"],
   "d43bc620c41b02e2": ["Modèle local · ", ["size"]],
   "267814be0b7b15ce": "Aucun modèle installé · Choisissez-en un à télécharger",
-  "782933c101bfbfda": [
-    "Aucun modèle installé · Ajoutez-en un avec ",
+  "a4452faf78648463": [
+    "Aucun modèle installé. Ajoutez-en un avec ",
     ["product"],
     " sur ",
-    ["environment"]
+    ["environment"],
+    "."
   ],
   "a30f97d7f85ecb99": "Selected",
   "de8c535b20542f32": "Oublier",
@@ -14408,7 +14409,7 @@
   "fbf8ebacf169d748": "Styles partagés",
   "2005967861a5a51e": ["Version ", ["number"], " restaurée"],
   "6d9e35f578d63286": "Utilisateur",
-  "a34ab9ed5c924933": ["Agent · Tour ", ["count"]],
+  "a415fd775b86562d": ["Agent, tour ", ["count"]],
   "c5295b7ae2709a4a": "Aperçu indisponible",
   "ac87694f01c7a011": "Comparer les versions",
   "e3001f9dbd416659": ["Restaurer la version ", ["number"], " ?"],

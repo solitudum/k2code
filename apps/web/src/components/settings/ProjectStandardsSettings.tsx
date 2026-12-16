@@ -251,7 +251,7 @@ function ProjectRules({
           <SelectTrigger size="sm" aria-label={gt`Saved profile`}>
             <SelectValue>
               {profile?.name ?? none}
-              {profile && !profile.enabled && ` · ${gt`Disabled`}`}
+              {profile && !profile.enabled && ` (${gt`Disabled`})`}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup>
@@ -259,7 +259,7 @@ function ProjectRules({
             {profiles.map((item) => (
               <SelectItem key={item.id} value={item.id}>
                 {item.name}
-                {!item.enabled && ` · ${gt`Disabled`}`}
+                {!item.enabled && ` (${gt`Disabled`})`}
               </SelectItem>
             ))}
           </SelectPopup>
@@ -496,7 +496,7 @@ function Proposal({
       {current && (
         <div className="rounded-md bg-destructive/5 p-2">
           <span className="text-xs font-medium">
-            {gt`Current rule`} · {current.enabled ? gt`Enabled` : gt`Disabled`}
+            {gt`Current rule`}: {current.enabled ? gt`Enabled` : gt`Disabled`}
           </span>
           <p className="wrap-anywhere whitespace-pre-wrap">{current.value}</p>
         </div>

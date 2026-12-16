@@ -1088,7 +1088,8 @@ function TaskForm({
           />
           {draft.recipe && !draft.maintenance ? (
             <Text className="px-4 py-3 text-foreground-muted">
-              {recipe?.modelSelection.model} · {gt`Each run starts a new thread.`}
+              {recipe && `${recipe.modelSelection.model}. `}
+              {gt`Each run starts a new thread.`}
             </Text>
           ) : (
             <PickerRow
@@ -1809,14 +1810,14 @@ function EnvironmentTasks({
               </Text>
               {task.maintenance && (
                 <Text className="text-sm text-foreground-muted">
-                  {gt`Maintenance`} · {maintenanceStatus(task, m)}
+                  {gt`Maintenance`}: {maintenanceStatus(task, m)}
                 </Text>
               )}
               <Text className="text-sm text-foreground-muted" numberOfLines={2}>
                 {!task.enabled
-                  ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} · Paused`
+                  ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} (Paused)`
                   : task.nextRunAt
-                    ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} · ${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m) }}`
+                    ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} (${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m) }})`
                     : describeSchedule(task, tasks.data?.timeZone, m, locale)}
               </Text>
               {task.recipeMissing && (
@@ -2020,7 +2021,7 @@ export function MaintenanceTasks({
                       {describeSchedule(task, tasks.data?.timeZone, m, locale)}
                       {"\n"}
                       {maintenanceStatus(task, m)}
-                      {at && " · " + new Date(at).toLocaleString()}
+                      {at && ` (${new Date(at).toLocaleString()})`}
                     </Text>
                   )}
                 </Pressable>

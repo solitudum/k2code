@@ -128,7 +128,7 @@ function DesignCommentCard(
       {comment.elementTag === null ? null : (
         <p className="truncate text-muted-foreground text-xs">
           <span className="font-mono">{comment.elementTag}</span>
-          {comment.elementText === "" ? null : ` · ${comment.elementText}`}
+          {comment.elementText === "" ? null : `: ${comment.elementText}`}
         </p>
       )}
       <div className="flex items-center gap-1">

@@ -85,7 +85,7 @@ export function AddProviderAccount({ environment }: { readonly environment: Sett
         <ListActionRow
           icon="person.badge.plus"
           label={gt`Add account`}
-          description={accounts.map((entry) => entry.name).join(" · ")}
+          description={accounts.map((entry) => entry.name).join("  ")}
           onPress={() => setAdding(true)}
         />
       </View>

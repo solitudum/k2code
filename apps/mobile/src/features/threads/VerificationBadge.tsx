@@ -92,7 +92,7 @@ export function VerificationBadge({ thread }: { thread: ScopedThreadRef }) {
               selectable
               key={JSON.stringify([result.name, result.command, result.cwd])}
             >
-              {result.name} · {checkStatus(result.status, m)}
+              {result.name}: {checkStatus(result.status, m)}
               {"\n"}
               {result.cwd} → {result.command || gt`Unconfigured`}
             </Text>
@@ -196,11 +196,11 @@ export function StandardsSheet({
                   className="text-foreground"
                   selectable
                 >
-                  {check.name} ·{" "}
+                  {check.name}:{" "}
                   {check.required
                     ? gt({ context: "required verification check" })`Required`
                     : gt`Optional`}{" "}
-                  · {check.phase === "fast" ? gt`Fast` : gt`Expensive`} · {check.timeoutSeconds}s
+                  ({check.phase === "fast" ? gt`Fast` : gt`Expensive`}, {check.timeoutSeconds}s)
                   {"\n"}
                   {check.cwd} → {check.command || gt`Unconfigured`}
                 </Text>
@@ -208,7 +208,7 @@ export function StandardsSheet({
               {draft.policy.checks.length > 0 && (
                 <>
                   <Text>
-                    {gt`Require checks before opening a PR`} ·{" "}
+                    {gt`Require checks before opening a PR`}:{" "}
                     {draft.policy.strict ? gt`Enabled` : gt`Disabled`}
                   </Text>
                   <View className="flex-row items-center gap-2">

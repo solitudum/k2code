@@ -2603,8 +2603,8 @@
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Anslut en miljö för att visa och skapa schemalagda uppgifter.",
-  "fa68c8daf15dc314": [["schedule"], " · Pausad"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
+  "bfcbf118d0120073": [["schedule"], " (Pausad)"],
+  "b4b9dad7d71e2687": [["schedule"], " (", ["nextRun"], ")"],
   "97b1c933652c3404": "Anslutningen bröts innan uppgifterna lästes in.",
   "cb6c176a5f29dbc6": "Kunde inte läsa in schemalagda uppgifter.",
   "4fe2e7eaec4b8f59": "Läser in uppgifter…",
@@ -3132,11 +3132,12 @@
   "b08c65636c1e0169": ["Laddar ned ", ["model"], " · ", ["percent"], " %"],
   "d43bc620c41b02e2": ["Lokal modell · ", ["size"]],
   "267814be0b7b15ce": "Ingen modell installerad · Välj en att ladda ned",
-  "782933c101bfbfda": [
-    "Ingen modell installerad · Lägg till en med ",
+  "a4452faf78648463": [
+    "Ingen modell installerad. Lägg till en med ",
     ["product"],
     " på ",
-    ["environment"]
+    ["environment"],
+    "."
   ],
   "a30f97d7f85ecb99": "Selected",
   "de8c535b20542f32": "Glöm",
@@ -14205,7 +14206,7 @@
   "fbf8ebacf169d748": "Delade stilar",
   "2005967861a5a51e": ["Återställde version ", ["number"]],
   "6d9e35f578d63286": "Användare",
-  "a34ab9ed5c924933": ["Agent · Tur ", ["count"]],
+  "a415fd775b86562d": ["Agent, tur ", ["count"]],
   "c5295b7ae2709a4a": "Förhandsvisningen är inte tillgänglig",
   "ac87694f01c7a011": "Jämför versioner",
   "e3001f9dbd416659": ["Återställ version ", ["number"], "?"],

@@ -547,7 +547,7 @@ export function UsageLimitsSection({
                         {showUsed
                           ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
                           : gt`${{ remaining }}% left`}
-                        {reset ? ` · ${reset.compact}` : ""}
+                        {reset ? ` (${reset.compact})` : ""}
                       </Text>
                     </View>
                   </View>

@@ -84,7 +84,7 @@ function Results({ thread, job }: { thread: ScopedThreadRef; job: VerificationSu
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{result.name}</span>
                 <span className="text-muted-foreground">
-                  {checkStatus(result.status, m)} · {result.required ? gt`Required` : gt`Optional`}
+                  {checkStatus(result.status, m)} ({result.required ? gt`Required` : gt`Optional`})
                 </span>
                 {canReadLog && (
                   <Button

@@ -296,7 +296,7 @@ function RevisionDetails({ revision }: { readonly revision: DesignBoardRevision 
   return (
     <span className="block min-w-0 text-xs text-muted-foreground">
       <span className="block truncate">
-        {designRevisionLabel(revision, m)} · {designRevisionAuthor(revision, m)}
+        {designRevisionLabel(revision, m)} ({designRevisionAuthor(revision, m)})
       </span>
       <span className="block tabular-nums">
         {formatDateTimeTimestamp(revision.updatedAt, timestampFormat)}
@@ -320,7 +320,7 @@ function RevisionPicker(props: {
       <div className="flex flex-wrap items-center gap-1">
         <Menu>
           <MenuTrigger render={<Button size="sm-multiline" variant="secondary" />}>
-            {props.label} · {gt`Revision ${{ revision: revision.revision }}`} <ChevronDownIcon />
+            {props.label}: {gt`Revision ${{ revision: revision.revision }}`} <ChevronDownIcon />
           </MenuTrigger>
           <MenuPopup width="content" align="start">
             {props.revisions.map((item) => (

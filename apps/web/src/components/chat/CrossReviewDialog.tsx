@@ -322,7 +322,7 @@ function CrossReviewStartDialog({
               >
                 <span className="min-w-0 truncate text-muted-foreground">
                   {supportsRulings && previous.pendingRulings?.length
-                    ? gt`Pending rulings · ${{ findings: previous.pendingRulings.map((entry) => entry.findingId).join(", ") }}`
+                    ? gt`Pending rulings: ${{ findings: previous.pendingRulings.map((entry) => entry.findingId).join(", ") }}`
                     : gt`Last time: ${{ status: crossReviewStatus(previous, locale, m).title }}`}
                 </span>
                 <Button
@@ -723,7 +723,7 @@ function CrossReviewDetailsDialog({
                 {hasRulings ? (
                   <div className="space-y-0.5 text-xs">
                     <p className="font-medium">
-                      {gt`Pending rulings · ${{ findings: [...rulings.pending.keys()].join(", ") }}`}
+                      {gt`Pending rulings: ${{ findings: [...rulings.pending.keys()].join(", ") }}`}
                     </p>
                     <p className="text-muted-foreground">
                       {loop.phase === "finished"
@@ -878,7 +878,7 @@ function RoundSection(props: RoundProps) {
         ) : null}
       </h3>
       {rulings.enabled && round.apply?.rulings?.length ? (
-        <p className="text-sm">{gt`Required fixes · ${{ findings: round.apply.rulings.map((entry) => entry.findingId).join(", ") }}`}</p>
+        <p className="text-sm">{gt`Required fixes: ${{ findings: round.apply.rulings.map((entry) => entry.findingId).join(", ") }}`}</p>
       ) : null}
       {round.reviews.map((review) => (
         <ReviewBlock key={review.reviewerKey} {...props} review={review} />
@@ -1140,7 +1140,7 @@ function FindingRow(props: {
           {sent.note ? <p>{sent.note}</p> : null}
           {outcome && outcome !== decision ? (
             <p>
-              {m(DECISION_LABELS[outcome.decision])} · <CodeSpans text={outcome.reason} />
+              {m(DECISION_LABELS[outcome.decision])}: <CodeSpans text={outcome.reason} />
             </p>
           ) : null}
         </div>

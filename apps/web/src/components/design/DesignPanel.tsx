@@ -1056,7 +1056,7 @@ function DesignCanvas(props: {
                     className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
                   />
                 }
-                label={trimmed ? `${board.title} · ${trimmedLabel}` : board.title}
+                label={trimmed ? `${board.title} (${trimmedLabel})` : board.title}
               >
                 {label.showTitle ? board.title : null}
               </SharedTooltipTrigger>
@@ -1409,7 +1409,7 @@ function DesignCommentBox(props: {
     >
       <div className="truncate text-muted-foreground text-xs">
         <span className="font-mono">{props.element.tagName}</span>
-        {props.element.text === "" ? null : ` · ${props.element.text}`}
+        {props.element.text === "" ? null : `: ${props.element.text}`}
       </div>
       {/* An older server's boards don't report styles, and can't save them either. */}
       {props.element.style === undefined ? null : (

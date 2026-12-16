@@ -58,10 +58,10 @@ export function DesignPreviewSizeMenu(props: {
   const customWidthLabel = gt`Custom width`;
 
   const presets = [
-    { width: 390, label: gt`Phone · 390` },
-    { width: 768, label: gt`Tablet · 768` },
-    { width: 1280, label: gt`Laptop · 1280` },
-    { width: 1440, label: gt`Desktop · 1440` },
+    { width: 390, label: gt`Phone (390)` },
+    { width: 768, label: gt`Tablet (768)` },
+    { width: 1280, label: gt`Laptop (1280)` },
+    { width: 1440, label: gt`Desktop (1440)` },
   ] as const;
 
   const openCustom = () => {

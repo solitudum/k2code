@@ -1315,7 +1315,7 @@ describe("Antigravity picker quotas", () => {
 
   it("names each model family once so the picker labels fit", () => {
     const { windows, summary } = pickerQuotaDetails(provider);
-    expect(summary).toBe("Gemini 5h: 100% left · Gemini Weekly: 86% left · Claude 5h: 40% left");
+    expect(summary).toBe("Gemini 5h: 100% left. Gemini Weekly: 86% left. Claude 5h: 40% left");
     expect(
       pickerQuotaFamilies(windows)?.map(({ family, quotas }) => [
         family,

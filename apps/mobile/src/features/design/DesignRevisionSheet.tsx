@@ -207,11 +207,11 @@ function RevisionPicker(props: {
   return (
     <View className="flex-1 gap-1">
       <Menu
-        accessibilityLabel={`${props.label} · ${gt`Revision ${{ revision: props.revision.revision }}`}`}
+        accessibilityLabel={`${props.label}: ${gt`Revision ${{ revision: props.revision.revision }}`}`}
         actions={props.revisions.map((item) => ({
           id: String(item.snapshotId),
-          title: `${gt`Revision ${{ revision: item.revision }}`} · ${designRevisionLabel(item, m)}`,
-          subtitle: `${designRevisionAuthor(item, m)} · ${revisionDate(item)}`,
+          title: `${gt`Revision ${{ revision: item.revision }}`}: ${designRevisionLabel(item, m)}`,
+          subtitle: `${designRevisionAuthor(item, m)} (${revisionDate(item)})`,
           state: item.snapshotId === props.revision.snapshotId ? "on" : "off",
         }))}
         onPressAction={({ nativeEvent }) => {
@@ -223,7 +223,7 @@ function RevisionPicker(props: {
       >
         <View className="min-h-11 flex-row items-center justify-between gap-1 rounded-xl bg-secondary px-3">
           <Text className="shrink font-t3-medium text-sm text-secondary-foreground">
-            {props.label} · {props.revision.revision}
+            {props.label}: {props.revision.revision}
           </Text>
           <SymbolView
             name="chevron.down"

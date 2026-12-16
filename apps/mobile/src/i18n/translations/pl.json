@@ -2727,8 +2727,8 @@
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Połącz środowisko, aby wyświetlać i tworzyć zaplanowane zadania.",
-  "fa68c8daf15dc314": [["schedule"], " · Wstrzymane"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
+  "bfcbf118d0120073": [["schedule"], " (Wstrzymane)"],
+  "b4b9dad7d71e2687": [["schedule"], " (", ["nextRun"], ")"],
   "97b1c933652c3404": "The connection dropped before the tasks loaded.",
   "cb6c176a5f29dbc6": "Could not load scheduled tasks.",
   "4fe2e7eaec4b8f59": "Wczytywanie zadań…",
@@ -3253,11 +3253,12 @@
   "b08c65636c1e0169": ["Pobieranie ", ["model"], " · ", ["percent"], "%"],
   "d43bc620c41b02e2": ["Model lokalny · ", ["size"]],
   "267814be0b7b15ce": "Brak zainstalowanego modelu · Wybierz jeden do pobrania",
-  "782933c101bfbfda": [
-    "Brak zainstalowanego modelu · Dodaj jeden przez ",
+  "a4452faf78648463": [
+    "Brak zainstalowanego modelu. Dodaj jeden przez ",
     ["product"],
     " na ",
-    ["environment"]
+    ["environment"],
+    "."
   ],
   "a30f97d7f85ecb99": "Selected",
   "de8c535b20542f32": "Zapomnij",
@@ -15454,7 +15455,7 @@
   "fbf8ebacf169d748": "Wspólne style",
   "2005967861a5a51e": ["Przywrócono wersję ", ["number"]],
   "6d9e35f578d63286": "Użytkownik",
-  "a34ab9ed5c924933": ["Agent · Tura ", ["count"]],
+  "a415fd775b86562d": ["Agent, tura ", ["count"]],
   "c5295b7ae2709a4a": "Podgląd niedostępny",
   "ac87694f01c7a011": "Porównaj wersje",
   "e3001f9dbd416659": ["Przywrócić wersję ", ["number"], "?"],

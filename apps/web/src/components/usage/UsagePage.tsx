@@ -812,23 +812,22 @@ function UsageOverview({
                 </dl>
                 <p
                   className={cn(
-                    "text-xs text-muted-foreground",
+                    "flex flex-wrap gap-x-2 text-xs text-muted-foreground",
                     figureClass(providerLoading),
                     awaitingData && "invisible",
                   )}
                 >
                   <span>
                     {metric === "cost"
-                      ? gt`${{ share: formatPercent(share, undefined, locale) }} of cost · ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
+                      ? gt`${{ share: formatPercent(share, undefined, locale) }} of cost, ${{ tokens: formatTokens(totals?.totalTokens ?? 0, locale) }} ${plural(
                           { n: Math.round(totals?.totalTokens ?? 0) },
                           {
                             one: "token",
                             other: "tokens",
                           },
                         )}`
-                      : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens · ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
+                      : gt`${{ share: formatPercent(share, undefined, locale) }} of tokens, ${{ cost: formatUsd(totals?.costUsd ?? 0, locale) }}`}
                   </span>
-                  {" · "}
                   <span className="whitespace-nowrap">
                     {providerHitRate === null
                       ? gt`Cache hit not reported`
@@ -1186,7 +1185,7 @@ function CodexAccountUsage({
             >
               <dt className="min-w-0 break-words text-muted-foreground">
                 {label}
-                {showEnvironment ? ` · ${account.environmentLabel}` : null}
+                {showEnvironment ? ` (${account.environmentLabel})` : null}
               </dt>
               <dd className="shrink-0 font-medium text-foreground tabular-nums">
                 {metric === "tokens"

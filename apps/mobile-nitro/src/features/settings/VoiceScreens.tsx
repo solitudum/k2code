@@ -240,7 +240,7 @@ function LocalModelMethodRow(props: {
       : canManage
         ? m(msg("No model installed · Choose one to download"))
         : m(
-            msg`No model installed · Add one using ${{ product: "K2 Code" }} on ${{ environment: props.label }}`,
+            msg`No model installed. Add one using ${{ product: "K2 Code" }} on ${{ environment: props.label }}.`,
           );
 
   return (

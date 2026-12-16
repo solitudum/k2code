@@ -91,7 +91,7 @@ export function pickerQuotaDetails(
   return {
     windows,
     limiting,
-    summary: windows.map((window) => window.description).join(" · ") || undefined,
+    summary: windows.map((window) => window.description).join(". ") || undefined,
   };
 }
 
@@ -239,7 +239,7 @@ export function collectLimitNotices(
         const notice = limitsNotice(account.usageLimits, resolve);
         if (notice) {
           addNotice(
-            `${label(environmentLabel, source.label)} · ${name}: ${notice}`,
+            `${label(environmentLabel, source.label)} (${name}): ${notice}`,
             account.usageLimits.unavailable?.action,
           );
         }

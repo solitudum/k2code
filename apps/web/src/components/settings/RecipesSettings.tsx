@@ -475,7 +475,7 @@ function RecipeForm({
           </div>
           {!available && (
             <p className="text-destructive">
-              {instanceId} · {model}. {gt`Provider or model unavailable. Choose another model.`}
+              {instanceId}: {model}. {gt`Provider or model unavailable. Choose another model.`}
             </p>
           )}
         </div>
