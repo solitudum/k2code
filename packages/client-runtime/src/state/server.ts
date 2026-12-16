@@ -2285,6 +2285,30 @@ export function createServerEnvironmentAtoms<R, E>(
           ),
         ),
     }),
+    recipesLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:recipes:subscribe",
+      tag: WS_METHODS.recipesSubscribe,
+    }),
+    getRecipe: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:recipes:get",
+      tag: WS_METHODS.recipesGet,
+    }),
+    captureRecipe: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:recipes:capture",
+      tag: WS_METHODS.recipesCapture,
+    }),
+    saveRecipe: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:recipes:save",
+      tag: WS_METHODS.recipesSave,
+    }),
+    deleteRecipe: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:recipes:delete",
+      tag: WS_METHODS.recipesDelete,
+    }),
+    runRecipe: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:recipes:run",
+      tag: WS_METHODS.recipesRun,
+    }),
     scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,

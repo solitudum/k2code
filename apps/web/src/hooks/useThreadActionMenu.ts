@@ -54,6 +54,7 @@ import { threadEnvironment } from "../state/threads";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { readEnvironmentScope } from "../state/session";
 import {
+  readRecipesEnabled,
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
   readThreadShell,
@@ -157,6 +158,7 @@ export function useThreadActionMenu(input: {
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
     const groups = joinableGroups([thread]);
     const items = buildThreadActionMenuItems({
+      recipes: readRecipesEnabled(threadRef.environmentId),
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
       canFind: onFind !== undefined,
@@ -369,6 +371,17 @@ export function useThreadActionMenu(input: {
           if (thread.branch) {
             copyBranchToClipboard(thread.branch, { branch: thread.branch });
           }
+          return;
+        case "save-recipe":
+          void router.navigate({
+            to: "/settings/recipes",
+            search: {
+              machine: threadRef.environmentId,
+              project: undefined,
+              checkout: undefined,
+              fromThread: threadRef.threadId,
+            },
+          });
           return;
         case "copy-thread":
           void copyThreadReference(

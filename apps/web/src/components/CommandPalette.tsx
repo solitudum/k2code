@@ -1,3 +1,4 @@
+import { BookOpenIcon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1941,6 +1942,31 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  const recipeEnvironment =
+    environments.find(
+      (e) =>
+        e.environmentId === accountEnvironmentId &&
+        e.serverConfig?.environment.capabilities.recipes,
+    ) ?? environments.find((e) => e.serverConfig?.environment.capabilities.recipes);
+  if (recipeEnvironment)
+    actionItems.push({
+      kind: "action",
+      value: "action:run-recipe",
+      searchTerms: [],
+      title: gt`Run recipe…`,
+      icon: <BookOpenIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/settings/recipes",
+          search: {
+            machine: recipeEnvironment.environmentId,
+            project: undefined,
+            checkout: undefined,
+          },
+        });
+      },
+    });
 
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);

@@ -53,8 +53,10 @@ describe("RPC authorization scopes", () => {
     );
   });
 
-  it("keeps webhook delivery logs, which hold request bodies, behind operate scope", () => {
+  it("keeps webhook deliveries, full recipes and thread capture behind operate scope", () => {
     for (const method of [
+      WS_METHODS.recipesCapture,
+      WS_METHODS.recipesGet,
       WS_METHODS.scheduledTasksListWebhookDeliveries,
       WS_METHODS.scheduledTasksGetWebhookDelivery,
       WS_METHODS.scheduledTasksRotateWebhookToken,

@@ -1,3 +1,4 @@
+import * as ScheduledTasksTest from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import type { SDKMessage, SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -331,7 +332,7 @@ it.effect.each(deliveries)(
             assert.equal(ran.task.lastRunStatus, "succeeded");
           }).pipe(
             Effect.provide(
-              ScheduledTaskService.layer.pipe(
+              ScheduledTasksTest.layer.pipe(
                 Layer.provide(ThreadManagementService.layer),
                 Layer.provide(ServerSettings.layerTest()),
                 Layer.provide(

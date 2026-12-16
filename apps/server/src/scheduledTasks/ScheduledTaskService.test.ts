@@ -1,3 +1,4 @@
+import * as ScheduledTasksTest from "./ScheduledTaskService.testkit.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as NodeUtil from "node:util";
 
@@ -197,7 +198,7 @@ it.effect(
         Effect.gen(function* () {
           yield* Layer.build(
             Layer.provideMerge(
-              ScheduledTaskService.layer,
+              ScheduledTasksTest.layer,
               Layer.mergeAll(
                 ManagedPolicy.layerTest(),
                 Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -301,7 +302,7 @@ const restartAfterInterruptedOnceRun = (accepted: boolean) =>
       Effect.gen(function* () {
         yield* Layer.build(
           Layer.provideMerge(
-            ScheduledTaskService.layer,
+            ScheduledTasksTest.layer,
             Layer.mergeAll(
               ManagedPolicy.layerTest(),
               Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -400,7 +401,7 @@ const restartAfterInterruptedFixedTimeRun = (options: {
       Effect.gen(function* () {
         yield* Layer.build(
           Layer.provideMerge(
-            ScheduledTaskService.layer,
+            ScheduledTasksTest.layer,
             Layer.mergeAll(
               ManagedPolicy.layerTest(),
               Layer.mock(ThreadLaunchService.ThreadLaunchService)({
@@ -483,7 +484,7 @@ it.effect("thread cleanup notifies subscribers and a finishing run cannot recrea
     const subscribed = yield* Deferred.make<void>();
     const running = yield* Deferred.make<void>();
     const removed = yield* Deferred.make<void>();
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest(),
@@ -557,7 +558,7 @@ it.effect.each([
     const ended = yield* Deferred.make<void>();
     const sent = yield* Ref.make("");
     const run = { id: "run:2", status: outcome.status, rootNodeId: "node:root" };
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest(),
@@ -650,7 +651,7 @@ it.effect("a one-time task is removed once its turn completes", () =>
     const ended = yield* Deferred.make<void>();
     const sent = yield* Ref.make("");
     const run = { id: "run:1", status: "completed", rootNodeId: "node:root" };
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest(),
@@ -719,7 +720,7 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
     const launches = yield* Ref.make(0);
     const sends = yield* Ref.make<Array<{ threadId: ThreadId; freshContext?: boolean }>>([]);
     const launched = ThreadId.make("thread:fresh-session-task");
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest(),
@@ -814,7 +815,7 @@ it.effect("a fresh-session task launches one thread, then starts each later run 
 
 it.effect("a launch that fails because the project is gone records that reason", () =>
   Effect.gen(function* () {
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest(),
@@ -875,7 +876,7 @@ it.effect.each([
       const projectId = ProjectId.make("project:test");
       const sending = yield* Deferred.make<void>();
       const retargeted = yield* Deferred.make<void>();
-      const layer = ScheduledTaskService.layer.pipe(
+      const layer = ScheduledTasksTest.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
             ManagedPolicy.layerTest(),
@@ -947,7 +948,7 @@ it.effect.each([
 
 it.effect("refuses saving an enabled task above the policy ceiling", () =>
   Effect.gen(function* () {
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest({
@@ -1030,7 +1031,7 @@ it.effect("checks a task's destination thread only when the destination changes"
       ]),
     );
     const consumed = yield* Ref.make(0);
-    const layer = ScheduledTaskService.layer.pipe(
+    const layer = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           ManagedPolicy.layerTest(),

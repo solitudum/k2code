@@ -3,6 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./credentials": "./src/credentials.ts",
+    "./providerCommands": "./src/providerCommands.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",

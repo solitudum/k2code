@@ -32,6 +32,7 @@ export type SettingsPath =
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
+  | "/settings/recipes"
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/worktrees"
@@ -103,6 +104,7 @@ export interface SettingsSearchAvailability {
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
+  readonly hasRecipes?: boolean;
   readonly hasMcpGatewayEnvironment?: boolean;
 }
 
@@ -119,6 +121,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
+  "/settings/recipes": msg("Recipes"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
@@ -169,6 +172,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
+      "/settings/recipes",
       "/settings/scheduled-tasks",
     ],
   },
@@ -1337,6 +1341,7 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
     providerSettingsOnly: true,
   },
+  { id: "recipes", title: msg("Recipes"), to: "/settings/recipes", scope: "environment" },
   {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
@@ -1795,6 +1800,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
+  "/settings/recipes": null,
   "/settings/scheduled-tasks": null,
   "/settings/tools": null,
   "/settings/maintenance": null,
@@ -1943,6 +1949,7 @@ export function filterAvailableSettingsSearchItems(
       (!item.fullAuditSettingsOnly || availability.hasFullAuditSettingsEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
+      (item.to !== "/settings/recipes" || availability.hasRecipes === true) &&
       (!item.mcpGatewayOnly || availability.hasMcpGatewayEnvironment === true),
   );
 }

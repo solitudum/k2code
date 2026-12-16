@@ -265,6 +265,7 @@ export const make = Effect.gen(function* () {
       hostPressure: true,
       environmentThemes: true,
       usageLimitSources: true,
+      recipes: true,
       providerWorkspaceSnapshotsOnDemand: true,
       modelCatalogRefresh: true,
       usagePriceOverrides: true,

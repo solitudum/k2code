@@ -37,6 +37,7 @@ import { canSnooze, type SnoozePreset } from "@t3tools/client-runtime/state/thre
 import { shouldRecedeThreadListRow } from "@t3tools/client-runtime/state/thread-status";
 import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
+import { serverEnvironment } from "../../state/server";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
 import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
@@ -1316,6 +1317,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
   const { canOperateThread, triageOnly, canShareWithGuest } = props;
+  const recipes = useAtomValue(
+    serverEnvironment.configValueAtom(thread.environmentId),
+    (config) => config?.environment.capabilities.recipes === true,
+  );
   const canContinueElsewhere = props.canMoveThreads && threadCanStartHandoff(thread.handoff);
   const canMoveWorkspace =
     useCanMoveThreadWorkspace(thread.environmentId) &&
@@ -1534,6 +1539,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             },
           ]
         : []),
+      ...(recipes && canOperateThread
+        ? [{ id: "save-recipe", title: gt`Save as recipe`, image: "text.bubble" }]
+        : []),
       { id: "copy-thread", title: gt`Copy thread`, image: "text.bubble" },
       { id: "copy-thread-id", title: gt`Copy thread ID`, image: "doc.on.doc" },
       ...(canShareWithGuest
@@ -1639,6 +1647,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     );
   }, [
     autoSettleMenuItems,
+    recipes,
+    canOperateThread,
     canShareWithGuest,
     canContinueElsewhere,
     canMoveWorkspace,
@@ -1683,6 +1693,13 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           input: { threadId: thread.id },
         });
       }
+      if (nativeEvent.event === "save-recipe")
+        navigation.dispatch(
+          StackActions.push("SettingsRecipeSave", {
+            environmentId: thread.environmentId,
+            threadId: thread.id,
+          }),
+        );
       if (nativeEvent.event === "copy-thread") {
         const target = threadChipCopyTarget(
           { environmentId: thread.environmentId, threadId: thread.id },

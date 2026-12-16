@@ -3,6 +3,8 @@ import {
   MessageId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   type ProjectId,
+  type Recipe,
+  RecipeReference,
   ScheduledTask,
   ScheduledTaskError,
   ScheduledTaskId,
@@ -17,7 +19,7 @@ import {
   type ScheduledTaskRotateWebhookTokenInput,
   type ScheduledTaskWebhookDeliveryOutcome,
   type ScheduledTaskWebhookFilter,
-  type ScheduledTaskListResult,
+  ScheduledTaskListResult,
   type ScheduledTaskMutationResult,
   type ScheduledTaskRunNowInput,
   type ScheduledTaskRunNowResult,
@@ -35,6 +37,7 @@ import * as Mac from "effect/crypto/Mac";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import { containsCredential } from "@t3tools/shared/credentials";
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Exit from "effect/Exit";
@@ -50,6 +53,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Recipes from "../recipes/RecipeService.ts";
+import {
+  type DispatchModes,
+  exceededDispatchModeLimit,
+} from "../orchestration-v2/DispatchModeLimit.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Metrics from "../observability/Metrics.ts";
@@ -99,6 +107,7 @@ export const scheduledTaskIdForCommand = (commandId: CommandId) =>
 const directRunFireKey = (taskId: ScheduledTaskId, startedAt: DateTime.DateTime, trigger: string) =>
   `${taskId}:${DateTime.toEpochMillis(startedAt)}:${trigger}`;
 const isScheduledTaskError = Schema.is(ScheduledTaskError);
+const sameTaskList = Schema.toEquivalence(ScheduledTaskListResult);
 const isOrchestratorDispatchError = Schema.is(OrchestratorDispatchError);
 const isThreadLaunchError = Schema.is(ThreadLaunchService.ThreadLaunchError);
 const isOrchestratorThreadMovedError = Schema.is(OrchestratorThreadMovedError);
@@ -208,6 +217,7 @@ const webhookFilters = (filters: ReadonlyArray<ScheduledTaskWebhookFilter> | und
 
 const decodeTask = Schema.decodeUnknownEffect(ScheduledTask);
 const decodeTaskId = Schema.decodeUnknownOption(ScheduledTaskId);
+const decodeRecipeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(RecipeReference));
 const decodeScheduleJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ScheduledTask.fields.schedule),
 );
@@ -241,6 +251,9 @@ interface ScheduledTaskRow {
   readonly task_id: string;
   readonly title: string;
   readonly prompt: string;
+  readonly recipe_json: string | null;
+  readonly recipe_missing?: number;
+  readonly recipe_revision?: number | null;
   readonly enabled: number;
   readonly schedule_json: string;
   readonly project_id: string;
@@ -281,6 +294,15 @@ interface WebhookDeliveryRow {
   readonly error: string | null;
 }
 
+export class ScheduledTaskModeDenied extends Schema.TaggedError<ScheduledTaskModeDenied>()(
+  "ScheduledTaskModeDenied",
+  { mode: Schema.Literals(["runtime", "interaction"]) },
+) {
+  override get message() {
+    return `This task's ${this.mode} mode is above the caller's limit.`;
+  }
+}
+
 export class ScheduledTaskService extends Context.Service<
   ScheduledTaskService,
   {
@@ -290,15 +312,20 @@ export class ScheduledTaskService extends Context.Service<
     readonly findSettled: (
       id: ScheduledTaskId,
     ) => Effect.Effect<ScheduledTask | null, ScheduledTaskError>;
-    readonly subscribeList: () => Stream.Stream<ScheduledTaskListResult, ScheduledTaskError>;
+    readonly subscribeList: (
+      project?: (result: ScheduledTaskListResult) => ScheduledTaskListResult,
+    ) => Stream.Stream<ScheduledTaskListResult, ScheduledTaskError>;
     readonly upsert: (
       input: ScheduledTaskUpsertInput,
+      limits?: DispatchModes,
     ) => Effect.Effect<ScheduledTaskMutationResult, ScheduledTaskError>;
     readonly setEnabled: (
       input: ScheduledTaskSetEnabledInput,
+      limits?: DispatchModes,
     ) => Effect.Effect<ScheduledTaskMutationResult, ScheduledTaskError>;
     readonly delete: (
       input: ScheduledTaskDeleteInput,
+      limits?: DispatchModes,
     ) => Effect.Effect<ScheduledTaskDeleteResult, ScheduledTaskError>;
     /** Deletes only tasks that still target this thread, including their webhook deliveries. */
     readonly deleteForThread: (threadId: ThreadId) => Effect.Effect<void, ScheduledTaskError>;
@@ -451,6 +478,12 @@ const decodeRow = Effect.fnUntraced(
       id: row.task_id,
       title: row.title,
       prompt: row.prompt,
+      ...(row.recipe_json == null
+        ? {}
+        : {
+            recipe: yield* decodeRecipeJson(row.recipe_json),
+            recipeMissing: row.recipe_missing === 1,
+          }),
       enabled: row.enabled === 1,
       schedule,
       projectId: row.project_id,
@@ -524,6 +557,7 @@ export const layer = Layer.effect(
     const random = yield* SecureRandom.SecureRandom;
     const digest = yield* Digest.Digest;
     const mac = yield* Mac.Mac;
+    const recipes = yield* Recipes.RecipeService;
     const threadLaunch = yield* ThreadLaunchService.ThreadLaunchService;
     const threadManagement = yield* ThreadManagementService.ThreadManagementService;
     const serviceScope = yield* Effect.scope;
@@ -583,21 +617,23 @@ export const layer = Layer.effect(
       Effect.asVoid,
     );
 
-    const selectAllRows = () =>
-      sql<ScheduledTaskRow>`
+    const taskRows = sql<ScheduledTaskRow>`
       SELECT
         task_id,
         title,
-        prompt,
+        coalesce(json_extract(r.draft_json, '$.name'), prompt) AS prompt,
+        recipe_json,
+        recipe_json IS NOT NULL AND r.id IS NULL AS recipe_missing,
+        r.revision AS recipe_revision,
         enabled,
         schedule_json,
         project_id,
         thread_id,
         thread_mode,
-        workspace_strategy_json,
-        model_selection_json,
-        runtime_mode,
-        interaction_mode,
+        coalesce(json_extract(r.draft_json, '$.workspaceStrategy'), workspace_strategy_json) AS workspace_strategy_json,
+        coalesce(json_extract(r.draft_json, '$.modelSelection'), model_selection_json) AS model_selection_json,
+        coalesce(json_extract(r.draft_json, '$.runtimeMode'), runtime_mode) AS runtime_mode,
+        coalesce(json_extract(r.draft_json, '$.interactionMode'), interaction_mode) AS interaction_mode,
         created_by,
         creation_source,
         created_at,
@@ -610,6 +646,10 @@ export const layer = Layer.effect(
         webhook_token,
         webhook_secret
       FROM scheduled_tasks
+      LEFT JOIN thread_recipes r ON r.id = json_extract(scheduled_tasks.recipe_json, '$.id')`;
+
+    const selectAllRows = () =>
+      sql<ScheduledTaskRow>`${taskRows}
       -- Not updated_at: toggles, runs and edits rewrite it, and clients render
       -- this order as-is, so rows would move under the pointer.
       ORDER BY created_at DESC, task_id ASC
@@ -626,32 +666,7 @@ export const layer = Layer.effect(
     });
 
     const getRows = (id: ScheduledTaskId) =>
-      sql<ScheduledTaskRow>`
-      SELECT
-        task_id,
-        title,
-        prompt,
-        enabled,
-        schedule_json,
-        project_id,
-        thread_id,
-        thread_mode,
-        workspace_strategy_json,
-        model_selection_json,
-        runtime_mode,
-        interaction_mode,
-        created_by,
-        creation_source,
-        created_at,
-        updated_at,
-        next_run_at,
-        last_run_at,
-        last_run_status,
-        last_run_error,
-        run_count,
-        webhook_token,
-        webhook_secret
-      FROM scheduled_tasks
+      sql<ScheduledTaskRow>`${taskRows}
       WHERE task_id = ${id}
     `.pipe(NodeSqliteClient.readOnly);
 
@@ -704,6 +719,46 @@ export const layer = Layer.effect(
       return task;
     });
 
+    // A recipe can change while the provider is being resolved. Recheck on the writer without
+    // holding a transaction open across provider or workspace I/O.
+    const checkMutation = Effect.fn("ScheduledTaskService.checkMutation")(function* (
+      id: ScheduledTaskId,
+      limits: DispatchModes,
+      resolved?: Recipe,
+    ) {
+      const [row] = yield* getRows(id);
+      if (!row) return;
+      const current = yield* decodeRow(row);
+      const mode = exceededDispatchModeLimit(limits, current);
+      if (mode) {
+        const cause = new ScheduledTaskModeDenied({ mode });
+        return yield* taskError(cause.message, { taskId: id, cause });
+      }
+      if (
+        resolved &&
+        (current.recipe?.id !== resolved.id || row.recipe_revision !== resolved.revision)
+      ) {
+        return yield* taskError("Recipe changed or was deleted. Reopen it to continue.", {
+          taskId: id,
+        });
+      }
+    });
+
+    const withModeCheck =
+      (id: ScheduledTaskId, limits?: DispatchModes, resolved?: Recipe) =>
+      <A>(write: Effect.Effect<A, ScheduledTaskError>) =>
+        limits === undefined
+          ? write
+          : sql
+              .withTransaction(checkMutation(id, limits, resolved).pipe(Effect.andThen(write)))
+              .pipe(
+                Effect.mapError((cause) =>
+                  isScheduledTaskError(cause)
+                    ? cause
+                    : taskError("Could not update schedule task.", { taskId: id, cause }),
+                ),
+              );
+
     // Run transitions own run-state columns; settings saves must not overwrite them.
     // Check existence in the write so edits cannot undo concurrent deletion.
     const saveTask = (
@@ -724,6 +779,7 @@ export const layer = Layer.effect(
           task_id,
           title,
           prompt,
+          recipe_json,
           enabled,
           schedule_json,
           project_id,
@@ -749,6 +805,7 @@ export const layer = Layer.effect(
           ${task.id},
           ${task.title},
           ${task.prompt},
+          ${task.recipe ? JSON.stringify(task.recipe) : null},
           ${task.enabled ? 1 : 0},
           ${JSON.stringify(task.schedule)},
           ${task.projectId},
@@ -775,6 +832,7 @@ export const layer = Layer.effect(
         DO UPDATE SET
           title = excluded.title,
           prompt = excluded.prompt,
+          recipe_json = excluded.recipe_json,
           enabled = excluded.enabled,
           schedule_json = excluded.schedule_json,
           project_id = excluded.project_id,
@@ -825,16 +883,20 @@ export const layer = Layer.effect(
         ),
       );
 
-    const deleteRow = (id: ScheduledTaskId) =>
+    const deleteRow = (id: ScheduledTaskId, limits?: DispatchModes) =>
       sql
         .withTransaction(
-          sql`DELETE FROM scheduled_task_webhook_deliveries WHERE task_id = ${id}`.pipe(
-            Effect.andThen(sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}`),
-          ),
+          Effect.gen(function* () {
+            if (limits) yield* checkMutation(id, limits);
+            yield* sql`DELETE FROM scheduled_task_webhook_deliveries WHERE task_id = ${id}`;
+            yield* sql`DELETE FROM scheduled_tasks WHERE task_id = ${id}`;
+          }),
         )
         .pipe(
           Effect.mapError((cause) =>
-            taskError("Could not delete schedule task.", { taskId: id, cause }),
+            isScheduledTaskError(cause)
+              ? cause
+              : taskError("Could not delete schedule task.", { taskId: id, cause }),
           ),
         );
 
@@ -1266,8 +1328,18 @@ export const layer = Layer.effect(
             );
 
         // Capture defects and interrupts too so dispatch failures still reach markCompleted.
-        const result =
-          active.threadId === null
+        const result = active.recipe
+          ? yield* Effect.exit(
+              recipes
+                .run({
+                  ...active.recipe,
+                  projectId: active.projectId,
+                  commandId,
+                  schedule: { ...active, messageId },
+                })
+                .pipe(Effect.map((result) => result.threadId)),
+            )
+          : active.threadId === null
             ? yield* Effect.exit(
                 resolveWorkspaceStrategy(active.projectId, active.workspaceStrategy).pipe(
                   Effect.flatMap((workspaceStrategy) =>
@@ -1648,15 +1720,21 @@ export const layer = Layer.effect(
         Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
       );
 
-    const subscribeList: ScheduledTaskService["Service"]["subscribeList"] = () =>
+    const subscribeList: ScheduledTaskService["Service"]["subscribeList"] = (
+      project = (result) => result,
+    ) =>
       Stream.unwrap(
         Effect.gen(function* () {
           // Subscribe before reading to buffer concurrent changes.
           const subscription = yield* PubSub.subscribe(changesPubSub);
+          const recipeChanges = yield* recipes.scheduleChanges;
           return Stream.concat(
             Stream.fromEffect(list()),
-            Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => list())),
-          );
+            Stream.merge(
+              Stream.fromSubscription(subscription),
+              Stream.fromSubscription(recipeChanges),
+            ).pipe(Stream.mapEffect(() => list())),
+          ).pipe(Stream.map(project), Stream.changesWith(sameTaskList));
         }),
       );
 
@@ -1686,7 +1764,7 @@ export const layer = Layer.effect(
 
     const upsert: ScheduledTaskService["Service"]["upsert"] = Effect.fn(
       "ScheduledTaskService.upsert",
-    )(function* (input) {
+    )(function* (input, limits) {
       // A webhook task the policy blocks can still be edited while it is off.
       if (input.enabled && input.schedule.type === "webhook" && webhookPolicyBlock !== undefined) {
         return yield* taskError(
@@ -1715,6 +1793,22 @@ export const layer = Layer.effect(
       // of silently resetting an existing row.
       const existingTask = yield* findTask(id);
       const threadMode = resolveThreadMode(input, existingTask);
+      if (existingTask?.recipe && input.recipe === undefined)
+        return yield* taskError("Edit this recipe task with an updated client.", { taskId: id });
+      if (input.recipe && (threadMode !== "new_thread" || input.schedule.type === "webhook"))
+        return yield* taskError("Recipes need a timed schedule with a new thread each run.", {
+          taskId: id,
+        });
+      if (input.recipe && containsCredential(input.title))
+        return yield* taskError(Recipes.credentialMessage, { taskId: id });
+      const recipe = input.recipe
+        ? (yield* recipes
+            .resolve({ ...input.recipe, projectId: input.projectId })
+            .pipe(Effect.mapError((cause) => taskError(cause.message, { taskId: id, cause }))))
+            .recipe
+        : undefined;
+      const prompt = recipe?.name ?? input.prompt;
+      if (!prompt) return yield* taskError("Enter a prompt or choose a recipe.", { taskId: id });
       const keptThreadId =
         input.threadId ?? (input.unbindThread === true ? null : (existingTask?.threadId ?? null));
       // A bound thread belongs to its project, so moving the task leaves it for a new one.
@@ -1733,7 +1827,10 @@ export const layer = Layer.effect(
       // the save consumes a webhook secret.
       const modeDenial =
         input.enabled && threadId === null
-          ? managedRuntimeModeDenial(managedPolicy.summary, input.runtimeMode)
+          ? managedRuntimeModeDenial(
+              managedPolicy.summary,
+              recipe?.runtimeMode ?? input.runtimeMode,
+            )
           : undefined;
       if (modeDenial !== undefined) return yield* taskError(modeDenial, { taskId: id });
       // Keep the existing next_run_at when the schedule itself is untouched:
@@ -1806,10 +1903,9 @@ export const layer = Layer.effect(
               return { token, secret, secretChanged };
             })
           : { token: null, secret: null, secretChanged: true };
-      const workspaceStrategy = yield* resolveWorkspaceStrategy(
-        input.projectId,
-        input.workspaceStrategy,
-      );
+      const workspaceStrategy =
+        recipe?.workspaceStrategy ??
+        (yield* resolveWorkspaceStrategy(input.projectId, input.workspaceStrategy));
       const scheduleUnchanged =
         existingTask !== null &&
         existingTask.enabled === input.enabled &&
@@ -1819,16 +1915,17 @@ export const layer = Layer.effect(
       const task: ScheduledTask = {
         id,
         title: input.title,
-        prompt: input.prompt,
+        prompt,
+        ...(input.recipe ? { recipe: input.recipe } : {}),
         enabled: input.enabled,
         schedule,
         projectId: input.projectId,
         threadId,
         threadMode,
         workspaceStrategy,
-        modelSelection: input.modelSelection,
-        runtimeMode: input.runtimeMode,
-        interactionMode: input.interactionMode,
+        modelSelection: recipe?.modelSelection ?? input.modelSelection,
+        runtimeMode: recipe?.runtimeMode ?? input.runtimeMode,
+        interactionMode: recipe?.interactionMode ?? input.interactionMode,
         createdBy: existingTask?.createdBy ?? input.createdBy ?? "user",
         creationSource: input.creationSource ?? "web",
         createdAt: existingTask?.createdAt ?? iso(now),
@@ -1847,16 +1944,24 @@ export const layer = Layer.effect(
         scheduleUnchanged ? existingTask.schedule : null,
         threadId === null && input.unbindThread === true ? (existingTask?.threadId ?? null) : null,
         webhook,
-      );
+      ).pipe(withModeCheck(id, limits, recipe));
       yield* notifyChanged;
       return { task: (yield* findTask(id)) ?? task };
     });
 
     const setEnabled: ScheduledTaskService["Service"]["setEnabled"] = Effect.fn(
       "ScheduledTaskService.setEnabled",
-    )(function* (input) {
+    )(function* (input, limits) {
       const existing = yield* loadTask(input.id);
       if (existing.enabled === input.enabled) return { task: existing };
+      const resolved =
+        input.enabled && existing.recipe
+          ? yield* recipes
+              .resolve({ ...existing.recipe, projectId: existing.projectId })
+              .pipe(
+                Effect.mapError((cause) => taskError(cause.message, { taskId: input.id, cause })),
+              )
+          : undefined;
       if (
         input.enabled &&
         existing.schedule.type === "webhook" &&
@@ -1866,7 +1971,10 @@ export const layer = Layer.effect(
       }
       const modeDenial =
         input.enabled && existing.threadId === null
-          ? managedRuntimeModeDenial(managedPolicy.summary, existing.runtimeMode)
+          ? managedRuntimeModeDenial(
+              managedPolicy.summary,
+              resolved?.recipe.runtimeMode ?? existing.runtimeMode,
+            )
           : undefined;
       if (modeDenial !== undefined) {
         return yield* taskError(modeDenial, { taskId: input.id });
@@ -1891,6 +1999,7 @@ export const layer = Layer.effect(
         Effect.mapError((cause) =>
           taskError("Could not update schedule task.", { taskId: input.id, cause }),
         ),
+        withModeCheck(input.id, limits, resolved?.recipe),
       );
       if (updated.length === 0) {
         return yield* taskError("Schedule task not found.", { taskId: input.id });
@@ -1933,8 +2042,8 @@ export const layer = Layer.effect(
         { discard: true },
       );
 
-    const deleteTask: ScheduledTaskService["Service"]["delete"] = (input) =>
-      deleteRow(input.id).pipe(
+    const deleteTask: ScheduledTaskService["Service"]["delete"] = (input, limits) =>
+      deleteRow(input.id, limits).pipe(
         Effect.andThen(forgetWebhookTask(input.id)),
         Effect.andThen(notifyChanged),
         Effect.as({ id: input.id }),

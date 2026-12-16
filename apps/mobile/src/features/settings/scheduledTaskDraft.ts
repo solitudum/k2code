@@ -199,6 +199,7 @@ export function scheduleFromDraft(draft: ScheduleDraft): ScheduledTaskUpsertSche
 
 type Workspace = "worktree" | "root" | "existing_worktree";
 export type ScheduledTaskDraft = {
+  readonly recipe?: import("@t3tools/contracts").RecipeReference | null;
   readonly task: ScheduledTask | null;
   readonly title: string;
   readonly prompt: string;
@@ -220,6 +221,7 @@ function draftSignature(draft: ScheduledTaskDraft): string {
   return JSON.stringify([
     draft.title,
     draft.prompt,
+    draft.recipe,
     draft.projectId,
     draft.threadId,
     draft.modelSelection?.instanceId,
@@ -314,6 +316,7 @@ export function editDraft(task: ScheduledTask): ScheduledTaskDraft {
     task,
     title: task.title,
     prompt: task.prompt,
+    ...(task.recipe ? { recipe: task.recipe } : {}),
     projectId: task.projectId,
     threadId: task.threadId,
     modelSelection: task.modelSelection,

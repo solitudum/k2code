@@ -1,3 +1,5 @@
+import * as Recipes from "../recipes/RecipeService.ts";
+import * as ScheduledTasksTest from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
@@ -15,6 +17,8 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   ChatAttachmentId,
   ComposerContextId,
+  currentRecipeValues,
+  renderRecipe,
   type ChatAttachment,
   CommandId,
   DEFAULT_SERVER_SETTINGS,
@@ -26,6 +30,7 @@ import {
   ProviderInstanceId,
   OrchestrationV2ThreadProjectionJson,
   ScheduledTaskId,
+  type ScheduledTaskListResult,
   type ServerProvider,
   ThreadId,
   TextGenerationError,
@@ -40,6 +45,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Statement from "effect/sql/Statement";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
@@ -409,6 +416,383 @@ const forkSideChat = (
     .pipe(Effect.as(targetThreadId));
 };
 
+const reviewRecipe = {
+  name: "Review",
+  template: "Review",
+  description: "",
+  variables: [],
+  projectId,
+  modelSelection,
+  runtimeMode: "approval-required",
+  interactionMode: "default",
+  workspaceStrategy: { type: "root" },
+} as const;
+
+function recipeLayer() {
+  const harness = makeHarness({
+    providers: [
+      {
+        instanceId: modelSelection.instanceId,
+        driver: adapter.driver,
+        enabled: true,
+        installed: true,
+        version: null,
+        status: "ready",
+        auth: { status: "authenticated" },
+        checkedAt: project.createdAt,
+        models: [
+          {
+            slug: modelSelection.model,
+            aliases: ["review-alias"],
+            name: "Codex",
+            isCustom: false,
+            capabilities: {
+              optionDescriptors: [
+                {
+                  id: "effort",
+                  label: "Effort",
+                  type: "select",
+                  options: [{ id: "high", label: "High" }],
+                },
+                { id: "fast", label: "Fast", type: "boolean" },
+              ],
+            },
+          },
+        ],
+        skills: [],
+        slashCommands: [],
+      },
+    ],
+  });
+  const dependencies = Layer.mergeAll(
+    harness.layer,
+    NodeCrypto.layer,
+    Scheduler.layer,
+    Layer.mock(SecretRequests.SecretRequests)({}),
+    ManagedPolicy.layerTest(),
+  );
+  return ScheduledTasks.layer.pipe(
+    Layer.provideMerge(Recipes.layer),
+    Layer.provideMerge(dependencies),
+  );
+}
+
+it.effect(
+  "only referenced recipes wake schedules and only visible changes reach a subscriber",
+  () =>
+    Effect.gen(function* () {
+      const recipes = yield* Recipes.RecipeService;
+      const tasks = yield* ScheduledTasks.ScheduledTaskService;
+      const signals = yield* recipes.scheduleChanges;
+      const saved = yield* recipes.save({ draft: reviewRecipe });
+      yield* tasks.upsert({
+        ...scheduledTaskInput("recipe", projectId),
+        recipe: { id: saved.id, values: {} },
+      });
+      yield* recipes.save({ draft: { ...reviewRecipe, name: "Unrelated" } });
+      assert.deepEqual(yield* PubSub.takeUpTo(signals, 1), []);
+      const projected = yield* Deferred.make<void>();
+      const pull = yield* Stream.toPull(
+        tasks.subscribeList((result) => ({
+          ...result,
+          tasks: result.tasks.map((task) => {
+            if (!task.modelSelection.options) return task;
+            Deferred.doneUnsafe(projected, Effect.void);
+            const { options: _options, ...selection } = task.modelSelection;
+            return { ...task, modelSelection: selection };
+          }),
+        })),
+      );
+      const prompt = (result: ScheduledTaskListResult) =>
+        result.tasks.find((task) => task.recipe)?.prompt;
+      assert.equal(prompt((yield* pull)[0]), "Review");
+      const next = yield* Effect.forkChild(pull);
+      const edited = yield* recipes.save({
+        editing: saved,
+        draft: {
+          ...saved,
+          modelSelection: { ...modelSelection, options: [{ id: "fast", value: true }] },
+        },
+      });
+      yield* Deferred.await(projected);
+      const renamed = yield* recipes.save({
+        editing: edited,
+        draft: { ...edited, name: "Updated" },
+      });
+      assert.equal(prompt((yield* Fiber.join(next))[0]), "Updated");
+      yield* recipes.remove(renamed);
+      assert.isTrue((yield* pull)[0].tasks.find((task) => task.recipe)?.recipeMissing);
+    }).pipe(Effect.provide(recipeLayer())),
+);
+
+it.effect("interrupting a committed recipe write still refreshes cached and live summaries", () =>
+  Effect.gen(function* () {
+    const recipes = yield* Recipes.RecipeService;
+    const pull = yield* Stream.toPull(recipes.subscribe());
+    assert.deepEqual(yield* pull, [[]]);
+    const interruptOnCommit: Statement.Transformer = (statement, _sql, fiber, span) => {
+      const end = span.end.bind(span);
+      span.end = (...args) => {
+        end(...args);
+        fiber.interruptUnsafe();
+      };
+      return Effect.succeed(statement);
+    };
+    const save = yield* recipes
+      .save({ draft: reviewRecipe })
+      .pipe(
+        Effect.provideService(Statement.CurrentTransformer, interruptOnCommit),
+        Effect.forkChild,
+      );
+    assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(save)));
+    const [saved] = yield* recipes.list;
+    assert.isDefined(saved);
+    assert.deepEqual(yield* pull, [[saved]]);
+    const remove = yield* recipes
+      .remove(saved)
+      .pipe(
+        Effect.provideService(Statement.CurrentTransformer, interruptOnCommit),
+        Effect.forkChild,
+      );
+    assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(remove)));
+    yield* Effect.flip(recipes.get(saved));
+    assert.deepEqual(yield* recipes.list, []);
+    assert.deepEqual(yield* pull, [[]]);
+  }).pipe(Effect.provide(recipeLayer())),
+);
+
+it.effect(
+  "recipes capture only advertised choices and reject credentials and unauthorized rendered commands",
+  () =>
+    Effect.gen(function* () {
+      const recipes = yield* Recipes.RecipeService;
+      const tasks = yield* ScheduledTasks.ScheduledTaskService;
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const webhook = "https://local.invalid/api/hooks/scheduled-task%3Areview/synthetic";
+      const source = yield* launches.launch({
+        ...launchInput({ command: "source", thread: "source", message: "{{action}}" }),
+        modelSelection: {
+          ...modelSelection,
+          options: [
+            { id: "effort", value: "high" },
+            { id: "fast", value: true },
+            { id: "AWS_SECRET_ACCESS_KEY", value: "synthetic" },
+            { id: "notes", value: "free text" },
+            { id: "webhook", value: webhook },
+          ],
+        },
+      });
+      const draft = yield* recipes.capture(source.threadId);
+      assert.deepEqual(draft.modelSelection.options, [
+        { id: "effort", value: "high" },
+        { id: "fast", value: true },
+      ]);
+      const hook = yield* launches.launch(
+        launchInput({ command: "hook", thread: "hook", message: webhook }),
+      );
+      assert.match((yield* Effect.flip(recipes.capture(hook.threadId))).message, /credentials/);
+      for (const value of [
+        webhook,
+        "AWS_SECRET_ACCESS_KEY=synthetic",
+        "Authorization: Basic synthetic",
+        "https://example.invalid/guest#test.signature",
+      ]) {
+        const rejected = yield* Effect.flip(
+          recipes.save({
+            draft: { ...draft, variables: [{ name: "action", defaultValue: value }] },
+          }),
+        );
+        assert.match(rejected.message, /credentials/);
+      }
+      const assembled = yield* Effect.flip(
+        recipes.save({
+          draft: {
+            ...draft,
+            template: "https://local.invalid/api/{{action}}",
+            variables: [{ name: "action", defaultValue: "hooks/task/synthetic" }],
+          },
+        }),
+      );
+      assert.match(assembled.message, /credentials/);
+      const tooLong = yield* Effect.flip(
+        recipes.save({ draft: { ...draft, template: "x".repeat(64_001) } }),
+      );
+      assert.match(tooLong.message, /64,000/);
+      const saved = yield* recipes.save({ draft });
+      const schedule = {
+        title: "Review",
+        enabled: true,
+        projectId,
+        modelSelection,
+        schedule: { type: "interval", everyMs: 60_000 },
+        threadMode: "new_thread",
+        workspaceStrategy: { type: "root" },
+        runtimeMode: "approval-required",
+        interactionMode: "default",
+      } as const;
+      for (const [action, reason] of [
+        ["  /LOGOUT ", /management permission/],
+        [webhook, /credentials/],
+        ["x".repeat(8_193), /8,192/],
+      ] as const) {
+        const recipe = { id: saved.id, values: { action } };
+        const error = yield* Effect.flip(
+          recipes.run({ ...recipe, commandId: CommandId.make("denied") }),
+        );
+        assert.match(error.message, reason);
+        const denied = yield* Effect.flip(tasks.upsert({ ...schedule, recipe }));
+        assert.match(denied.message, reason);
+      }
+      const titleError = yield* Effect.flip(
+        tasks.upsert({
+          ...schedule,
+          title: webhook,
+          recipe: { id: saved.id, values: { action: "review" } },
+        }),
+      );
+      assert.match(titleError.message, /credentials/);
+      assert.deepEqual((yield* tasks.list()).tasks, []);
+      const ordinary = yield* tasks.upsert({ ...schedule, title: webhook, prompt: "Review" });
+      assert.equal(ordinary.task.title, webhook);
+      const permitted = yield* recipes.run(
+        {
+          id: saved.id,
+          values: { action: "/logout" },
+          commandId: CommandId.make("allowed"),
+        },
+        true,
+      );
+      assert.isDefined(permitted.threadId);
+    }).pipe(Effect.provide(recipeLayer())),
+);
+
+it.effect(
+  "recipes launch the saved first prompt, track edits and fail closed on deleted schedules",
+  () => {
+    const layer = recipeLayer();
+    return Effect.gen(function* () {
+      const recipes = yield* Recipes.RecipeService;
+      const tasks = yield* ScheduledTasks.ScheduledTaskService;
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const first = yield* launches.launch({
+        ...launchInput({
+          command: "recipe:source",
+          thread: "recipe:source",
+          message: "Review {{area}} then {{area}}.",
+        }),
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+      });
+      const worktree = yield* launches.launch(
+        launchInput({
+          command: "recipe:worktree",
+          thread: "recipe:worktree",
+          workspace: { type: "worktree", baseRef: "main", startFromOrigin: true },
+          message: "Work in a new checkout",
+        }),
+      );
+      const captured = yield* recipes.capture(worktree.threadId);
+      assert.deepEqual(captured.workspaceStrategy, {
+        type: "worktree",
+        baseRef: "main",
+        startFromOrigin: true,
+      });
+      const draft = yield* recipes.capture(first.threadId);
+      assert.equal(draft.template, "Review {{area}} then {{area}}.");
+      assert.deepEqual(draft.variables, [{ name: "area" }]);
+      const saved = yield* recipes.save({
+        draft: { ...draft, projectId: null, variables: [{ name: "area", defaultValue: "UI" }] },
+      });
+      const reference = { id: saved.id, values: { area: "{{area}} $&" } };
+      const snapshot = Option.getOrThrow(yield* Stream.runHead(recipes.subscribe()));
+      assert.deepEqual(snapshot[0]?.variables, [{ name: "area" }]);
+      assert.isFalse("template" in snapshot[0]!);
+      assert.deepEqual(yield* recipes.get(saved), saved);
+      const started = yield* recipes.run({
+        ...reference,
+        modelSelection: { ...modelSelection, model: "REVIEW-alias" },
+        projectId: otherProjectId,
+        commandId: CommandId.make("recipe:run"),
+      });
+      const projection = yield* threads.getThreadProjection(started.threadId);
+      assert.equal(projection.thread.projectId, otherProjectId);
+      assert.equal(projection.thread.modelSelection.model, modelSelection.model);
+      assert.equal(projection.thread.runtimeMode, "approval-required");
+      assert.equal(projection.thread.interactionMode, "plan");
+      assert.deepEqual(
+        projection.messages.map((m) => m.text),
+        ["Review {{area}} $& then {{area}} $&."],
+      );
+      const unavailable = yield* Effect.flip(
+        recipes.run({
+          ...reference,
+          projectId,
+          commandId: CommandId.make("recipe:missing"),
+          modelSelection: claudeModelSelection,
+        }),
+      );
+      assert.match(unavailable.message, /unavailable/);
+      const { task } = yield* tasks.upsert({
+        title: "Weekly review",
+        enabled: false,
+        schedule: { type: "interval", everyMs: 60000 },
+        projectId,
+        threadMode: "new_thread",
+        recipe: { id: saved.id, values: {} },
+        modelSelection,
+        workspaceStrategy: { type: "root" },
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+      });
+      const edited = yield* recipes.save({
+        draft: { ...saved, template: "Check {{area}}." },
+        editing: saved,
+      });
+      assert.equal((yield* recipes.list)[0]?.revision, edited.revision);
+      yield* Effect.flip(recipes.get(saved));
+      const stale = yield* Effect.flip(recipes.save({ draft, editing: saved }));
+      assert.match(stale.message, /changed/);
+      const run = yield* tasks.runNow({ id: task.id });
+      assert.isNotNull(run.threadId);
+      const scheduled = yield* threads.getThreadProjection(run.threadId!);
+      assert.equal(scheduled.messages[0]?.text, "Check UI.");
+      assert.equal(scheduled.messages[0]?.scheduledTaskId, task.id);
+      const changed = yield* recipes.save({
+        draft: { ...edited, template: "Review {{area}} for {{risk}}" },
+        editing: edited,
+      });
+      const values = currentRecipeValues(changed, { area: "API", obsolete: "legacy" });
+      assert.deepEqual(values, { area: "API" });
+      assert.deepEqual(renderRecipe(changed, values), { error: "missing", name: "risk" });
+      yield* recipes.remove(changed);
+      assert.equal((yield* tasks.list()).tasks[0]?.recipeMissing, true);
+      const failed = yield* tasks.runNow({ id: task.id });
+      assert.equal(failed.threadId, null);
+      assert.match(failed.task.lastRunError ?? "", /deleted/);
+      yield* Effect.flip(recipes.save({ draft: { ...draft, description: "password=private" } }));
+      yield* Effect.flip(
+        recipes.save({
+          draft: {
+            ...draft,
+            template: "{{apiKey}}",
+            variables: [{ name: "apiKey", defaultValue: "private" }],
+          },
+        }),
+      );
+      yield* Effect.flip(
+        recipes.save({
+          draft: {
+            ...draft,
+            modelSelection: { ...modelSelection, options: [{ id: "token", value: "private" }] },
+          },
+        }),
+      );
+      assert.deepEqual(yield* recipes.list, []);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
 it.effect.each(
   (["new", "existing"] as const).flatMap((target) =>
     (["user", "agent"] as const).map((createdBy) => ({ target, createdBy })),
@@ -417,7 +801,7 @@ it.effect.each(
   "attributes $createdBy-configured automations in $target threads without changing their prompt",
   ({ target, createdBy }) => {
     const harness = makeHarness();
-    const layerScheduledTasks = ScheduledTasks.layer.pipe(
+    const layerScheduledTasks = ScheduledTasksTest.layer.pipe(
       Layer.provide(
         Layer.mergeAll(
           harness.layer,
@@ -525,7 +909,7 @@ it.effect("leaves delegated tasks and workflow agent steps out of the top-level 
 
 it.effect("runs a thread-bound automation on the provider the thread uses now", () => {
   const harness = makeHarness({ adapters: [adapter, claudeAdapter] });
-  const layerScheduledTasks = ScheduledTasks.layer.pipe(
+  const layerScheduledTasks = ScheduledTasksTest.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         harness.layer,
@@ -1063,7 +1447,7 @@ function scratchHarness({ scratch = true }: { readonly scratch?: boolean } = {})
             },
           } as never),
   });
-  const layerScheduledTasks = ScheduledTasks.layer.pipe(
+  const layerScheduledTasks = ScheduledTasksTest.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
         harness.layer,

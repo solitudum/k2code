@@ -268,6 +268,9 @@ function useSettingsIndexSections(): SettingsListSection[] {
       rows: [
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
+        ...(selectedTargets.some((target) => target.serverConfig.environment.capabilities.recipes)
+          ? [page("SettingsRecipes", "text.bubble", gt`Recipes`)]
+          : []),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
       ],
     },

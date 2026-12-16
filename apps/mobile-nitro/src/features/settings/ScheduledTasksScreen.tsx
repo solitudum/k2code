@@ -219,13 +219,34 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
             paddingBottom: 12,
           }}
         >
-          <Pressable onPress={() => edit(task)} layout={{ flex: 1, gap: 4 }}>
+          <Pressable
+            onPress={() => {
+              if (task.recipe)
+                void showAlert(
+                  m(msg("Recipes")),
+                  task.recipeMissing
+                    ? m(msg("Recipe deleted. Choose another recipe."))
+                    : task.prompt,
+                );
+              else edit(task);
+            }}
+            layout={{ flex: 1, gap: 4 }}
+          >
             <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="label">
               {task.title}
             </Text>
             <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
               {taskSummary(task, data?.timeZone, props.now, m, locale)}
             </Text>
+            {task.recipeMissing ? (
+              <Text fontSize={14} color={theme.danger} numberOfLines={2}>
+                {m(msg("Recipe deleted. Choose another recipe."))}
+              </Text>
+            ) : task.recipe ? (
+              <Text fontSize={14} color={theme.secondary} numberOfLines={1}>
+                {m(msg("Recipes"))} · {task.prompt}
+              </Text>
+            ) : null}
             {task.blockedByPolicy ? (
               <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
                 {task.blockedByPolicy}
@@ -240,7 +261,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
           <EllipsisMenu
             accessibilityTitle={m(msg`Actions for ${{ title: task.title }}`)}
             items={[
-              { id: "edit", title: m(msg("Edit")) },
+              ...(task.recipe ? [] : [{ id: "edit", title: m(msg("Edit")) }]),
               {
                 id: "toggle",
                 title: task.enabled ? m(msg("Pause")) : m(msg("Resume")),
@@ -248,7 +269,13 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
               },
               ...(task.schedule.type === "webhook"
                 ? []
-                : [{ id: "run", title: m(msg("Run now")), disabled: !canOperate }]),
+                : [
+                    {
+                      id: "run",
+                      title: m(msg("Run now")),
+                      disabled: !canOperate || task.recipeMissing === true,
+                    },
+                  ]),
               { id: "delete", title: m(msg("Delete")), destructive: true, disabled: !canOperate },
             ]}
             onSelect={(id) => {

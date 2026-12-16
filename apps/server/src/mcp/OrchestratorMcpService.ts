@@ -1,4 +1,5 @@
 import {
+  advertisedModel,
   CommandId,
   ProviderDriverKind,
   type RunId,
@@ -60,6 +61,7 @@ import {
   ProviderRequestKind,
   type RuntimeMode,
   type ScheduledTask,
+  type ScheduledTaskError,
   type ScheduledTaskUpsertInput,
   scheduledTaskThreadMode,
   type ServerProvider,
@@ -322,9 +324,22 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const isTaskModeDenied = Schema.is(ScheduledTaskService.ScheduledTaskModeDenied);
+const taskMutationFailure = (operation: string) => (error: ScheduledTaskError) =>
+  isTaskModeDenied(error.cause)
+    ? failure(
+        error.cause.mode === "runtime"
+          ? "runtime_mode_escalation_denied"
+          : "interaction_mode_escalation_denied",
+        error.cause.message,
+      )
+    : failure("orchestration_error", `Could not ${operation}: ${error.message}`);
+
 function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): OrchestratorMcpScheduledTask {
   return {
     scheduledTaskId: task.id,
+    runtimeMode: task.runtimeMode,
+    interactionMode: task.interactionMode,
     title: task.title,
     prompt: task.prompt,
     enabled: task.enabled,
@@ -435,12 +450,6 @@ function capabilityModelOption(descriptor: ProviderOptionDescriptor): Orchestrat
 }
 
 const ACP_DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
-
-const advertisedModel = (provider: ServerProvider, model: string) =>
-  provider.models.find((candidate) => candidate.slug === model) ??
-  provider.models.find((candidate) =>
-    candidate.aliases?.some((alias) => alias.toLowerCase() === model.toLowerCase()),
-  );
 
 /** Antigravity 1.3 IDs append the thinking level (`gemini-3.8-flash-high`); the agent still accepts them. */
 function antigravitySuffixedModel(provider: ServerProvider, model: string) {
@@ -2686,12 +2695,8 @@ const make = Effect.gen(function* () {
         if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
       }
       const { task } = yield* scheduledTasks
-        .upsert(upsertInput)
-        .pipe(
-          Effect.mapError((error) =>
-            failure("orchestration_error", `Could not schedule task: ${error.message}`),
-          ),
-        );
+        .upsert(upsertInput, limits)
+        .pipe(Effect.mapError(taskMutationFailure("schedule task")));
       return yield* summarizeScheduledTask(scope, { parent, limits }, task);
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
@@ -2726,6 +2731,27 @@ const make = Effect.gen(function* () {
         const { parent, limits } = yield* loadCaller(scope, ["runs"]);
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
+        if (
+          existing.recipe &&
+          (input.prompt !== undefined || input.bindToCurrentThread || input.freshSession)
+        )
+          return yield* failure(
+            "invalid_request",
+            "Recipe tasks supply their own prompt and start a new thread.",
+          );
+        if (
+          input.enabled !== undefined &&
+          input.title === undefined &&
+          input.prompt === undefined &&
+          input.schedule === undefined &&
+          input.bindToCurrentThread === undefined &&
+          input.freshSession === undefined
+        ) {
+          const { task } = yield* scheduledTasks
+            .setEnabled({ id: existing.id, enabled: input.enabled }, limits)
+            .pipe(Effect.mapError(taskMutationFailure("update scheduled task")));
+          return scheduledTaskSummary(task, false);
+        }
         if (
           input.bindToCurrentThread === true &&
           (parent === undefined || parent.thread.projectId !== existing.projectId)
@@ -2764,7 +2790,9 @@ const make = Effect.gen(function* () {
           id: existing.id,
           requireExisting: true,
           title: firstLineTitle(input.title) ?? existing.title,
-          prompt: input.prompt ?? existing.prompt,
+          ...(existing.recipe
+            ? { recipe: existing.recipe }
+            : { prompt: input.prompt ?? existing.prompt }),
           enabled: input.enabled ?? existing.enabled,
           schedule: input.schedule ?? existing.schedule,
           projectId: existing.projectId,
@@ -2789,12 +2817,8 @@ const make = Effect.gen(function* () {
           creationSource: existing.creationSource,
         };
         const { task } = yield* scheduledTasks
-          .upsert(upsertInput)
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
-            ),
-          );
+          .upsert(upsertInput, limits)
+          .pipe(Effect.mapError(taskMutationFailure("update scheduled task")));
         return scheduledTaskSummary(task, false);
       },
     ),
@@ -2804,12 +2828,8 @@ const make = Effect.gen(function* () {
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         yield* scheduledTasks
-          .delete({ id: existing.id })
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not delete scheduled task: ${error.message}`),
-            ),
-          );
+          .delete({ id: existing.id }, limits)
+          .pipe(Effect.mapError(taskMutationFailure("delete scheduled task")));
         return { scheduledTaskId: existing.id, deleted: true };
       },
     ),
