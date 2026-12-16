@@ -14423,5 +14423,12 @@
   "573db881c291ea10": "Curseur",
   "272c31b916ebbf98": "Côte à côte",
   "920bfba69b7b015f": ["Restaurer la version ", ["number"]],
-  "aa31d7b96c666fd6": ["Version ", ["revision"]]
+  "aa31d7b96c666fd6": ["Version ", ["revision"]],
+  "a069b8e067b76254": "En attente de votre réponse",
+  "0cbd8c3fbfbca972": "Approuver",
+  "43258e7f35c83899": "Aucune demande en attente.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " est hors ligne. Impossible d’afficher les demandes de cet environnement."
+  ]
 }

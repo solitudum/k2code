@@ -14358,5 +14358,12 @@
   "573db881c291ea10": "Controle deslizante",
   "272c31b916ebbf98": "Lado a lado",
   "920bfba69b7b015f": ["Restaurar revisão ", ["number"]],
-  "aa31d7b96c666fd6": ["Revisão ", ["revision"]]
+  "aa31d7b96c666fd6": ["Revisão ", ["revision"]],
+  "a069b8e067b76254": "Aguardando sua resposta",
+  "0cbd8c3fbfbca972": "Aprovar",
+  "43258e7f35c83899": "Não há solicitações pendentes.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " está offline. Não é possível mostrar as solicitações desse ambiente."
+  ]
 }

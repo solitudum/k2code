@@ -15469,5 +15469,13 @@
   "573db881c291ea10": "Suwak",
   "272c31b916ebbf98": "Obok siebie",
   "920bfba69b7b015f": ["Przywróć wersję ", ["number"]],
-  "aa31d7b96c666fd6": ["Wersja ", ["revision"]]
+  "aa31d7b96c666fd6": ["Wersja ", ["revision"]],
+  "a069b8e067b76254": "Czeka na Ciebie",
+  "0cbd8c3fbfbca972": "Zatwierdź",
+  "43258e7f35c83899": "Nic na Ciebie nie czeka.",
+  "1fc15c762d39e1aa": [
+    "Środowisko ",
+    ["environment"],
+    " jest offline. Nie można wyświetlić próśb z tego środowiska."
+  ]
 }

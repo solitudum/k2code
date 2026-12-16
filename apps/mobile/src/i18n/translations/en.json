@@ -14151,5 +14151,9 @@
   "573db881c291ea10": "Slider",
   "272c31b916ebbf98": "Side by side",
   "920bfba69b7b015f": ["Restore revision ", ["number"]],
-  "aa31d7b96c666fd6": ["Revision ", ["revision"]]
+  "aa31d7b96c666fd6": ["Revision ", ["revision"]],
+  "a069b8e067b76254": "Waiting for you",
+  "0cbd8c3fbfbca972": "Approve",
+  "43258e7f35c83899": "Nothing is waiting for you.",
+  "1fc15c762d39e1aa": [["environment"], " is offline. Requests there can't be shown."]
 }
