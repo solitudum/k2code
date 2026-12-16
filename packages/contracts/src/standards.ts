@@ -50,15 +50,41 @@ const StandardsProposalReview = Schema.Struct({
 });
 export type StandardsProposalReview = typeof StandardsProposalReview.Type;
 
-export const StandardsSnapshot = Schema.Struct({
+const ProjectRules = Schema.Struct({
   revision: Id,
-  defaultProfileId: Schema.NullOr(Id),
-  profiles: Schema.Array(StandardsProfile),
   binding: StandardsBinding,
   rules: Schema.Array(StandardsRule),
+});
+
+export const StandardsSnapshot = Schema.Struct({
+  ...ProjectRules.fields,
+  defaultProfileId: Schema.NullOr(Id),
+  profiles: Schema.Array(StandardsProfile),
   proposals: Schema.Array(StandardsProposalReview),
 });
 export type StandardsSnapshot = typeof StandardsSnapshot.Type;
+
+export const StandardsUpdate = Schema.Union([
+  StandardsSnapshot,
+  Schema.TaggedStruct("changed", {
+    proposals: StandardsSnapshot.fields.proposals,
+    removed: Schema.Array(Id),
+    project: Schema.optionalKey(ProjectRules),
+  }),
+]);
+export type StandardsUpdate = typeof StandardsUpdate.Type;
+
+export function applyStandardsUpdate(
+  snapshot: StandardsSnapshot | undefined,
+  update: StandardsUpdate,
+) {
+  if (!("_tag" in update)) return update;
+  if (!snapshot) return undefined;
+  const proposals = new Map(snapshot.proposals.map((proposal) => [proposal.id, proposal]));
+  for (const id of update.removed) proposals.delete(id);
+  for (const proposal of update.proposals) proposals.set(proposal.id, proposal);
+  return { ...snapshot, ...update.project, proposals: [...proposals.values()] };
+}
 
 export function currentProposalRule(
   snapshot: StandardsSnapshot,

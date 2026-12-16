@@ -3210,7 +3210,9 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
         [WS_METHODS.standardsSubscribe]: (input) =>
-          standards.subscribe(input.projectId, input.summariesOnly),
+          input.changes && input.projectId !== null
+            ? standards.subscribeChanges(input.projectId)
+            : standards.subscribe(input.projectId, input.summariesOnly),
         [WS_METHODS.standardsSubscribePending]: (input) =>
           standards.subscribePending(input.threadId, input.projectId),
         [WS_METHODS.standardsSave]: (input) => standardsWrites.save(input, currentSessionId),

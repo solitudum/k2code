@@ -1,6 +1,6 @@
 import {
   StandardsScope,
-  StandardsSnapshot,
+  StandardsUpdate,
   StandardsSaveInput,
   StandardsError,
 } from "./standards.ts";
@@ -1896,8 +1896,9 @@ const WsStandardsSubscribeRpc = Rpc.make(WS_METHODS.standardsSubscribe, {
   payload: Schema.Struct({
     ...StandardsScope.fields,
     summariesOnly: Schema.optionalKey(Schema.Boolean),
+    changes: Schema.optionalKey(Schema.Boolean),
   }),
-  success: StandardsSnapshot,
+  success: StandardsUpdate,
   stream: true,
   error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
 });

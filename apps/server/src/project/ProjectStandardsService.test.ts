@@ -1,17 +1,21 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
+  applyStandardsUpdate,
   AuthSessionId,
   currentProposalRule,
   ProjectId,
   ThreadId,
   type StandardsSaveInput,
+  type StandardsSnapshot,
+  StandardsUpdate,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Stream from "effect/Stream";
 
@@ -165,6 +169,56 @@ it.effect(
       expect((yield* read(projectId)).proposals).toHaveLength(0);
       expect((yield* service.get(projectId)).revision).toBe(revision);
     }).pipe(Effect.provide(layer)),
+);
+
+it.effect("patches proposal reviews across approvals, removed rules and rejections", () =>
+  Effect.gen(function* () {
+    const { service, change, read, profile, profileId } = yield* setup;
+    yield* change(projectId, { type: "select", profile });
+    const { revision, rules } = yield* service.get(projectId);
+    const ruleId = rules[0]!.id;
+    const propose = (value: string) =>
+      service.propose({
+        projectId,
+        threadId,
+        revision,
+        ruleId,
+        value,
+        enabled: true,
+        rationale: "Update",
+      });
+    const first = yield* propose("First");
+    const pull = yield* Stream.toPull(service.subscribeChanges(projectId));
+    const wire = Schema.fromJsonString(StandardsUpdate);
+    let current: StandardsSnapshot | undefined;
+    const receive = Effect.gen(function* () {
+      const [frame] = yield* pull;
+      const update = yield* Schema.decodeEffect(wire)(yield* Schema.encodeEffect(wire)(frame));
+      current = applyStandardsUpdate(current, update);
+      expect(current).toEqual(yield* read(projectId));
+      return update;
+    });
+    expect((yield* receive).proposals).toHaveLength(1);
+    const second = yield* propose("Second");
+    expect(yield* receive).toMatchObject({
+      _tag: "changed",
+      proposals: [{ id: second, ruleId }],
+      removed: [],
+    });
+    yield* change(projectId, {
+      type: "approve",
+      proposalId: first,
+      value: "Approved",
+      enabled: true,
+      reconcile: false,
+    });
+    expect(yield* receive).toMatchObject({ _tag: "changed", proposals: [], removed: [first] });
+    expect(currentProposalRule(current!, current!.proposals[0]!)?.value).toBe("Approved");
+    yield* change(null, { type: "removeRule", profileId, ruleId });
+    expect((yield* receive).proposals[0]?.before?.value).toBe("Run tests");
+    yield* change(projectId, { type: "reject", proposalId: second });
+    expect(yield* receive).toEqual({ _tag: "changed", proposals: [], removed: [second] });
+  }).pipe(Effect.provide(layer)),
 );
 
 it.effect("ignores deleted project bindings without losing history or allowing new writes", () =>
