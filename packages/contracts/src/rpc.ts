@@ -1,4 +1,22 @@
 import {
+  Recipe,
+  RecipeDraft,
+  RecipeCaptureInput,
+  RecipeSummary,
+  RecipeGetInput,
+  RecipeSaveInput,
+  RecipeDeleteInput,
+  RecipeRunInput,
+  RecipeRunResult,
+  RecipeError,
+} from "./recipe.ts";
+import {
+  StandardsScope,
+  StandardsUpdate,
+  StandardsSaveInput,
+  StandardsError,
+} from "./standards.ts";
+import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
   OrchestrationV2SearchThreadResult,
@@ -512,6 +530,9 @@ import {
   DesignAddCommentInput,
   DesignBoard,
   DesignBoardsAtInput,
+  DesignBoardRevision,
+  DesignListRevisionsInput,
+  DesignRestoreRevisionInput,
   DesignBoardSnapshot,
   DesignComment,
   DesignEditStyleInput,
@@ -569,6 +590,9 @@ export const WS_METHODS = {
   projectsWriteFile: "projects.writeFile",
   projectsMutate: "projects.mutate",
   projectsEnsureScratch: "projects.ensureScratch",
+  standardsSubscribe: "standards.subscribe",
+  standardsSubscribePending: "standards.subscribePending",
+  standardsSave: "standards.save",
   projectsCreateNew: "projects.createNew",
   projectsCreateFromThread: "projects.createFromThread",
   threadsMoveWorkspace: "threads.moveWorkspace",
@@ -746,6 +770,8 @@ export const WS_METHODS = {
   crossReviewTrackRecord: "crossReview.trackRecord",
 
   designBoardsAt: "design.boardsAt",
+  designListRevisions: "design.listRevisions",
+  designRestoreRevision: "design.restoreRevision",
   designSubscribeThread: "design.subscribeThread",
   designEditText: "design.editText",
   designEditStyle: "design.editStyle",
@@ -759,6 +785,12 @@ export const WS_METHODS = {
   designMoveBoard: "design.moveBoard",
   designRemoveBoard: "design.removeBoard",
 
+  recipesSubscribe: "recipes.subscribe",
+  recipesGet: "recipes.get",
+  recipesCapture: "recipes.capture",
+  recipesSave: "recipes.save",
+  recipesDelete: "recipes.delete",
+  recipesRun: "recipes.run",
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
   scheduledTasksUpsert: "scheduledTasks.upsert",
   scheduledTasksSetEnabled: "scheduledTasks.setEnabled",
@@ -1884,6 +1916,28 @@ const WsProjectsEnsureScratchRpc = Rpc.make(WS_METHODS.projectsEnsureScratch, {
   error: Schema.Union([OrchestrationDispatchCommandError, EnvironmentAuthorizationError]),
 });
 
+const WsStandardsSubscribeRpc = Rpc.make(WS_METHODS.standardsSubscribe, {
+  payload: Schema.Struct({
+    ...StandardsScope.fields,
+    summariesOnly: Schema.optionalKey(Schema.Boolean),
+    changes: Schema.optionalKey(Schema.Boolean),
+  }),
+  success: StandardsUpdate,
+  stream: true,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsStandardsSubscribePendingRpc = Rpc.make(WS_METHODS.standardsSubscribePending, {
+  payload: Schema.Struct({ threadId: ThreadId, projectId: ProjectId }),
+  success: Schema.Boolean,
+  stream: true,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+const WsStandardsSaveRpc = Rpc.make(WS_METHODS.standardsSave, {
+  payload: StandardsSaveInput,
+  success: Schema.Void,
+  error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
+});
+
 const WsProjectsCreateNewRpc = Rpc.make(WS_METHODS.projectsCreateNew, {
   payload: ProjectCreateNewInput,
   success: ProjectCreateNewResult,
@@ -2735,6 +2789,18 @@ const WsDesignBoardsAtRpc = Rpc.make(WS_METHODS.designBoardsAt, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignListRevisionsRpc = Rpc.make(WS_METHODS.designListRevisions, {
+  payload: DesignListRevisionsInput,
+  success: Schema.Array(DesignBoardRevision),
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsDesignRestoreRevisionRpc = Rpc.make(WS_METHODS.designRestoreRevision, {
+  payload: DesignRestoreRevisionInput,
+  success: DesignBoard,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsDesignSubscribeThreadRpc = Rpc.make(WS_METHODS.designSubscribeThread, {
   payload: DesignThreadInput,
   success: DesignThreadEvent,
@@ -2806,6 +2872,43 @@ const WsDesignRemoveBoardRpc = Rpc.make(WS_METHODS.designRemoveBoard, {
   payload: DesignRemoveBoardInput,
   success: Schema.Void,
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesSubscribeRpc = Rpc.make(WS_METHODS.recipesSubscribe, {
+  payload: Schema.Struct({}),
+  success: Schema.Array(RecipeSummary),
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsRecipesGetRpc = Rpc.make(WS_METHODS.recipesGet, {
+  payload: RecipeGetInput,
+  success: Recipe,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesCaptureRpc = Rpc.make(WS_METHODS.recipesCapture, {
+  payload: RecipeCaptureInput,
+  success: RecipeDraft,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesSaveRpc = Rpc.make(WS_METHODS.recipesSave, {
+  payload: RecipeSaveInput,
+  success: Recipe,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesDeleteRpc = Rpc.make(WS_METHODS.recipesDelete, {
+  payload: RecipeDeleteInput,
+  success: Schema.Void,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
+});
+
+const WsRecipesRunRpc = Rpc.make(WS_METHODS.recipesRun, {
+  payload: RecipeRunInput,
+  success: RecipeRunResult,
+  error: Schema.Union([RecipeError, EnvironmentAuthorizationError]),
 });
 
 const WsScheduledTasksSubscribeRpc = Rpc.make(WS_METHODS.scheduledTasksSubscribe, {
@@ -3009,6 +3112,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsCrossReviewSubscribeFalseAlarmsRpc,
   WsCrossReviewTrackRecordRpc,
   WsDesignBoardsAtRpc,
+  WsDesignListRevisionsRpc,
+  WsDesignRestoreRevisionRpc,
   WsDesignSubscribeThreadRpc,
   WsDesignEditTextRpc,
   WsDesignEditStyleRpc,
@@ -3021,6 +3126,12 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignRemoveCommentRpc,
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
+  WsRecipesSubscribeRpc,
+  WsRecipesGetRpc,
+  WsRecipesCaptureRpc,
+  WsRecipesSaveRpc,
+  WsRecipesDeleteRpc,
+  WsRecipesRunRpc,
   WsScheduledTasksSubscribeRpc,
   WsScheduledTasksUpsertRpc,
   WsScheduledTasksSetEnabledRpc,
@@ -3088,6 +3199,9 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsEnsureScratchRpc,
+  WsStandardsSubscribeRpc,
+  WsStandardsSubscribePendingRpc,
+  WsStandardsSaveRpc,
   WsProjectsCreateNewRpc,
   WsProjectsCreateFromThreadRpc,
   WsThreadsMoveWorkspaceRpc,

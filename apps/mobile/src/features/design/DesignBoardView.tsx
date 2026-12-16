@@ -4,10 +4,12 @@ import {
   type DesignComment,
   type EnvironmentId,
 } from "@t3tools/contracts";
+import { T } from "gt-react-native";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
 
+import { AppText as Text } from "../../components/ui/AppText";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useAssetUrlState } from "../../state/assets";
@@ -28,10 +30,12 @@ export function DesignBoardView({
   ref,
   environmentId,
   board,
+  snapshotId,
   interaction,
 }: {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
+  readonly snapshotId?: number;
   readonly ref?: Ref<DesignBoardHandle>;
   readonly interaction?: {
     readonly comments: ReadonlyArray<DesignComment>;
@@ -43,6 +47,7 @@ export function DesignBoardView({
     _tag: "design-board",
     threadId: board.threadId,
     boardId: board.id,
+    ...(snapshotId === undefined ? {} : { snapshotId }),
   });
   // Signed URLs are re-minted periodically; the frame takes a new one only for a new revision.
   const [frame, setFrame] = useState<{ readonly revision: number; readonly src: string } | null>(
@@ -125,7 +130,13 @@ export function DesignBoardView({
       )}
       {loaded ? null : (
         <View pointerEvents="none" className="absolute inset-0 items-center justify-center">
-          <AppActivityIndicator />
+          {asset._tag === "Failure" && !page ? (
+            <Text className="text-sm text-foreground-muted">
+              <T>Preview unavailable</T>
+            </Text>
+          ) : (
+            <AppActivityIndicator />
+          )}
         </View>
       )}
     </View>

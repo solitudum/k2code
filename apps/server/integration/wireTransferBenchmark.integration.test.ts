@@ -1,3 +1,4 @@
+import * as Recipes from "../src/recipes/RecipeService.ts";
 // @effect-diagnostics nodeBuiltinImport:off - Measures real local HTTP, SSE, and WebSocket sockets.
 import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -209,6 +210,9 @@ import * as VcsProvisioningService from "../src/vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "../src/vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowRuntime from "../src/workflows/WorkflowRuntime.ts";
 import * as Workflows from "../src/workflows/Workflows.ts";
+import * as Standards from "../src/project/ProjectStandardsService.ts";
+// oxlint-disable-next-line t3code/no-layout-command-approval-writes -- This test mounts the client RPC layer.
+import * as StandardsWrites from "../src/project/ProjectStandardsApprovalWrites.ts";
 // oxlint-disable-next-line t3code/no-layout-command-approval-writes -- Test harness mounts Ws.layer which requires LayoutCommandApprovalWrites.
 import * as LayoutCommandApprovalWrites from "../src/workspace/LayoutCommandApprovalWrites.ts";
 import { ThreadWorktreeRestore } from "../src/workspace/restoreMissingWorktree.ts";
@@ -1378,6 +1382,7 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(ReviewService.ReviewService)({
           getDiffPreview: () => Effect.succeed(reviewDiffFixture),
         }),
+        Layer.mock(Recipes.RecipeService)({}),
         Layer.mock(ScheduledTasks.ScheduledTaskService)({}),
         Layer.mock(CrossReview.CrossReviewService)({}),
         Layer.mock(Design.DesignService)({}),
@@ -1411,6 +1416,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
         Layer.mock(TaskFolders.TaskFolders)({}),
         Layer.mock(ThreadWorktreeRestore)({}),
+        Layer.mock(Standards.ProjectStandardsService)({}),
+        Layer.mock(StandardsWrites.ProjectStandardsApprovalWrites)({}),
         Layer.mock(LayoutCommandApprovalWrites.LayoutCommandApprovalWrites)({}),
         Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
         Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),

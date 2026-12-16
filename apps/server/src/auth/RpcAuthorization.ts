@@ -38,7 +38,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
-import { isProviderSignOutPrompt } from "../orchestration-v2/CommandPolicy.ts";
+import { isProviderSignOutPrompt } from "@t3tools/shared/providerCommands";
 
 type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
 
@@ -143,6 +143,9 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,
+  [WS_METHODS.recipesGet]: AuthOrchestrationOperateScope,
+  [WS_METHODS.recipesCapture]: AuthOrchestrationOperateScope,
+  [WS_METHODS.recipesSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.scheduledTasksSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.workflowsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.crossReviewSubscribeFalseAlarms]: AuthOrchestrationReadScope,

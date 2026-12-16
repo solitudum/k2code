@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { revalidateOnMount } from "@t3tools/client-runtime/state/runtime";
 import type {
   DesignBoard,
+  DesignBoardId,
   DesignBoardsAtInput,
   EnvironmentId,
   ScopedThreadRef,
@@ -15,6 +16,7 @@ import { serverEnvironment } from "./server";
 type DesignCapability =
   | "design"
   | "designHistory"
+  | "designRevisions"
   | "designComments"
   | "designStyleSetEditing"
   | "designCodeSync";
@@ -31,6 +33,22 @@ const servesAtom = (capability: DesignCapability) =>
 /** Whether `environmentId` keeps design canvases; older servers have none. */
 export const canDesignAtom = servesAtom("design");
 export const canViewDesignHistoryAtom = servesAtom("designHistory");
+const servesRevisions = servesAtom("designRevisions");
+export const canCompareDesignAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(
+    (get) =>
+      get(servesRevisions(environmentId)) &&
+      get(serverEnvironment.listDesignRevisions.permissionAtom(environmentId)),
+  ),
+);
+
+export const designComparisonAtom = Atom.family((threadKey: string) =>
+  Atom.make<{ boardId?: DesignBoardId } | null>(null).pipe(
+    Atom.withLabel(`design:comparison:${threadKey}`),
+    Atom.setIdleTTL(30_000),
+  ),
+);
+
 export const canPinDesignCommentsAtom = servesAtom("designComments");
 export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
 export const canDesignCodeSyncAtom = servesAtom("designCodeSync");

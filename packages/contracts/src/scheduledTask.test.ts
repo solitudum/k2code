@@ -1,8 +1,31 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
+import {
+  OrchestratorMcpListScheduledTasksResult,
+  OrchestratorMcpScheduleTaskResult,
+} from "./orchestratorMcp.ts";
 import { ScheduledTaskUpsertSchedule } from "./scheduledTask.ts";
+
 const decodeUpsertSchedule = Schema.decodeUnknownSync(ScheduledTaskUpsertSchedule);
+const decodeTaskResult = Schema.decodeUnknownSync(OrchestratorMcpScheduleTaskResult);
+const decodeTaskList = Schema.decodeUnknownSync(OrchestratorMcpListScheduledTasksResult);
+
+it("decodes scheduled tasks from linked peers that omit the modes", () => {
+  const task = {
+    scheduledTaskId: "task",
+    title: "Review",
+    enabled: true,
+    projectId: "project",
+    boundThreadId: null,
+    freshSession: false,
+    schedule: { type: "interval", everyMs: 60_000 },
+    nextRunAt: null,
+    lastRunStatus: "never",
+  };
+  expect(decodeTaskResult(task)).toEqual(task);
+  expect(decodeTaskList({ tasks: [task] })).toEqual({ tasks: [task] });
+});
 
 describe("ScheduledTaskSchedule", () => {
   it("accepts a one-time run only with an offset", () => {

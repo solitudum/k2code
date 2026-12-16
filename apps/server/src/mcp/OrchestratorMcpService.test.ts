@@ -2764,17 +2764,14 @@ describe("OrchestratorMcpService provider resolution", () => {
             interactionMode: "default",
             branch: null,
             worktreePath: cwd,
-          });
-          yield* orchestrator.dispatch({
-            type: "message.dispatch",
-            createdBy: "user",
-            creationSource: "web",
-            commandId: CommandId.make("parent:start"),
-            threadId: parentThreadId,
-            messageId: MessageId.make("parent:message"),
-            text: "Create a thread.",
-            attachments: [],
-            dispatchMode: { type: "start_immediately" },
+            initialMessage: {
+              messageId: MessageId.make("parent:message"),
+              scheduledTaskId: ScheduledTaskId.make("maintenance"),
+              maintenanceAction: "report",
+              maintenanceNotify: "findings",
+              text: "Create a thread.",
+              attachments: [],
+            },
           });
           const request = {
             threads: [{ target: { driverKind: driver, model } }],
@@ -2788,6 +2785,10 @@ describe("OrchestratorMcpService provider resolution", () => {
           assert.equal(first.threads.length, 1);
           assert.equal(child.providerInstanceId, selection.instanceId);
           assert.equal(child.model, selection.model);
+          assert.equal(
+            (yield* orchestrator.getThreadShell(child.threadId))?.maintenanceAction,
+            "report",
+          );
           assert.deepEqual(yield* service.createThreads(scope, request), first);
 
           // The creation receipt exists, but this prompt has not been accepted yet.
@@ -2800,6 +2801,17 @@ describe("OrchestratorMcpService provider resolution", () => {
           const before = yield* orchestrator.getThreadProjection(child.threadId);
           assert.deepEqual(before.runs[0]?.modelSelection, selection);
           assert.equal(before.messages.length, 1);
+          assert.equal(before.thread.maintenanceAction, "report");
+          const delegated = yield* service.delegateTask(scope, {
+            task: "Review the report.",
+            target: { driverKind: driver, model },
+            mode: "async",
+            clientRequestId: "maintenance-delegate",
+          });
+          assert.equal(
+            (yield* orchestrator.getThreadShell(delegated.childThreadId!))?.maintenanceAction,
+            "report",
+          );
           const empty = yield* service.createThreads(scope, {
             ...request,
             clientRequestId: "empty",
@@ -2886,6 +2898,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               created.threads[0]!.threadId,
             );
             assert.equal(projection.thread.title, titleCase.expected);
+            assert.equal(projection.thread.maintenanceAction, "report");
           }
 
           yield* settings.updateSettings({

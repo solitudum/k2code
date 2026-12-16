@@ -13,6 +13,7 @@ import {
   BotIcon,
   PlugIcon,
   createLucideIcon,
+  BookOpenIcon,
   CalendarClockIcon,
   FileDiffIcon,
   FolderTreeIcon,
@@ -110,6 +111,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/threads": MessagesSquareIcon,
   "/settings/browser": GlobeIcon,
   "/settings/devices": SmartphoneIcon,
+  "/settings/recipes": BookOpenIcon,
   "/settings/scheduled-tasks": CalendarClockIcon,
   "/settings/source-control": GitBranchIcon,
   "/settings/worktrees": FolderTreeIcon,
@@ -433,6 +435,11 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
                       <div role="group" aria-labelledby={`settings-nav-group-${index}`}>
                         <SidebarMenu>
                           {group.paths.map((to) => {
+                            if (
+                              to === "/settings/recipes" &&
+                              !searchableItems.some((item) => item.to === to)
+                            )
+                              return null;
                             const Icon = SETTINGS_SECTION_ICONS[to];
                             const isActive = activePath === to || activePath.startsWith(`${to}/`);
                             return (

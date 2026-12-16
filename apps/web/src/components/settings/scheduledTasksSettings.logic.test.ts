@@ -13,6 +13,8 @@ import type {
 } from "../../sidebarProjectGrouping";
 import { resolveSettingsScope, type SettingsScopeSearch } from "./settingsScope";
 import {
+  changeDraftEnvironment,
+  supportsDraftSource,
   matchesScheduledTaskScope,
   scheduleFromDraft,
   taskToDraft,
@@ -116,6 +118,27 @@ const legacyTask: ScheduledTask = {
   lastRunError: null,
   runCount: 0,
 };
+
+it("drops the maintenance recipe when changing hosts and checks both destination capabilities", () => {
+  const draft = taskToDraft({
+    ...legacyTask,
+    recipe: { id: "review", values: {} },
+    maintenance: {
+      defaultBranch: true,
+      action: "report",
+      notify: "findings",
+      maxMinutes: 30,
+      skipUnchanged: true,
+    },
+  });
+  expect(supportsDraftSource(draft, { recipes: true })).toBe(false);
+  expect(supportsDraftSource(draft, { maintenance: true })).toBe(false);
+  expect(supportsDraftSource(draft, { recipes: true, maintenance: true })).toBe(true);
+  const next = changeDraftEnvironment(draft, "remote-project");
+  expect(next.reference).toBeNull();
+  expect(next.maintenance).toBeUndefined();
+  expect(supportsDraftSource(next, {})).toBe(true);
+});
 
 describe("fixed-time scheduled tasks", () => {
   it("keeps a fixed run time and rejects a cleared one", () => {

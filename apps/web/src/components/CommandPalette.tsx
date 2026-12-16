@@ -1,4 +1,5 @@
 import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
+import { BookOpenIcon, Clock3Icon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -95,7 +96,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
-import { setTimeTravelThread } from "../diffPanelStore";
+import { setTimeTravelThread, useDiffPanelSessionStore } from "../diffPanelStore";
 import { openThreadFind } from "./chat/threadFindStore";
 import { preloadThreadPullRequestsPanel } from "./chat/rightPanelSurfacePreload";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -111,7 +112,7 @@ import {
   type ReactNode,
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
@@ -135,7 +136,7 @@ import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
-import { canDesignAtom } from "../state/design";
+import { canCompareDesignAtom, canDesignAtom, designComparisonAtom } from "../state/design";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
@@ -922,6 +923,13 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadKey = activeThread
     ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
     : null;
+  const canCompareDesign = useAtomValue(
+    canCompareDesignAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
+  );
+  const comparingTimeTravel = useDiffPanelSessionStore(
+    (state) => state.timeTravelThreadKey === activeThreadKey,
+  );
+  const setComparison = useAtomSet(designComparisonAtom(activeThreadKey ?? ""));
   const previewPanelThreadRef = activeThread
     ? scopeThreadRef(activeThread.environmentId, activeThread.id)
     : activeDraftThread
@@ -1825,6 +1833,19 @@ function OpenCommandPaletteDialog(props: {
         useRightPanelStore.getState().open(threadRef, "design");
       },
     });
+    if (canCompareDesign && !comparingTimeTravel) {
+      actionItems.push({
+        kind: "action",
+        value: "action:compare-design-revisions",
+        searchTerms: ["design", "board", "history", "compare", "restore"],
+        title: gt`Compare design revisions`,
+        icon: <HistoryIcon className={ITEM_ICON_CLASS} />,
+        run: async () => {
+          setComparison({});
+          useRightPanelStore.getState().open(threadRef, "design");
+        },
+      });
+    }
   }
 
   if (activeThread !== null && canShareActiveThreadWithGuest) {
@@ -1965,6 +1986,56 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  const maintenanceEnvironment =
+    environments.find(
+      (e) =>
+        e.environmentId === accountEnvironmentId &&
+        e.serverConfig?.environment.capabilities.maintenance,
+    ) ?? environments.find((e) => e.serverConfig?.environment.capabilities.maintenance);
+  if (maintenanceEnvironment)
+    actionItems.push({
+      kind: "action",
+      value: "action:maintenance",
+      searchTerms: ["nightly"],
+      title: gt`Set up maintenance…`,
+      icon: <Clock3Icon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/settings/maintenance",
+          search: {
+            machine: maintenanceEnvironment.environmentId,
+            project: undefined,
+            checkout: undefined,
+          },
+        });
+      },
+    });
+
+  const recipeEnvironment =
+    environments.find(
+      (e) =>
+        e.environmentId === accountEnvironmentId &&
+        e.serverConfig?.environment.capabilities.recipes,
+    ) ?? environments.find((e) => e.serverConfig?.environment.capabilities.recipes);
+  if (recipeEnvironment)
+    actionItems.push({
+      kind: "action",
+      value: "action:run-recipe",
+      searchTerms: [],
+      title: gt`Run recipe…`,
+      icon: <BookOpenIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({
+          to: "/settings/recipes",
+          search: {
+            machine: recipeEnvironment.environmentId,
+            project: undefined,
+            checkout: undefined,
+          },
+        });
+      },
+    });
 
   actionItems.push(changeThemeItem);
   actionItems.push(changeAppearanceItem);

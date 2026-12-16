@@ -31,6 +31,10 @@ const toolInstructions = (tools: T3CodeToolAvailability): string =>
     .filter(Boolean)
     .join("\n\n");
 
+export function codexStandardsContext(block: string | undefined) {
+  return block ? { t3_code_standards: { kind: "application" as const, value: block } } : undefined;
+}
+
 export interface CodexRuntimeInfo {
   readonly agentFeedback?: AgentFeedbackMode;
   readonly model: string;

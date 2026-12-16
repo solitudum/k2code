@@ -1,3 +1,4 @@
+import * as Recipes from "../../../recipes/RecipeService.ts";
 import { McpAttachmentInput } from "../attachment/input.ts";
 import {
   clampedPositiveInt,
@@ -11,11 +12,15 @@ import {
   OrchestrationV2RunStatus,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   RuntimeMode,
+  RecipeSummary,
+  RecipeReference,
   ProviderInteractionMode,
   Project,
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
+  StandardsProposal,
+  StandardsRule,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
@@ -36,6 +41,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -58,14 +64,17 @@ const shared = {
 };
 const ProjectListTool = Tool.make("t3_project_list", {
   ...shared,
-  description: "List projects. Pages can shift.",
+  description: "List projects. includeRecipes adds saved recipes.",
+  dependencies: [...shared.dependencies, Recipes.RecipeService],
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     cursor: Schema.optional(NonNegativeInt),
+    includeRecipes: Schema.optional(Schema.Boolean),
     limit: Schema.optional(clampedPositiveInt(100)),
   }),
   success: Schema.Struct({
     projects: Schema.Array(Project),
+    recipes: Schema.optionalKey(Schema.Array(RecipeSummary)),
     nextCursor: Schema.NullOr(NonNegativeInt),
   }),
 })
@@ -135,17 +144,17 @@ const ProjectCloneTool = Tool.make("t3_project_clone", {
 const ThreadLaunchTool = Tool.make("t3_thread_launch", {
   ...shared,
   description:
-    "Create a top-level thread in its workspace before starting. Task in `message`. Omit `projectId`, model and modes to inherit yours (outside a thread, pass `projectId` or `scratch`); modes cannot exceed yours. On error or lost reply, reuse `clientRequestId`. Follow it with `t3_thread_read` or `t3_thread_wait`. Mention it with its `link`.",
+    "Start a top-level thread with message or recipe (t3_project_list). Inherit project, model and modes unless set. For recipes supply values and any unfixed projectId. Outside threads specify projectId or scratch. Modes cannot exceed yours. Retry with same clientRequestId. Use t3_thread_read or t3_thread_wait. Cite link.",
   parameters: Schema.Struct({
     environmentId: OrchestratorMcpEnvironmentTarget,
     projectId: Schema.optional(ProjectId),
     scratch: Schema.optional(
       Schema.Boolean.annotate({
-        description:
-          "No project: a new Scratch folder. Not with `projectId` or `workspaceStrategy`.",
+        description: "New Scratch folder. Excludes projectId and workspaceStrategy.",
       }),
     ),
     title: TrimmedNonEmptyString,
+    recipe: Schema.optional(RecipeReference),
     generateTitle: Schema.optional(Schema.Boolean),
     modelSelection: Schema.optional(ModelSelection),
     runtimeMode: Schema.optional(RuntimeMode),
@@ -153,18 +162,18 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     workspaceStrategy: Schema.optional(
       OrchestrationV2ThreadLaunchWorkspaceStrategy.annotate({
         description:
-          "'worktree': new checkout from `baseRef`. Honor a requested base. Otherwise, independent work uses the default branch as `remote/branch` (e.g. `origin/main`) with `startFromOrigin: true`; with no remote, use the local default branch. Required unpublished commits and dependent or stacked work use their local base with `startFromOrigin: false`. 'existing_worktree': bind `worktreePath`, a project worktree. 'root': project checkout, the default, not your worktree. Uncommitted edits are not copied.",
+          "root (default): project checkout. existing_worktree: project worktreePath. worktree: new from baseRef. Honor requested base. Independent: default as remote/branch (e.g. origin/main) with startFromOrigin true, local default if no remote. Dependent, stacked or unpublished: local base, false. No uncommitted edits.",
       }),
     ),
     message: Schema.optional(
       Schema.String.check(Schema.isMaxLength(120000)).annotate({
-        description: "First prompt. Omit it and `attachments` for idle.",
+        description: "Omit message and attachments for idle.",
       }),
     ),
     attachments: Schema.optional(Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8))),
     outputSchema: Schema.optional(
       Schema.Record(Schema.String, Schema.Json).annotate({
-        description: "As in `t3_thread_send`. Needs `message`.",
+        description: "As in t3_thread_send. Needs a prompt.",
       }),
     ),
     clientRequestId: Schema.optional(OrchestratorMcpClientRequestId),
@@ -183,6 +192,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
   }),
   dependencies: [
     ...shared.dependencies,
+    Recipes.RecipeService,
     ThreadLaunchService.ThreadLaunchService,
     ManagedProjectFolders.ManagedProjectFolders,
     GitVcsDriver.GitVcsDriver,
@@ -217,7 +227,34 @@ const ThreadImportTool = Tool.make("t3_thread_import", {
   // A linked environment's handoff calls this; nothing else is offered it.
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.linkedCallersOnly);
 
+const StandardsTool = Tool.make("t3_standards", {
+  description:
+    "Get this project's rules. To propose one change for human approval, pass revision from get, value, rationale and optional existing ruleId. Nothing changes until approved.",
+  parameters: Schema.Struct({
+    action: Schema.Literals(["get", "propose"]),
+    revision: Schema.optional(StandardsProposal.fields.revision),
+    ruleId: Schema.optional(StandardsRule.fields.id),
+    value: Schema.optional(StandardsRule.fields.value),
+    enabled: Schema.optional(Schema.Boolean),
+    rationale: Schema.optional(StandardsProposal.fields.rationale),
+  }),
+  success: Schema.Union([
+    Schema.Struct({ revision: Schema.String, rules: Schema.Array(StandardsRule) }),
+    Schema.Struct({ pendingProposalId: Schema.String }),
+  ]),
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    ThreadManagementService.ThreadManagementService,
+    Standards.ProjectStandardsService,
+  ],
+})
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)
+  .annotate(Tool.Destructive, false);
+
 export const ProjectToolkit = Toolkit.make(
+  StandardsTool,
   ThreadLaunchTool,
   ThreadImportTool,
   ProjectListTool,

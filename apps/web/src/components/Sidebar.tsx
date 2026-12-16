@@ -160,6 +160,7 @@ import {
   useProjects,
   useServerConfigs,
   useQuietThreadShells,
+  readRecipesEnabled,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
@@ -3093,6 +3094,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildThreadActionMenuItems({
+              recipes: readRecipesEnabled(threadRef.environmentId),
               canOperate: readEnvironmentScope(
                 threadRef.environmentId,
                 AuthOrchestrationOperateScope,
@@ -3321,6 +3323,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             if (thread.branch) {
               copyBranchToClipboard(thread.branch, { branch: thread.branch });
             }
+            return;
+          case "save-recipe":
+            void router.navigate({
+              to: "/settings/recipes",
+              search: {
+                machine: threadRef.environmentId,
+                project: undefined,
+                checkout: undefined,
+                fromThread: threadRef.threadId,
+              },
+            });
             return;
           case "copy-thread":
             void copyThreadReference(

@@ -15,7 +15,7 @@ import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 
 import * as AttachmentClaims from "./AttachmentClaims.ts";
-import { isProviderSignOutPrompt } from "./CommandPolicy.ts";
+import { isProviderSignOutPrompt } from "@t3tools/shared/providerCommands";
 import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 

@@ -19,6 +19,9 @@ import { WS_METHODS } from "./rpc.ts";
 
 /** Incremental client enforcement; the server still authorizes every request. */
 export const CLIENT_GUARDED_RPC_SCOPES = {
+  [WS_METHODS.standardsSubscribe]: AuthOrchestrationReadScope,
+  [WS_METHODS.standardsSubscribePending]: AuthOrchestrationReadScope,
+  [WS_METHODS.standardsSave]: AuthSettingsWriteScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
   [WS_METHODS.providerMcpSignInStart]: AuthProvidersManageScope,
@@ -85,6 +88,9 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
 
   // Starts an agent session on this environment that can read its logs and database.
   [WS_METHODS.serverPrepareTriage]: AuthOrchestrationOperateScope,
+  [WS_METHODS.recipesSave]: AuthOrchestrationOperateScope,
+  [WS_METHODS.recipesDelete]: AuthOrchestrationOperateScope,
+  [WS_METHODS.recipesRun]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksUpsert]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksSetEnabled]: AuthOrchestrationOperateScope,
   [WS_METHODS.scheduledTasksDelete]: AuthOrchestrationOperateScope,
@@ -101,6 +107,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.crossReviewRule]: AuthOrchestrationOperateScope,
   [WS_METHODS.crossReviewRespond]: AuthOrchestrationOperateScope,
   [WS_METHODS.designBoardsAt]: AuthOrchestrationReadScope,
+  [WS_METHODS.designListRevisions]: AuthOrchestrationReadScope,
+  [WS_METHODS.designRestoreRevision]: AuthOrchestrationOperateScope,
   [WS_METHODS.designEditText]: AuthOrchestrationOperateScope,
   [WS_METHODS.designEditStyle]: AuthOrchestrationOperateScope,
   [WS_METHODS.designListStyleSets]: AuthOrchestrationReadScope,
@@ -143,6 +151,8 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
+  if (method === WS_METHODS.standardsSave)
+    return [AuthSettingsWriteScope, AuthOrchestrationOperateScope];
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

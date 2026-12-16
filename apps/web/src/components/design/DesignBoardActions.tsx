@@ -3,6 +3,7 @@ import type { DesignBoard, DesignSelectedElement, EnvironmentId } from "@t3tools
 import { msg, useGT } from "gt-react";
 import {
   CopyIcon,
+  HistoryIcon,
   DownloadIcon,
   ImageDownIcon,
   ImageIcon,
@@ -189,6 +190,7 @@ export function DesignBoardHoverActions(props: {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
   readonly canWrite: boolean;
+  readonly onCompare: (() => void) | undefined;
   readonly onFullscreen: () => void;
   readonly onDelete: () => void;
   readonly onCode: (target: DesignCodeTarget) => void;
@@ -198,6 +200,7 @@ export function DesignBoardHoverActions(props: {
     useDesignBoardExport(props.environmentId, props.board);
   const imageBusy = busy === "save-png" || busy === "copy-png";
   const fullscreenLabel = gt({ context: "verb, opens board in full screen" })`Full screen`;
+  const compareLabel = gt`Compare revisions`;
   const exportImageLabel = gt`Export image`;
   const downloadHtmlLabel = gt`Download HTML`;
   const deleteBoardLabel = gt`Delete board`;
@@ -218,6 +221,22 @@ export function DesignBoardHoverActions(props: {
       >
         <Maximize2Icon />
       </SharedTooltipTrigger>
+      {props.onCompare ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={compareLabel}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={props.onCompare}
+            />
+          }
+          label={compareLabel}
+        >
+          <HistoryIcon />
+        </SharedTooltipTrigger>
+      ) : null}
       <DesignCodeMenu compact onChoose={props.onCode} />
       <Menu>
         <SharedTooltipTrigger

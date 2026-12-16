@@ -579,7 +579,20 @@ export const ThreadGroup = Schema.Struct({
 });
 export type ThreadGroup = typeof ThreadGroup.Type;
 
+export const MaintenanceAction = Schema.Literals(["report", "fix", "draft"]);
+export type MaintenanceAction = typeof MaintenanceAction.Type;
+
+export function maintenanceForThread(
+  createdBy: OrchestrationV2Actor,
+  inherited: MaintenanceAction | undefined,
+  scheduled?: MaintenanceAction,
+) {
+  const maintenanceAction = scheduled ?? (createdBy === "user" ? undefined : inherited);
+  return maintenanceAction === undefined ? {} : { maintenanceAction };
+}
+
 export const OrchestrationV2AppThread = Schema.Struct({
+  maintenanceAction: Schema.optionalKey(MaintenanceAction),
   ...OrchestrationV2CreationFields,
   id: ThreadId,
   projectId: ProjectId,
@@ -917,6 +930,9 @@ export const OrchestrationV2RunOutput = Schema.Struct({
 export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
 export const OrchestrationV2Run = Schema.Struct({
+  maintenanceMessageId: Schema.optionalKey(MessageId),
+  maintenanceOutcome: Schema.optionalKey(Schema.Literals(["quiet", "completed", "failed"])),
+  maintenanceNotify: Schema.optionalKey(Schema.Literals(["always", "findings", "never"])),
   id: RunId,
   threadId: ThreadId,
   ordinal: PositiveInt,
@@ -2659,6 +2675,9 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunCompletedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  maintenanceAction: OrchestrationV2AppThread.fields.maintenanceAction,
+  latestMaintenanceOutcome: OrchestrationV2Run.fields.maintenanceOutcome,
+  latestRunQuiet: Schema.optional(Schema.Boolean),
   latestRunStopRequested: Schema.optional(Schema.Boolean),
   /** The latest run answers a background-work progress wake, like a Monitor line, not a terminal one. Absent from older servers. */
   latestRunBackgroundWake: Schema.optional(Schema.Boolean),
@@ -2757,6 +2776,9 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,
   latestRunCompletedAt: OrchestrationV2ThreadShell.fields.latestRunCompletedAt,
+  maintenanceAction: OrchestrationV2ThreadShell.fields.maintenanceAction,
+  latestMaintenanceOutcome: OrchestrationV2ThreadShell.fields.latestMaintenanceOutcome,
+  latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,
   latestRunStopRequested: OrchestrationV2ThreadShell.fields.latestRunStopRequested,
   latestRunBackgroundWake: OrchestrationV2ThreadShell.fields.latestRunBackgroundWake,
   activeRunId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.activeRunId),
@@ -3691,6 +3713,7 @@ export type OrchestrationV2DomainEventJson = typeof OrchestrationV2DomainEventJs
 const ManualMessageDispatch = Schema.Struct({
   type: Schema.Literal("message.dispatch"),
   handsFree: Schema.optionalKey(Schema.Never),
+  maintenanceNotify: OrchestrationV2Run.fields.maintenanceNotify,
   notification: Schema.optional(OrchestrationV2Notification),
   /** Sends this pending guest message; the server uses the guest's text, not `text`. */
   guestMessageId: Schema.optional(GuestMessageId),
@@ -3802,6 +3825,7 @@ export const OrchestrationV2Command = Schema.Union([
     team: Schema.optional(ThreadTeam),
     /** The group the new thread starts in. Ignored while Thread groups is off. */
     group: Schema.optional(ThreadGroup),
+    inheritedMaintenanceAction: Schema.optional(MaintenanceAction),
     /** Only the server sets this; a client's thread.create never carries one. */
     linkOrigin: Schema.optional(OrchestrationV2LinkOrigin),
     /** Only the server sets this, with `linkOrigin`, for a linked environment's delegated task. */
@@ -3835,6 +3859,9 @@ export const OrchestrationV2Command = Schema.Union([
         context: Schema.optional(OrchestrationMessageContext),
         titleSeed: Schema.optional(TrimmedNonEmptyString),
         scheduledTaskId: Schema.optional(ScheduledTaskId),
+        maintenanceNotify: OrchestrationV2Run.fields.maintenanceNotify,
+        maintenanceAction: OrchestrationV2AppThread.fields.maintenanceAction,
+        maintenanceFailure: Schema.optionalKey(Schema.String),
         senderThreadId: Schema.optional(ThreadId),
         outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
@@ -4301,6 +4328,12 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("run.maintenance.fail"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+  }),
   // The server issues this after checking the value against the run's declared schema.
   Schema.Struct({
     type: Schema.Literal("run.output.submit"),
