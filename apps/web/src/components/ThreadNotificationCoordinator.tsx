@@ -332,6 +332,7 @@ export function startThreadNotifications(
         settled,
         needsInput,
         maintenanceOutcome: rawThread.latestMaintenanceOutcome,
+        maintenance: rawThread.maintenanceAction !== undefined,
         completedAt: settled || rawThread.latestMaintenanceOutcome ? completedAt : null,
         backgroundWake: rawThread.latestRunBackgroundWake === true,
       };

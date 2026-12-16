@@ -11,6 +11,8 @@ export interface ThreadNotificationObservation {
   readonly attention: string | null;
   readonly needsInput?: boolean;
   readonly maintenanceOutcome?: OrchestrationV2ThreadShell["latestMaintenanceOutcome"];
+  /** Scheduled maintenance can wait for approval while no client is connected. */
+  readonly maintenance?: boolean;
   /** The pending request's id, when it has one; null whenever attention is. */
   readonly requestId: string | null;
   /** The thread is idle and its latest run completed. */
@@ -114,7 +116,11 @@ export function createThreadNotificationGate<Key>(
       // The first sighting, archived or snoozed threads, and stopped or silent runs never notify completion.
       if (!prior || silenced) skip(key, next.completedAt);
       const fresh = attend(key, prior, next);
-      if (options.archived || (!prior && (!options.arrivedLive || !needsInput))) return;
+      if (
+        options.archived ||
+        (!prior && (!needsInput || (!options.arrivedLive && !next.maintenance)))
+      )
+        return;
       if (fresh && (!options.quiet || needsInput)) {
         notify(key, "input");
         return;

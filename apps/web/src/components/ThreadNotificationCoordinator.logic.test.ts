@@ -111,7 +111,7 @@ describe("createThreadNotificationGate", () => {
     expect(notify.mock.calls).toEqual([["thread", "completion"]]);
   });
 
-  it("only announces an approval on first sight if the thread arrived live", () => {
+  it("only announces an approval on first sight if the thread arrived live or is maintenance", () => {
     const { gate, notify } = harness();
     const pending = { ...working, needsInput: true, attention: "approval:a", requestId: "a" };
     const live = { ...visible, quiet: true, arrivedLive: true };
@@ -119,7 +119,16 @@ describe("createThreadNotificationGate", () => {
     gate.observe("existing", pending, pending, live);
     gate.observe("new", undefined, pending, live);
     gate.observe("new", pending, pending, live);
-    expect(notify.mock.calls).toEqual([["new", "input"]]);
+    gate.observe(
+      "scheduled",
+      undefined,
+      { ...pending, maintenance: true },
+      { ...live, arrivedLive: false },
+    );
+    expect(notify.mock.calls).toEqual([
+      ["new", "input"],
+      ["scheduled", "input"],
+    ]);
   });
 
   it("notifies a completion immediately and only once", () => {
