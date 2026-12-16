@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import type {
   EventId,
   MessageId,
@@ -374,11 +375,12 @@ function resultOfRun(
           .filter((item) => item.runId === run.id && item.type === "error")
           .toSorted((left, right) => right.ordinal - left.ordinal)[0]
       : undefined;
+  const answer = message?.text ?? turnItem?.text;
+  const report = answer === undefined ? undefined : assistantTextForExport(answer);
   const reportBeforeFailure =
     failure !== undefined && turnItem !== null && turnItem.ordinal < failure.ordinal
-      ? (message?.text ?? turnItem.text)
+      ? report
       : undefined;
-  const report = message?.text ?? turnItem?.text;
   const text =
     (failure?.type === "error"
       ? reportBeforeFailure === undefined

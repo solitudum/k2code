@@ -1,4 +1,4 @@
-import { CommandId, type ThreadId } from "@t3tools/contracts";
+import { CommandId, type ProviderMcpSignInStartInput, type ThreadId } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -24,6 +24,7 @@ export class McpSignInNotices extends Context.Service<
       server: string,
       requested?: boolean,
     ) => Effect.Effect<void>;
+    readonly confirmNative: (input: ProviderMcpSignInStartInput) => Effect.Effect<void>;
   }
 >()("t3/mcp/McpSignInNotices") {}
 
@@ -95,7 +96,52 @@ const make = Effect.gen(function* () {
         ),
       ),
   );
-  return McpSignInNotices.of({ announce });
+  // Provider-owned grants aren't in the gateway store. Clear only the notices this session
+  // actually answered, leaving a concurrent replacement and other providers' prompts intact.
+  const confirmNative = Effect.fn("McpSignInNotices.confirmNative")(
+    function* ({ threadId, providerThreadId, server }: ProviderMcpSignInStartInput) {
+      const now = yield* DateTime.now;
+      const { turnItems } = yield* projections.getThreadRecords(threadId, ["turnItems"], {
+        turnItemTypes: ["system_notice"],
+      });
+      for (const item of turnItems) {
+        if (
+          item.type !== "system_notice" ||
+          item.mcpSignIn?.server !== server ||
+          item.providerThreadId !== providerThreadId ||
+          DateTime.isGreaterThan(item.updatedAt, now)
+        )
+          continue;
+        const { mcpSignIn: _resolved, ...notice } = item;
+        const message = `Signed in to ${server}.`;
+        yield* eventSink.writeIfTurnItemUnchanged({
+          expected: item,
+          events: [
+            {
+              id: yield* ids.allocate.event({
+                threadId,
+                commandId: CommandId.make(`signed-in:${item.id}`),
+              }),
+              type: "turn-item.updated",
+              threadId,
+              occurredAt: now,
+              payload: {
+                ...notice,
+                level: "info",
+                title: message,
+                message,
+                updatedAt: now,
+                status: "completed",
+                completedAt: now,
+              },
+            },
+          ],
+        });
+      }
+    },
+    (effect) => effect.pipe(Effect.ignore({ log: true })),
+  );
+  return McpSignInNotices.of({ announce, confirmNative });
 });
 
 export const layer = Layer.effect(McpSignInNotices, make);

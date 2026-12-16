@@ -402,6 +402,15 @@ export type ModelPreferences = {
   readonly providerModelPreferences: typeof ProviderModelPreferences.Type;
 };
 
+export const HANDS_FREE_DELAYS = [800, 1200, 1800, 2400] as const;
+export const HandsFreeSettings = Schema.Struct({
+  silenceMs: Schema.Literals(HANDS_FREE_DELAYS),
+});
+export type HandsFreeSettings = typeof HandsFreeSettings.Type;
+export const DEFAULT_HANDS_FREE_SETTINGS: HandsFreeSettings = {
+  silenceMs: 1200,
+};
+
 export const VoiceShortcutMode = Schema.Literals(["auto", "hold", "toggle"]);
 export type VoiceShortcutMode = typeof VoiceShortcutMode.Type;
 
@@ -620,6 +629,9 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
   voiceShortcutMode: VoiceShortcutMode.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
+  handsFree: HandsFreeSettings.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_HANDS_FREE_SETTINGS)),
+  ),
   readAloud: ReadAloudPreference,
   speechLanguage: SpeechLanguage.pipe(Schema.withDecodingDefault(Effect.succeed("auto"))),
   speechTranslateToEnglish: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -2596,6 +2608,7 @@ export const ClientSettingsPatch = Schema.Struct({
   voiceMicrophone: Schema.optionalKey(Schema.String),
   voiceMicrophones: Schema.optionalKey(Schema.Array(VoiceMicrophoneEntry)),
   voiceShortcutMode: Schema.optionalKey(VoiceShortcutMode),
+  handsFree: Schema.optionalKey(HandsFreeSettings),
   readAloud: Schema.optionalKey(ReadAloudSettings),
   speechLanguage: Schema.optionalKey(SpeechLanguage),
   speechTranslateToEnglish: Schema.optionalKey(Schema.Boolean),

@@ -26,7 +26,7 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { NavigationBar } from "../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { Markdown } from "../markdown/Markdown.tsx";
+import { AssistantMarkdown } from "./MessageMarkdown.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
 /** One feed entry, reading rows only: what needs the thread's environment is left out. */
@@ -50,7 +50,7 @@ function LinkedThreadEntry(props: { readonly entry: ThreadFeedEntry }) {
       </View>
     );
   }
-  if (entry.type === "sent-message") return <Markdown text={entry.text} />;
+  if (entry.type === "sent-message") return <AssistantMarkdown text={entry.text} />;
   if (entry.type !== "message" || entry.message.text.trim() === "") return null;
   return entry.message.role === "user" ? (
     <View
@@ -69,7 +69,7 @@ function LinkedThreadEntry(props: { readonly entry: ThreadFeedEntry }) {
       </Text>
     </View>
   ) : (
-    <Markdown text={entry.message.text} />
+    <AssistantMarkdown text={entry.message.text} />
   );
 }
 

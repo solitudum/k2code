@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import type {
   ModelSelection,
   OrchestrationV2TurnItemStatus,
@@ -160,7 +161,9 @@ export function subagentDetailPreview(input: {
   const terminal = isTerminalSubagentStatus(input.status);
   const preferred = terminal ? input.result : input.progress;
   const fallback = terminal ? input.progress : input.result;
-  const detail = preferred?.trimStart() || fallback?.trimStart() || "";
+  const detail = assistantTextForExport(
+    preferred?.trimStart() ? preferred : (fallback ?? ""),
+  ).trimStart();
   if (detail.length <= 280) return detail.trimEnd().replace(/\s+/gu, " ") || null;
   const whitespace = /\s+/uy;
   const characters: string[] = [];
@@ -225,7 +228,7 @@ function markdownText(markdown: string): string {
 
 export function subagentCardDetail(detail: string | null | undefined): string | null {
   if (!detail || CHILD_TASK_ENDED.test(detail)) return null;
-  return markdownText(detail).replace(/\s+/g, " ").trim() || null;
+  return markdownText(assistantTextForExport(detail)).replace(/\s+/g, " ").trim() || null;
 }
 
 /** The one-line preview of a subagent's progress or result, as plain text. */

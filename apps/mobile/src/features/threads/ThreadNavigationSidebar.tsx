@@ -65,6 +65,7 @@ import { requestThreadMessageJump } from "./threadMessageJump";
 import { useThreadListSearchMatches } from "./useThreadListSearchMatches";
 import { useHomeListOptions } from "../home/home-list-options";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
+import { WaitingRequestsRow } from "../home/WaitingRequestsRow";
 import {
   buildHomeListFilterMenuItems,
   homeListFilterEnvironments,
@@ -761,6 +762,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     !catalogState.isLoadingConnections &&
     !catalogState.hasReadyEnvironment &&
     !catalogState.hasConnectingEnvironment;
+  const inbox =
+    catalogState.hasConnections && !searching && !selectionMode ? (
+      <WaitingRequestsRow visible={props.visible} />
+    ) : null;
   const listEmpty = (
     <View>
       <Text
@@ -839,6 +844,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListHeaderComponent={inbox}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>
@@ -870,7 +876,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
         }}
       >
         {listItems.length === 0 ? (
-          <View className="flex-1 items-center justify-center">{listEmpty}</View>
+          <>
+            {inbox}
+            <View className="flex-1 items-center justify-center">{listEmpty}</View>
+          </>
         ) : (
           <SwipeableScrollGateProvider enabled={swipeEnabled}>
             <GestureDetector gesture={sidebarScrollGesture}>
@@ -902,6 +911,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 scrollEventThrottle={16}
                 showsVerticalScrollIndicator={false}
                 style={styles.threadList}
+                ListHeaderComponent={inbox}
                 ListEmptyComponent={listEmpty}
               />
             </GestureDetector>

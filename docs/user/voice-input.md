@@ -1,6 +1,6 @@
 # Voice input
 
-Dictate into the composer, citation comments, diff/file annotations, PR comments, and desktop browser annotations. Transcripts land in your draft for review—nothing is sent to an agent until you submit.
+Dictate into the composer, citation comments, diff/file annotations, PR comments, and desktop browser annotations. Ordinary dictation adds text to your draft for review. Only hands-free mode sends spoken messages automatically.
 
 ## Choose where audio goes
 
@@ -22,6 +22,32 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 - Press the microphone button or `mod+shift+d` to start/stop (`Esc` discards; max recording length: **5 minutes**).
 - Configure tap vs. hold behavior in **Settings → Voice → Dictation shortcut** (**Auto**, **Hold**, or **Toggle**), or remap the chord in [Keybindings](./keybindings.md).
 - Pressing **Send** (or Save/Comment/Submit) while recording finishes transcription and submits automatically.
+
+## Work hands-free
+
+Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone. On web and desktop, focus the composer you want to use, then press `mod+alt+v` or choose **Start hands-free mode** in the command palette.
+
+If the headphones ask you to update K2 Code, update the server for this thread. Each environment needs its own update.
+
+Hands-free mode is unavailable if an [HTTP MCP server](./tools.md) is enabled in K2 Code for this thread or any of its child threads, even if you’re signed in. Turn off the server for the affected threads or the project, or send messages on screen.
+
+Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
+
+If your provider asks you to sign in to an MCP server during a hands-free turn, K2 Code reads the reply and pauses. Sign in on screen, then select **Resume**. You can resume even if the notice stays in the thread.
+
+Select **Pause** to discard a recording or cut playback short. While listening, you can also say “Pause” or “Pause hands-free mode”. Select **Resume** to continue. To end the session, select **Stop**, repeat the shortcut in the same composer, or say “Stop” or “Stop hands-free mode”. Stopping leaves submitted work running.
+
+Hands-free mode skips dictionary replacements. If a transcript starts with `/`, K2 Code discards it, reminds you to send commands on screen, and keeps listening.
+
+K2 Code checks the thread before accepting a spoken message. Hands-free mode pauses if K2 Code can’t confirm that the thread is idle and nothing needs your attention. This can happen when work is running or queued, a request is pending in this thread or a child thread, or a child thread is on another server. Spoken messages won’t steer a running task or wait in the queue.
+
+Check the screen for the reason. Handle approvals, questions, and sign-ins there. If the queue is on hold, resume or clear it on screen. Then select **Resume**. For a remote child thread, send messages on screen instead. Moving the thread to another environment ends hands-free mode.
+
+If a send goes unconfirmed, K2 Code checks with the server. If the screen still says delivery is uncertain, select **Resume** to check again. This checks the original message without resending it. If the connection drops, hands-free mode can stop before K2 Code confirms delivery. After reconnecting, check the thread before repeating your message.
+
+If a recording reaches five minutes, K2 Code discards it and stops hands-free mode. Start again with a shorter message. If the turn ends without a readable reply or someone restarts it, hands-free mode pauses.
+
+Keep the thread visible and the app in the foreground. Hiding the composer or switching away stops the session. Talking over a reply and the Nitro mobile client are not supported yet.
 
 ## Improve recognition and cleanup
 

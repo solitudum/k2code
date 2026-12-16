@@ -7,6 +7,7 @@ import { assert, it } from "@effect/vitest";
 import type { ResolvedMcpServer } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
@@ -371,9 +372,14 @@ it.effect("keeps a grant through a token-endpoint outage, and forgets one the is
     assert.isUndefined(yield* oauth.accessToken(server, "first"));
     assert.isTrue(yield* oauth.holdsToken(server));
 
+    const notice = { ...server, issuedAfter: 1 };
+    assert.strictEqual(yield* oauth.withGrantSnapshot([notice], Effect.succeed), 0);
+
     // Back up, and answering without `expires_in`: the new token carries no old expiry.
+    yield* TestClock.setTime(2);
     mock.refresh = { status: 200, body: { access_token: "third" } };
     assert.strictEqual(yield* oauth.accessToken(server, "first"), "third");
+    assert.strictEqual(yield* oauth.withGrantSnapshot([notice], Effect.succeed), Infinity);
     assert.strictEqual(yield* oauth.accessToken(server), "third");
 
     // A refused client is a settings problem: the grant stays for when it's fixed.
@@ -397,7 +403,15 @@ it.effect("keeps one grant per server address, even when two share a name", () =
       transport: { type: "http", url, headers: [] },
     });
     const oauth = yield* signedIn(named(first.url));
+    assert.strictEqual(
+      yield* oauth.withGrantSnapshot([named(first.url), named(second.url)], Effect.succeed),
+      0,
+    );
     yield* signedIn(named(second.url));
+    assert.isAbove(
+      yield* oauth.withGrantSnapshot([named(first.url), named(second.url)], Effect.succeed),
+      0,
+    );
     assert.isTrue(yield* oauth.holdsToken(named(first.url)));
     assert.isTrue(yield* oauth.holdsToken(named(second.url)));
   }).pipe(Effect.scoped, Effect.provide(layer)),

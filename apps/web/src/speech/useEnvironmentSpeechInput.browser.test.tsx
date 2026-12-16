@@ -1,13 +1,15 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 import * as Effect from "effect/Effect";
+import { Atom } from "effect/reactivity";
 import * as Option from "effect/Option";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import {
   DEFAULT_CLIENT_SETTINGS,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
+  ThreadId,
   type EnvironmentSpeechModel,
   type ProjectId,
   type SpeechCustomWords,
@@ -16,6 +18,9 @@ import {
 } from "@t3tools/contracts";
 
 import { act, render, stubGlobal } from "../../test/render";
+import { HandsFreeStart, useHandsFree } from "../components/chat/HandsFree";
+import { ReadAloudBar } from "../components/chat/ReadAloudBar";
+import { readAloudController } from "./readAloud";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
 import { VoiceInputSetup } from "../components/chat/VoiceInputSetup";
 import type { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
@@ -65,7 +70,22 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../components/sidebar/mainAppLocation", () => ({
   useCloseAppModal: () => () => Promise.resolve(),
 }));
+vi.mock("../state/threads", () => ({
+  threadEnvironment: {},
+  environmentThreadDetails: { stateAtom: vi.fn() },
+  environmentThreadShells: {
+    environmentThreadIndexAtom: () => Atom.make(new Map<ThreadId, never>()),
+  },
+}));
+vi.mock("../state/shell", () => ({ environmentShell: { statusAtom: () => Atom.make("live") } }));
 vi.mock("../state/session", () => ({
+  environmentSession: {
+    sessionStateAtom: vi.fn(),
+    initialConfigValueAtom: (id: string) =>
+      Atom.make({
+        environment: { capabilities: id === THREAD_ENV ? { handsFreeDispatch: true } : {} },
+      }),
+  },
   useEnvironmentScope: (id: string) => mocks.canDictate.has(id),
   usePreparedConnection: (environmentId: string | null) => {
     if (!environmentId || !mocks.connected.has(environmentId)) return Option.none();
@@ -120,6 +140,11 @@ vi.mock("./runEnvironmentSpeech", () => ({ runEnvironmentSpeech: Effect.runPromi
 vi.mock("../components/ui/toast", () => ({ toastManager: { add: vi.fn() } }));
 vi.mock("@t3tools/client-runtime/voice-input", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@t3tools/client-runtime/voice-input")>()),
+  handsFreePermissionAtom: () => Atom.make(true),
+  handsFreeThread: () => ({
+    read: () => ({ pending: false, target: null, status: null, answer: null }),
+    subscribe: () => () => {},
+  }),
   getEnvironmentSpeechStatus: (prepared: PreparedConnection) =>
     Effect.sync(() => {
       mocks.statusRequests.push(prepared.environmentId);
@@ -310,6 +335,108 @@ function Probe(props: {
     />
   ) : null;
 }
+
+function HandsFreeProbe({ id, environment = THREAD_ENV }: { id: string; environment?: string }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const environmentId = EnvironmentId.make(environment);
+  const speechInput = useEnvironmentSpeechInput({
+    environmentId,
+    projectId: "voice-project" as ProjectId,
+    ownerKey: id,
+    readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
+    commitDraft: mocks.committed,
+  });
+  const { phase, disabledReason, toggle } = useHandsFree({
+    ref: { environmentId, threadId: ThreadId.make(id) },
+    formRef,
+    enabled: true,
+    speechInput,
+  });
+  return (
+    <form ref={formRef}>
+      <input aria-label={id} />
+      <HandsFreeStart onClick={toggle} disabledReason={disabledReason} />
+      <output>{phase}</output>
+    </form>
+  );
+}
+
+it("disables hands-free only in the thread whose server lacks the dispatch guard", async () => {
+  setup({ destination: "env-a" });
+  await using screen = await render(
+    <>
+      <HandsFreeProbe id="current" />
+      <HandsFreeProbe id="older" environment="env-b" />
+    </>,
+  );
+  await expect.element(screen.getByRole("button", { name: "Start hands-free mode" })).toBeEnabled();
+  await expect
+    .element(
+      screen.getByRole("button", { name: "Update the K2 Code server to use hands-free mode." }),
+    )
+    .toBeDisabled();
+  expect(mocks.microphoneRequests).toEqual([]);
+});
+
+it("only records into the focused composer and discards capture when its panel becomes inert", async () => {
+  setup({ destination: "env-a" });
+  mocks.settings = {
+    readAloud: { ...DEFAULT_CLIENT_SETTINGS.readAloud, provider: "system" },
+    speechCustomWords: [{ term: "Stop", aliases: ["Next"] }],
+  };
+  mocks.projectWords["voice-project"] = [{ term: "go on", aliases: ["Pause"] }];
+  await using screen = await render(
+    <>
+      <section>
+        <HandsFreeProbe id="side" />
+      </section>
+      <HandsFreeProbe id="main" />
+    </>,
+  );
+  const side = screen.getByRole("textbox", { name: "side" }).element();
+  const panel = side.closest("section")!;
+  side.focus();
+  const shortcut = () =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "v",
+        code: "KeyV",
+        altKey: true,
+        ctrlKey: !/Mac/i.test(navigator.platform),
+        metaKey: /Mac/i.test(navigator.platform),
+        cancelable: true,
+      }),
+    );
+  await act(() => {
+    shortcut();
+  });
+  await expect.element(screen.getByText("listening")).toBeInTheDocument();
+  expect(panel.textContent).toBe("listening");
+  expect(mocks.recordingOptions[0]?.speechCustomWords).toEqual([]);
+  expect(mocks.microphoneRequests).toEqual(["env-a"]);
+  panel.inert = true;
+  await expect.element(screen.getByText("listening")).not.toBeInTheDocument();
+  await act(() => {
+    shortcut();
+  });
+  expect(mocks.microphoneRequests).toEqual(["env-a"]);
+  expect(mocks.transcribeCalls).toEqual([]);
+});
+
+it("keeps other composers off the hands-free playback meter", async () => {
+  setup();
+  using playback = vi.spyOn(readAloudController, "getSnapshot").mockReturnValue({
+    status: "playing",
+    id: "hands-free:answer",
+  });
+  using levels = vi.spyOn(readAloudController, "subscribeLevel");
+  await using screen = await render(<ReadAloudBar />);
+  expect(screen.container.childElementCount).toBe(0);
+  expect(levels).not.toHaveBeenCalled();
+  playback.mockReturnValue({ status: "playing", id: "answer" });
+  await screen.rerender(<ReadAloudBar />);
+  expect(levels).toHaveBeenCalledOnce();
+});
 
 function expectNoAudioSent() {
   expect(mocks.platforms).toEqual([]);

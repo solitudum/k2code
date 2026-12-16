@@ -1,4 +1,16 @@
 export {
+  HandsFreeController,
+  handsFreeCopy,
+  handsFreeStartReason,
+  type HandsFreeCapture,
+} from "./handsFree.ts";
+export {
+  createHandsFreeMcpAtom,
+  handsFreePermissionAtom,
+  handsFreeSupportedAtom,
+  handsFreeThread,
+} from "./handsFreeThread.ts";
+export {
   VoiceInputController,
   VOICE_RECORDING_LIMIT_SECONDS,
   MICROPHONE_PERMISSION_ERROR,

@@ -102,6 +102,7 @@ export type VoiceInputControllerDependencies = {
   readonly deleteRecording: (uri: string) => void;
   /** Keep a recording whose transcription failed so the next start retries it without recording again. */
   readonly retryFailedRecording?: boolean;
+  readonly discardAtLimit?: () => boolean;
   /**
    * Optional cleanup of the transcript before insertion. Returning null skips it for this
    * recording; a failure falls back to the raw transcript.
@@ -117,6 +118,7 @@ export type VoiceInputControllerDependencies = {
   readonly commitDraft: (
     text: string,
     selection: { readonly start: number; readonly end: number },
+    locale?: string,
   ) => void;
   readonly onStateChange: (state: VoiceInputState) => void;
   /** Resolves error copy in the UI language; English when omitted. */
@@ -224,6 +226,10 @@ type VoiceInputSession = {
 
 let activeSession: VoiceInputSession | null = null;
 let activeTranscriptionOperation: Promise<unknown> | null = null;
+
+export function pendingVoiceInputRelease() {
+  return activeSession?.abandoned ? activeSession.released : undefined;
+}
 
 function acquireSession(): VoiceInputSession | null {
   if (activeSession) return null;
@@ -355,11 +361,11 @@ export class VoiceInputController {
 
     try {
       for (
-        let previousSession = activeSession;
-        previousSession?.abandoned;
-        previousSession = activeSession
+        let releasing = pendingVoiceInputRelease();
+        releasing;
+        releasing = pendingVoiceInputRelease()
       ) {
-        await previousSession.released;
+        await releasing;
         if (!this.isCurrent(operationToken)) return;
       }
       sessionToken = acquireSession();
@@ -546,8 +552,20 @@ export class VoiceInputController {
       if (!status.url) {
         return this.interruptRecording();
       }
-      return this.finishRecording(true, status.url);
+      return this.handleDurationLimit(status.url);
     }
+  }
+
+  handleDurationLimit(completedUri: string | null = null) {
+    if (this.state.phase !== "recording") return;
+    if (this.dependencies.discardAtLimit?.()) {
+      return this.interruptRecording(
+        this.text(msg("Recording reached the five-minute limit. Your message was not sent.")),
+        completedUri,
+        "interrupted",
+      );
+    }
+    return this.finishRecording(completedUri !== null, completedUri);
   }
 
   ownerChanged(): void {
@@ -692,7 +710,7 @@ export class VoiceInputController {
         return;
       }
 
-      this.dependencies.commitDraft(result.text, result.selection);
+      this.dependencies.commitDraft(result.text, result.selection, transcription.locale);
       this.setState(IDLE_STATE);
     } catch {
       if (this.isCurrent(operationToken)) {

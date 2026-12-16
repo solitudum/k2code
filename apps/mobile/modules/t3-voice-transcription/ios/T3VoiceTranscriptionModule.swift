@@ -1,10 +1,36 @@
 import AudioToolbox
+import AVFAudio
 import ExpoModulesCore
 import Foundation
 
 public class T3VoiceTranscriptionModule: Module {
+  @objc private func routeChanged(_ notification: Notification) {
+    guard let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          reason == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+    sendEvent("onAudioRouteLost")
+  }
+
+  @objc private func interrupted(_ notification: Notification) {
+    guard let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          type == AVAudioSession.InterruptionType.began.rawValue else { return }
+    sendEvent("onAudioRouteLost")
+  }
+
   public func definition() -> ModuleDefinition {
     Name("T3VoiceTranscription")
+    Events("onAudioRouteLost")
+
+    OnStartObserving {
+      let center = NotificationCenter.default
+      center.addObserver(self, selector: #selector(self.routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
+      center.addObserver(self, selector: #selector(self.interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+    }
+
+    OnStopObserving {
+      let center = NotificationCenter.default
+      center.removeObserver(self, name: AVAudioSession.routeChangeNotification, object: nil)
+      center.removeObserver(self, name: AVAudioSession.interruptionNotification, object: nil)
+    }
 
     Function("isAppleSpeechAvailable") {
       if #available(iOS 26, *) { return AppleSpeechEngine.isAvailable }

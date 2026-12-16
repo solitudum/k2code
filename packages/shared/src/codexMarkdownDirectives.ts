@@ -1,3 +1,8 @@
+import {
+  assistantTextForExport,
+  splitAssistantDirectives,
+  type AssistantSegment,
+} from "./assistantDirectives.ts";
 import { directiveFromMarkdown } from "mdast-util-directive";
 import { directive } from "micromark-extension-directive";
 import {
@@ -352,23 +357,40 @@ export function renderCodexInlineDirectivesAsMarkdown(markdown: string): string 
   );
 }
 
-export function renderCodexDirectivesForCopy(markdown: string): string {
+export function renderCodexDirectivesForCopy(markdown: string, browserLabel?: string): string {
   if (
     !markdown.includes(`:${CODEX_FILE_CITATION_NAME}`) &&
     !markdown.includes(`:${CODEX_FOLLOW_UP_NAME}`) &&
     !markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`)
   ) {
-    return markdown;
+    return assistantTextForExport(markdown, browserLabel);
   }
 
-  return renderDirectiveMatches(markdown, (match) => {
+  const rendered = renderDirectiveMatches(markdown, (match) => {
     if (match.markdown !== undefined) return match.markdown;
     if (match.template === undefined) return undefined;
     return `${match.template.displayName} (${codexArtifactTemplatePresentationLabel(match.template.artifactKind)})`;
   });
+  return assistantTextForExport(rendered, browserLabel);
 }
 
-export function splitCodexArtifactTemplateMarkdown(
+export function splitAssistantMarkdown(
+  markdown: string,
+): ReadonlyArray<AssistantSegment | CodexArtifactTemplateMarkdownSegment> {
+  const segments = splitAssistantDirectives(markdown, { templateCards: true });
+  if (!segments) return splitCodexArtifactTemplateMarkdown(markdown);
+  if (!markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`)) return segments;
+  return segments.flatMap<AssistantSegment | CodexArtifactTemplateMarkdownSegment>((segment) =>
+    segment.kind === "status"
+      ? [segment]
+      : splitCodexArtifactTemplateMarkdown(segment.markdown).map((part) => ({
+          ...part,
+          sourceOffset: segment.sourceOffset + part.sourceOffset,
+        })),
+  );
+}
+
+function splitCodexArtifactTemplateMarkdown(
   markdown: string,
 ): ReadonlyArray<CodexArtifactTemplateMarkdownSegment> {
   if (!markdown.includes(`::${CODEX_ARTIFACT_TEMPLATE_NAME}`)) {

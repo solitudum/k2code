@@ -19,7 +19,9 @@ it("meters microphone-only capture like transcription without emitting PCM", asy
       return true;
     }
   }
-  let Processor!: new (options?: { processorOptions: { meterOnly: boolean } }) => Worklet;
+  let Processor!: new (options?: {
+    processorOptions: { meterOnly?: boolean; rawLevels?: boolean };
+  }) => Worklet;
   setGlobal("sampleRate", 48_000);
   setGlobal("AudioWorkletProcessor", Worklet);
   setGlobal("registerProcessor", (_name: string, processor: typeof Processor) => {
@@ -27,11 +29,14 @@ it("meters microphone-only capture like transcription without emitting PCM", asy
   });
   await import("./pcmWorklet");
   const transcription = new Processor();
+  const handsFree = new Processor({ processorOptions: { rawLevels: true } });
+  handsFree.port.onmessage?.({ data: "start" });
   const microphone = new Processor({ processorOptions: { meterOnly: true } });
   transcription.port.onmessage?.({ data: "start" });
   microphone.port.onmessage?.({ data: "start" });
   const feed = (samples: Float32Array) => {
     transcription.process([[samples]]);
+    handsFree.process([[samples]]);
     microphone.process([[samples]]);
   };
   const levels = (processor: Worklet) =>
@@ -46,6 +51,8 @@ it("meters microphone-only capture like transcription without emitting PCM", asy
   feed(new Float32Array(48_000).fill(0.25));
   feed(new Float32Array(2_400));
 
+  expect(levels(handsFree)[0]).toBeCloseTo(0.4);
+  expect(levels(handsFree).at(-1)).toBe(0);
   const measured = levels(microphone);
   expect(measured).toEqual(levels(transcription));
   expect(measured).toHaveLength(22);

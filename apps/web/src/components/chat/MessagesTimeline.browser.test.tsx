@@ -836,6 +836,23 @@ describe("MessagesTimeline messages", () => {
     expect((globalThis as { __t3Xss?: number }).__t3Xss).toBeUndefined();
   });
 
+  it("renders and copies a browser completion only in the assistant reply", async () => {
+    setup();
+    const directive = '::browser-complete{title="Restored **DNSSEC**"}';
+    await using screen = await renderTimeline([
+      message(directive),
+      message(`Done.\n${directive}`, { role: "assistant" }, "answer"),
+    ]);
+    const reply = screen.container.querySelector("[data-assistant-citation-source]")?.textContent;
+    expect(screen.text()).toContain("::browser-complete");
+    expect(reply).not.toContain("::browser-complete");
+    expect(reply).toContain("Browser task finished");
+    expect(reply).toContain("Restored **DNSSEC**");
+    using copy = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+    await click(screen.buttons("Copy message").at(-1)!);
+    expect(copy).toHaveBeenCalledWith("Done.\nBrowser task finished: Restored **DNSSEC**");
+  });
+
   it("renders sanitized raw HTML in assistant messages", async () => {
     await using screen = await renderTimeline([
       message(

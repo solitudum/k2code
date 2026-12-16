@@ -456,6 +456,10 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
+    reconcileHandsFree: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:commands:thread:reconcile-hands-free",
+      tag: ORCHESTRATION_V2_WS_METHODS.reconcileHandsFree,
+    }),
     startTurn: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:start-turn",
       execute: startThreadTurn,

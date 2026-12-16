@@ -6,6 +6,7 @@
     "./maintenance": "./src/maintenance.ts",
     "./credentials": "./src/credentials.ts",
     "./providerCommands": "./src/providerCommands.ts",
+    "./assistantDirectives": "./src/assistantDirectives.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",

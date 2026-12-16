@@ -146,6 +146,7 @@ import {
   useRetainedContextPayloads,
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
+import { HandsFreeBar, HandsFreeStart, useHandsFree } from "./HandsFree";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
@@ -2267,6 +2268,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         });
       }
     },
+  });
+  const handsFree = useHandsFree({
+    ref: routeThreadRef,
+    enabled:
+      !hiddenThread &&
+      routeKind === "server" &&
+      canOperateThread &&
+      environmentUnavailable === null,
+    formRef: composerFormRef,
+    speechInput,
   });
   const { blocksSubmission: voiceInputActive, submitAfterDictation } = speechInput;
   // Another question in the same card may still be recording or transcribing while on the last question.
@@ -4461,7 +4472,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       <ComposerBanner.Dock>
         <ComposerBanner.Column>
           <ComposerBannerStack items={shelfItems} />
-          <ReadAloudBar />
+          {handsFree.phase ? (
+            <HandsFreeBar phase={handsFree.phase} reason={handsFree.reason} />
+          ) : (
+            <ReadAloudBar />
+          )}
           {showComposerTopDrawer ? (
             <ComposerBanner.Attachment>
               <ComposerBanner.Root data-chat-composer-top-drawer="true" variant="info">
@@ -4896,7 +4911,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     keepFullHistory={props.keepFullHistory}
                     onToggleKeepFullHistory={props.onToggleKeepFullHistory}
                   >
-                    {speechInput.available ? (
+                    {handsFree.available &&
+                    !handsFree.phase &&
+                    speechInput.state.phase === "idle" ? (
+                      <HandsFreeStart
+                        onClick={handsFree.toggle}
+                        disabledReason={handsFree.disabledReason}
+                      />
+                    ) : null}
+                    {!handsFree.phase && speechInput.available ? (
                       <>
                         <ComposerSpeechRecordingPill
                           state={speechInput.state}

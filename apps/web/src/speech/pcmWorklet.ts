@@ -17,10 +17,14 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
   private levelEnergy = 0;
   private level = 0;
   private readonly meterOnly: boolean;
+  private readonly rawLevels: boolean;
 
-  constructor(options?: { readonly processorOptions?: { readonly meterOnly?: boolean } }) {
+  constructor(options?: {
+    readonly processorOptions?: { readonly meterOnly?: boolean; readonly rawLevels?: boolean };
+  }) {
     super();
     this.meterOnly = options?.processorOptions?.meterOnly === true;
+    this.rawLevels = options?.processorOptions?.rawLevels === true;
     this.port.onmessage = ({ data }) => {
       if (data === "start") this.recording = true;
       if (data === "stop") {
@@ -71,7 +75,7 @@ class PcmCaptureProcessor extends AudioWorkletProcessor {
         const timeConstant = target > this.level ? 0.075 : 0.2;
         const decay = Math.exp(-this.levelSamples / sampleRate / timeConstant);
         this.level = target + (this.level - target) * decay;
-        this.port.postMessage(this.level, []);
+        this.port.postMessage(this.rawLevels ? target : this.level, []);
         this.levelEnergy = 0;
         this.levelSamples = 0;
       }

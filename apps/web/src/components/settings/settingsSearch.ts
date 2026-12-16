@@ -711,6 +711,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("mic input audio device order priority preferred")],
   },
   {
+    id: "hands-free-delay",
+    title: msg("Silence before sending"),
+    to: "/settings/voice",
+    searchTerms: [msg("Hands-free mode")],
+  },
+  {
     id: "dictation-shortcut-mode",
     title: msg("Dictation shortcut"),
     to: "/settings/voice",

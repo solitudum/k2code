@@ -28,7 +28,8 @@ export function ReadAloudBar() {
   const away = useSyncExternalStore(subscribeReadAloudAway, readAloudAway);
   const settings = useClientSettings((value) => value.readAloud);
   const shown =
-    state.status === "loading" || state.status === "playing" || state.status === "paused";
+    !state.id?.startsWith("hands-free:") &&
+    (state.status === "loading" || state.status === "playing" || state.status === "paused");
   const [level, setLevel] = useState(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Follows the playing audio's loudness, which only the player reports.
   useEffect(() => (shown ? readAloudController.subscribeLevel(setLevel) : undefined), [shown]);

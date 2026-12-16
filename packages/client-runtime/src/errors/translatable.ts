@@ -1,5 +1,7 @@
 import { isMsg, mFallback, type M, type Msg } from "gt-i18n";
 import * as Schema from "effect/Schema";
+import { HandsFreeAttentionRequired } from "@t3tools/contracts";
+import { handsFreeRefusals } from "../voice-input/handsFreeRefusals.ts";
 
 /** What `msg()` returns: plain text, or an object that carries the text's values or context. */
 export type Marked = string | Msg;
@@ -38,7 +40,10 @@ export function translatableMessage(...text: MarkedText): {
   return { message: markedTextEnglish(text), i18nMessage: text };
 }
 
+const isHandsFreeRefusal = Schema.is(HandsFreeAttentionRequired);
+
 export function errorI18nMessage(error: unknown): MarkedText | undefined {
+  if (isHandsFreeRefusal(error)) return [handsFreeRefusals[error.reason]];
   if (typeof error !== "object" || error === null || !("i18nMessage" in error)) return undefined;
   const text = error.i18nMessage;
   return isMarkedText(text) ? text : undefined;

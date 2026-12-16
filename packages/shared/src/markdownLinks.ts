@@ -676,7 +676,7 @@ export function extractInlineCodeSpans(text: string): string[] {
   // An enclosing image is visited after the links in its label and replaces their ranges.
   const links: Array<[number, number]> = [];
   if (markdown.includes("](")) {
-    visitLinkTails(markdown, (_href, _from, end, start) => {
+    visitLinkTails(linkScanSource(markdown), (_href, _from, end, start) => {
       while ((links.at(-1)?.[0] ?? -1) >= start) links.pop();
       links.push([start, end]);
     });
@@ -978,10 +978,10 @@ function linkScanSource(text: string) {
 // Labels may nest balanced brackets (`[the [docs] guide](...)`), and the composer escapes them
 // (`[\[id\].tsx](...)`), so `\[` and `\]` never count. A blank line ends the paragraph and its labels.
 function visitLinkTails(
-  text: string,
-  visit: (href: string, from: number, to: number, start: number, image: boolean) => void,
+  { markdown, boundaries }: ReturnType<typeof linkScanSource>,
+  visit?: (href: string, from: number, to: number, start: number, image: boolean) => void,
+  visitCode?: (from: number, to: number) => void,
 ) {
-  const { markdown, boundaries } = linkScanSource(text);
   const scanDestination = markdownLinkDestinationScanner(markdown);
   const paragraphEnd = markdownRunEndFinder(markdown, /\n[ \t\r]*\n/g);
   // A code span closes at the next run of as many backticks in its paragraph.
@@ -1013,6 +1013,7 @@ function visitLinkTails(
         end <= nextBoundary &&
         end - length <= paragraphEnd(bracket.lastIndex)
       ) {
+        visitCode?.(match.index, end);
         bracket.lastIndex = end;
       }
     } else if (match[0].startsWith("\n")) {
@@ -1029,19 +1030,36 @@ function visitLinkTails(
       if (!image) generation++;
       bracket.lastIndex = destination.end;
       const href = markdown.slice(destination.hrefStart, destination.hrefEnd);
-      visit(href, match.index + 1, destination.end, opener.start, image);
+      visit?.(href, match.index + 1, destination.end, opener.start, image);
     }
   }
 }
 
+/** Blanks code blocks and spans without shifting source offsets. */
+export function maskMarkdownCode(text: string): string {
+  if (!text.includes("`") && !text.includes("~~~")) return text;
+  const source = linkScanSource(normalizeLoneCarriageReturns(text));
+  if (!source.markdown.includes("`")) return source.markdown;
+  let masked = "";
+  let cursor = 0;
+  visitLinkTails(source, undefined, (start, end) => {
+    masked += source.markdown.slice(cursor, start) + " ".repeat(end - start);
+    cursor = end;
+  });
+  return masked + source.markdown.slice(cursor);
+}
+
 export function extractMarkdownLinkHrefs(text: string): string[] {
   const hrefs: Array<{ href: string; offset: number }> = [];
-  visitLinkTails(normalizeLoneCarriageReturns(text), (href, from, _to, start, image) => {
-    if (image) {
-      while ((hrefs.at(-1)?.offset ?? -Infinity) > start) hrefs.pop();
-    }
-    if (href) hrefs.push({ href, offset: from });
-  });
+  visitLinkTails(
+    linkScanSource(normalizeLoneCarriageReturns(text)),
+    (href, from, _to, start, image) => {
+      if (image) {
+        while ((hrefs.at(-1)?.offset ?? -Infinity) > start) hrefs.pop();
+      }
+      if (href) hrefs.push({ href, offset: from });
+    },
+  );
   return hrefs.map(({ href }) => href);
 }
 

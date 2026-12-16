@@ -36,6 +36,14 @@ Labeling a same-repo PR `relay:preview` deploys stage `pr-<number>` (cleaned up 
 
 ## Mobile releases
 
+### K2 Code
+
+Dispatch [K2 Mobile Release](../../.github/workflows/k2-mobile-release.yml) on `main` to upload iOS to TestFlight and publish the signed Android APK. After upload, the workflow waits up to 45 minutes for Apple to process the iOS build and adds it to every internal TestFlight group. To limit distribution to one group, set the repository variable `TESTFLIGHT_GROUP` to its exact name.
+
+If an uploaded build has no testers or processing timed out, dispatch the same workflow with its `version` and `testflight_build` number (for example, `2.5.0` and `8`). Leave `dry_run` off. This skips both builds and distributes the existing iOS build regardless of `platform`. Groups that already have the build are safe to retry.
+
+### Upstream T3 Code only
+
 - **iOS TestFlight / App Store:** Merges to `main` publish compatible OTAs and build TestFlight prereleases (`testflight` profile at `3.0.0`). To cut an App Store build, dispatch **Mobile EAS Production** (`mode=build`, `profile=production`, `platform=ios`, explicit version). Before shipping `3.0.0` to the App Store, advance `build.testflight.env.T3CODE_MOBILE_VERSION` in `apps/mobile/eas.json` to the next unreleased major.
 - **Android APK mirror:** `.github/workflows/mobile-android-apk.yml` polls Google Play Alpha hourly and mirrors new Play-signed universal APKs to `android-beta-<build-number>` prereleases (`GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`). Nightlies attach the latest internal-testing APK when available.
 

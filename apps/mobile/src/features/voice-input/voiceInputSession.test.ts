@@ -197,6 +197,34 @@ describe("global voice input", () => {
     expect(session.controller.currentState.phase).toBe("idle");
   });
 
+  it("sends raw levels only to the hands-free listener and discards a lost recording", async () => {
+    vi.useFakeTimers();
+    try {
+      let sample: VoiceRecordingSample | null = { durationMillis: 0, metering: -20 };
+      const { session, publishAudioLevels, releaseKeepAwake } = createSession({
+        sampleRecording: () => sample,
+      });
+      const ownerKey = "hands-free:thread";
+      const handsFree = {
+        ownerKey,
+        readDraft: () => ({ ownerKey, text: "", selection: { start: 0, end: 0 } }),
+        commitDraft: vi.fn(),
+        onState: vi.fn(),
+        onLevel: vi.fn(),
+      };
+      await session.start({ ...handsFree, handsFree });
+      expect(handsFree.onLevel).toHaveBeenCalledWith(0.4);
+      sample = null;
+      await vi.advanceTimersByTimeAsync(100);
+      expect(session.controller.currentState.errorCode).toBe("interrupted");
+      expect(releaseKeepAwake).toHaveBeenCalledOnce();
+      expect(handsFree.commitDraft).not.toHaveBeenCalled();
+      expect(publishAudioLevels).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("holds the screen awake and meters only while recording", async () => {
     vi.useFakeTimers();
     try {
