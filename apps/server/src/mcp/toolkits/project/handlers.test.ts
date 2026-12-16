@@ -24,6 +24,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as Recipes from "../../../recipes/RecipeService.ts";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import { OrchestratorRuntimeModeAboveCeilingError } from "../../../orchestration-v2/Orchestrator.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
@@ -32,6 +33,7 @@ import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementSer
 import * as ServerConfig from "../../../config.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
@@ -137,11 +139,34 @@ const clientLaunchHarness = (input: {
             : ({
                 id: launch.threadId,
                 projectId: launch.projectId,
+                runtimeMode: launch.runtimeMode,
+                interactionMode: launch.interactionMode,
                 modelSelection: launch.modelSelection,
                 deletedAt: null,
               } as unknown as OrchestrationV2ThreadShell),
         );
       },
+    }),
+    Layer.mock(Recipes.RecipeService)({
+      resolve: ({ id }) =>
+        Effect.succeed({
+          recipe: {
+            id,
+            revision: 1,
+            name: "Review",
+            description: "",
+            template: "Review changes",
+            variables: [],
+            projectId,
+            modelSelection,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            workspaceStrategy: { type: "root" },
+          },
+          projectId,
+          modelSelection,
+          prompt: "Review changes",
+        }),
     }),
     Layer.mock(ThreadLaunch.ThreadLaunchService)({
       checkWorktreeBase: input.checkWorktreeBase ?? (() => Effect.void),
@@ -222,6 +247,7 @@ it.effect(
           readonly title: string;
           readonly generateTitle?: boolean;
           readonly message?: string;
+          readonly recipe?: { id: string; values: Record<string, string> };
           readonly outputSchema?: { readonly type: "object" };
           readonly runtimeMode?: RuntimeMode;
           readonly targeted?: false;
@@ -321,6 +347,23 @@ it.effect(
       expect(escalated.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
       expect(escalated.launched).toHaveLength(0);
 
+      const recipe = { id: "review", values: {} };
+      const denied = yield* launchWith("approval-required", "approval-required", {
+        title: "Review",
+        recipe,
+      });
+      expect(denied.result).toMatchObject({ code: "runtime_mode_escalation_denied" });
+      expect(denied.launched).toHaveLength(0);
+      const allowed = yield* launchWith("full-access", "approval-required", {
+        title: "Review",
+        recipe,
+      });
+      expect(allowed.launched[0]).toMatchObject({
+        initialMessage: { text: "Review changes" },
+        runtimeMode: "full-access",
+        modelSelection: allowed.modelSelection,
+      });
+
       const untargeted = yield* launchWith("full-access", "full-access", {
         title: "Fix",
         targeted: false,
@@ -405,6 +448,66 @@ it.effect("a launch steps an inherited mode down to the provider's, and refuses 
   }),
 );
 
+it.effect("only the live caller can propose rules and only for its own project", () =>
+  Effect.gen(function* () {
+    const threadId = ThreadId.make("thread:caller");
+    const projectId = ProjectId.make("project:caller");
+    const proposals: unknown[] = [];
+    const call = Effect.fn("test.standards")(function* (active: boolean) {
+      const harness = clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched: [],
+        callerThread: {
+          id: threadId,
+          projectId,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          activeRunId: active ? "run:bot" : null,
+          archivedAt: null,
+          deletedAt: null,
+        } as unknown as OrchestrationV2ThreadShell,
+      });
+      const dependencies = Layer.merge(
+        harness.dependencies,
+        Layer.mock(Standards.ProjectStandardsService)({
+          get: (id) => Effect.succeed({ revision: id, rules: [] }),
+          propose: (input) =>
+            Effect.sync(() => {
+              proposals.push(input);
+              return "pending";
+            }),
+        }),
+      );
+      const toolkit = yield* ProjectToolkit.pipe(
+        Effect.provide(
+          McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+            Layer.provide(dependencies),
+          ),
+        ),
+      );
+      const read = yield* toolkit
+        .handle("t3_standards", { action: "get" })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      expect(read.at(-1)?.result).toMatchObject({ revision: projectId, rules: [] });
+      const decision = yield* toolkit
+        .handle("t3_standards", {
+          action: "propose",
+          revision: projectId,
+          value: "Use pnpm",
+          rationale: "Lockfile",
+        })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      return decision.at(-1)?.result;
+    });
+    expect(yield* call(false)).toMatchObject({ code: "parent_not_active" });
+    expect(proposals).toHaveLength(0);
+    expect(yield* call(true)).toEqual({ pendingProposalId: "pending" });
+    expect(proposals).toMatchObject([{ projectId, threadId, value: "Use pnpm" }]);
+  }),
+);
+
 it.effect("a worker launched by a thread starts with that thread's tool overrides", () =>
   Effect.gen(function* () {
     const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
@@ -415,6 +518,7 @@ it.effect("a worker launched by a thread starts with that thread's tool override
       callerThread: {
         id: ThreadId.make("thread:bot"),
         projectId: ProjectId.make("project:client-target"),
+        maintenanceAction: "draft",
         modelSelection: {
           instanceId: ProviderInstanceId.make("claudeAgent"),
           model: "claude-opus",
@@ -438,6 +542,7 @@ it.effect("a worker launched by a thread starts with that thread's tool override
       .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
 
     expect(launched[0]?.toolOverrides).toEqual(toolOverrides);
+    expect(launched[0]?.inheritedMaintenanceAction).toEqual("draft");
   }),
 );
 
@@ -648,6 +753,78 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
     expect(ids[2]).not.toEqual(ids[0]);
     // Without a key every launch is new.
     expect(ids[3]).not.toEqual(ids[4]);
+  }),
+);
+
+it.effect("recipe credentials stop before local launch or forwarding to a linked environment", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const { dependencies, projectId } = clientLaunchHarness({
+      launched,
+      runtimeModeCeiling: "full-access",
+    });
+    const forwarding = Layer.mock(PeerForwarding.PeerForwarding)({
+      call: () => Effect.die("A credential reached the linked environment"),
+    });
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+          Layer.provide(forwarding),
+          Layer.provide(dependencies),
+        ),
+      ),
+    );
+    const webhook = "https://local.invalid/api/hooks/task/synthetic";
+    const environmentId = EnvironmentId.make("linked");
+    for (const input of [
+      { title: webhook, recipe: { id: "review", values: {} } },
+      { environmentId, title: webhook, recipe: { id: "review", values: {} } },
+      { environmentId, title: "Review", recipe: { id: "review", values: { area: webhook } } },
+      { environmentId, title: "Review", recipe: { id: "review", values: { apiKey: "synthetic" } } },
+    ]) {
+      const result = yield* toolkit
+        .handle("t3_thread_launch", { projectId, ...input })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      expect(result.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+    }
+    expect(launched).toEqual([]);
+  }),
+);
+
+it.effect("an accepted recipe launch replays after deletion and keeps the original project", () =>
+  Effect.gen(function* () {
+    const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+    const { projectId, dependencies } = clientLaunchHarness({
+      runtimeModeCeiling: "full-access",
+      launched,
+    });
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
+      ),
+    );
+    const launch = (project?: ProjectId) =>
+      toolkit
+        .handle("t3_thread_launch", {
+          title: "Review",
+          clientRequestId: "review",
+          recipe: { id: "review", values: {} },
+          ...(project ? { projectId: project } : {}),
+        })
+        .pipe(
+          Stream.unwrap,
+          Stream.runCollect,
+          Effect.provide(launched.length ? Layer.merge(dependencies, deleted) : dependencies),
+        );
+    const deleted = Layer.mock(Recipes.RecipeService)({
+      resolve: () => Effect.die("deleted recipe"),
+    });
+    yield* launch();
+    yield* launch();
+    expect(launched[1]?.commandId).toBe(launched[0]?.commandId);
+    expect(launched[1]?.projectId).toBe(projectId);
+    yield* launch(ProjectId.make("other"));
+    expect(launched).toHaveLength(2);
   }),
 );
 

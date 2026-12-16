@@ -111,11 +111,20 @@ export function useAvailableSettingsSearchItems() {
     hasPeerLinkHost,
     hasFastWorktreeCheckoutEnvironment,
     hasAgentFeedbackEnvironment,
+    hasStandardsEnvironment: environments.some(
+      (environment) =>
+        environment.connection.phase === "connected" &&
+        environment.serverConfig?.environment.capabilities.projectStandards === true,
+    ),
     hasCrossReviewEnvironment,
     hasFullAuditSettingsEnvironment,
     hasTextGeneratorsEnvironment,
     hasPrimaryEnvironment: primaryEnvironmentId !== null,
     hasSecretProvidersEnvironment,
+    hasMaintenance: environments.some(
+      (e) => e.serverConfig?.environment.capabilities.maintenance === true,
+    ),
+    hasRecipes: environments.some((e) => e.serverConfig?.environment.capabilities.recipes === true),
     hasMcpGatewayEnvironment,
   });
 }

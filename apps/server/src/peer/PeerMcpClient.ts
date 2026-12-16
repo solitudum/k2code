@@ -1,5 +1,6 @@
 import {
   type EnvironmentId,
+  type MaintenanceAction,
   OrchestratorMcpFailure,
   type PeerLinkError,
   type ProviderInteractionMode,
@@ -30,6 +31,7 @@ const SENDER_TITLE_MAX_LENGTH = 200;
 
 /** The limits a call carries to the peer: the calling agent's modes here. */
 export interface PeerCallLimits {
+  readonly maintenanceAction?: MaintenanceAction;
   readonly runtimeMode: RuntimeMode;
   readonly interactionMode: ProviderInteractionMode;
 }
@@ -251,8 +253,14 @@ const make = Effect.gen(function* () {
   const call: PeerMcpClient["Service"]["call"] = Effect.fn("PeerMcpClient.call")(
     function* (input) {
       const resolved = yield* links.resolve(input.environmentId);
+      // Older peers reject an unknown mode limit before launching unrestricted work.
+      const { runtimeMode, interactionMode, maintenanceAction } = input.limits;
       const limitHeader = {
-        [McpInvocationContext.MODE_LIMIT_HEADER]: `${input.limits.runtimeMode}/${input.limits.interactionMode}`,
+        [McpInvocationContext.MODE_LIMIT_HEADER]: [
+          runtimeMode,
+          interactionMode,
+          ...(maintenanceAction ? [maintenanceAction] : []),
+        ].join("/"),
       };
       const senderHeader =
         input.sender === undefined

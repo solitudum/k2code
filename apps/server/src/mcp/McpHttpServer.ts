@@ -21,6 +21,7 @@ import { AiError, McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effec
 import { HttpBody, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   AuthSessionId,
+  MaintenanceAction,
   DeviceToolError,
   OrchestratorMcpFailure,
   PreviewAutomationError,
@@ -242,11 +243,17 @@ const isInputRequired = Schema.is(McpSchema.InputRequired);
 const looksLikeProviderToken = (token: string) => token.length > 0 && !token.includes(".");
 
 const decodeModeLimit = Schema.decodeUnknownOption(
-  Schema.Struct({ runtimeMode: RuntimeMode, interactionMode: ProviderInteractionMode }),
+  Schema.Struct({
+    runtimeMode: RuntimeMode,
+    interactionMode: ProviderInteractionMode,
+    maintenanceAction: Schema.optional(MaintenanceAction),
+  }),
 );
 const parseModeLimit = (value: string) => {
-  const [runtimeMode, interactionMode, ...rest] = value.trim().split("/");
-  return rest.length === 0 ? decodeModeLimit({ runtimeMode, interactionMode }) : Option.none();
+  const [runtimeMode, interactionMode, maintenanceAction, ...rest] = value.trim().split("/");
+  return rest.length === 0
+    ? decodeModeLimit({ runtimeMode, interactionMode, maintenanceAction })
+    : Option.none();
 };
 
 const invalidModeLimit = HttpServerResponse.jsonUnsafe(

@@ -1,3 +1,4 @@
+import { MaintenanceTasks } from "./ScheduledTasksScreen.tsx";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -879,12 +880,27 @@ export function ServerSettingsScreen() {
         ) : null}
 
         {page === "maintenance" ? (
-          <MaintenanceSections
-            projectSelected={projectSelected}
-            toggle={toggle}
-            onOpenEnvironment={(environmentId) => navigation.push("Environment", { environmentId })}
-            targets={selectedTargets}
-          />
+          <>
+            {targets.map(
+              ({ environment, projectId }) =>
+                environment.serverConfig.environment.capabilities.maintenance && (
+                  <MaintenanceTasks
+                    key={environment.environmentId + projectId}
+                    environmentId={environment.environmentId}
+                    projectId={projectId}
+                    label={environment.label}
+                  />
+                ),
+            )}
+            <MaintenanceSections
+              projectSelected={projectSelected}
+              toggle={toggle}
+              onOpenEnvironment={(environmentId) =>
+                navigation.push("Environment", { environmentId })
+              }
+              targets={selectedTargets}
+            />
+          </>
         ) : null}
 
         {error === null ? null : <Note tone="danger">{error}</Note>}

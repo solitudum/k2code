@@ -93,6 +93,18 @@ describe("diffCssVariables", () => {
     ]);
   });
 
+  it("reads scopes past braces inside quotes", () => {
+    expect(
+      diffCssVariables(
+        ':root { --open: "{"; --bg: white } [title="}"] { --bg: black }',
+        ':root { --open: "{"; --bg: #fff } [title="}"] { --bg: #000 }',
+      ),
+    ).toEqual([
+      { name: "--bg", scope: ":root", before: "white", after: "#fff" },
+      { name: "--bg", scope: '[title="}"]', before: "black", after: "#000" },
+    ]);
+  });
+
   it("keeps a long token request within the composer comment limit", () => {
     const changes = Array.from({ length: 250 }, (_, index) => ({
       name: `--token-${index}`,

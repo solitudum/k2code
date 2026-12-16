@@ -32,6 +32,7 @@ export type SettingsPath =
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
+  | "/settings/recipes"
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/worktrees"
@@ -76,6 +77,7 @@ export interface SettingsSearchItem {
   readonly peerLinksOnly?: boolean;
   readonly fastWorktreeCheckoutOnly?: boolean;
   readonly agentFeedbackOnly?: boolean;
+  readonly standardsOnly?: boolean;
   readonly crossReviewOnly?: boolean;
   readonly fullAuditSettingsOnly?: boolean;
   readonly textGeneratorsOnly?: boolean;
@@ -95,12 +97,15 @@ export interface SettingsSearchAvailability {
   readonly hasPeerLinkHost?: boolean;
   readonly hasFastWorktreeCheckoutEnvironment?: boolean;
   readonly hasAgentFeedbackEnvironment?: boolean;
+  readonly hasStandardsEnvironment?: boolean;
   readonly hasCrossReviewEnvironment?: boolean;
   readonly hasFullAuditSettingsEnvironment?: boolean;
   /** An environment without a provider allow-list, which hides text generators. */
   readonly hasTextGeneratorsEnvironment?: boolean;
   readonly hasPrimaryEnvironment?: boolean;
   readonly hasSecretProvidersEnvironment?: boolean;
+  readonly hasMaintenance?: boolean;
+  readonly hasRecipes?: boolean;
   readonly hasMcpGatewayEnvironment?: boolean;
 }
 
@@ -117,6 +122,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
+  "/settings/recipes": msg("Recipes"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
@@ -167,6 +173,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
+      "/settings/recipes",
       "/settings/scheduled-tasks",
     ],
   },
@@ -230,6 +237,7 @@ const KEYBINDING_SEARCH_ITEMS = STATIC_KEYBINDING_COMMANDS.toSorted((left, right
     to: "/settings/keybindings" as const,
     searchTerms: [command, ...defaultKeys],
     secondary: true,
+    ...(command === "standards.open" ? { standardsOnly: true } : {}),
     ...(defaultKeys.length === 0 ? { targetId: "keybindings" } : {}),
   };
 });
@@ -1334,6 +1342,8 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
     providerSettingsOnly: true,
   },
+  { id: "maintenance-tasks", title: msg("Maintenance tasks"), to: "/settings/maintenance" },
+  { id: "recipes", title: msg("Recipes"), to: "/settings/recipes", scope: "environment" },
   {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
@@ -1582,6 +1592,14 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "project-defaults",
   },
   {
+    id: "project-standards",
+    title: msg("Project standards"),
+    to: "/settings/projects",
+    scope: "project-defaults",
+    standardsOnly: true,
+    searchTerms: [msg("Instruction"), msg("Proposed rule"), msg("Saved profile")],
+  },
+  {
     id: "project-actions",
     title: msg("Actions"),
     to: "/settings/projects",
@@ -1784,6 +1802,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
+  "/settings/recipes": null,
   "/settings/scheduled-tasks": null,
   "/settings/tools": null,
   "/settings/maintenance": null,
@@ -1927,10 +1946,13 @@ export function filterAvailableSettingsSearchItems(
       (!item.fastWorktreeCheckoutOnly ||
         availability.hasFastWorktreeCheckoutEnvironment === true) &&
       (!item.agentFeedbackOnly || availability.hasAgentFeedbackEnvironment === true) &&
+      (!item.standardsOnly || availability.hasStandardsEnvironment === true) &&
       (!item.crossReviewOnly || availability.hasCrossReviewEnvironment === true) &&
       (!item.fullAuditSettingsOnly || availability.hasFullAuditSettingsEnvironment === true) &&
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
+      (item.id !== "maintenance-tasks" || availability.hasMaintenance === true) &&
+      (item.to !== "/settings/recipes" || availability.hasRecipes === true) &&
       (!item.mcpGatewayOnly || availability.hasMcpGatewayEnvironment === true),
   );
 }

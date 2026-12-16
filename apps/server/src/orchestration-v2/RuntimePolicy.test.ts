@@ -18,6 +18,7 @@ import * as Stream from "effect/Stream";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -99,10 +100,13 @@ const layerWorkspaceFoldersTest = Layer.mock(WorkspaceFolders.WorkspaceFolders)(
 const layerWithPolicy = (
   policy?: ManagedPolicySummary,
   layerWorkspaceFolders: Layer.Layer<WorkspaceFolders.WorkspaceFolders> = layerWorkspaceFoldersTest,
+  resolveStandards: Standards.ProjectStandardsService["Service"]["resolve"] = () =>
+    Effect.undefined,
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
     Layer.provide(ServerSettings.layerTest({}, policy)),
     Layer.provide(layerWorkspaceFolders),
+    Layer.provide(Layer.mock(Standards.ProjectStandardsService)({ resolve: resolveStandards })),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),
@@ -138,6 +142,24 @@ const layerWithPolicy = (
   );
 
 const layerTest = layerWithPolicy();
+
+it.effect("resolves the target project's current rules again after a provider handoff", () => {
+  let current: { block: string; digest: string } | undefined = { block: "Use pnpm", digest: "v1" };
+  const layer = layerWithPolicy(undefined, layerWorkspaceFoldersTest, (id) =>
+    Effect.succeed(id === projectId ? current : undefined),
+  );
+  return Effect.gen(function* () {
+    const policy = yield* RuntimePolicy.RuntimePolicyV2;
+    const thread = makeThread({ now: yield* DateTime.now, worktreePath: "/worktree" });
+    assert.deepEqual((yield* policy.resolve({ thread, modelSelection })).standards, current);
+    current = undefined;
+    const next = yield* policy.resolve({
+      thread,
+      modelSelection: { ...modelSelection, instanceId: grokInstanceId },
+    });
+    assert.isUndefined(next.standards);
+  }).pipe(Effect.provide(layer));
+});
 
 // The real folder resolution over a recorded task folder, for a project that tracks `/tracked/api`.
 const layerTaskFolderStore = TaskFolderStore.layer.pipe(

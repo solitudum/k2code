@@ -26,6 +26,7 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
       environmentId: "env",
       label: "Build workstation",
       serverConfig: {
+        environment: { capabilities: {} },
         keybindings: compileResolvedKeybindingsConfig([
           { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
         ]),

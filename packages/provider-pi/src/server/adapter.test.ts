@@ -5445,6 +5445,7 @@ describe("PiAdapterV2", () => {
         runId: RunId.make("run:thread-pi-test:1"),
         providerThread,
         providerTurnId: providerTurnId!,
+        standards: { digest: "v2", block: "Use pnpm" },
         message: {
           messageId: "message:thread-pi-test:steer-during-compaction" as never,
           text: "Steer during compaction",
@@ -5454,6 +5455,12 @@ describe("PiAdapterV2", () => {
         },
       });
       fake.setCompacting(false);
+      yield* takeEvent(
+        (event) =>
+          event.type === "turn_item.updated" &&
+          event.turnItem.type === "system_notice" &&
+          event.turnItem.level === "warning",
+      );
       const compactionEnded = fake.allRequests().length;
       yield* fake.emit({
         type: "compaction_end",

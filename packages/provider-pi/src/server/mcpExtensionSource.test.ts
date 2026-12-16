@@ -45,6 +45,7 @@ async function loadHooks(
       }>;
     };
   },
+  standardsFile?: string,
 ) {
   const handlers = new Map<string, unknown>();
   const source = NodeModule.stripTypeScriptTypes(
@@ -55,7 +56,7 @@ async function loadHooks(
   );
   await NodeVM.runInNewContext(`${source}\nt3McpExtension(pi)`, {
     process: {
-      env: toolPolicy ? { T3_PI_RUNTIME_MODE: toolPolicy.mode } : {},
+      env: { T3_PI_RUNTIME_MODE: toolPolicy?.mode, T3_PI_STANDARDS_FILE: standardsFile },
       argv,
       platform: NodePath.sep === "\\" ? "win32" : "posix",
       cwd: () => toolPolicy?.cwd,
@@ -75,6 +76,33 @@ async function loadHooks(
 }
 
 describe("Pi orchestration prompt section", () => {
+  it("refreshes and removes project rules between prompts without MCP", async () => {
+    const directory = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "pi-standards-"));
+    try {
+      const file = NodePath.join(directory, "rules");
+      const hooks = await loadHooks([], [], undefined, file);
+      const start = hooks.get("before_agent_start") as (
+        event: { systemPrompt: string; systemPromptOptions?: { sections: Record<string, string> } },
+        ctx: { ui: { notify: typeof assert.fail } },
+      ) => Promise<{ systemPrompt: string } | undefined>;
+      const ctx = { ui: { notify: assert.fail } };
+      const sections: Record<string, string> = {};
+      const event = { systemPrompt: "base", systemPromptOptions: { sections } };
+      await NodeFSP.writeFile(file, "Original rule");
+      assert.equal(
+        (await start({ systemPrompt: "base" }, ctx))?.systemPrompt,
+        "base\n\nOriginal rule",
+      );
+      await NodeFSP.writeFile(file, "New rule");
+      await start(event, ctx);
+      assert.equal(sections.k2_project_standards, "New rule");
+      await NodeFSP.writeFile(file, "");
+      await start(event, ctx);
+      assert.notProperty(sections, "k2_project_standards");
+    } finally {
+      await NodeFSP.rm(directory, { recursive: true });
+    }
+  });
   it.each([
     {
       name: "on Pi builds without prompt sections",

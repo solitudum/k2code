@@ -500,6 +500,23 @@ export default async function t3McpExtension(pi: ExtensionAPI) {
     }
   });
 
+  const standardsFile = env("T3_PI_STANDARDS_FILE");
+  if (standardsFile) {
+    pi.on("before_agent_start", async (event, ctx) => {
+      try {
+        const block = await NodeFSP.readFile(standardsFile, "utf8");
+        const options = event.systemPromptOptions;
+        if (options?.sections && options.forceSystemPrompt === undefined) {
+          if (block) options.sections.k2_project_standards = block;
+          else delete options.sections.k2_project_standards;
+        } else if (block) {
+          return { systemPrompt: event.systemPrompt + "\\n\\n" + block };
+        }
+      } catch {
+        ctx.ui.notify("Pi could not read this project's rules.", "warning");
+      }
+    });
+  }
   const endpoint = env(URL_ENV);
   const token = env(TOKEN_ENV);
   if (endpoint === undefined || token === undefined) {

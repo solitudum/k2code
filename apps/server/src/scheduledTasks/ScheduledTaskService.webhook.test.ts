@@ -1,3 +1,4 @@
+import * as ScheduledTasksTest from "./ScheduledTaskService.testkit.ts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no createHmac.
 import * as NodeCrypto from "node:crypto";
 
@@ -191,9 +192,7 @@ const withService = <A, E>(
       const sql = yield* SqlClient.SqlClient;
       return yield* body({ service, launches, sql, secretsByRef });
     }).pipe(
-      Effect.provide(
-        Layer.fresh(ScheduledTaskService.layer.pipe(Layer.provide(layerDependencies))),
-      ),
+      Effect.provide(Layer.fresh(ScheduledTasksTest.layer.pipe(Layer.provide(layerDependencies)))),
     );
   }).pipe(
     Effect.provide(

@@ -130,7 +130,10 @@ import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts";
 import { ServerConfig } from "../../config.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
+import {
+  buildCodexAdditionalContext,
+  codexStandardsContext,
+} from "../../provider/CodexDeveloperInstructions.ts";
 import {
   describeMcpElicitation,
   toMcpElicitationResponse,
@@ -169,6 +172,7 @@ import {
   makeProviderFailure,
   makeProviderFailureTurnItem,
   makeProviderRetryTurnItem,
+  makeStandardsWarning,
   PROVIDER_RETRY_BUDGET_MS,
 } from "@t3tools/provider-core/server/failure";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
@@ -1028,12 +1032,14 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       workspaceInstructions === ""
         ? undefined
         : { t3_code_workspace: { kind: "application" as const, value: workspaceInstructions } };
+    const standardsContext = codexStandardsContext(input.runtimePolicy.standards?.block);
     const additionalContext =
+      standardsContext === undefined &&
       t3Context === undefined &&
       workspaceContext === undefined &&
       Object.keys(appContext).length === 0
         ? undefined
-        : { ...t3Context, ...workspaceContext, ...appContext };
+        : { ...t3Context, ...workspaceContext, ...appContext, ...standardsContext };
     return yield* decodeCodexTurnStartParams({
       threadId: input.nativeThreadId,
       input: input.codexInput,
@@ -2335,6 +2341,17 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
         const additionalContextByThread = yield* Ref.make(
           new Map<string, NonNullable<CodexTurnStartParams["additionalContext"]>>(),
         );
+        const refreshStandardsContext = (threadId: string, block: string | undefined) =>
+          Ref.update(additionalContextByThread, (current) => {
+            const context = { ...current.get(threadId) };
+            if (context.t3_code_standards?.value === block) return current;
+            delete context.t3_code_standards;
+            const updated = { ...context, ...codexStandardsContext(block) };
+            const next = new Map(current);
+            if (Object.keys(updated).length) next.set(threadId, updated);
+            else next.delete(threadId);
+            return next;
+          });
         const threadsAwaitingContextRestore = yield* Ref.make(new Set<string>());
         // Codex 0.171 began keeping additionalContext in the compacted history; restoring it there duplicates it.
         let compactionKeepsAdditionalContext = false;
@@ -9131,6 +9148,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               yield* Ref.update(pendingRootTurns, (current) =>
                 new Map(current).set(threadId, { turnInput }),
               );
+              yield* refreshStandardsContext(threadId, turnInput.runtimePolicy.standards?.block);
               // Clear on interruption; a late turn/started must not be adopted after an interrupted start.
               yield* client.request("thread/compact/start", { threadId }).pipe(
                 Effect.onError(() =>
@@ -9304,6 +9322,29 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                       : Effect.void,
                   ),
                 );
+              yield* refreshStandardsContext(threadId, turnInput.standards?.block);
+              if (
+                turnInput.standards?.digest !== activeTurn.input.runtimePolicy.standards?.digest
+              ) {
+                const { ordinal, startedAt } = yield* resolveItemPosition(
+                  activeTurn,
+                  `standards:${providerTurnId}`,
+                );
+                yield* emitProviderEvent(
+                  makeStandardsWarning({
+                    driver: CODEX_PROVIDER,
+                    threadId: activeTurn.projectionThreadId,
+                    runId: activeTurn.projectionRunId,
+                    nodeId: activeTurn.providerNodeId,
+                    providerThreadId: activeTurn.providerThread.id,
+                    providerTurnId,
+                    ordinal,
+                    startedAt,
+                    message:
+                      "Codex cannot update project rules during a steer. K2 Code sends them with the next regular prompt.",
+                  }),
+                );
+              }
               if (unsentNotes.length > 0) {
                 yield* Ref.update(additionalContextByThread, (current) => {
                   const next = new Map(current);

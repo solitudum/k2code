@@ -7,6 +7,7 @@ import {
   type ChatAttachment,
   type MessageId,
   type ModelSelection,
+  type MaintenanceAction,
   type OrchestrationV2Actor,
   type OrchestrationV2CreationSource,
   type OrchestrationV2DelegatedFrom,
@@ -95,6 +96,8 @@ export type ThreadLaunchWorkspaceStrategy =
 export interface ThreadLaunchInitialMessage {
   readonly messageId?: MessageId;
   readonly scheduledTaskId?: ScheduledTaskId;
+  readonly maintenanceAction?: MaintenanceAction;
+  readonly maintenanceNotify?: import("@t3tools/contracts").MaintenanceOptions["notify"];
   readonly senderThreadId?: ThreadId;
   readonly text: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
@@ -121,6 +124,7 @@ export interface ThreadLaunchInput {
   readonly group?: ThreadGroup;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
   readonly initialMessage?: ThreadLaunchInitialMessage;
+  readonly inheritedMaintenanceAction?: MaintenanceAction | undefined;
   readonly importedNativeThread?: {
     readonly ref: {
       readonly driver: ProviderDriverKind;
@@ -830,7 +834,7 @@ const make = Effect.gen(function* () {
               refName: startRef === "-" ? "@{-1}" : startRef,
             })
             .pipe(Effect.mapError(mapError(input, "provision-worktree", threadId))));
-        if (!recordedBaseResolves) {
+        if (!recordedBaseResolves && input.initialMessage?.maintenanceAction === undefined) {
           const remoteName =
             remote?.remoteName ??
             (yield* git
@@ -1505,6 +1509,12 @@ const make = Effect.gen(function* () {
         (yield* managedFolders.isScratchProject(request.projectId))
           ? { ...request, workspaceStrategy: { type: "root" } }
           : request;
+      if (
+        request.initialMessage?.maintenanceAction &&
+        request.workspaceStrategy.type === "worktree" &&
+        input.workspaceStrategy.type !== "worktree"
+      )
+        return yield* mapError(input, "resolve-project")("Maintenance needs a Git worktree.");
       yield* ProjectCloneTracker.rejectCommandsDuringClone(cloneTracker, {
         type: "thread.create",
         projectId: input.projectId,
@@ -1598,6 +1608,12 @@ const make = Effect.gen(function* () {
                     .message({ threadId: candidateThreadId, ordinal: 1 })
                     .pipe(Effect.mapError(mapError(input, "dispatch-message", candidateThreadId)))),
                 text: input.initialMessage.text,
+                ...(input.initialMessage.maintenanceAction === undefined
+                  ? {}
+                  : { maintenanceAction: input.initialMessage.maintenanceAction }),
+                ...(input.initialMessage.maintenanceNotify === undefined
+                  ? {}
+                  : { maintenanceNotify: input.initialMessage.maintenanceNotify }),
                 ...(input.initialMessage.scheduledTaskId === undefined
                   ? {}
                   : { scheduledTaskId: input.initialMessage.scheduledTaskId }),
@@ -1634,6 +1650,7 @@ const make = Effect.gen(function* () {
                 ...(input.toolOverrides === undefined
                   ? {}
                   : { toolOverrides: input.toolOverrides }),
+                inheritedMaintenanceAction: input.inheritedMaintenanceAction,
                 ...(input.group === undefined ? {} : { group: input.group }),
                 ...(input.team === undefined ? {} : { team: input.team }),
                 ...(input.importedNativeThread === undefined
@@ -1933,6 +1950,9 @@ const make = Effect.gen(function* () {
           : {
               initialMessage: {
                 text: message.text,
+                ...(thread.maintenanceAction === undefined
+                  ? {}
+                  : { maintenanceAction: thread.maintenanceAction }),
                 attachments: message.attachments,
                 ...(message.context ? { context: message.context } : {}),
                 ...(run.outputSchema === undefined ? {} : { outputSchema: run.outputSchema }),

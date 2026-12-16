@@ -255,6 +255,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
+  makeStandardsWarning,
   PROVIDER_RETRY_BUDGET_MS,
   providerProcessExitGuidance,
 } from "@t3tools/provider-core/server/failure";
@@ -2713,6 +2714,7 @@ export function makeClaudeQueryOptions(input: {
   readonly cwd: string | null;
   /** The thread's other folders: listed in the system prompt and granted as directories. */
   readonly workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"];
+  readonly standards?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["standards"];
   readonly attachmentsDir?: string;
   readonly settings?: ClaudeSettings;
   readonly promptSuggestions?: boolean;
@@ -2886,7 +2888,7 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
-          runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
+          runtimePolicy: { cwd: input.cwd, workspace: input.workspace, standards: input.standards },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
             ? ""
@@ -2900,16 +2902,17 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(input.standards || deviceInstructions || browserInstructions || input.onStop !== undefined
       ? {
           hooks: {
-            ...(deviceInstructions || browserInstructions
+            ...(input.standards || deviceInstructions || browserInstructions
               ? {
                   SubagentStart: [
                     {
                       hooks: [
                         subagentInstructions(
                           [
+                            ...(input.standards ? [input.standards.block] : []),
                             ...(browserInstructions ? [CLAUDE_BROWSER_INSTRUCTIONS] : []),
                             ...(deviceInstructions
                               ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH]
@@ -4385,8 +4388,10 @@ export function claudeEffectiveQueryPolicyKey(
   },
   // Folders are fixed when a query starts, so a changed list needs a new one.
   workspace?: ProviderAdapter.ProviderAdapterV2RuntimePolicy["workspace"],
+  standardsDigest?: string,
 ): string {
   return JSON.stringify({
+    standardsDigest,
     workspace,
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
@@ -6055,6 +6060,7 @@ interface ClaudeLiveQueryContext {
   readonly query: ClaudeAgentSdkQuerySession;
   readonly queryPolicyKey: string;
   readonly queryPolicyKeyWithoutWorkspace: string;
+  readonly standardsDigest: string | undefined;
   selection: CompiledClaudeModelSelection;
   // A model change made during a turn; applied when the turn settles, before a wake can start.
   pendingSelection: CompiledClaudeModelSelection | undefined;
@@ -14912,10 +14918,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             queryPolicy,
             mcpOverrides,
             turnInput.runtimePolicy.workspace,
+            turnInput.runtimePolicy.standards?.digest,
           );
           const queryPolicyKeyWithoutWorkspace = claudeEffectiveQueryPolicyKey(
             queryPolicy,
             mcpOverrides,
+            undefined,
+            turnInput.runtimePolicy.standards?.digest,
           );
           const resumeSessionAt = yield* getNativeConversationHeadId(turnInput.providerThread);
           const existing = yield* Ref.get(queryContext);
@@ -15148,6 +15157,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             resume: shouldResume,
             ...(resumeSessionAt === undefined ? {} : { resumeSessionAt }),
             cwd: turnInput.runtimePolicy.cwd,
+            standards: turnInput.runtimePolicy.standards,
             ...(turnInput.runtimePolicy.workspace === undefined
               ? {}
               : { workspace: turnInput.runtimePolicy.workspace }),
@@ -15256,6 +15266,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             query: querySession,
             queryPolicyKey: openedQueryPolicyKey,
             queryPolicyKeyWithoutWorkspace,
+            standardsDigest: turnInput.runtimePolicy.standards?.digest,
             selection: compiledSelection,
             pendingSelection: undefined,
             program,
@@ -15731,21 +15742,11 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     : { cause: querySession.exitCause }),
                 });
               }
-              if (
-                !isClaudeProviderContinuationTurn(turnInput) &&
-                permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) ===
-                  "bypassPermissions" &&
-                context.queryPolicy.permissionMode !== "bypassPermissions" &&
-                !announcedBypassDowngrades.has(turnInput.threadId)
+              const turnNotice = Effect.fn("ClaudeAdapterV2.turnNotice")(function* (
+                name: string,
+                notice: string,
               ) {
-                announcedBypassDowngrades.add(turnInput.threadId);
-                if (announcedBypassDowngrades.size > 1000) {
-                  const oldest = announcedBypassDowngrades.values().next().value;
-                  if (oldest !== undefined) announcedBypassDowngrades.delete(oldest);
-                }
-                const nativeItemId = `bypass-policy-downgrade:${context.providerTurnId}`;
-                const notice =
-                  "T3 could not confirm Claude bypass permissions here, so Full access is running with approval checks.";
+                const nativeItemId = `${name}:${context.providerTurnId}`;
                 yield* emitProviderEvent({
                   type: "turn_item.updated",
                   driver: CLAUDE_PROVIDER,
@@ -15775,6 +15776,29 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     updatedAt: startedAt,
                   },
                 });
+              });
+              if (querySession.standardsDigest !== turnInput.runtimePolicy.standards?.digest) {
+                yield* turnNotice(
+                  "standards",
+                  "Claude already started this work. Updated project rules apply when Claude starts a new session.",
+                );
+              }
+              if (
+                !isClaudeProviderContinuationTurn(turnInput) &&
+                permissionModeForClaudeRuntimePolicy(turnInput.runtimePolicy) ===
+                  "bypassPermissions" &&
+                context.queryPolicy.permissionMode !== "bypassPermissions" &&
+                !announcedBypassDowngrades.has(turnInput.threadId)
+              ) {
+                announcedBypassDowngrades.add(turnInput.threadId);
+                if (announcedBypassDowngrades.size > 1000) {
+                  const oldest = announcedBypassDowngrades.values().next().value;
+                  if (oldest !== undefined) announcedBypassDowngrades.delete(oldest);
+                }
+                yield* turnNotice(
+                  "bypass-policy-downgrade",
+                  "K2 Code could not confirm Claude bypass permissions here, so Full access is running with approval checks.",
+                );
               }
               // An init that arrived before this turn attached, as on a reused session.
               yield* announceAutoFallback(context, querySession);
@@ -16190,6 +16214,25 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                   providerTurnId: turnInput.providerTurnId,
                 });
               }
+            }
+            if (existing.standardsDigest !== turnInput.standards?.digest) {
+              yield* emitProviderEvent(
+                makeStandardsWarning({
+                  driver: CLAUDE_PROVIDER,
+                  threadId: turnInput.threadId,
+                  runId: turnInput.runId,
+                  nodeId: currentTurn.input.rootNodeId,
+                  providerThreadId: turnInput.providerThread.id,
+                  providerTurnId: turnInput.providerTurnId,
+                  ordinal: yield* resolveItemOrdinal(
+                    currentTurn,
+                    `standards:${turnInput.providerTurnId}`,
+                  ),
+                  startedAt: yield* DateTime.now,
+                  message:
+                    "Claude already started this work. Updated project rules apply when Claude starts a new session.",
+                }),
+              );
             }
             // Claude echoes this uuid once it accepts the steer.
             const steerUuid = yield* random.uuidV4().pipe(

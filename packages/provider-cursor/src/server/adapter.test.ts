@@ -3225,6 +3225,8 @@ describe("CursorAdapterV2", () => {
           "---\nname: grill-me\ndescription: Grill the plan.\ndisable-model-invocation: true\n---\nAsk one question at a time.",
         );
         const steered: string[] = [];
+        let delta: (update: InteractionUpdate) => Effect.Effect<void>;
+        let compactDuringSteer = false;
         let cancelled = 0;
         let outcome: "complete_delivered" | "revert_to_followup" = "complete_delivered";
         const finished = yield* Deferred.make<{
@@ -3253,8 +3255,9 @@ describe("CursorAdapterV2", () => {
                 agentId: "native-cursor-steer",
                 listMessages: Effect.succeed([]),
                 close: Effect.void,
-                send: () =>
-                  Effect.succeed({
+                send: (input) => {
+                  delta = (update) => input.onDelta!(update).pipe(Effect.orDie);
+                  return Effect.succeed({
                     agentId: "native-cursor-steer",
                     runId: "native-cursor-steer-run",
                     wait: Deferred.await(finished),
@@ -3272,11 +3275,13 @@ describe("CursorAdapterV2", () => {
                       ),
                     ),
                     steer: (text) =>
-                      Effect.sync(() => {
+                      Effect.gen(function* () {
                         steered.push(text);
+                        if (compactDuringSteer) yield* delta({ type: "summary-completed" });
                         return outcome;
                       }),
-                  }),
+                  });
+                },
               }),
           }),
           Effect.provide(TestProviderHost.layer({ cwd: workspace })),
@@ -3348,6 +3353,7 @@ describe("CursorAdapterV2", () => {
           runId: turn.runId,
           providerThread,
           providerTurnId,
+          standards: { digest: "v2", block: "Use pnpm" },
           message: {
             messageId: MessageId.make("cursor-steer-follow-up"),
             createdBy: "user",
@@ -3373,6 +3379,29 @@ describe("CursorAdapterV2", () => {
         });
         // Cursor hides `disable-model-invocation` skills from the model, so the SDK prompt must carry them.
         assert.include(steered.at(-1), "Ask one question at a time.");
+
+        const checkBuild = () =>
+          runtime.steerTurn({
+            ...turn,
+            providerTurnId,
+            standards: { digest: "v2", block: "Use pnpm" },
+            message: { ...turn.message, text: "Check the build" },
+          });
+        yield* checkBuild();
+        assert.equal(steered.at(-1), "Check the build\n\nUse pnpm");
+        yield* delta!({ type: "summary-completed", failed: true });
+        yield* checkBuild();
+        assert.equal(steered.at(-1), "Check the build");
+        yield* delta!({ type: "summary-completed" });
+        yield* runtime.steerTurn({ ...turn, providerTurnId });
+        compactDuringSteer = true;
+        yield* checkBuild();
+        assert.equal(steered.at(-1), "Check the build\n\nUse pnpm");
+        compactDuringSteer = false;
+        yield* checkBuild();
+        assert.equal(steered.at(-1), "Check the build\n\nUse pnpm");
+        yield* checkBuild();
+        assert.equal(steered.at(-1), "Check the build");
 
         outcome = "revert_to_followup";
         const declined = yield* runtime
@@ -3400,6 +3429,18 @@ describe("CursorAdapterV2", () => {
           providerTurnId,
         });
         assert.equal(cancelled, 1);
+        const notices = yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.filter(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "system_notice" &&
+              event.turnItem.level === "warning" &&
+              event.turnItem.message.includes("project rules"),
+          ),
+          Stream.runCollect,
+        );
+        assert.lengthOf(notices, 2, "both the slash steer and removal after compaction must warn");
       }).pipe(
         Effect.scoped,
         Effect.provide(
