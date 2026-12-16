@@ -96,6 +96,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
 import * as Verification from "../project/VerificationService.ts";
+import { readWorktreePaths } from "../project/worktreeContainer.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { GitManagerServiceError } from "@t3tools/contracts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -967,6 +968,18 @@ export const make = Effect.gen(function* () {
   });
   const contains = (parent: string, directory: string) =>
     directory === parent || directory.startsWith(path.join(parent, path.sep));
+  const worktreeOwners = Effect.fn("GitManager.worktreeOwners")(function* (checkout: string) {
+    const bindings = yield* threads.getThreadWorktreePaths({ includeArchived: true });
+    const byPath = Map.groupBy(bindings, (binding) => binding.worktreePath);
+    const matches = yield* Effect.filter(
+      byPath.keys(),
+      (dir) => canonicalizeExistingPath(dir).pipe(Effect.map((root) => root === checkout)),
+      { concurrency: 8 },
+    );
+    const ids = matches.flatMap((dir) => byPath.get(dir)!.map(({ threadId }) => threadId));
+    const owners = yield* threads.getThreadLinkMetadata(ids);
+    return new Set(Object.values(owners).flatMap(({ projectId }) => projectId ?? []));
+  });
   const verifyPr = Effect.fn("GitManager.verifyPr")(
     function* (input: {
       cwd: string;
@@ -977,21 +990,18 @@ export const make = Effect.gen(function* () {
       if (!verification) return;
       const checkout = yield* checkoutRoot(input.cwd);
       const requested = yield* fileSystem.realPath(input.requestingCwd ?? input.cwd);
-      const threadProject = input.threadId
-        ? (yield* threads.getThreadShell(input.threadId))?.projectId
-        : undefined;
+      const thread = input.threadId ? yield* threads.getThreadShell(input.threadId) : undefined;
+      const threadProject = thread?.projectId;
       const origin = threadProject ?? input.projectId;
-      const listed = yield* gitCore.execute({
-        operation: "GitManager.verifyPr.worktrees",
-        cwd: checkout,
-        args: ["worktree", "list", "--porcelain", "-z"],
-      });
-      const roots = listed.stdout
-        .split("\0")
-        .filter((field) => field.startsWith("worktree "))
-        .map((field) => path.resolve(field.slice(9)))
-        .sort((a, b) => b.length - a.length);
+      const listed = yield* readWorktreePaths(path, (args) =>
+        gitCore.execute({ operation: "GitManager.verifyPr.worktrees", cwd: checkout, args }).pipe(
+          Effect.map((result) => (result.stdoutTruncated ? null : result.stdout)),
+          Effect.orElseSucceed(() => null),
+        ),
+      );
+      const roots = listed ?? [];
       if (!roots.includes(checkout)) roots.push(checkout);
+      roots.sort((a, b) => b.length - a.length);
       const projectsInScope = yield* projects.listShells();
       const candidates = [];
       for (const project of projectsInScope) {
@@ -1013,28 +1023,53 @@ export const make = Effect.gen(function* () {
         .filter(
           ({ workspace, directory }) =>
             sourceRoot &&
-            (directory || sourceRoot === workspace) &&
+            (directory !== "" || sourceRoot === workspace) &&
             contains(path.join(sourceRoot, directory), requested),
         )
         .sort((a, b) => b.directory.length - a.directory.length);
       const nearest = enclosing[0];
       const byId = candidates.find(({ id }) => id === origin);
-      const selected = byId ?? nearest ?? (candidates.length === 1 ? candidates[0] : undefined);
+      const registered = origin ? new Set<ProjectId>() : yield* worktreeOwners(checkout);
+      const selected =
+        byId ??
+        nearest ??
+        candidates.find(({ id }) => registered.has(id)) ??
+        (candidates.length === 1 ? candidates[0] : undefined);
+      const threadDirectory = thread?.worktreePath
+        ? yield* canonicalizeExistingPath(thread.worktreePath)
+        : byId?.workspace;
+      // A nested project's thread can run at its registered checkout root.
+      const fromThreadRoot =
+        thread?.worktreePath && requested === sourceRoot && threadDirectory === requested;
+      const wrongThread =
+        input.threadId &&
+        (!thread ||
+          (input.projectId && threadProject !== input.projectId) ||
+          !threadDirectory ||
+          !contains(threadDirectory, requested));
+      const wrongDirectory =
+        byId &&
+        !fromThreadRoot &&
+        (!sourceRoot ||
+          !contains(path.join(sourceRoot, byId.directory), requested) ||
+          (nearest?.directory !== undefined && nearest.id !== byId.id));
       const ambiguous =
-        listed.stdoutTruncated ||
-        (threadProject && input.projectId && threadProject !== input.projectId) ||
+        !listed ||
+        !selected ||
+        wrongThread ||
+        wrongDirectory ||
         (origin && !byId) ||
-        (!origin && (!selected || (nearest && nearest.directory === enclosing[1]?.directory))) ||
-        (byId && nearest?.directory && nearest.directory !== byId.directory);
+        registered.size > 1 ||
+        (registered.size === 1 && !registered.has(selected.id)) ||
+        (!origin && nearest && nearest.directory === enclosing[1]?.directory);
       const cwd = selected ? path.join(checkout, selected.directory) : checkout;
       const missing =
         cwd !== checkout &&
         ((yield* fileSystem.realPath(cwd).pipe(Effect.orElseSucceed(() => null))) !== cwd ||
           (yield* checkoutRoot(cwd).pipe(Effect.orElseSucceed(() => null))) !== checkout);
       if (ambiguous || missing) {
-        const possible = new Set(
-          (listed.stdoutTruncated ? projectsInScope : candidates).map(({ id }) => id),
-        );
+        const possible = new Set(registered);
+        for (const { id } of listed ? candidates : projectsInScope) possible.add(id);
         if (threadProject) possible.add(threadProject);
         if (input.projectId) possible.add(input.projectId);
         for (const id of possible) {

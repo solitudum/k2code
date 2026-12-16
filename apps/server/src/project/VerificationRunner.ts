@@ -33,6 +33,7 @@ import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
 import { discoverFolders } from "../workspace/WorkspaceFolders.ts";
 import * as Store from "./VerificationStore.ts";
 import type { Job } from "./VerificationStore.ts";
+import { readWorktreePaths } from "./worktreeContainer.ts";
 
 // The shell may exit while grandchildren still hold the pipes. Put the launcher itself in
 // a kill-on-close job before spawning cmd so every descendant inherits membership.
@@ -180,15 +181,10 @@ const make = Effect.gen(function* () {
         );
       });
       if ((yield* common(home.root)) !== (yield* common(target.root))) return null;
-      const registered = yield* git(home.root, ["worktree", "list", "--porcelain", "-z"]);
-      if (
-        !registered
-          .split("\0")
-          .some(
-            (item) => item.startsWith("worktree ") && path.resolve(item.slice(9)) === target.root,
-          )
-      )
-        return null;
+      const registered = yield* readWorktreePaths(path, (args) =>
+        git(home.root, args).pipe(Effect.orElseSucceed(() => null)),
+      );
+      if (!registered?.includes(target.root)) return null;
       const directory = path.resolve(target.root, home.directory);
       if (
         directory !== target.root &&

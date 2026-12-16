@@ -654,6 +654,7 @@ function makeManager(input?: {
   setupScriptRunner?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"];
   gitConfigReads?: string[];
   gitCommands?: string[];
+  oldGit?: boolean;
   gitSpawnGate?: {
     readonly matches: (args: ReadonlyArray<string>) => boolean;
     readonly reached: Deferred.Deferred<void>;
@@ -708,22 +709,29 @@ function makeManager(input?: {
         }),
       ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)))
     : Layer.empty;
-  const gitVcsDriver = input?.gitConfigReads
-    ? Layer.effect(
-        GitVcsDriver.GitVcsDriver,
-        GitVcsDriver.make.pipe(
-          Effect.map((service) =>
-            GitVcsDriver.GitVcsDriver.of({
-              ...service,
-              readConfigValue: (cwd, key) =>
-                Effect.sync(() => input.gitConfigReads?.push(key)).pipe(
-                  Effect.andThen(service.readConfigValue(cwd, key)),
-                ),
-            }),
+  const gitVcsDriver =
+    input?.gitConfigReads || input?.oldGit
+      ? Layer.effect(
+          GitVcsDriver.GitVcsDriver,
+          GitVcsDriver.make.pipe(
+            Effect.map((service) =>
+              GitVcsDriver.GitVcsDriver.of({
+                ...service,
+                execute: (command) =>
+                  service.execute(
+                    input.oldGit && command.args.includes("worktree") && command.args.includes("-z")
+                      ? { ...command, args: [...command.args, "--unsupported"] }
+                      : command,
+                  ),
+                readConfigValue: (cwd, key) =>
+                  Effect.sync(() => input.gitConfigReads?.push(key)).pipe(
+                    Effect.andThen(service.readConfigValue(cwd, key)),
+                  ),
+              }),
+            ),
           ),
-        ),
-      )
-    : GitVcsDriver.layer;
+        )
+      : GitVcsDriver.layer;
   const layerVcsDriver = (watchesGitSpawns ? Layer.fresh(gitVcsDriver) : gitVcsDriver).pipe(
     Layer.provide(layerGitDriverSpawner),
     Layer.provideMerge(VcsProcess.layer),
@@ -3445,9 +3453,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Feature"]);
       const projectId = ProjectId.make("project:pr-thread-model");
       const threadId = ThreadId.make("nested-thread");
+      const parentId = ProjectId.make("parent");
       const { manager, providerCalls } = yield* makeManager({
         seed: Effect.gen(function* () {
-          yield* registerProject(ProjectId.make("parent"), cwd);
+          yield* registerProject(parentId, cwd);
           yield* registerProject(projectId, nested);
           yield* seedPrThread({
             threadId,
@@ -3475,6 +3484,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const error = yield* manager.createPullRequest({ ...input, ...origin }).pipe(Effect.flip);
         expect(error.message).toContain("Required verification");
       }
+      const mismatch = yield* manager
+        .createPullRequest({ ...input, cwd, threadId, projectId: parentId })
+        .pipe(Effect.flip);
+      expect(mismatch).toMatchObject({ verificationRefusal: "project" });
       expect(created(providerCalls)).toHaveLength(0);
       expect((yield* runGit(cwd, ["ls-remote", remote, headBranch])).stdout).toBe("");
     }),
@@ -3507,6 +3520,129 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(missing).toMatchObject({ verificationRefusal: "project" });
       expect(created(providerCalls)).toHaveLength(0);
     }),
+  );
+
+  it.effect("retains a linked thread's strict owner after its project folder moves", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-registered-owner-");
+      yield* initRepo(cwd);
+      const remote = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", remote]);
+      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+      const linked = NodePath.join(yield* makeTempDir("k2-linked-"), "linked");
+      yield* runGit(cwd, ["worktree", "add", "-b", "feature/linked", linked]);
+      yield* runGit(linked, ["commit", "--allow-empty", "-m", "Feature"]);
+      const owner = ProjectId.make("project:pr-thread-model");
+      const moved = yield* makeTempDir("k2-moved-project-");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(owner, moved);
+          yield* seedPrThread({
+            threadId: ThreadId.make("linked-thread"),
+            worktreePath: linked,
+            runs: [
+              {
+                modelSelection: { instanceId: claudeWorkProvider.instanceId, model: "test" },
+                text: "Test",
+              },
+            ],
+          });
+        }),
+        strictProjects: [owner],
+        beforePr: (id) => Effect.succeed(id !== owner),
+      });
+      const error = yield* runStackedAction(manager, { cwd: linked, action: "create_pr" }).pipe(
+        Effect.flip,
+      );
+      expect(error).toMatchObject({ verificationRefusal: "project" });
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(cwd, ["ls-remote", remote, "feature/linked"])).stdout).toBe("");
+    }),
+  );
+
+  it.effect("refuses a project ID that does not own a subdirectory of a strict root", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-root-owner-");
+      yield* initRepo(cwd);
+      const remote = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", remote]);
+      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+      yield* runGit(cwd, ["checkout", "-b", "feature/root"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Feature"]);
+      const nested = NodePath.join(cwd, "nested");
+      const requested = NodePath.join(cwd, "nonmember");
+      yield* makeDirectory(nested);
+      yield* makeDirectory(requested);
+      const linked = NodePath.join(yield* makeTempDir("k2-other-"), "other");
+      yield* runGit(cwd, ["worktree", "add", "-b", "other", linked]);
+      const owner = ProjectId.make("owner");
+      const sibling = ProjectId.make("nested");
+      const other = ProjectId.make("other");
+      const { manager, providerCalls } = yield* makeManager({
+        seed: Effect.gen(function* () {
+          yield* registerProject(owner, cwd);
+          yield* registerProject(sibling, nested);
+          yield* registerProject(other, linked);
+        }),
+        strictProjects: [owner],
+        beforePr: (id) => Effect.succeed(id !== owner),
+      });
+      for (const projectId of [sibling, other]) {
+        const error = yield* manager
+          .runStackedAction({ cwd: requested, action: "create_pr", actionId: "pr", projectId })
+          .pipe(Effect.flip);
+        expect(error).toMatchObject({ verificationRefusal: "project" });
+      }
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(cwd, ["ls-remote", remote, "feature/root"])).stdout).toBe("");
+    }),
+  );
+
+  it.effect.each([true, false])(
+    "publishes a new GitHub branch and records its upstream on older Git (strict=%s)",
+    (strict) =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir("k2-old-git-");
+        yield* initRepo(cwd);
+        const remote = yield* createBareRemote();
+        const originUrl = "git@github.com:team/shared.git";
+        yield* runGit(cwd, ["remote", "add", "origin", originUrl]);
+        yield* runGit(cwd, ["config", "ssh.variant", "ssh"]);
+        yield* runGit(cwd, [
+          "config",
+          "core.sshCommand",
+          `serve() { case "$*" in *receive-pack*) exec git receive-pack '${remote}' ;; *) exec git upload-pack '${remote}' ;; esac; }; serve`,
+        ]);
+        yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+        const branch = "feature/old-git";
+        yield* runGit(cwd, ["checkout", "-b", branch]);
+        yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Feature"]);
+        const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        const owner = ProjectId.make("owner");
+        const gitCommands: string[] = [];
+        const { manager, providerCalls } = yield* makeManager({
+          oldGit: true,
+          gitCommands,
+          seed: registerProject(owner, cwd),
+          strictProjects: strict ? [owner] : [],
+          beforePr: (id) => {
+            expect(id).toBe(owner);
+            return Effect.succeed(strict ? commit : true);
+          },
+          providerScenario: { kind: "github", originUrl },
+        });
+        yield* runStackedAction(manager, { cwd, action: "create_pr" });
+        expect(gitCommands.some((command) => command.endsWith("worktree list --porcelain"))).toBe(
+          true,
+        );
+        expect(created(providerCalls)).toEqual([{ baseRefName: "main", headSelector: branch }]);
+        expect((yield* runGit(cwd, ["rev-parse", "--abbrev-ref", "@{u}"])).stdout.trim()).toBe(
+          "origin/" + branch,
+        );
+        expect((yield* runGit(cwd, ["ls-remote", remote, branch])).stdout).toBe(
+          commit + "\trefs/heads/" + branch + "\n",
+        );
+      }),
   );
 
   it.effect.each([".", "nested"])(

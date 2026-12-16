@@ -1033,6 +1033,28 @@ it.effect("skips a missing optional directory without losing a required result",
   }).pipe(Effect.provide(layer)),
 );
 
+it.effect("recognizes a linked project with spaces in its path on Git before 2.36", () =>
+  Effect.gen(function* () {
+    const { cwd, git, fs } = yield* fixture();
+    const linked = (yield* fs.makeTempDirectoryScoped()) + "/linked project\u00a0";
+    yield* git("worktree", "add", "-b", "linked", linked);
+    const driver = yield* Git.GitVcsDriver;
+    const execute = driver.execute;
+    using _oldGit = vi
+      .spyOn(driver, "execute")
+      .mockImplementation((input) =>
+        execute(
+          input.args.includes("worktree") && input.args.includes("-z")
+            ? { ...input, args: [...input.args, "--unsupported"] }
+            : input,
+        ),
+      );
+    const runner = yield* Runner.VerificationRunner;
+    const target = yield* fs.realPath(linked);
+    expect(yield* runner.projectDirectory(yield* fs.realPath(cwd), target)).toBe(target);
+  }).pipe(Effect.provide(layer)),
+);
+
 it.effect("checks a linked turn at the checkout root and runs in the nested project", () =>
   Effect.gen(function* () {
     const { configure, gate, cwd, git, fs, request, wait } = yield* fixture();

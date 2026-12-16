@@ -13,7 +13,32 @@ export const parseGitfileTarget = (contents: string): string | undefined => {
   return target === "" ? undefined : target;
 };
 
-const splitNul = (stdout: string) => stdout.split("\0").filter((entry) => entry !== "");
+export const readWorktreePaths = Effect.fn("readWorktreePaths")(function* (
+  path: Path.Path,
+  git: (args: string[]) => Effect.Effect<string | null>,
+) {
+  const args = ["worktree", "list", "--porcelain"];
+  const nul = yield* git([...args, "-z"]);
+  const output = nul ?? (yield* git(args));
+  if (!output) return null;
+  // Pre-2.36 Git writes raw paths on lines. A split path must not become a shorter root.
+  const separator = nul === null ? "\n" : "\0";
+  const roots = [];
+  for (const record of output.split(separator + separator)) {
+    if (!record) continue;
+    const [header, head, ...fields] = record.split(separator);
+    if (
+      !header?.startsWith("worktree ") ||
+      !(head === "bare" || head?.startsWith("HEAD ")) ||
+      fields.some((field) => field.startsWith("HEAD ") || field.startsWith("worktree "))
+    )
+      return null;
+    const root = header.slice("worktree ".length);
+    if (!path.isAbsolute(root)) return null;
+    roots.push(path.resolve(root));
+  }
+  return roots.length ? roots : null;
+});
 
 /**
  * Whether a folder only holds a repository's metadata and worktrees: its `.git` file points at
@@ -79,18 +104,10 @@ export const makeIsWorktreeContainer = Effect.gen(function* () {
       if (hasIndex) return false;
     }
 
-    // Pre-2.36 Git rejects worktree list -z; normalize its line output to NUL records.
-    const worktrees =
-      (yield* git(["worktree", "list", "--porcelain", "-z"])) ??
-      (yield* git(["worktree", "list", "--porcelain"]))?.replaceAll("\n", "\0") ??
-      null;
+    const worktrees = yield* readWorktreePaths(path, git);
     if (worktrees === null) return false;
     // The first entry is the main worktree, which Git reports as the metadata directory here.
-    const linkedWorktreePaths = splitNul(worktrees)
-      .filter((field) => field.startsWith("worktree "))
-      .slice(1)
-      .map((field) => field.slice("worktree ".length));
-    for (const worktreePath of linkedWorktreePaths) {
+    for (const worktreePath of worktrees.slice(1)) {
       const worktree = yield* realPath(worktreePath);
       if (worktree._tag === "Some" && isInside(root.value, worktree.value)) return true;
     }

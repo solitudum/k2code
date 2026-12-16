@@ -47,6 +47,8 @@ An agent can open a PR during a turn if the clean commit already passed the requ
 
 ### Current limits for strict verification
 
+Strict mode checks the project, branch and commit before K2 Code opens a pull request through its built-in flow. Agents with shell access in **Full access** mode can still push commits or open pull requests directly. Anyone who changes the Git configuration while K2 Code prepares a pull request can also publish to a different destination than the one K2 Code verified.
+
 - **Projects sharing a checkout.** Open the PR from the thread or folder of the project whose checks should run. When you name a branch in another worktree, that worktree must contain the same project folder at the same relative path. K2 Code refuses the PR if it can’t identify one project, the project and thread disagree, or the folder is missing or points outside that checkout.
 - **Remotes and forks.** Use a remote K2 Code recognizes, with one fetch URL and one identical push URL for the PR branch. Git URL rewrites that change the configured URL and multiple push destinations are unsupported. For a fork, use a separate remote on the same host with the same port settings. K2 Code must be able to select the fork explicitly as `owner:branch`. GitHub and Forgejo require a same-named fork. GitLab also gets the full source project path. For a private PR, the remote must match the provider’s private companion repository.
 
