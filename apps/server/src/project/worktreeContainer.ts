@@ -24,6 +24,7 @@ export const readWorktreePaths = Effect.fn("readWorktreePaths")(function* (
   // Pre-2.36 Git writes raw paths on lines. A split path must not become a shorter root.
   const separator = nul === null ? "\n" : "\0";
   const roots = [];
+  let bare = false;
   for (const record of output.split(separator + separator)) {
     if (!record) continue;
     const [header, head, ...fields] = record.split(separator);
@@ -35,9 +36,10 @@ export const readWorktreePaths = Effect.fn("readWorktreePaths")(function* (
       return null;
     const root = header.slice("worktree ".length);
     if (!path.isAbsolute(root)) return null;
+    if (roots.length === 0) bare = head === "bare";
     roots.push(path.resolve(root));
   }
-  return roots.length ? roots : null;
+  return roots.length ? { roots, bare } : null;
 });
 
 /**
@@ -107,7 +109,7 @@ export const makeIsWorktreeContainer = Effect.gen(function* () {
     const worktrees = yield* readWorktreePaths(path, git);
     if (worktrees === null) return false;
     // The first entry is the main worktree, which Git reports as the metadata directory here.
-    for (const worktreePath of worktrees.slice(1)) {
+    for (const worktreePath of worktrees.roots.slice(1)) {
       const worktree = yield* realPath(worktreePath);
       if (worktree._tag === "Some" && isInside(root.value, worktree.value)) return true;
     }

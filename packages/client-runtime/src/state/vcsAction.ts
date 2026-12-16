@@ -347,6 +347,13 @@ export function consumeVcsActionProgress<E, R>(
       Effect.mapError((error) => {
         if (!isGitManagerError(error)) return error;
         switch (error.verificationRefusal) {
+          case "separateGitDir":
+            return withI18nMessage(
+              error,
+              msg(
+                "Checks can't be confirmed for repositories that keep Git metadata in a separate directory. Open this pull request outside K2 Code, or use a standard checkout.",
+              ),
+            );
           case "checks":
             return withI18nMessage(
               error,

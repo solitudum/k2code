@@ -1,4 +1,5 @@
 {
+  "0f1647e5ff2d14fa": "No se pueden confirmar los resultados de las comprobaciones en repositorios que guardan los metadatos de Git en un directorio separado. Abre esta PR fuera de K2 Code o usa una copia de trabajo estándar.",
   "79baf898c515333d": "Las comprobaciones obligatorias ya no son válidas para esta PR. Vuelve a ejecutarlas e inténtalo de nuevo.",
   "05def9f02fdbac36": "La verificación estricta no puede identificar el proyecto de esta rama. Abre la PR desde el hilo del proyecto y comprueba que su carpeta exista en el árbol de trabajo de la rama.",
   "35d5e052687b9dbc": "La verificación estricta no puede confirmar el origen de la PR con esta configuración de remotos. Usa un solo remoto con la misma URL para obtener y enviar los cambios de la rama de la PR.",

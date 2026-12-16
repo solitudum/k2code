@@ -1,4 +1,5 @@
 {
+  "0f1647e5ff2d14fa": "Impossible de confirmer les résultats des vérifications pour les dépôts qui stockent les métadonnées Git dans un répertoire distinct. Ouvrez cette PR en dehors de K2 Code ou utilisez une copie de travail standard.",
   "79baf898c515333d": "Les vérifications requises ne sont plus valides pour cette pull request. Relancez-les et réessayez.",
   "05def9f02fdbac36": "La vérification stricte ne peut pas identifier le projet de cette branche. Ouvrez la PR depuis le fil du projet et vérifiez que son dossier existe dans l’arbre de travail de la branche.",
   "35d5e052687b9dbc": "La vérification stricte ne peut pas confirmer la source de la PR avec cette configuration des dépôts distants. Utilisez un seul dépôt distant avec la même URL pour récupérer et envoyer les modifications de la branche de la PR.",

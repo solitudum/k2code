@@ -96,7 +96,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { extractBranchNameFromRemoteRef } from "./remoteRefs.ts";
 import { detachStackFrame } from "./detachStackFrame.ts";
 import * as Verification from "../project/VerificationService.ts";
-import { readWorktreePaths } from "../project/worktreeContainer.ts";
+import { parseGitfileTarget, readWorktreePaths } from "../project/worktreeContainer.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { GitManagerServiceError } from "@t3tools/contracts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -980,6 +980,36 @@ export const make = Effect.gen(function* () {
     const owners = yield* threads.getThreadLinkMetadata(ids);
     return new Set(Object.values(owners).flatMap(({ projectId }) => projectId ?? []));
   });
+  // Git strips a trailing /.git from the first worktree path, even for --separate-git-dir.
+  const pointsToMainGitDir = Effect.fn("GitManager.pointsToMainGitDir")(function* (
+    workspace: string,
+    main: string,
+  ) {
+    let dir = workspace;
+    while (true) {
+      const file = path.join(dir, ".git");
+      const info = yield* fileSystem.stat(file).pipe(Effect.orElseSucceed(() => null));
+      if (info) {
+        if (info.type !== "File") return false;
+        const target = yield* fileSystem.readFileString(file).pipe(
+          Effect.map(parseGitfileTarget),
+          Effect.orElseSucceed(() => undefined),
+        );
+        return target !== undefined && path.resolve(dir, target) === path.join(main, ".git");
+      }
+      const parent = path.dirname(dir);
+      if (parent === dir) return false;
+      dir = parent;
+    }
+  });
+  const separateGitDirRefusal = (cwd: string) =>
+    new GitManagerError({
+      operation: "createPullRequest",
+      cwd,
+      verificationRefusal: "separateGitDir",
+      detail:
+        "Checks can't be confirmed for repositories that keep Git metadata in a separate directory. Open this pull request outside K2 Code, or use a standard checkout.",
+    });
   const verifyPr = Effect.fn("GitManager.verifyPr")(
     function* (input: {
       cwd: string;
@@ -997,19 +1027,27 @@ export const make = Effect.gen(function* () {
           Effect.orElseSucceed(() => null),
         ),
       );
-      const roots = listed ?? [];
+      const roots = listed?.roots ?? [];
+      const main = listed?.bare || roots[0] === checkout ? undefined : roots[0];
+      // With --separate-git-dir Git lists the metadata directory as the non-bare main worktree.
+      let separateGitDir =
+        main !== undefined &&
+        (!roots.includes(checkout) ||
+          !roots.some((root) => contains(root, requested)) ||
+          !(yield* fileSystem
+            .exists(path.join(main, ".git"))
+            .pipe(Effect.orElseSucceed(() => false))));
       if (!roots.includes(checkout)) roots.push(checkout);
-      if (input.requestingCwd && !roots.some((root) => contains(root, requested))) {
-        const root = yield* checkoutRoot(requested).pipe(Effect.orElseSucceed(() => null));
-        if (root) roots.push(root);
-      }
       roots.sort((a, b) => b.length - a.length);
       const projectsInScope = yield* projects.listShells();
       const candidates = [];
       for (const project of projectsInScope) {
         const workspace = yield* canonicalizeExistingPath(project.workspaceRoot);
         const home = roots.find((root) => contains(root, workspace));
-        if (!home) continue;
+        if (!home) {
+          if (main && !separateGitDir) separateGitDir = yield* pointsToMainGitDir(workspace, main);
+          continue;
+        }
         // A nested Git repository has its own projects and its own gate.
         if (
           home !== workspace &&
@@ -1028,17 +1066,18 @@ export const make = Effect.gen(function* () {
       const origin = thread?.projectId ?? input.projectId;
       const possible = yield* worktreeOwners(checkout);
       const registered = origin ? undefined : candidates.find(({ id }) => possible.has(id));
-      for (const { id } of listed ? covering : projectsInScope) possible.add(id);
+      for (const { id } of listed && !separateGitDir ? covering : projectsInScope) possible.add(id);
       const supplied = [thread?.projectId, input.projectId];
       for (const id of supplied) if (id) possible.add(id);
 
       const strict = yield* Effect.filter(possible, verification.requiresChecks);
+      if (separateGitDir && strict.length > 0) return yield* separateGitDirRefusal(input.cwd);
       const nearest = covering
         .sort((a, b) => b.directory.length - a.directory.length)
         .find(({ directory, home }) => directory !== "" || home === sourceRoot);
       const projectId =
         strict[0] ??
-        candidates.find(({ id }) => id === origin)?.id ??
+        (separateGitDir ? origin : candidates.find(({ id }) => id === origin)?.id) ??
         nearest?.id ??
         registered?.id ??
         (candidates.length <= 1 ? (candidates[0]?.id ?? origin) : undefined);
@@ -1062,6 +1101,8 @@ export const make = Effect.gen(function* () {
         projectId && !missing
           ? yield* verification.beforePr(projectId, input.threadId, cwd)
           : undefined;
+      if (separateGitDir && receipt !== undefined && receipt !== true)
+        return yield* separateGitDirRefusal(input.cwd);
       if (receipt === false)
         return yield* new GitManagerError({
           operation: "createPullRequest",
@@ -1071,6 +1112,7 @@ export const make = Effect.gen(function* () {
         });
       return {
         possible,
+        separateGitDir,
         projectId,
         cwd,
         checkout,
@@ -3334,6 +3376,11 @@ export const make = Effect.gen(function* () {
           ...(cause === undefined ? {} : { cause }),
         });
       for (const id of gate.possible) {
+        if (gate.separateGitDir) {
+          if (yield* verification.requiresChecks(id).pipe(Effect.mapError(refused)))
+            return yield* separateGitDirRefusal(cwd);
+          continue;
+        }
         const directory = id === gate.projectId ? gate.cwd : gate.checkout;
         const current = yield* verification
           .beforePr(id, undefined, directory, "confirm")

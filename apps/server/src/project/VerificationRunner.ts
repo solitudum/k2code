@@ -184,7 +184,7 @@ const make = Effect.gen(function* () {
       const registered = yield* readWorktreePaths(path, (args) =>
         git(home.root, args).pipe(Effect.orElseSucceed(() => null)),
       );
-      if (!registered?.includes(target.root)) return null;
+      if (!registered?.roots.includes(target.root)) return null;
       const directory = path.resolve(target.root, home.directory);
       if (
         directory !== target.root &&

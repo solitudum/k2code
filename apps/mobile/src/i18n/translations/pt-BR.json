@@ -1,4 +1,5 @@
 {
+  "0f1647e5ff2d14fa": "Não é possível confirmar os resultados das verificações em repositórios que armazenam os metadados do Git em um diretório separado. Abra este PR fora do K2 Code ou use um checkout padrão.",
   "79baf898c515333d": "As verificações obrigatórias não são mais válidas para este pull request. Execute as verificações novamente e tente outra vez.",
   "05def9f02fdbac36": "A verificação estrita não consegue identificar o projeto desta branch. Abra o PR pela conversa do projeto e confira se a pasta dele existe na árvore de trabalho da branch.",
   "35d5e052687b9dbc": "A verificação estrita não consegue confirmar a origem do PR com esta configuração de repositórios remotos. Use um único remoto com a mesma URL de fetch e push para a branch do PR.",

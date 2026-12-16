@@ -1,4 +1,5 @@
 {
+  "0f1647e5ff2d14fa": "Det går inte att bekräfta kontrollresultaten för arkiv som lagrar Git-metadata i en separat katalog. Öppna den här PR:en utanför K2 Code eller använd en vanlig utcheckning.",
   "79baf898c515333d": "De obligatoriska kontrollerna gäller inte längre för denna pull request. Kör kontrollerna igen och försök på nytt.",
   "05def9f02fdbac36": "Den strikta verifieringen kan inte identifiera projektet för den här grenen. Öppna PR:en från projektets tråd och kontrollera att projektmappen finns i grenens arbetskatalog.",
   "35d5e052687b9dbc": "Den strikta verifieringen kan inte bekräfta källan till PR:en med de här fjärrinställningarna. Använd ett enda fjärrarkiv med samma URL för hämtning och push för PR-grenen.",
