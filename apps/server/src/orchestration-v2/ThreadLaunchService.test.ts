@@ -30,6 +30,7 @@ import {
   ProviderInstanceId,
   OrchestrationV2ThreadProjectionJson,
   ScheduledTaskId,
+  type ScheduledTaskListResult,
   type ServerProvider,
   ThreadId,
   TextGenerationError,
@@ -44,6 +45,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
+import * as Statement from "effect/sql/Statement";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
@@ -413,6 +416,18 @@ const forkSideChat = (
     .pipe(Effect.as(targetThreadId));
 };
 
+const reviewRecipe = {
+  name: "Review",
+  template: "Review",
+  description: "",
+  variables: [],
+  projectId,
+  modelSelection,
+  runtimeMode: "approval-required",
+  interactionMode: "default",
+  workspaceStrategy: { type: "root" },
+} as const;
+
 function recipeLayer() {
   const harness = makeHarness({
     providers: [
@@ -461,6 +476,90 @@ function recipeLayer() {
     Layer.provideMerge(dependencies),
   );
 }
+
+it.effect(
+  "only referenced recipes wake schedules and only visible changes reach a subscriber",
+  () =>
+    Effect.gen(function* () {
+      const recipes = yield* Recipes.RecipeService;
+      const tasks = yield* ScheduledTasks.ScheduledTaskService;
+      const signals = yield* recipes.scheduleChanges;
+      const saved = yield* recipes.save({ draft: reviewRecipe });
+      yield* tasks.upsert({
+        ...scheduledTaskInput("recipe", projectId),
+        recipe: { id: saved.id, values: {} },
+      });
+      yield* recipes.save({ draft: { ...reviewRecipe, name: "Unrelated" } });
+      assert.deepEqual(yield* PubSub.takeUpTo(signals, 1), []);
+      const projected = yield* Deferred.make<void>();
+      const pull = yield* Stream.toPull(
+        tasks.subscribeList((result) => ({
+          ...result,
+          tasks: result.tasks.map((task) => {
+            if (!task.modelSelection.options) return task;
+            Deferred.doneUnsafe(projected, Effect.void);
+            const { options: _options, ...selection } = task.modelSelection;
+            return { ...task, modelSelection: selection };
+          }),
+        })),
+      );
+      const prompt = (result: ScheduledTaskListResult) =>
+        result.tasks.find((task) => task.recipe)?.prompt;
+      assert.equal(prompt((yield* pull)[0]), "Review");
+      const next = yield* Effect.forkChild(pull);
+      const edited = yield* recipes.save({
+        editing: saved,
+        draft: {
+          ...saved,
+          modelSelection: { ...modelSelection, options: [{ id: "fast", value: true }] },
+        },
+      });
+      yield* Deferred.await(projected);
+      const renamed = yield* recipes.save({
+        editing: edited,
+        draft: { ...edited, name: "Updated" },
+      });
+      assert.equal(prompt((yield* Fiber.join(next))[0]), "Updated");
+      yield* recipes.remove(renamed);
+      assert.isTrue((yield* pull)[0].tasks.find((task) => task.recipe)?.recipeMissing);
+    }).pipe(Effect.provide(recipeLayer())),
+);
+
+it.effect("interrupting a committed recipe write still refreshes cached and live summaries", () =>
+  Effect.gen(function* () {
+    const recipes = yield* Recipes.RecipeService;
+    const pull = yield* Stream.toPull(recipes.subscribe());
+    assert.deepEqual(yield* pull, [[]]);
+    const interruptOnCommit: Statement.Transformer = (statement, _sql, fiber, span) => {
+      const end = span.end.bind(span);
+      span.end = (...args) => {
+        end(...args);
+        fiber.interruptUnsafe();
+      };
+      return Effect.succeed(statement);
+    };
+    const save = yield* recipes
+      .save({ draft: reviewRecipe })
+      .pipe(
+        Effect.provideService(Statement.CurrentTransformer, interruptOnCommit),
+        Effect.forkChild,
+      );
+    assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(save)));
+    const [saved] = yield* recipes.list;
+    assert.isDefined(saved);
+    assert.deepEqual(yield* pull, [[saved]]);
+    const remove = yield* recipes
+      .remove(saved)
+      .pipe(
+        Effect.provideService(Statement.CurrentTransformer, interruptOnCommit),
+        Effect.forkChild,
+      );
+    assert.isTrue(Exit.hasInterrupts(yield* Fiber.await(remove)));
+    yield* Effect.flip(recipes.get(saved));
+    assert.deepEqual(yield* recipes.list, []);
+    assert.deepEqual(yield* pull, [[]]);
+  }).pipe(Effect.provide(recipeLayer())),
+);
 
 it.effect(
   "recipes capture only advertised choices and reject credentials and unauthorized rendered commands",
@@ -544,7 +643,17 @@ it.effect(
         const denied = yield* Effect.flip(tasks.upsert({ ...schedule, recipe }));
         assert.match(denied.message, reason);
       }
+      const titleError = yield* Effect.flip(
+        tasks.upsert({
+          ...schedule,
+          title: webhook,
+          recipe: { id: saved.id, values: { action: "review" } },
+        }),
+      );
+      assert.match(titleError.message, /credentials/);
       assert.deepEqual((yield* tasks.list()).tasks, []);
+      const ordinary = yield* tasks.upsert({ ...schedule, title: webhook, prompt: "Review" });
+      assert.equal(ordinary.task.title, webhook);
       const permitted = yield* recipes.run(
         {
           id: saved.id,

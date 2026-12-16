@@ -693,6 +693,41 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
   }),
 );
 
+it.effect("recipe credentials stop before local launch or forwarding to a linked environment", () =>
+  Effect.gen(function* () {
+    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+    const { dependencies, projectId } = clientLaunchHarness({
+      launched,
+      runtimeModeCeiling: "full-access",
+    });
+    const forwarding = Layer.mock(PeerForwarding.PeerForwarding)({
+      call: () => Effect.die("A credential reached the linked environment"),
+    });
+    const toolkit = yield* ProjectToolkit.pipe(
+      Effect.provide(
+        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+          Layer.provide(forwarding),
+          Layer.provide(dependencies),
+        ),
+      ),
+    );
+    const webhook = "https://local.invalid/api/hooks/task/synthetic";
+    const environmentId = EnvironmentId.make("linked");
+    for (const input of [
+      { title: webhook, recipe: { id: "review", values: {} } },
+      { environmentId, title: webhook, recipe: { id: "review", values: {} } },
+      { environmentId, title: "Review", recipe: { id: "review", values: { area: webhook } } },
+      { environmentId, title: "Review", recipe: { id: "review", values: { apiKey: "synthetic" } } },
+    ]) {
+      const result = yield* toolkit
+        .handle("t3_thread_launch", { projectId, ...input })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      expect(result.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+    }
+    expect(launched).toEqual([]);
+  }),
+);
+
 it.effect("an accepted recipe launch replays after deletion and keeps the original project", () =>
   Effect.gen(function* () {
     const launched: ThreadLaunch.ThreadLaunchInput[] = [];

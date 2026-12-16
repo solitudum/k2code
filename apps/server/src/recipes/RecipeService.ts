@@ -34,6 +34,7 @@ import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
+import type * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Projects from "../project/ProjectService.ts";
@@ -66,7 +67,7 @@ export class RecipeService extends Context.Service<
     readonly list: Effect.Effect<readonly RecipeSummary[], RecipeError>;
     readonly subscribe: () => Stream.Stream<readonly RecipeSummary[], RecipeError>;
     readonly get: (input: Pick<Recipe, "id" | "revision">) => Effect.Effect<Recipe, RecipeError>;
-    readonly changes: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>;
+    readonly scheduleChanges: Effect.Effect<PubSub.Subscription<void>, never, Scope.Scope>;
     readonly capture: (threadId: ThreadId) => Effect.Effect<RecipeDraft, RecipeError>;
     readonly save: (input: RecipeSaveInput) => Effect.Effect<Recipe, RecipeError>;
     readonly remove: (input: Pick<Recipe, "id" | "revision">) => Effect.Effect<void, RecipeError>;
@@ -86,7 +87,7 @@ export class RecipeService extends Context.Service<
 const storageError = (cause: unknown) =>
   new RecipeError({ message: "Could not access recipes.", cause });
 const conflict = "Recipe changed or was deleted. Reopen it to continue.";
-const secrets = "Remove credentials before saving or running a recipe.";
+export const credentialMessage = "Remove credentials before saving or running a recipe.";
 const encodeDraft = Schema.encodeEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -180,7 +181,20 @@ const make = Effect.gen(function* () {
   const [summaries, invalidate] = yield* Effect.cachedInvalidateWithTTL(list(), (exit) =>
     Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
   );
-  const notify = invalidate.pipe(Effect.andThen(PubSub.publish(changed, undefined)));
+  const scheduleChanges = yield* PubSub.sliding<void>(1);
+  const returningScheduled = (id: string) => sql`RETURNING EXISTS (
+    SELECT 1 FROM scheduled_tasks
+    WHERE recipe_json IS NOT NULL AND json_extract(recipe_json, '$.id') = ${id}
+  ) AS scheduled`;
+  const commit = Effect.fn("RecipeService.commit")(function* (
+    write: Statement.Statement<{ scheduled: number }>,
+  ) {
+    const [row] = yield* write.pipe(Effect.mapError(storageError));
+    if (!row) return yield* new RecipeError({ message: conflict });
+    yield* invalidate;
+    yield* PubSub.publish(changed, undefined);
+    if (row.scheduled) yield* PubSub.publish(scheduleChanges, undefined);
+  }, Effect.uninterruptible);
   const get = Effect.fn("RecipeService.get")(function* (input: { id: string; revision?: number }) {
     const [row] = yield* sql<Row>`SELECT * FROM thread_recipes WHERE id=${input.id}`.pipe(
       Effect.mapError(storageError),
@@ -263,7 +277,7 @@ const make = Effect.gen(function* () {
             }
           : { type: "root" },
     }).pipe(Effect.mapError(storageError));
-    if (recipeHasCredentials(draft)) return yield* new RecipeError({ message: secrets });
+    if (recipeHasCredentials(draft)) return yield* new RecipeError({ message: credentialMessage });
     return draft;
   });
 
@@ -278,7 +292,7 @@ const make = Effect.gen(function* () {
     const problem = recipeSizeProblem(normalized);
     if (problem) return yield* new RecipeError({ message: sizeErrors[problem] });
     if (recipeHasCredentials(normalized, {}, renderRecipe(normalized, {}).prompt))
-      return yield* new RecipeError({ message: secrets });
+      return yield* new RecipeError({ message: credentialMessage });
     if (
       draft.interactionMode === "plan" &&
       !recipeSupportsPlan(yield* providers.getProviders, draft.modelSelection)
@@ -294,25 +308,22 @@ const make = Effect.gen(function* () {
       });
     const id = editing?.id ?? (yield* random.uuidV4().pipe(Effect.mapError(storageError)));
     const revision = (editing?.revision ?? 0) + 1;
-    const rows = yield* (
+    yield* commit(
       editing
-        ? sql`UPDATE thread_recipes SET revision=${revision}, draft_json=${json} WHERE id=${id} AND revision=${editing.revision} RETURNING id`
-        : sql`INSERT INTO thread_recipes(id,revision,draft_json) VALUES (${id},${revision},${json}) RETURNING id`
-    ).pipe(Effect.mapError(storageError));
-    if (!rows.length) return yield* new RecipeError({ message: conflict });
-    yield* notify;
+        ? sql`UPDATE thread_recipes SET revision=${revision}, draft_json=${json}
+              WHERE id=${id} AND revision=${editing.revision} ${returningScheduled(id)}`
+        : sql`INSERT INTO thread_recipes(id,revision,draft_json)
+              VALUES (${id},${revision},${json}) ${returningScheduled(id)}`,
+    );
     return { ...normalized, id, revision };
   });
   const remove = Effect.fn("RecipeService.remove")(function* ({
     id,
     revision,
   }: Pick<Recipe, "id" | "revision">) {
-    const rows =
-      yield* sql`DELETE FROM thread_recipes WHERE id=${id} AND revision=${revision} RETURNING id`.pipe(
-        Effect.mapError(storageError),
-      );
-    if (!rows.length) return yield* new RecipeError({ message: conflict });
-    yield* notify;
+    yield* commit(
+      sql`DELETE FROM thread_recipes WHERE id=${id} AND revision=${revision} ${returningScheduled(id)}`,
+    );
   });
   const resolve = Effect.fn("RecipeService.resolve")(function* (
     input: Selection,
@@ -336,7 +347,7 @@ const make = Effect.gen(function* () {
       });
     const modelSelection = input.modelSelection ?? recipe.modelSelection;
     if (recipeHasCredentials({ ...recipe, modelSelection }, input.values, result.prompt))
-      return yield* new RecipeError({ message: secrets });
+      return yield* new RecipeError({ message: credentialMessage });
     if (!canManageProviders && isProviderSignOutPrompt({ text: result.prompt, attachments: [] }))
       return yield* new RecipeError({
         message: "Provider management permission is required for this command.",
@@ -408,7 +419,7 @@ const make = Effect.gen(function* () {
     list: summaries,
     get,
     subscribe,
-    changes: PubSub.subscribe(changed),
+    scheduleChanges: PubSub.subscribe(scheduleChanges),
     capture,
     save,
     remove,

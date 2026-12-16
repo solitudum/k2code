@@ -36,6 +36,7 @@ import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as DateTime from "effect/DateTime";
+import { containsCredential, recipeValuesHaveCredentials } from "@t3tools/shared/credentials";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
 import {
   resolveProjectFileBackedSetting,
@@ -625,6 +626,10 @@ const launchesThread = McpToolAccess.startsThreads(
     }),
   // The launched thread carries the caller's link, if it has one.
   "stamped",
+  ({ recipe, title }) =>
+    recipe && (containsCredential(title) || recipeValuesHaveCredentials(recipe.values))
+      ? new OrchestratorMcpFailure({ code: "invalid_request", message: Recipes.credentialMessage })
+      : undefined,
 );
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {

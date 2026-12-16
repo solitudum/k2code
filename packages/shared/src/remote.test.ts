@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { containsCredential } from "./credentials.ts";
 import { buildPairingAppLink, readPairingAppLink, resolveRemotePairingTarget } from "./remote.ts";
 
 describe("remote", () => {
@@ -71,7 +72,13 @@ describe("remote", () => {
     const appLink = buildPairingAppLink(pairingUrl);
     expect(appLink.startsWith("k2code://pair?")).toBe(true);
     expect(readPairingAppLink(appLink)).toBe(pairingUrl);
-    expect(readPairingAppLink(appLink.replace("t3code:", "t3code-dev:"))).toBe(pairingUrl);
+    for (const scheme of ["k2code", "k2code-dev", "k3code", "t3code-beta"]) {
+      const link = appLink.replace("k2code:", `${scheme}:`);
+      expect(readPairingAppLink(link)).toBe(pairingUrl);
+      expect(containsCredential(`Open [this link](${link}) to pair.`)).toBe(true);
+    }
+    expect(containsCredential("k2code://pair")).toBe(false);
+    expect(containsCredential(appLink.replace("//pair?", "//threads?"))).toBe(false);
     expect(readPairingAppLink("k2code://pair")).toBeNull();
     expect(readPairingAppLink(appLink.replace("//pair?", "//pair/other?"))).toBeNull();
     expect(

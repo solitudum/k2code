@@ -163,7 +163,7 @@ it.effect(
     const recipeLayer = Mcp.layer.pipe(
       Layer.provideMerge(Schedules.layer),
       Layer.provideMerge(Recipes.layer),
-      Layer.provide(services),
+      Layer.provideMerge(services),
     );
     return Effect.gen(function* () {
       const recipes = yield* Recipes.RecipeService;
@@ -203,14 +203,44 @@ it.effect(
       expect((yield* schedules.list()).tasks[0]).toMatchObject({ title: "Renamed", recipe });
       const paused = yield* mcp.updateScheduledTask(client, { ...target, enabled: false });
       expect(paused.enabled).toBe(false);
-      const edited = yield* recipes.save({
-        editing: saved,
-        draft: { ...draft, runtimeMode: "full-access" },
-      });
       const limited = {
         ...client,
         client: { sessionId: "limited", label: "Limited", access: "approval-required" as const },
       };
+      let current = saved;
+      const racing = yield* Mcp.OrchestratorMcpService.pipe(
+        Effect.provide(Layer.fresh(Mcp.layer)),
+        Effect.provideService(Schedules.ScheduledTaskService, {
+          ...schedules,
+          list: () =>
+            Effect.gen(function* () {
+              const snapshot = yield* schedules.list();
+              current = yield* recipes
+                .save({ editing: current, draft: { ...draft, runtimeMode: "auto" } })
+                .pipe(Effect.orDie);
+              return snapshot;
+            }),
+        }),
+      );
+      for (const mutation of [
+        racing.updateScheduledTask(limited, { ...target, enabled: true }).pipe(Effect.asVoid),
+        racing
+          .updateScheduledTask(limited, { ...target, title: "Unauthorized" })
+          .pipe(Effect.asVoid),
+        racing.deleteScheduledTask(limited, target).pipe(Effect.asVoid),
+      ]) {
+        expect((yield* Effect.flip(mutation)).code).toBe("runtime_mode_escalation_denied");
+        expect(yield* schedules.find(task.id)).toMatchObject({
+          title: "Renamed",
+          enabled: false,
+          runtimeMode: "auto",
+        });
+        current = yield* recipes.save({ editing: current, draft });
+      }
+      const edited = yield* recipes.save({
+        editing: current,
+        draft: { ...draft, runtimeMode: "full-access" },
+      });
       const denied = yield* Effect.flip(mcp.deleteScheduledTask(limited, target));
       expect(denied.code).toBe("runtime_mode_escalation_denied");
       expect((yield* mcp.listScheduledTasks(client, target)).tasks[0]?.runtimeMode).toBe(

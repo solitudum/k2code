@@ -61,6 +61,7 @@ import {
   ProviderRequestKind,
   type RuntimeMode,
   type ScheduledTask,
+  type ScheduledTaskError,
   type ScheduledTaskUpsertInput,
   scheduledTaskThreadMode,
   type ServerProvider,
@@ -322,6 +323,17 @@ function agentStopReason(reason: string | undefined): string {
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
+
+const isTaskModeDenied = Schema.is(ScheduledTaskService.ScheduledTaskModeDenied);
+const taskMutationFailure = (operation: string) => (error: ScheduledTaskError) =>
+  isTaskModeDenied(error.cause)
+    ? failure(
+        error.cause.mode === "runtime"
+          ? "runtime_mode_escalation_denied"
+          : "interaction_mode_escalation_denied",
+        error.cause.message,
+      )
+    : failure("orchestration_error", `Could not ${operation}: ${error.message}`);
 
 function scheduledTaskSummary(task: ScheduledTask, mayRun: boolean): OrchestratorMcpScheduledTask {
   return {
@@ -2683,12 +2695,8 @@ const make = Effect.gen(function* () {
         if (replayed !== undefined) yield* requireScheduledTaskWithinLimits(replayed, limits);
       }
       const { task } = yield* scheduledTasks
-        .upsert(upsertInput)
-        .pipe(
-          Effect.mapError((error) =>
-            failure("orchestration_error", `Could not schedule task: ${error.message}`),
-          ),
-        );
+        .upsert(upsertInput, limits)
+        .pipe(Effect.mapError(taskMutationFailure("schedule task")));
       return yield* summarizeScheduledTask(scope, { parent, limits }, task);
     }),
     listScheduledTasks: Effect.fn("OrchestratorMcpService.listScheduledTasks")(
@@ -2740,12 +2748,8 @@ const make = Effect.gen(function* () {
           input.freshSession === undefined
         ) {
           const { task } = yield* scheduledTasks
-            .setEnabled({ id: existing.id, enabled: input.enabled })
-            .pipe(
-              Effect.mapError((error) =>
-                failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
-              ),
-            );
+            .setEnabled({ id: existing.id, enabled: input.enabled }, limits)
+            .pipe(Effect.mapError(taskMutationFailure("update scheduled task")));
           return scheduledTaskSummary(task, false);
         }
         if (
@@ -2813,12 +2817,8 @@ const make = Effect.gen(function* () {
           creationSource: existing.creationSource,
         };
         const { task } = yield* scheduledTasks
-          .upsert(upsertInput)
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not update scheduled task: ${error.message}`),
-            ),
-          );
+          .upsert(upsertInput, limits)
+          .pipe(Effect.mapError(taskMutationFailure("update scheduled task")));
         return scheduledTaskSummary(task, false);
       },
     ),
@@ -2828,12 +2828,8 @@ const make = Effect.gen(function* () {
         const existing = yield* loadScheduledTask(input.scheduledTaskId, limits);
         yield* assertLiveCallerForOtherProject(scope, parent, existing.projectId);
         yield* scheduledTasks
-          .delete({ id: existing.id })
-          .pipe(
-            Effect.mapError((error) =>
-              failure("orchestration_error", `Could not delete scheduled task: ${error.message}`),
-            ),
-          );
+          .delete({ id: existing.id }, limits)
+          .pipe(Effect.mapError(taskMutationFailure("delete scheduled task")));
         return { scheduledTaskId: existing.id, deleted: true };
       },
     ),

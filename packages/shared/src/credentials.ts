@@ -1,4 +1,5 @@
 import type { RecipeDraft, RecipeReference } from "@t3tools/contracts";
+import { readPairingAppLink } from "./remote.ts";
 
 export const TOKEN_PREFIX =
   /\b(?:sk-|sk_live_|pk_live_|rk_live_|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|xapp-|npm_|hf_|AIza|AKIA|ASIA)[A-Za-z0-9_-]{8,}/gu;
@@ -18,12 +19,21 @@ export function containsCredential(text: string) {
     credential.test(text) ||
     assignment.test(text) ||
     capability.test(text) ||
+    text
+      .match(/\b[a-z][a-z0-9+.-]{0,31}:\/\/pair\/?\?\S+/giu)
+      ?.some((link) => readPairingAppLink(link) !== null) ||
     [CREDENTIAL_URL, TOKEN_PREFIX, JWT].some((pattern) => text.search(pattern) >= 0)
   );
 }
 
 export function isCredentialOption(id: string) {
   return /webhook/iu.test(id) || credentialName.test(id) || containsCredential(id);
+}
+
+export function recipeValuesHaveCredentials(values: RecipeReference["values"]) {
+  return Object.entries(values).some(
+    ([name, value]) => value && (credentialName.test(name) || containsCredential(value)),
+  );
 }
 
 export function recipeHasCredentials(
@@ -51,8 +61,6 @@ export function recipeHasCredentials(
         (defaultValue && credentialName.test(name)) ||
         [name, label, description, defaultValue].some((text) => text && containsCredential(text)),
     ) ||
-    Object.entries(values).some(
-      ([name, value]) => value && (credentialName.test(name) || containsCredential(value)),
-    )
+    recipeValuesHaveCredentials(values)
   );
 }
