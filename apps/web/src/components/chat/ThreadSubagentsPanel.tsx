@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -490,7 +491,7 @@ function SubagentRowItem(props: {
   const preview = formatCompactPreview(
     (subagent ? subagentDetailPreview(subagent) : null) ??
       (childShell?.latestVisibleMessage?.role === "assistant"
-        ? childShell.latestVisibleMessage.text
+        ? assistantTextForExport(childShell.latestVisibleMessage.text, gt`Browser task finished`)
         : null),
   );
   const timing = toSubagentElapsedInput(row);

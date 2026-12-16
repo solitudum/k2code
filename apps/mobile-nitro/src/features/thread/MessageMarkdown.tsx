@@ -1,3 +1,8 @@
+import {
+  assistantDirectiveLabel,
+  splitAssistantDirectives,
+} from "@t3tools/shared/assistantDirectives";
+import { Icon } from "../../ui/Icon.tsx";
 import { useAtomValue } from "@effect/atom-react";
 import type { AssetResource, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
@@ -642,6 +647,66 @@ export const MessageMarkdown = memo(function MessageMarkdown(props: MessageMarkd
     <MessageMarkdownContent {...props} />
   );
 });
+
+export function AssistantMarkdown(props: {
+  readonly text: string;
+  readonly threadRef?: ScopedThreadRef;
+  readonly streaming?: boolean;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const segments = useMemo(() => splitAssistantDirectives(props.text), [props.text]);
+  const markdown = (text: string, key: number) =>
+    props.threadRef ? (
+      <MessageMarkdown
+        key={key}
+        threadRef={props.threadRef}
+        text={text}
+        streaming={props.streaming ?? false}
+      />
+    ) : (
+      <Markdown key={key} text={text} />
+    );
+  if (!segments) return markdown(props.text, 0);
+  return segments.map((segment) => {
+    if (segment.kind === "markdown")
+      return segment.markdown.trim() ? markdown(segment.markdown, segment.sourceOffset) : null;
+    return (
+      <View
+        key={segment.sourceOffset}
+        layout={{ flexDirection: "row", gap: 6, alignItems: "flex-start", paddingVertical: 6 }}
+      >
+        <Icon
+          name={segment.name === "browser-complete" ? "checkmark" : "info.circle"}
+          size={14}
+          color={theme.iconSubtle}
+        />
+        <View layout={{ flexShrink: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 8 }}>
+          <Text
+            fontSize={12}
+            lineHeight={16}
+            fontWeight="medium"
+            color={theme.muted}
+            numberOfLines={0}
+          >
+            {assistantDirectiveLabel(segment.name, m(msg("Browser task finished")))}
+          </Text>
+          {segment.title ? (
+            <Text
+              fontSize={12}
+              lineHeight={16}
+              color={theme.muted}
+              numberOfLines={0}
+              layout={{ flexShrink: 1 }}
+            >
+              {segment.title}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    );
+  });
+}
 
 function LiveLinkMarkdown(props: MessageMarkdownProps) {
   const chips = useThreadLinkChips(props.text, props.threadRef.environmentId, props.variant);

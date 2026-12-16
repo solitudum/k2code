@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import {
   isOrchestrationV2WorkActive,
   isToolLifecycleItemType,
@@ -1059,7 +1060,7 @@ function stripBoldMarkers(text: string): string {
 export function liveThoughtLine(markdown: string): string {
   const heading = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/.exec(markdown)?.[1];
   const text = stripBoldMarkers(
-    (heading ?? markdown)
+    (heading ?? assistantTextForExport(markdown))
       .replace(/!?\[([^\]]*)\]\((?:\\.|[^\\()]|\((?:\\.|[^\\()])*\))*\)/g, "$1")
       .replace(/^[ \t]*(?:#{1,6}|[-*+]|\d+\.)[ \t]+/gm, ""),
   )

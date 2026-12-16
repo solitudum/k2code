@@ -6375,6 +6375,7 @@
   "89345e9a975112a8": "Mermaid diagram",
   "075797c48575b7e8": "Show markdown source",
   "20df453ecfaeffbd": "Show rendered markdown",
+  "d662e9d6b922db77": "Browser task finished",
   "6175dd43131634a3": "Use template",
   "9e144716c09c86f4": "Close browser while the agent is using it?",
   "fe287dad64a03677": "The agent is actively controlling this browser. Closing it may interrupt the current browser action.",

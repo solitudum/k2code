@@ -1,5 +1,12 @@
 import type { EnvironmentId, OrchestrationV2ThreadTranscript } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { assistantTextForExport } from "./assistantDirectives.ts";
+
+export function threadTranscriptItem(row: OrchestrationV2ThreadTranscript["items"][number]) {
+  if (row.item.type !== "assistant_message") return row;
+  const text = assistantTextForExport(row.item.text);
+  return text === row.item.text ? row : { ...row, item: { ...row.item, text } };
+}
 
 export function threadTranscriptHeader(
   environmentId: EnvironmentId,
