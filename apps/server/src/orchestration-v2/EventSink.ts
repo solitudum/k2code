@@ -871,18 +871,22 @@ const layerBase: Layer.Layer<
               WHERE thread_id = descendants.id AND status = 'pending'
             ) OR EXISTS (
               SELECT 1 FROM orchestration_v2_projection_turn_items
-              WHERE thread_id = descendants.id AND type IN (
-                'secret_request', 'link_request', 'handoff_request', 'feedback_request',
-                'approval_request', 'user_input_request', 'system_notice', 'error'
-              ) AND CASE type
-                WHEN 'secret_request' THEN json_extract(payload_json, '$.secretStatus') = 'pending'
-                WHEN 'link_request' THEN json_extract(payload_json, '$.linkStatus') = 'pending'
-                WHEN 'handoff_request' THEN json_extract(payload_json, '$.handoffStatus') = 'pending'
-                WHEN 'feedback_request' THEN json_extract(payload_json, '$.feedbackStatus') = 'pending'
-                WHEN 'system_notice' THEN status IN ('pending', 'waiting', 'running') AND
+              WHERE thread_id = descendants.id
+                AND type IN ('approval_request', 'user_input_request', 'system_notice', 'error')
+                AND status IN ('pending', 'waiting', 'running')
+                AND (type IS NOT 'system_notice' OR (
                   json_extract(payload_json, '$.level') IS NOT 'info' AND json_type(payload_json, '$.mcpSignIn') IS NULL
-                ELSE status IN ('pending', 'waiting', 'running')
-              END
+                ))
+            ) OR EXISTS (
+              SELECT 1 FROM orchestration_v2_projection_turn_items
+              WHERE thread_id = descendants.id
+                AND type IN ('secret_request', 'link_request', 'handoff_request', 'feedback_request')
+                AND CASE type
+                  WHEN 'secret_request' THEN json_extract(payload_json, '$.secretStatus') = 'pending'
+                  WHEN 'link_request' THEN json_extract(payload_json, '$.linkStatus') = 'pending'
+                  WHEN 'handoff_request' THEN json_extract(payload_json, '$.handoffStatus') = 'pending'
+                  ELSE json_extract(payload_json, '$.feedbackStatus') = 'pending'
+                END
             ) OR EXISTS (
               SELECT 1 FROM orchestration_v2_projection_plans
               WHERE thread_id = descendants.id AND kind = 'proposed_plan' AND status = 'active'
