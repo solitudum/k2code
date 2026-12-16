@@ -187,6 +187,13 @@ const noOpenRequests: ReadonlyArray<ProviderReplayEntry> = [
   replyData("session.form.list", []),
 ];
 
+const putInstructions = out("session.instructions.entry.put", {
+  sessionID: SESSION,
+  key: "t3-code",
+  value: "<any>",
+});
+const instructionsWritten = [putInstructions, reply("session.instructions.entry.put", null)];
+
 const withInstructions = (
   entries: ReadonlyArray<ProviderReplayEntry>,
 ): ReadonlyArray<ProviderReplayEntry> => {
@@ -217,16 +224,7 @@ const withInstructions = (
   const at = after < 0 ? first : after + 1;
   return first < 0
     ? entries
-    : [
-        ...entries.slice(0, at),
-        out("session.instructions.entry.put", {
-          sessionID: SESSION,
-          key: "t3-code",
-          value: "<any>",
-        }),
-        reply("session.instructions.entry.put", null),
-        ...entries.slice(at),
-      ];
+    : [...entries.slice(0, at), ...instructionsWritten, ...entries.slice(at)];
 };
 
 const openCode2ReplayRuntimeWithInstructions = (
@@ -1429,6 +1427,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           permissions: [...supervisedRules.slice(0, 3), ...mcpRules],
         }),
         reply("session.update", null),
+        ...instructionsWritten,
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.succeeded", { sessionID: SESSION }),
@@ -1983,6 +1982,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         [
           ...stopTimedOut,
           event("session.execution.succeeded", { sessionID: SESSION }, "late-end"),
+          ...instructionsWritten,
           out("session.prompt", { sessionID: SESSION, text: "<any>" }),
           promptAccepted,
           event("session.execution.started", { sessionID: SESSION }),
@@ -2364,6 +2364,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                   }),
                 ]
               : []),
+            ...instructionsWritten,
             out("session.prompt", "<any>"),
             replyData("session.prompt", {
               id: steerId,
@@ -3570,6 +3571,25 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
     }),
   );
 
+  const steerId = `msg_t3_steer_${SESSION}:message:opencode2-adapter:steer`;
+  const standards = { digest: "v2", block: "Use pnpm" };
+  const steerWithRules = (thread: OrchestrationV2ProviderThread, id: ProviderTurnId) => ({
+    ...turnInput(thread),
+    providerTurnId: id,
+    standards,
+    message: {
+      ...turnInput(thread).message,
+      messageId: MessageId.make("message:opencode2-adapter:steer"),
+      text: "Continue",
+    },
+  });
+  const steerPrompt = out("session.prompt", {
+    sessionID: SESSION,
+    id: steerId,
+    text: "Continue",
+    delivery: "steer",
+  });
+
   it.effect("re-registers T3 MCP each turn and drops its instructions when adding fails", () =>
     Effect.gen(function* () {
       const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
@@ -3594,18 +3614,19 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           oauth: false,
         },
       });
-      const turn = [
-        out("session.prompt", { sessionID: SESSION, text: "<any>" }),
-        promptAccepted,
-        event("session.execution.succeeded", { sessionID: SESSION }),
-      ];
+      const prompt = [out("session.prompt", { sessionID: SESSION, text: "<any>" }), promptAccepted];
       const prompts: Array<unknown> = [];
       // Idle Location eviction drops OpenCode's runtime MCP servers without a reconnect.
       const { runtime, thread } = yield* resumed(
         [
           add,
           reply("mcp.add", null),
-          ...turn,
+          ...prompt,
+          ...instructionsWritten,
+          steerPrompt,
+          promptAccepted,
+          event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
+          event("session.execution.succeeded", { sessionID: SESSION }),
           add,
           reply("mcp.add", { status: 500, body: { message: "MCP unavailable" } }),
           out("session.instructions.entry.put", {
@@ -3614,7 +3635,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             value: buildRuntimeInstructions({ harness: "OpenCode", model: bigPickle.model }),
           }),
           reply("session.instructions.entry.put", null),
-          ...turn,
+          ...prompt,
+          event("session.execution.succeeded", { sessionID: SESSION }),
           out("mcp.remove", { server, "location[directory]": WORK }),
           reply("mcp.remove", null),
         ],
@@ -3630,6 +3652,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           yield* TestClock.adjust("1 millis");
         }
         yield* Fiber.join(started);
+        if (index === 0) yield* runtime.steerTurn(steerWithRules(thread, yield* providerTurnId));
         assert.equal((yield* Fiber.join(terminal))?.status, "completed");
       }
     }),
@@ -3712,12 +3735,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           reply("session.update", null),
           ...addUserMcp("docs"),
           ...addUserMcp("docs_wiki"),
-          out("session.instructions.entry.put", {
-            sessionID: SESSION,
-            key: "t3-code",
-            value: "<any>",
-          }),
-          reply("session.instructions.entry.put", null),
+          ...instructionsWritten,
           ...prompt,
           succeeded,
           // Settings drop docs_wiki and OpenCode keeps it: a deny outranks the `docs_*` allow.
@@ -3726,6 +3744,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           removeUserMcp("docs_wiki"),
           reply("mcp.remove", { status: 500, body: { message: "busy" } }),
           ...addUserMcp("docs"),
+          ...instructionsWritten,
           ...prompt,
           // An external server keeps its MCP servers while T3's event stream reconnects.
           ...reconnected({}, "succeeded"),
@@ -3733,6 +3752,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           reply("mcp.remove", null),
           // Idle Location eviction may have dropped an unchanged server.
           ...addUserMcp("docs"),
+          ...instructionsWritten,
           ...prompt,
           succeeded,
           // A removal that fails on unload is retried when the session closes.
@@ -3833,6 +3853,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           out("session.prompt", { sessionID: SESSION, text: "<any>" }),
           promptAccepted,
           event("session.execution.started", { sessionID: SESSION }),
+          ...instructionsWritten,
           out("session.prompt", { sessionID: SESSION, id: steerId, delivery: "steer" }),
           replyData("session.prompt", {
             id: steerId,
@@ -3961,6 +3982,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                     ? []
                     : [event("session.execution.interrupted", { sessionID: SESSION })]),
                 ]),
+            ...instructionsWritten,
             out("session.prompt", { sessionID: SESSION, text: "<any>" }),
             promptAccepted,
             event("session.execution.started", { sessionID: SESSION }),
@@ -4071,6 +4093,169 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.effect.each(["cleanup first", "Stop first", "interrupted"] as const)(
+    "retracts a queued steer exactly once when Stop races its acknowledgement (%s)",
+    (order) =>
+      Effect.gen(function* () {
+        const held = yield* Deferred.make<void>();
+        const stopping = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const interrupted = order === "interrupted";
+        let prompts = 0;
+        let cancellations = 0;
+        const { runtime, thread } = yield* resumed(
+          [
+            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
+            promptAccepted,
+            event("session.execution.started", { sessionID: SESSION }),
+            ...instructionsWritten,
+            steerPrompt,
+            promptAccepted,
+            ...(interrupted ? [] : [event("session.execution.succeeded", { sessionID: SESSION })]),
+            event("session.text.ended", {
+              sessionID: SESSION,
+              assistantMessageID: "msg_before_stop",
+              ordinal: 0,
+              text: "Ready to stop.",
+            }),
+            out("session.interrupt", { sessionID: SESSION }),
+            reply("session.interrupt", { interrupted }),
+            ...(interrupted
+              ? [event("session.execution.interrupted", { sessionID: SESSION })]
+              : []),
+            out("session.inbox.cancel", { sessionID: SESSION, inboxID: steerId }),
+            reply("session.inbox.cancel", null),
+            ...(order === "Stop first"
+              ? [out("session.active"), replyData("session.active", {})]
+              : []),
+            ...instructionsWritten,
+            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
+            promptAccepted,
+            event("session.execution.started", { sessionID: SESSION }),
+            event("session.execution.succeeded", { sessionID: SESSION }),
+          ],
+          {
+            beforeResponse: (path) => {
+              if (path.endsWith("/prompt") && ++prompts === 2) return Effect.never;
+              if (path.endsWith("/interrupt"))
+                return Deferred.succeed(stopping, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                );
+              if (path.includes("/inbox/")) cancellations++;
+              return Effect.void;
+            },
+          },
+        );
+        const outcomes = yield* runtime.events.pipe(
+          Stream.tap((event) =>
+            event.type === "turn_item.updated" && event.turnItem.type === "assistant_message"
+              ? Deferred.succeed(held, undefined)
+              : Effect.void,
+          ),
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.map((event) => event.status),
+          Stream.take(2),
+          Stream.runCollect,
+          Effect.forkScoped,
+        );
+        const id = yield* providerTurnId;
+        yield* runtime.startTurn(turnInput(thread));
+        const steer = yield* runtime.steerTurn(steerWithRules(thread, id)).pipe(Effect.forkScoped);
+        yield* Deferred.await(held);
+        const stop = yield* runtime
+          .interruptTurn({ providerThread: thread, providerTurnId: id })
+          .pipe(Effect.forkScoped);
+        yield* Deferred.await(stopping);
+        if (order === "cleanup first") yield* Fiber.interrupt(steer);
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(stop);
+        assert.equal(cancellations, 1, "Stop must retract the steer before returning");
+        if (order !== "cleanup first") yield* Fiber.interrupt(steer);
+        yield* runtime.startTurn(secondTurn(thread));
+        assert.deepEqual(yield* Fiber.join(outcomes), ["interrupted", "completed"]);
+        assert.equal(cancellations, 1);
+      }),
+  );
+
+  it.effect.each(["removed", "unchanged"] as const)(
+    "compares buffered work with the steer acknowledged after compaction (rules %s)",
+    (rules) =>
+      Effect.gen(function* () {
+        const compacted = yield* Deferred.make<void>();
+        const offered =
+          yield* Deferred.make<ProviderContinuationRequests.ProviderContinuationRequest>();
+        let writes = 0;
+        const { runtime, thread } = yield* resumed(
+          [
+            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
+            promptAccepted,
+            event("session.execution.started", { sessionID: SESSION }),
+            out("session.instructions.entry.put", {
+              sessionID: SESSION,
+              key: "t3-code",
+              value: buildRuntimeInstructions({
+                harness: "OpenCode",
+                model: bigPickle.model,
+                runtimePolicy: { ...policy(), standards },
+              }),
+            }),
+            reply("session.instructions.entry.put", null),
+            event("session.compaction.started", { sessionID: SESSION, reason: "auto", recent: "" }),
+            event("session.compaction.ended", {
+              sessionID: SESSION,
+              reason: "auto",
+              recent: "",
+              text: "Summary",
+            }),
+            steerPrompt,
+            promptAccepted,
+            event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
+            event("session.execution.succeeded", { sessionID: SESSION }),
+            event("session.execution.started", { sessionID: SESSION }),
+            event("session.execution.succeeded", { sessionID: SESSION }),
+            ...instructionsWritten,
+          ],
+          {
+            beforeResponse: (path) =>
+              path.includes("/instructions/") && ++writes === 2
+                ? Deferred.await(compacted)
+                : Effect.void,
+          },
+        ).pipe(
+          Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
+            offer: (request) => Deferred.succeed(offered, request).pipe(Effect.asVoid),
+            take: Effect.never,
+          }),
+        );
+        const warnings: Array<string | null> = [];
+        const done = yield* runtime.events.pipe(
+          Stream.tap((event) => {
+            if (
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "compaction" &&
+              event.turnItem.status === "completed"
+            )
+              return Deferred.succeed(compacted, undefined);
+            if (event.type === "turn_item.updated" && event.turnItem.type === "system_notice")
+              warnings.push(event.turnItem.title);
+            return Effect.void;
+          }),
+          Stream.filter((event) => event.type === "turn.terminal"),
+          Stream.take(2),
+          Stream.runDrain,
+          Effect.forkScoped,
+        );
+        yield* runtime.startTurn(turnInput(thread));
+        yield* runtime.steerTurn(steerWithRules(thread, yield* providerTurnId));
+        yield* runtime.startTurn({
+          ...continuationTurn(thread, yield* Deferred.await(offered)),
+          runtimePolicy: rules === "removed" ? policy() : { ...policy(), standards },
+        });
+        yield* Fiber.join(done);
+        assert.deepEqual(warnings, rules === "removed" ? ["Project rules unavailable"] : []);
+      }),
+  );
+
   it.effect.each(["sent", "failed", "interrupted", "interrupted prompt"] as const)(
     "holds completion while updating instructions for a steer (%s)",
     (outcome) =>
@@ -4078,19 +4263,6 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         const release = yield* Deferred.make<void>();
         const processed = yield* Deferred.make<void>();
         const submitting = yield* Deferred.make<void>();
-        const steerId = `msg_t3_steer_${SESSION}:message:opencode2-adapter:steer`;
-        const standards = { digest: "v2", block: "Use pnpm" };
-        const put = out("session.instructions.entry.put", {
-          sessionID: SESSION,
-          key: "t3-code",
-          value: "<any>",
-        });
-        const prompt = out("session.prompt", {
-          sessionID: SESSION,
-          id: steerId,
-          text: "Continue",
-          delivery: "steer",
-        });
         const rejected = { status: 400, body: { message: "Rejected" } };
         let updates = 0;
         let prompts = 0;
@@ -4099,7 +4271,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             out("session.prompt", { sessionID: SESSION, text: "<any>" }),
             promptAccepted,
             event("session.execution.started", { sessionID: SESSION }),
-            put,
+            putInstructions,
             reply("session.instructions.entry.put", outcome === "failed" ? rejected : null),
             ...(outcome === "sent"
               ? [
@@ -4118,14 +4290,14 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             }),
             ...(outcome === "sent"
               ? [
-                  prompt,
+                  steerPrompt,
                   promptAccepted,
                   event("session.execution.started", { sessionID: SESSION }),
                   event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
                   event("session.execution.succeeded", { sessionID: SESSION }),
                 ]
               : outcome === "interrupted prompt"
-                ? [prompt, reply("session.prompt", rejected)]
+                ? [steerPrompt, reply("session.prompt", rejected)]
                 : []),
             out("session.switchModel", "<any>"),
             reply("session.switchModel", null),
@@ -4134,7 +4306,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
                   out("session.inbox.cancel", { sessionID: SESSION, inboxID: steerId }),
                   reply("session.inbox.cancel", null),
                 ]
-              : [put, reply("session.instructions.entry.put", null)]),
+              : []),
+            ...instructionsWritten,
             out("session.prompt", { sessionID: SESSION, text: "<any>" }),
             promptAccepted,
             event("session.execution.succeeded", { sessionID: SESSION }),
@@ -4170,16 +4343,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         );
         yield* runtime.startTurn(turnInput(thread));
         const steer = yield* runtime
-          .steerTurn({
-            ...turnInput(thread),
-            providerTurnId: yield* providerTurnId,
-            standards,
-            message: {
-              ...turnInput(thread).message,
-              messageId: MessageId.make("message:opencode2-adapter:steer"),
-              text: "Continue",
-            },
-          })
+          .steerTurn(steerWithRules(thread, yield* providerTurnId))
           .pipe(Effect.forkScoped);
         yield* Deferred.await(processed);
         assert.deepEqual(terminals, []);
@@ -4733,6 +4897,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         promptAccepted,
         event("session.execution.started", { sessionID: SESSION }),
         event("session.execution.succeeded", { sessionID: SESSION }),
+        ...instructionsWritten,
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.started", { sessionID: SESSION }),
@@ -4908,6 +5073,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         reply("session.update", null),
         out("session.active"),
         reply("session.active", { data: {} }),
+        ...instructionsWritten,
         out("session.prompt", { sessionID: SESSION, text: "<any>" }),
         promptAccepted,
         event("session.execution.interrupted", { sessionID: SESSION }),
@@ -5024,12 +5190,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           sessionID: SESSION,
           model: { id: "buffered", providerID: "opencode" },
         }),
-        out("session.instructions.entry.put", {
-          sessionID: SESSION,
-          key: "t3-code",
-          value: "<any>",
-        }),
-        reply("session.instructions.entry.put", null),
+        ...instructionsWritten,
       ]).pipe(
         Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
@@ -5115,6 +5276,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           sessionID: SESSION,
           model: { id: "buffered", providerID: "opencode" },
         }),
+        ...instructionsWritten,
       ]).pipe(
         Effect.provideService(ProviderContinuationRequests.ProviderContinuationRequests, {
           offer: (request) => Effect.sync(() => void offers.push(request)),
@@ -5193,6 +5355,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             sessionID: OTHER,
             model: { providerID: "opencode", id: "big-pickle", variant: "none" },
           }),
+          ...instructionsWritten,
           // Released once the continuation started, so its update follows the replay.
           event(
             "session.model.selected",
@@ -5305,18 +5468,8 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         }),
         event("session.execution.started", { sessionID: SESSION }),
         event("session.inbox.delivered", { sessionID: SESSION, inboxID: "msg_report" }),
-        out("session.instructions.entry.put", {
-          sessionID: SESSION,
-          key: "t3-code",
-          value: "<any>",
-        }),
-        reply("session.instructions.entry.put", null),
-        out("session.instructions.entry.put", {
-          sessionID: SESSION,
-          key: "t3-code",
-          value: "<any>",
-        }),
-        reply("session.instructions.entry.put", null),
+        ...instructionsWritten,
+        ...instructionsWritten,
         out("session.prompt", {
           sessionID: SESSION,
           id: steerId,

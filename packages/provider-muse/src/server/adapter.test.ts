@@ -1271,6 +1271,29 @@ describe("MuseAdapterV2", () => {
         { type: "text", text: "Use pnpm" },
         { type: "text", text: "Focus on the parser" },
       ]);
+      yield* fake.emit("item/completed", {
+        turnId: turn.nativeId,
+        item: {
+          itemId: "compact",
+          turnId: turn.nativeId,
+          kind: "compaction",
+          revision: 1,
+          status: "completed",
+          outcome: "compacted",
+        },
+      });
+      yield* harness.takeEvent(
+        "turn_item.updated",
+        (event) => event.turnItem.type === "compaction",
+      );
+      const followUp = { ...input, providerTurnId: turn.providerTurn.id };
+      yield* harness.runtime.steerTurn!(followUp);
+      yield* fake.takeCall("turn/steer");
+      yield* harness.runtime.steerTurn!({
+        ...followUp,
+        standards: { digest: "v2", block: "Use pnpm" },
+      });
+      assert.include(JSON.stringify((yield* fake.takeCall("turn/steer")).params.input), "Use pnpm");
       const interrupt = yield* harness.runtime
         .interruptTurn({
           providerThread: harness.providerThread,
@@ -1281,6 +1304,13 @@ describe("MuseAdapterV2", () => {
       yield* fake.emit("turn/completed", { turnId: turn.nativeId, terminal: "cancelled" });
       yield* Fiber.join(interrupt);
       assert.strictEqual((yield* harness.takeEvent("turn.terminal")).status, "interrupted");
+      assert.lengthOf(
+        harness.allEvents.filter(
+          (event) => event.type === "turn_item.updated" && event.turnItem.type === "system_notice",
+        ),
+        1,
+        "removal after compaction must warn",
+      );
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 

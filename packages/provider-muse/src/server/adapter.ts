@@ -360,7 +360,14 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
       let relaunchable = false;
       let nativeSessionId: string | undefined;
       let standardsDigest: string | undefined;
+      let standardsInvalidated = false;
       let compactions = 0;
+      const needsStandards = (digest: string | undefined) =>
+        digest !== standardsDigest || (standardsInvalidated && digest !== undefined);
+      const rememberStandards = (digest: string | undefined) => {
+        standardsDigest = digest;
+        standardsInvalidated = false;
+      };
       let thread: OrchestrationV2ProviderThread | undefined;
       let hasT3Mcp = false;
       let hasBrowserTools = false;
@@ -1507,7 +1514,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           (method === "turn/started" ||
             (method === "turn/completed" && params.terminal === "completed"))
         ) {
-          standardsDigest = turn.input.runtimePolicy.standards?.digest;
+          rememberStandards(turn.input.runtimePolicy.standards?.digest);
           turn.pendingStandardsGeneration = undefined;
         }
         switch (method) {
@@ -1533,7 +1540,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               (!item.outcome || item.outcome === "compacted")
             ) {
               compactions++;
-              standardsDigest = undefined;
+              standardsInvalidated = true;
             }
             yield* publishItem(turn, item);
             if (turn.compact && item.kind === "compaction" && item.status !== "inProgress") {
@@ -1976,7 +1983,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
         let missingNativeSession = false;
         return yield* Effect.gen(function* () {
           nativeSessionId = requestedId ?? host.connection.mintCommandId();
-          standardsDigest = undefined;
+          rememberStandards(undefined);
           const mcpSession = yield* mcpSessions.read(args.threadId);
           if (mcpSession && !host.initializeResult.grantedCapabilities.includes("sessionMcp"))
             return yield* protocolError(
@@ -2225,7 +2232,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
           const held = compact ? undefined : wake;
           if (held) wake = undefined;
           if (continuation && !held) return yield* finish(turn, "completed");
-          if (continuation && standardsDigest !== standards?.digest) yield* warnStandards(turn);
+          if (continuation && needsStandards(standards?.digest)) yield* warnStandards(turn);
           if (held && !continuation) turn.joined.add(held.nativeId);
           for (const [method, data] of held?.events ?? [])
             yield* handleNotification(method, data).pipe(Effect.catch(failHost));
@@ -2267,7 +2274,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
                         reasoningEffort: effort,
                         runtimePolicy: {
                           ...turnInput.runtimePolicy,
-                          standards: standardsDigest === standards?.digest ? undefined : standards,
+                          standards: needsStandards(standards?.digest) ? standards : undefined,
                         },
                       }) +
                       (hasBrowserTools ? `\n${T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()}\n` : ""),
@@ -2414,7 +2421,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
               return yield* protocolError("This Muse turn cannot be steered");
             const parts = yield* prompt(args.message);
             const before = compactions;
-            const changed = args.standards?.digest !== standardsDigest;
+            const changed = needsStandards(args.standards?.digest);
             if (changed && args.standards)
               parts.unshift({ type: "text", text: args.standards.block });
             const result = yield* request("turn/steer", {
@@ -2426,7 +2433,7 @@ export const makeMuseAdapterV2 = Effect.fn("makeMuseAdapterV2")(function* (
             if (changed && !args.standards) yield* warnStandards(turn);
             else if (before === compactions) {
               turn.pendingStandardsGeneration = undefined;
-              standardsDigest = args.standards?.digest;
+              rememberStandards(args.standards?.digest);
             }
           },
           (effect, args) =>
