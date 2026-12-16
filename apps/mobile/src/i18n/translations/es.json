@@ -2625,8 +2625,8 @@
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Conecta un entorno para ver y crear tareas programadas.",
-  "fa68c8daf15dc314": [["schedule"], " · En pausa"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
+  "bfcbf118d0120073": [["schedule"], " (En pausa)"],
+  "b4b9dad7d71e2687": [["schedule"], " (", ["nextRun"], ")"],
   "97b1c933652c3404": "La conexión se cortó antes de que se cargaran las tareas.",
   "cb6c176a5f29dbc6": "No se pudieron cargar las tareas programadas.",
   "4fe2e7eaec4b8f59": "Cargando tareas…",
@@ -3158,11 +3158,12 @@
   "b08c65636c1e0169": ["Descargando ", ["model"], " · ", ["percent"], "%"],
   "d43bc620c41b02e2": ["Modelo local · ", ["size"]],
   "267814be0b7b15ce": "No hay ningún modelo instalado · Elige uno para descargar",
-  "782933c101bfbfda": [
-    "No hay ningún modelo instalado · Añade uno con ",
+  "a4452faf78648463": [
+    "No hay ningún modelo instalado. Añade uno con ",
     ["product"],
     " en ",
-    ["environment"]
+    ["environment"],
+    "."
   ],
   "a30f97d7f85ecb99": "Selected",
   "de8c535b20542f32": "Olvidar",
@@ -14362,7 +14363,7 @@
   "fbf8ebacf169d748": "Estilos compartidos",
   "2005967861a5a51e": ["Se restauró la revisión ", ["number"]],
   "6d9e35f578d63286": "Usuario",
-  "a34ab9ed5c924933": ["Agente · Turno ", ["count"]],
+  "a415fd775b86562d": ["Agente, turno ", ["count"]],
   "c5295b7ae2709a4a": "Vista previa no disponible",
   "ac87694f01c7a011": "Comparar revisiones",
   "e3001f9dbd416659": ["¿Restaurar la revisión ", ["number"], "?"],

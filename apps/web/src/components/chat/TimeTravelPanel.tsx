@@ -66,7 +66,7 @@ export default function TimeTravelPanel(props: {
   const progress = turns.length === 0 ? 1 : index / turns.length;
   const gap = history.gaps?.[0];
   const viewing = turn
-    ? gt`Viewing turn ${{ count: turn.number }} · ${{ time: formatShortTimestamp(DateTime.formatIso(turn.completedAt), timestampFormat) }}`
+    ? gt`Viewing turn ${{ count: turn.number }} (${{ time: formatShortTimestamp(DateTime.formatIso(turn.completedAt), timestampFormat) }})`
     : gt`Now`;
   const description =
     turns.length === 0

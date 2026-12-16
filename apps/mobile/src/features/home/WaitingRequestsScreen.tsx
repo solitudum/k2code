@@ -110,7 +110,7 @@ function RequestRow({ row }: { readonly row: WaitingRequest }) {
       <NavigationRow
         title={row.title}
         titleClassName="font-t3-bold"
-        subtitle={row.environment ? `${project} · ${row.environment}` : project}
+        subtitle={row.environment ? `${project} (${row.environment})` : project}
         className="min-h-0 bg-transparent px-1 py-1 active:opacity-70"
         accessibilityHint={gt`Open thread`}
         onPress={openThread}

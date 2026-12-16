@@ -114,10 +114,7 @@ export function DesignCommentsMenu(props: {
                     <span className="truncate text-muted-foreground text-xs">
                       {titleOf(comment)}
                       {comment.elementTag === null ? null : (
-                        <>
-                          {" · "}
-                          <span className="font-mono">{comment.elementTag}</span>
-                        </>
+                        <span className="ms-2 font-mono">{comment.elementTag}</span>
                       )}
                     </span>
                   </span>

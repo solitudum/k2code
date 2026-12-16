@@ -76,7 +76,7 @@ export function StandardsDialog({
       <DialogPopup className="max-w-xl">
         <DialogHeader>
           <DialogTitle>
-            {gt`Project standards`} · {projectName}
+            {gt`Project standards`}: {projectName}
           </DialogTitle>
           <DialogDescription>{gt`K2 Code sends enabled rules to agents as instructions. Models can miss them. Native commands and provider subagents may not receive updates.`}</DialogDescription>
         </DialogHeader>
@@ -123,8 +123,8 @@ export function CheckList({ checks }: { checks: readonly VerificationCheck[] }) 
           className="rounded-md bg-muted/50 px-3 py-2 text-xs"
         >
           <p>
-            {check.name} · {check.phase === "fast" ? gt`Fast` : gt`Expensive`} ·{" "}
-            {check.required ? gt`Required` : gt`Optional`} · {check.timeoutSeconds}s
+            {check.name}: {check.required ? gt`Required` : gt`Optional`} (
+            {check.phase === "fast" ? gt`Fast` : gt`Expensive`}, {check.timeoutSeconds}s)
           </p>
           <code className="block wrap-anywhere whitespace-pre-wrap" dir="ltr">
             {check.cwd} → {check.command.trim() ? check.command : gt`Unconfigured`}

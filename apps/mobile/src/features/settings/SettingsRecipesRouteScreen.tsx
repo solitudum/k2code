@@ -504,10 +504,10 @@ function RecipeForm({
           label={gt`Model`}
           value={
             selected
-              ? selected.providerLabel + " · " + selected.label
-              : modelSelection.instanceId + " · " + modelSelection.model
+              ? selected.providerLabel + ": " + selected.label
+              : modelSelection.instanceId + ": " + modelSelection.model
           }
-          actions={models.map((o) => ({ id: o.key, title: o.providerLabel + " · " + o.label }))}
+          actions={models.map((o) => ({ id: o.key, title: o.providerLabel + ": " + o.label }))}
           onSelect={(id) => {
             const next = models.find((o) => o.key === id);
             if (next && next.key !== selected?.key) patch({ modelSelection: next.selection });

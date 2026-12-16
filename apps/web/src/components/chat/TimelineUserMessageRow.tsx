@@ -372,7 +372,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
       ? crossReview.correction
         ? gt`Round ${{ round: crossReview.round }}: asked the agent again for its decisions`
         : rulings && rulings.length > 0
-          ? gt`Required fixes · ${{ findings: rulings.map((entry) => entry.findingId).join(", ") }}`
+          ? gt`Required fixes: ${{ findings: rulings.map((entry) => entry.findingId).join(", ") }}`
           : gt`Round ${{ round: crossReview.round }}: findings for the agent to weigh`
       : (taskTitle ?? text.trim().split(/\r?\n/, 1)[0] ?? "");
 

@@ -182,12 +182,11 @@ function TrackRecordList({ environmentId, projectId }: ScopedProjectRef) {
               </span>
               <span>{gt`Signal rate ${{ rate: row.signalRate === null ? "–" : percent.format(row.signalRate) }}`}</span>
             </div>
-            <p>
-              {gt`${plural({ count: row.rounds }, { one: part`${{ count: row.rounds }} round`, other: part`${{ count: row.rounds }} rounds` })}`}
-              {" · "}
-              {gt`Blocker ${{ blocker: row.blocker }} · Major ${{ major: row.major }} · Minor ${{ minor: row.minor }} · Nit ${{ nit: row.nit }}`}
+            <p className="flex flex-wrap gap-x-2">
+              <span>{gt`${plural({ count: row.rounds }, { one: part`${{ count: row.rounds }} round`, other: part`${{ count: row.rounds }} rounds` })}`}</span>
+              <span>{gt`Blocker: ${{ blocker: row.blocker }}, major: ${{ major: row.major }}, minor: ${{ minor: row.minor }}, nit: ${{ nit: row.nit }}`}</span>
             </p>
-            <p>{gt`Accepted ${{ accepted: row.accepted }} · Rejected ${{ rejected: row.rejected }} · Deferred ${{ deferred: row.deferred }} · False alarms ${{ alarms: row.falseAlarms }}`}</p>
+            <p>{gt`Accepted: ${{ accepted: row.accepted }}, rejected: ${{ rejected: row.rejected }}, deferred: ${{ deferred: row.deferred }}, false alarms: ${{ alarms: row.falseAlarms }}`}</p>
           </li>
         ))}
       </ul>

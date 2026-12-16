@@ -51,7 +51,7 @@ export function ModelRowContent(
     props.option.selection.model !== props.option.label && props.option.selection.model,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   return (
     <View
       style={props.minimumHeight === undefined ? undefined : { minHeight: props.minimumHeight }}

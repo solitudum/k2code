@@ -81,9 +81,9 @@ export function crossReviewerModelLabel(
     .find((provider) => provider.instanceId === selection.instanceId)
     ?.models.find((candidate) => candidate.slug === selection.model);
   const traits = reviewerTraits(providers, selection, resolve);
-  return [model?.name ?? selection.model, traits?.effort, traits?.speedLabel]
-    .filter(Boolean)
-    .join(" · ");
+  const label = model?.name ?? selection.model;
+  const detail = [traits?.effort, traits?.speedLabel].filter(Boolean).join(" ");
+  return detail ? `${label} (${detail})` : label;
 }
 
 export function crossReviewerLabel(
@@ -92,7 +92,7 @@ export function crossReviewerLabel(
   resolve: MessageResolver,
 ): string {
   const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
-  return `${provider?.displayName ?? selection.instanceId} · ${crossReviewerModelLabel(providers, selection, resolve)}`;
+  return `${provider?.displayName ?? selection.instanceId}: ${crossReviewerModelLabel(providers, selection, resolve)}`;
 }
 
 /** A reviewer's model, effort and speed, picked the way the composer picks them. */

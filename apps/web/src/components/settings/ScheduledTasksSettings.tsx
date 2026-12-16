@@ -1047,8 +1047,9 @@ function ScheduledTaskRow({
               task.nextRunAt,
               messages,
               locale,
-            )}{" "}
-            ·{" "}
+            )}
+          </span>
+          <span>
             {task.blockedByPolicy !== undefined ? (
               task.blockedByPolicy
             ) : !task.enabled ? (
@@ -1066,7 +1067,7 @@ function ScheduledTaskRow({
           {task.maintenance ? (
             <>
               <Badge variant="secondary">
-                {gt`Maintenance`} · {templateName ?? task.prompt}
+                {gt`Maintenance`}: {templateName ?? task.prompt}
               </Badge>
               <span>{maintenanceStatus(task, messages)}</span>
               {maintenanceAt && <ScheduledRelativeLabel value={maintenanceAt} />}
@@ -2114,7 +2115,7 @@ function ScheduledTaskEditorForm({
                   )}
                   {!maintenance && (
                     <p className="text-sm text-muted-foreground">
-                      {recipe.modelSelection.model} · {gt`Each run starts a new thread.`}
+                      {recipe.modelSelection.model}. {gt`Each run starts a new thread.`}
                     </p>
                   )}
                   {!task?.maintenance &&

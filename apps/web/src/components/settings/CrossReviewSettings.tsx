@@ -101,7 +101,7 @@ export function CrossReviewSettingsSection() {
           <div className="space-y-1 p-3" key={member.physicalProjectKey}>
             {members.length > 1 ? (
               <p className="text-xs text-muted-foreground">
-                {member.environmentLabel} · {member.workspaceRoot}
+                {member.environmentLabel}: {member.workspaceRoot}
               </p>
             ) : null}
             <ProjectFalseAlarms environmentId={member.environmentId} projectId={member.id} />

@@ -2599,8 +2599,8 @@
   "c86301c5839b837a": "Continue one thread",
   "61e1c641d5d79afa": "Fresh session in one thread",
   "ef53234e7822c472": "Verbinde eine Umgebung, um geplante Aufgaben anzusehen und zu erstellen.",
-  "fa68c8daf15dc314": [["schedule"], " · Pausiert"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
+  "bfcbf118d0120073": [["schedule"], " (Pausiert)"],
+  "b4b9dad7d71e2687": [["schedule"], " (", ["nextRun"], ")"],
   "97b1c933652c3404": "Die Verbindung brach ab, bevor die Aufgaben geladen waren.",
   "cb6c176a5f29dbc6": "Geplante Aufgaben konnten nicht geladen werden.",
   "4fe2e7eaec4b8f59": "Aufgaben werden geladen…",
@@ -3132,12 +3132,12 @@
   "b08c65636c1e0169": [["model"], " wird heruntergeladen · ", ["percent"], " %"],
   "d43bc620c41b02e2": ["Lokales Modell · ", ["size"]],
   "267814be0b7b15ce": "Kein Modell installiert · Wähle eines zum Herunterladen",
-  "782933c101bfbfda": [
-    "Kein Modell installiert · Füge eines mit ",
+  "a4452faf78648463": [
+    "Kein Modell installiert. Füge eines mit ",
     ["product"],
     " auf ",
     ["environment"],
-    " hinzu"
+    " hinzu."
   ],
   "a30f97d7f85ecb99": "Selected",
   "de8c535b20542f32": "Vergessen",
@@ -14399,7 +14399,7 @@
   "fbf8ebacf169d748": "Gemeinsame Stile",
   "2005967861a5a51e": ["Version ", ["number"], " wiederhergestellt"],
   "6d9e35f578d63286": "Benutzer",
-  "a34ab9ed5c924933": ["Agent · Runde ", ["count"]],
+  "a415fd775b86562d": ["Agent: Runde ", ["count"]],
   "c5295b7ae2709a4a": "Vorschau nicht verfügbar",
   "ac87694f01c7a011": "Versionen vergleichen",
   "e3001f9dbd416659": ["Version ", ["number"], " wiederherstellen?"],

@@ -292,5 +292,5 @@ export function designRevisionAuthor({ origin }: DesignBoardRevision, resolve: M
   if (!origin) return resolve(msg("Unknown author"));
   if (origin.author === "user") return resolve(msg("User"));
   if (origin.turn === undefined) return resolve(msg("Agent"));
-  return resolve(msg`Agent · Turn ${{ count: origin.turn }}`);
+  return resolve(msg`Agent, turn ${{ count: origin.turn }}`);
 }

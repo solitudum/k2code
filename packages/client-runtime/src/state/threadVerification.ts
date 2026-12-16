@@ -87,13 +87,11 @@ export function verificationLabel(job: VerificationSummary, m: M = mFallback) {
   const progress = job.completed + "/" + job.total;
   if (job.status === "checking") return status + " " + progress;
   if (job.status === "verified")
-    return (
-      status + " · " + progress + " · " + m(msg`${{ seconds: Math.round(job.durationMs / 1000) }}s`)
-    );
+    return `${status} ${progress} (${m(msg`${{ seconds: Math.round(job.durationMs / 1000) }}s`)})`;
   if (job.status === "failed")
     return (
       status +
-      " · " +
+      ": " +
       (job.failed === 1 ? m(msg("1 check")) : m(msg`${{ count: job.failed }} checks`))
     );
   return status;

@@ -62,7 +62,7 @@ export function ProjectStandardsSection({
     <SettingsSection title={gt`Project standards`}>
       <View className="gap-2 p-4">
         <Text className="text-xs text-foreground-muted" selectable>
-          {environmentLabel} · {member.workspaceRoot}
+          {environmentLabel}: {member.workspaceRoot}
         </Text>
         {error ? (
           <Text className="text-danger">{error}</Text>
@@ -111,12 +111,13 @@ export function ProjectStandardsSection({
                   </Text>
                   {proposal.checks?.map((check) => (
                     <Text key={JSON.stringify([check.name, check.command, check.cwd])} selectable>
-                      {check.name} · {check.cwd} → {check.command} ·{" "}
+                      {check.name}:{" "}
                       {check.required
                         ? gt({ context: "required verification check" })`Required`
                         : gt`Optional`}{" "}
-                      · {check.phase === "fast" ? gt`Fast` : gt`Expensive`} · {check.timeoutSeconds}
-                      s
+                      ({check.phase === "fast" ? gt`Fast` : gt`Expensive`}, {check.timeoutSeconds}s)
+                      {"\n"}
+                      {check.cwd} → {check.command}
                     </Text>
                   ))}
                   {stale && (

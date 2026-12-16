@@ -151,10 +151,10 @@ function taskSummary(
   locale: string,
 ): string {
   const schedule = describeSchedule(task, timeZone, resolve, locale);
-  if (!task.enabled) return resolve(msg`${{ schedule }} · Paused`);
+  if (!task.enabled) return resolve(msg`${{ schedule }} (Paused)`);
   return task.nextRunAt
     ? resolve(
-        msg`${{ schedule }} · ${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, resolve) }}`,
+        msg`${{ schedule }} (${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, resolve) }})`,
       )
     : schedule;
 }
@@ -253,7 +253,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
             </Text>
             {task.maintenance && (
               <Text fontSize={14} color={theme.secondary}>
-                {m(msg("Maintenance"))} · {maintenanceStatus(task, m)}
+                {m(msg("Maintenance"))}: {maintenanceStatus(task, m)}
               </Text>
             )}
             {task.recipeMissing ? (
@@ -262,7 +262,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
               </Text>
             ) : task.recipe ? (
               <Text fontSize={14} color={theme.secondary} numberOfLines={1}>
-                {m(msg("Recipes"))} · {task.prompt}
+                {m(msg("Recipes"))}: {task.prompt}
               </Text>
             ) : null}
             {task.blockedByPolicy ? (
@@ -1611,7 +1611,7 @@ export function MaintenanceTasks({
                 {task && (
                   <Text fontSize={14} color={theme.secondary}>
                     {maintenanceStatus(task, m)}
-                    {at ? " · " + new Date(at).toLocaleString() : ""}
+                    {at ? ` (${new Date(at).toLocaleString()})` : ""}
                   </Text>
                 )}
                 {task && selection && canOperate && (

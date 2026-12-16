@@ -871,7 +871,7 @@ export function UsageLimitsPooled({
                         {showUsed
                           ? gt`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`
                           : gt`${{ remaining }}% left`}
-                        {reset ? ` · ${reset}` : ""}
+                        {reset ? ` (${reset})` : ""}
                       </span>
                     </div>
                   </div>

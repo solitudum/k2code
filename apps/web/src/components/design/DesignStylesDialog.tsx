@@ -385,9 +385,8 @@ function DesignStyles(props: {
               <span className="text-muted-foreground text-xs">
                 {candidate.boardIds.length === 1
                   ? gt`1 board`
-                  : gt`${{ count: candidate.boardIds.length }} boards`}
-                {" · "}
-                {formatRelativeTimeLabel(candidate.updatedAt, now, m)}
+                  : gt`${{ count: candidate.boardIds.length }} boards`}{" "}
+                ({formatRelativeTimeLabel(candidate.updatedAt, now, m)})
               </span>
             </button>
           ))}
