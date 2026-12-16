@@ -408,6 +408,7 @@ interface ThreadState {
   /** The user's MCP servers OpenCode may hold for this thread, kept until a removal succeeds. */
   userMcp: Array<{ readonly name: string; readonly directory: string }>;
   instructions: string | undefined;
+  instructionGeneration: number;
   standardsDigest?: string | undefined;
 }
 
@@ -1013,6 +1014,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       mcp: undefined,
       userMcp: [],
       instructions: undefined,
+      instructionGeneration: 0,
     });
 
     const rootOf = (state: ThreadState): ThreadState => {
@@ -3104,6 +3106,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           };
           return yield* emitCompaction(state, turn, "running");
         case "session.compaction.ended":
+          state.instructionGeneration++;
           if (state.standardsDigest) state.instructions = undefined;
           return yield* emitCompaction(state, turn, "completed", event.data.text);
         case "session.compaction.failed":
@@ -4770,11 +4773,15 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         .filter((part) => part !== undefined && part.length > 0)
         .join("\n\n");
       if (instructions !== state.instructions) {
+        // The PUT can take effect even if its response never reaches us.
+        state.instructions = undefined;
+        const generation = ++state.instructionGeneration;
         yield* client.session.instructions.entry.put({
           sessionID: Session.ID.make(sessionId),
           key: INSTRUCTIONS_KEY,
           value: instructions,
         });
+        if (generation !== state.instructionGeneration) return;
         state.instructions = instructions;
       }
       state.standardsDigest = turnInput.runtimePolicy.standards?.digest;
@@ -5374,7 +5381,11 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                 });
               }
               if (isContinuation(turnInput)) {
-                if (turnInput.runtimePolicy.standards || state.standardsDigest)
+                if (
+                  turnInput.runtimePolicy.standards ||
+                  state.standardsDigest ||
+                  (state.instructionGeneration > 0 && state.instructions === undefined)
+                )
                   yield* prepareTurn(sessionId, state, turnInput);
                 return yield* runWake(state, turnInput);
               }
@@ -5522,12 +5533,13 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           }
           const inboxID = steerPromptId(sessionId, steerInput.message.messageId);
           if (turn.settledInbox.has(inboxID)) return;
-          turn.steers.add(inboxID);
-          state.strandedSteers.delete(inboxID);
-          const { files, messageText, skills } = yield* Effect.gen(function* () {
+          let submitting = false;
+          yield* Effect.gen(function* () {
+            turn.steers.add(inboxID);
+            state.strandedSteers.delete(inboxID);
             if (
               state.standardsDigest !== steerInput.standards?.digest ||
-              (steerInput.standards && state.instructions === undefined)
+              state.instructions === undefined
             ) {
               yield* prepareTurn(sessionId, state, {
                 ...turn.input,
@@ -5557,14 +5569,34 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                 detail: `OpenCode turn ${steerInput.providerTurnId} is not active`,
               });
             }
-            return { files, messageText, skills };
+            submitting = true;
+            yield* client.session.prompt({
+              sessionID: Session.ID.make(sessionId),
+              id: inboxID,
+              text: messageText,
+              ...(files.length === 0 ? {} : { files }),
+              ...(skills.length === 0
+                ? {}
+                : { skills: skills.map((id) => ({ id: Skill.ID.make(id) })) }),
+              delivery: "steer",
+            });
           }).pipe(
-            Effect.onError(() =>
+            Effect.onError((cause) =>
               lock.withPermit(
                 Effect.gen(function* () {
                   turn.steers.delete(inboxID);
-                  // Stop may have stranded this steer, but it never reached OpenCode.
-                  state.strandedSteers.delete(inboxID);
+                  if (
+                    submitting &&
+                    !turn.settledInbox.has(inboxID) &&
+                    cause.reasons.some(
+                      (reason) =>
+                        reason._tag !== "Fail" || !CLEAR_PROMPT_REJECTIONS.has(reason.error._tag),
+                    )
+                  ) {
+                    state.strandedSteers.add(inboxID);
+                  } else {
+                    state.strandedSteers.delete(inboxID);
+                  }
                   if (state.active !== turn) return;
                   if (turn.interrupted && turn.heldEnd !== undefined) {
                     turn.heldEnd = { status: "interrupted" };
@@ -5574,28 +5606,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               ),
             ),
           );
-          yield* client.session
-            .prompt({
-              sessionID: Session.ID.make(sessionId),
-              id: inboxID,
-              text: messageText,
-              ...(files.length === 0 ? {} : { files }),
-              ...(skills.length === 0
-                ? {}
-                : { skills: skills.map((id) => ({ id: Skill.ID.make(id) })) }),
-              delivery: "steer",
-            })
-            .pipe(
-              Effect.tapError((cause) =>
-                lock.withPermit(
-                  Effect.gen(function* () {
-                    turn.steers.delete(inboxID);
-                    if (!CLEAR_PROMPT_REJECTIONS.has(cause._tag)) state.strandedSteers.add(inboxID);
-                    if (state.active === turn) yield* endIfSettled(state, turn);
-                  }),
-                ),
-              ),
-            );
         },
         (effect, steerInput) =>
           effect.pipe(

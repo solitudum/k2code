@@ -3393,6 +3393,7 @@ describe("CursorAdapterV2", () => {
         yield* checkBuild();
         assert.equal(steered.at(-1), "Check the build");
         yield* delta!({ type: "summary-completed" });
+        yield* runtime.steerTurn({ ...turn, providerTurnId });
         compactDuringSteer = true;
         yield* checkBuild();
         assert.equal(steered.at(-1), "Check the build\n\nUse pnpm");
@@ -3428,6 +3429,18 @@ describe("CursorAdapterV2", () => {
           providerTurnId,
         });
         assert.equal(cancelled, 1);
+        const notices = yield* runtime.events.pipe(
+          Stream.takeUntil((event) => event.type === "turn.terminal"),
+          Stream.filter(
+            (event) =>
+              event.type === "turn_item.updated" &&
+              event.turnItem.type === "system_notice" &&
+              event.turnItem.level === "warning" &&
+              event.turnItem.message.includes("project rules"),
+          ),
+          Stream.runCollect,
+        );
+        assert.lengthOf(notices, 2, "both the slash steer and removal after compaction must warn");
       }).pipe(
         Effect.scoped,
         Effect.provide(

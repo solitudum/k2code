@@ -7,6 +7,7 @@ import {
   StandardsError,
   type StandardsRule,
   type StandardsSnapshot,
+  type StandardsUpdate,
   type ThreadId,
   type VerificationCheck,
   VerificationPolicy,
@@ -15,6 +16,7 @@ import { buildStandardsInstructions } from "@t3tools/provider-core/server/runtim
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -61,6 +63,33 @@ export function instructions(rules: readonly StandardsRule[]) {
   return buildStandardsInstructions(rules.filter((rule) => rule.enabled).map((rule) => rule.value));
 }
 
+function projectUpdate(
+  previous: StandardsSnapshot | undefined,
+  next: StandardsSnapshot,
+): StandardsUpdate {
+  if (
+    !previous ||
+    next.defaultProfileId !== previous.defaultProfileId ||
+    next.trusted !== previous.trusted ||
+    !Equal.equals(next.profiles, previous.profiles) ||
+    !Equal.equals(next.verification, previous.verification)
+  )
+    return next;
+  const pending = new Map(previous.proposals.map((proposal) => [proposal.id, proposal]));
+  const proposals = next.proposals.filter((proposal) => {
+    const prior = pending.get(proposal.id);
+    pending.delete(proposal.id);
+    return !Equal.equals(prior, proposal);
+  });
+  const { revision, binding, rules } = next;
+  return {
+    _tag: "changed",
+    proposals,
+    removed: [...pending.keys()],
+    ...(revision !== previous.revision ? { project: { revision, binding, rules } } : {}),
+  };
+}
+
 interface ProposalInput {
   readonly projectId: ProjectId;
   readonly threadId: ThreadId;
@@ -89,6 +118,9 @@ export class ProjectStandardsService extends Context.Service<
       projectId: ProjectId | null,
       summariesOnly?: boolean,
     ) => Stream.Stream<StandardsSnapshot, StandardsError>;
+    readonly subscribeChanges: (
+      projectId: ProjectId,
+    ) => Stream.Stream<StandardsUpdate, StandardsError>;
     readonly subscribePending: (
       threadId: ThreadId,
       projectId: ProjectId,
@@ -164,21 +196,30 @@ const make = Effect.gen(function* () {
     Effect.catchTags({ SqlError: (cause) => Effect.fail(Repository.storageError(cause)) }),
   );
 
+  const subscribe = (projectId: ProjectId | null, summariesOnly?: boolean) =>
+    repo.changes.pipe(
+      Stream.mapEffect(() => snapshot(projectId, summariesOnly)),
+      Stream.changes,
+    );
+
   return ProjectStandardsService.of({
     get,
     resolve: Effect.fn("ProjectStandardsService.resolve")(function* (projectId) {
-      const { rules, revision } = yield* get(projectId);
+      const { rules } = yield* get(projectId);
       const block = instructions(rules);
       if (!block) return undefined;
       const hash = yield* digest
-        .digest(Digest.sha256, new TextEncoder().encode(revision + block))
+        .digest(Digest.sha256, new TextEncoder().encode(block))
         .pipe(Effect.mapError(Repository.storageError));
       return { block, digest: Hex.encode(hash) };
     }),
-    subscribe: (projectId, summariesOnly) =>
-      repo.changes.pipe(
-        Stream.mapEffect(() => snapshot(projectId, summariesOnly)),
-        Stream.changes,
+    subscribe,
+    subscribeChanges: (projectId) =>
+      subscribe(projectId).pipe(
+        Stream.mapAccum(
+          (): StandardsSnapshot | undefined => undefined,
+          (previous, next) => [next, [projectUpdate(previous, next)]] as const,
+        ),
       ),
     subscribePending: (threadId, projectId) =>
       repo.changes.pipe(

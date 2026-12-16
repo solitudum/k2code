@@ -4071,28 +4071,46 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
-  it.effect.each(["sent", "failed", "interrupted"] as const)(
+  it.effect.each(["sent", "failed", "interrupted", "interrupted prompt"] as const)(
     "holds completion while updating instructions for a steer (%s)",
     (outcome) =>
       Effect.gen(function* () {
         const release = yield* Deferred.make<void>();
         const processed = yield* Deferred.make<void>();
+        const submitting = yield* Deferred.make<void>();
         const steerId = `msg_t3_steer_${SESSION}:message:opencode2-adapter:steer`;
+        const standards = { digest: "v2", block: "Use pnpm" };
+        const put = out("session.instructions.entry.put", {
+          sessionID: SESSION,
+          key: "t3-code",
+          value: "<any>",
+        });
+        const prompt = out("session.prompt", {
+          sessionID: SESSION,
+          id: steerId,
+          text: "Continue",
+          delivery: "steer",
+        });
+        const rejected = { status: 400, body: { message: "Rejected" } };
         let updates = 0;
+        let prompts = 0;
         const { runtime, thread } = yield* resumed(
           [
             out("session.prompt", { sessionID: SESSION, text: "<any>" }),
             promptAccepted,
             event("session.execution.started", { sessionID: SESSION }),
-            out("session.instructions.entry.put", {
-              sessionID: SESSION,
-              key: "t3-code",
-              value: "<any>",
-            }),
-            reply(
-              "session.instructions.entry.put",
-              outcome === "failed" ? { status: 400, body: { message: "Rejected" } } : null,
-            ),
+            put,
+            reply("session.instructions.entry.put", outcome === "failed" ? rejected : null),
+            ...(outcome === "sent"
+              ? [
+                  event("session.compaction.ended", {
+                    sessionID: SESSION,
+                    reason: "auto",
+                    recent: "",
+                    text: "Summary",
+                  }),
+                ]
+              : []),
             event("session.execution.succeeded", { sessionID: SESSION }),
             event("session.model.selected", {
               sessionID: SESSION,
@@ -4100,33 +4118,45 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
             }),
             ...(outcome === "sent"
               ? [
-                  out("session.prompt", {
-                    sessionID: SESSION,
-                    id: steerId,
-                    text: "Continue",
-                    delivery: "steer",
-                  }),
+                  prompt,
                   promptAccepted,
                   event("session.execution.started", { sessionID: SESSION }),
                   event("session.inbox.delivered", { sessionID: SESSION, inboxID: steerId }),
                   event("session.execution.succeeded", { sessionID: SESSION }),
                 ]
-              : []),
+              : outcome === "interrupted prompt"
+                ? [prompt, reply("session.prompt", rejected)]
+                : []),
+            out("session.switchModel", "<any>"),
+            reply("session.switchModel", null),
+            ...(outcome === "interrupted prompt"
+              ? [
+                  out("session.inbox.cancel", { sessionID: SESSION, inboxID: steerId }),
+                  reply("session.inbox.cancel", null),
+                ]
+              : [put, reply("session.instructions.entry.put", null)]),
+            out("session.prompt", { sessionID: SESSION, text: "<any>" }),
+            promptAccepted,
+            event("session.execution.succeeded", { sessionID: SESSION }),
           ],
           {
-            beforeResponse: (path) =>
-              path.includes("/instructions/") && ++updates === 2
-                ? Deferred.await(release)
-                : Effect.void,
+            beforeResponse: (path) => {
+              if (path.includes("/instructions/") && ++updates === 2)
+                return Deferred.await(release);
+              if (path.endsWith("/prompt") && ++prompts === 2 && outcome === "interrupted prompt")
+                return Deferred.succeed(submitting, undefined).pipe(Effect.andThen(Effect.never));
+              return Effect.void;
+            },
           },
         );
         const terminals: string[] = [];
         const terminal = yield* Deferred.make<void>();
+        const next = yield* Deferred.make<void>();
         yield* runtime.events.pipe(
           Stream.tap((event) => {
             if (event.type === "turn.terminal") {
               terminals.push(event.status);
-              return Deferred.succeed(terminal, undefined);
+              return Deferred.succeed(terminals.length === 1 ? terminal : next, undefined);
             }
             if (
               event.type === "provider_thread.updated" &&
@@ -4143,7 +4173,7 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
           .steerTurn({
             ...turnInput(thread),
             providerTurnId: yield* providerTurnId,
-            standards: { digest: "v2", block: "Use pnpm" },
+            standards,
             message: {
               ...turnInput(thread).message,
               messageId: MessageId.make("message:opencode2-adapter:steer"),
@@ -4155,9 +4185,18 @@ it.layer(McpProviderSessions.layer)("OpenCode2 adapter", (it) => {
         assert.deepEqual(terminals, []);
         if (outcome === "interrupted") yield* Fiber.interrupt(steer);
         else yield* Deferred.succeed(release, undefined);
+        if (outcome === "interrupted prompt") {
+          yield* Deferred.await(submitting);
+          yield* Fiber.interrupt(steer);
+        }
         assert.equal(Exit.isSuccess(yield* Fiber.await(steer)), outcome === "sent");
-        yield* Deferred.await(terminal);
-        assert.deepEqual(terminals, ["completed"]);
+        if (outcome === "sent") yield* Deferred.await(terminal);
+        yield* runtime.startTurn({
+          ...secondTurn(thread),
+          runtimePolicy: outcome === "interrupted" ? policy() : { ...policy(), standards },
+        });
+        yield* Deferred.await(next);
+        assert.deepEqual(terminals, ["completed", "completed"]);
       }),
   );
 
