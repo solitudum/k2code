@@ -109,13 +109,16 @@ const make = Effect.gen(function* () {
     if (Option.isNone(project)) return yield* new StandardsError({ reason: "invalid" });
     const cwd = yield* fs.realPath(thread.worktreePath ?? project.value.workspaceRoot);
     const state = yield* standards.verificationState(thread.projectId);
-    return { thread, cwd, state };
+    const directory = state.identity
+      ? yield* runner.projectDirectory(state.identity.workspace, cwd)
+      : null;
+    return { thread, cwd: directory ?? cwd, member: directory !== null, state };
   }, Effect.mapError(failure));
   const validate = Effect.fn("VerificationService.validate")(function* (
     job: Job,
   ): Effect.fn.Return<VerificationStatus | null, StandardsError> {
-    const { thread, cwd, state } = yield* context(job.threadId);
-    if (!state.identity || !(yield* runner.member(state.identity.workspace, cwd))) return "blocked";
+    const { thread, cwd, member, state } = yield* context(job.threadId);
+    if (!state.identity || !member) return "blocked";
     const checks =
       state.verification?.checks.filter(
         (check) => job.trigger !== "turn" || check.phase === "fast",
@@ -272,14 +275,18 @@ const make = Effect.gen(function* () {
     function* (
       threadId: ThreadId,
       trigger: Job["trigger"],
-      request?: VerificationRequest,
+      input?: VerificationRequest | { type: "pr"; cwd: string; revision: string; commit?: string },
       sender?: Sender,
       rerunId?: string,
     ) {
+      const request = input?.type === "verification.run" ? input : undefined;
+      const pr = input?.type === "pr" ? input : undefined;
       const id = request ? "turn-" + request.runId : yield* random.uuidV4();
       const existing = yield* store.read(threadId, id);
       if (existing) return Store.summary(existing);
       const { thread, cwd, state } = yield* context(threadId);
+      if (pr && (pr.cwd !== cwd || pr.revision !== state.revision || thread.activeRunId))
+        return yield* new StandardsError({ reason: "stale" });
       if (!request && !state.verification?.checks.length)
         return yield* new StandardsError({ reason: "unconfigured" });
       if (
@@ -322,6 +329,7 @@ const make = Effect.gen(function* () {
         runId: request?.runId ?? thread.latestRunId,
         cwd,
         trigger,
+        ...(pr?.commit ? { expectedCommit: pr.commit } : {}),
         revision: request?.revision ?? state.revision,
         ...(state.identity ? { digest: state.identity.digest } : {}),
         inputs: request?.inputs ?? [],
@@ -359,11 +367,24 @@ const make = Effect.gen(function* () {
           submitLock
             .withPermit(
               Effect.gen(function* () {
+                const competing = active.get(job.threadId);
                 if (
-                  !active.has(job.threadId) &&
-                  (yield* store.get(job.threadId, job.id)).status === "queued"
+                  competing === job.id ||
+                  (yield* store.get(job.threadId, job.id)).status !== "queued"
                 )
-                  yield* launch(job, job.trigger === "turn" ? sender : undefined);
+                  return;
+                if (competing) {
+                  yield* store.save({
+                    ...job,
+                    status: "cancelled",
+                    supersededBy: competing,
+                    results: job.results.map((r) =>
+                      verificationActive(r.status) ? { ...r, status: "cancelled" } : r,
+                    ),
+                  });
+                  return;
+                }
+                yield* launch(job, job.trigger === "turn" ? sender : undefined);
               }),
             )
             .pipe(Effect.catch(() => Effect.logWarning("Could not resume verification"))),
@@ -417,72 +438,104 @@ const make = Effect.gen(function* () {
   const beforePr = Effect.fn("VerificationService.beforePr")(function* (
     projectId: ProjectId,
     threadId: ThreadId | undefined,
-    root: string,
+    directory: string,
   ) {
-    const cwd = yield* fs.realPath(root);
+    let attempted = false;
+    let expectedCommit: string | undefined;
     const inspect = Effect.fn("VerificationService.inspect")(function* () {
       const state = yield* standards.verificationState(projectId);
-      if (!state.verification?.strict || !state.verification.checks.some((check) => check.required))
+      const checks = state.verification?.checks;
+      if (!checks?.length) return { result: true } as const;
+      const strict = state.verification?.strict && checks.some((check) => check.required);
+      if (
+        !strict &&
+        (attempted ||
+          !state.trusted ||
+          !threadId ||
+          !checks.some((check) => check.phase === "expensive"))
+      )
         return { result: true } as const;
-      if (!state.identity || !(yield* runner.member(state.identity.workspace, cwd)))
-        return { result: false } as const;
-      const commit = yield* runner.cleanHead(cwd);
-      if (!commit) return { result: false } as const;
-      const { running, job } = yield* submitLock.withPermit(
-        Effect.all({
-          running: store.runningForCheckout(cwd),
-          job: store.latestForCheckout(projectId, cwd, commit),
+      const identity = state.identity;
+      if (!identity) return { result: !strict } as const;
+      const cwd = yield* runner.projectDirectory(identity.workspace, yield* fs.realPath(directory));
+      if (!cwd) return { result: !strict } as const;
+      const location = yield* runner.checkout(cwd);
+      return yield* runner.withCheckout(
+        location.root,
+        Effect.gen(function* () {
+          const running = yield* submitLock.withPermit(store.runningForCheckout(cwd));
+          if (running) {
+            // A queued turn may itself be waiting for this foreground writer to finish.
+            if (
+              running.trigger === "turn" &&
+              threadId &&
+              (yield* threads.getThreadShell(threadId))?.activeRunId
+            )
+              return { result: !strict } as const;
+            return { wait: running.id, strict } as const;
+          }
+          if (strict) {
+            const { head, clean } = yield* runner.cleanHead(location.root);
+            if (!clean || (expectedCommit && head !== expectedCommit))
+              return { result: false } as const;
+            expectedCommit = head;
+            const job = yield* store.latestForCheckout({
+              ...location,
+              head,
+              digest: identity.digest,
+            });
+            if (
+              job?.commit === head &&
+              job.inputs.length <= 1 &&
+              job.revision === state.revision &&
+              (job.status === "verified" || job.status === "failed") &&
+              job.results.length === checks.length &&
+              job.results.every((check) => !check.required || check.status === "verified")
+            ) {
+              const current = yield* standards.verificationState(projectId);
+              if (
+                current.revision === state.revision &&
+                current.identity?.digest === identity.digest
+              )
+                return { result: head } as const;
+            }
+          }
+          if (attempted || !threadId) return { result: !strict } as const;
+          const source = yield* context(threadId);
+          const { thread } = source;
+          if (
+            !source.state.trusted ||
+            !source.member ||
+            source.cwd !== cwd ||
+            thread.projectId !== projectId ||
+            thread.activeRunId ||
+            projectCommandsForAgent(
+              thread.linkOrigin,
+              thread,
+              policy.summary?.limits?.maxRuntimeMode,
+            ) !== "permitted"
+          )
+            return { result: !strict } as const;
+          return { run: threadId, cwd, revision: source.state.revision, strict } as const;
         }),
       );
-      if (running) {
-        // A queued turn may itself be waiting for this foreground writer to finish.
-        if (
-          running.trigger === "turn" &&
-          threadId &&
-          (yield* threads.getThreadShell(threadId))?.activeRunId
-        )
-          return { result: false } as const;
-        return { wait: running.id } as const;
-      }
-      if (
-        job &&
-        job.digest === state.identity.digest &&
-        (job.trigger !== "turn" ||
-          job.status !== "verified" ||
-          job.results.length === state.verification.checks.length)
-      ) {
-        const passed =
-          (job.status === "verified" || job.status === "failed") &&
-          job.results.length === state.verification.checks.length &&
-          job.results.every((check) => !check.required || check.status === "verified");
-        return { result: passed ? commit : false } as const;
-      }
-      if (!threadId || !state.trusted) return { result: false } as const;
-      const source = yield* context(threadId);
-      const { thread } = source;
-      if (
-        source.cwd !== cwd ||
-        thread.projectId !== projectId ||
-        thread.activeRunId ||
-        projectCommandsForAgent(
-          thread.linkOrigin,
-          thread,
-          policy.summary?.limits?.maxRuntimeMode,
-        ) !== "permitted"
-      )
-        return { result: false } as const;
-      return { run: threadId } as const;
     });
-    let attempted = false;
     while (true) {
-      const decision = yield* runner.withCheckout(cwd, inspect());
+      const decision = yield* inspect();
       if ("result" in decision) return decision.result;
-      if ("run" in decision && attempted) return false;
-      const id = "wait" in decision ? decision.wait : (yield* submit(decision.run, "pr")).id;
+      const id =
+        "wait" in decision
+          ? decision.wait
+          : (yield* submit(decision.run, "pr", {
+              type: "pr",
+              cwd: decision.cwd,
+              revision: decision.revision,
+              ...(expectedCommit ? { commit: expectedCommit } : {}),
+            })).id;
       if ("run" in decision) attempted = true;
       const fiber = yield* FiberMap.get(jobs, id);
       if (Option.isSome(fiber)) yield* Fiber.await(fiber.value);
-      else if ((yield* store.open).some((job) => job.id === id)) return false;
+      else if ((yield* store.open).some((job) => job.id === id)) return !decision.strict;
     }
   }, Effect.mapError(failure));
   return {

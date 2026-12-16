@@ -3391,9 +3391,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
-  it.effect(
-    "enforces checkout policy for a create_pr from a subdirectory without optional ids",
-    () =>
+  it.effect.each([".", "nested"])(
+    "enforces checkout policy for a create_pr from a subdirectory without optional ids (project at %s)",
+    (directory) =>
       Effect.gen(function* () {
         const cwd = yield* makeTempDir("k2-verify-root-");
         yield* initRepo(cwd);
@@ -3418,7 +3418,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               payload: {
                 projectId: id,
                 title: "App",
-                workspaceRoot: cwd,
+                workspaceRoot: NodePath.join(cwd, directory),
                 defaultModelSelection: null,
                 scripts: [],
                 createdAt,
@@ -3429,7 +3429,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           beforePr: (project, thread, root) => {
             expect(project).toBe(id);
             expect(thread).toBeUndefined();
-            expect(root).toBe(NodeFS.realpathSync(cwd));
+            expect(root).toBe(NodeFS.realpathSync(NodePath.join(cwd, directory)));
             return Effect.succeed(false);
           },
         });
@@ -3479,6 +3479,80 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       });
       yield* matching.manager.createPullRequest(input);
       expect(created(matching.providerCalls)).toHaveLength(1);
+    }),
+  );
+
+  it.effect.each([false, true])(
+    "refuses a branch switch during verification (private=%s)",
+    (isPrivate) =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir("k2-verify-branch-");
+        yield* initRepo(cwd);
+        const remote = yield* createBareRemote();
+        const companion = yield* createBareRemote();
+        yield* runGit(cwd, ["remote", "add", "origin", remote]);
+        yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+        yield* runGit(cwd, ["branch", "feature/unrelated"]);
+        yield* runGit(cwd, ["checkout", "-b", "feature/strict"]);
+        yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+        const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+        const { manager, providerCalls } = yield* makeManager({
+          beforePr: () =>
+            Effect.sync(() => {
+              runGitSyncForFakeCheckout(cwd, ["checkout", "feature/unrelated"]);
+              return commit;
+            }),
+          providerScenario: {
+            privateRemote: { url: companion, repository: "owner/companion" },
+            prListSequence: [[], []],
+          },
+        });
+        const error = yield* manager
+          .createPullRequest({
+            cwd,
+            projectId: ProjectId.make("owner"),
+            title: "Feature",
+            body: "Body",
+            private: isPrivate,
+          })
+          .pipe(Effect.flip);
+        expect(error.message).toContain("feature/strict is no longer checked out");
+        expect(created(providerCalls)).toHaveLength(0);
+        for (const target of [remote, companion]) {
+          expect((yield* runGit(cwd, ["ls-remote", "--heads", target, "feature/*"])).stdout).toBe(
+            "",
+          );
+        }
+      }),
+  );
+
+  it.effect("confirms the verified head at the push URL when the fetch endpoint lags", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-verify-remote-");
+      yield* initRepo(cwd);
+      const fetchUrl = yield* createBareRemote();
+      const pushUrl = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", fetchUrl]);
+      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+      yield* runGit(cwd, ["remote", "set-url", "--push", "origin", pushUrl]);
+      yield* runGit(cwd, ["checkout", "-b", "feature/split"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+      const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const { manager, providerCalls } = yield* makeManager({
+        beforePr: () => Effect.succeed(commit),
+        providerScenario: { prListSequence: [[], []] },
+      });
+      yield* manager.createPullRequest({
+        cwd,
+        projectId: ProjectId.make("owner"),
+        title: "Feature",
+        body: "Body",
+      });
+      expect(created(providerCalls)).toHaveLength(1);
+      expect((yield* runGit(cwd, ["ls-remote", fetchUrl, "feature/split"])).stdout).toBe("");
+      expect((yield* runGit(cwd, ["ls-remote", pushUrl, "feature/split"])).stdout).toContain(
+        commit,
+      );
     }),
   );
 

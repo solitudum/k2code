@@ -957,21 +957,27 @@ export const make = Effect.gen(function* () {
         cwd: input.cwd,
         args: ["rev-parse", "--show-toplevel"],
       });
-      const cwd = yield* fileSystem.realPath(root.stdout.replace(/\n$/, ""));
+      const checkout = yield* fileSystem.realPath(root.stdout.replace(/\n$/, ""));
+      let cwd = yield* fileSystem.realPath(input.cwd);
       let projectId = Option.getOrUndefined(
         yield* projects.findActiveByWorkspaceRoot(cwd),
       )?.projectId;
       if (!projectId) {
+        // A monorepo may have several projects. The closest enclosing project owns the request.
+        const roots = new Map<string, ProjectId>();
         for (const project of yield* projects.listShells()) {
-          if ((yield* canonicalizeExistingPath(project.workspaceRoot)) === cwd) {
-            projectId = project.id;
-            break;
-          }
+          roots.set(yield* canonicalizeExistingPath(project.workspaceRoot), project.id);
+        }
+        while (true) {
+          projectId = roots.get(cwd);
+          if (projectId || cwd === checkout || path.dirname(cwd) === cwd) break;
+          cwd = path.dirname(cwd);
         }
       }
       if (!projectId) {
+        cwd = checkout;
         for (const worktree of yield* threads.getThreadWorktreePaths({ includeArchived: true })) {
-          if ((yield* canonicalizeExistingPath(worktree.worktreePath)) === cwd) {
+          if ((yield* canonicalizeExistingPath(worktree.worktreePath)) === checkout) {
             projectId = (yield* threads.getThreadShell(worktree.threadId))?.projectId;
             if (projectId) break;
           }
@@ -3107,20 +3113,27 @@ export const make = Effect.gen(function* () {
   ) {
     if (!verifiedCommit) return;
     const ref = "refs/heads/" + branch;
-    const remoteHead =
-      remote &&
-      (yield* gitCore.execute({
+    const mismatch = new GitManagerError({
+      operation: "createPullRequest",
+      cwd,
+      detail:
+        "The remote branch does not match the verified commit. Check the branch and run verification again.",
+    });
+    if (!remote) return yield* mismatch;
+    const urls = yield* gitCore.execute({
+      operation: "GitManager.confirmVerifiedHead.pushUrls",
+      cwd,
+      args: ["remote", "get-url", "--push", "--all", "--", remote],
+    });
+    for (const url of urls.stdout.replace(/\n$/, "").split("\n")) {
+      if (!url) return yield* mismatch;
+      const remoteHead = yield* gitCore.execute({
         operation: "GitManager.confirmVerifiedHead",
         cwd,
-        args: ["ls-remote", "--refs", "--", remote, ref],
-      })).stdout.trimEnd();
-    if (remoteHead !== verifiedCommit + "\t" + ref)
-      return yield* new GitManagerError({
-        operation: "createPullRequest",
-        cwd,
-        detail:
-          "The remote branch does not match the verified commit. Check the branch and run verification again.",
+        args: ["ls-remote", "--refs", "--", url, ref],
       });
+      if (remoteHead.stdout.trimEnd() !== verifiedCommit + "\t" + ref) return yield* mismatch;
+    }
   });
 
   const openPrFromBranch = Effect.fn("openPrFromBranch")(function* <E>(
@@ -3391,6 +3404,7 @@ export const make = Effect.gen(function* () {
       .readConfigValue(cwd, pushRemoteKey)
       .pipe(Effect.orElseSucceed(() => null));
     const previousPushRemote = yield* readPushRemote;
+    yield* requireHeadBranch(input, yield* gitCore.readCurrentBranch(cwd));
     yield* gitCore.writeConfigValue({ cwd, key: pushRemoteKey, value: remoteName });
     // A push refused for its hooks never started, so the branch goes back to pushing where it
     // did, unless something else has set that since.
@@ -3521,12 +3535,7 @@ export const make = Effect.gen(function* () {
       yield* requireApprovedPushHooks(input.cwd, status.branch);
     }
     const push = needsPush
-      ? yield* pushCurrentBranch(
-          input.cwd,
-          status.branch,
-          input.headBranch ?? (verifiedCommit ? (status.branch ?? undefined) : undefined),
-          verifiedCommit,
-        ).pipe(
+      ? yield* pushCurrentBranch(input.cwd, status.branch, input.headBranch, verifiedCommit).pipe(
           Effect.mapError(
             (cause) =>
               pushHooksUnapproved(status.branch ?? "HEAD", cause) ??
@@ -3558,7 +3567,7 @@ export const make = Effect.gen(function* () {
         input.baseBranch,
         input.draft === true,
         () => Effect.succeed({ title: input.title, body: input.body }),
-        input.headBranch ?? (verifiedCommit ? (status.branch ?? undefined) : undefined),
+        input.headBranch,
         verifiedCommit,
       );
       if (!status.branch || (push === null && !status.hasUpstream)) return yield* opened;
@@ -3635,15 +3644,27 @@ export const make = Effect.gen(function* () {
   const createPullRequest: GitManager["Service"]["createPullRequest"] = Effect.fn(
     "GitManager.createPullRequest",
   )(function* (request) {
-    const input =
-      request.headBranch === undefined
-        ? request
-        : {
-            ...request,
-            cwd: yield* worktreeOfBranch(request.cwd, request.headBranch).pipe(
+    const headBranch =
+      request.headBranch ??
+      (yield* gitCore
+        .readCurrentBranch(request.cwd)
+        .pipe(Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" })));
+    if (!headBranch)
+      return yield* new GitManagerError({
+        operation: "createPullRequest",
+        cwd: request.cwd,
+        detail: "Cannot create a pull request from detached HEAD.",
+      });
+    const input = {
+      ...request,
+      headBranch,
+      cwd:
+        request.headBranch === undefined
+          ? request.cwd
+          : yield* worktreeOfBranch(request.cwd, headBranch).pipe(
               Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
             ),
-          };
+    };
     const verifiedCommit = yield* verifyPr(input);
     const opening =
       input.private === true

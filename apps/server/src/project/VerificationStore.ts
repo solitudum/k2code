@@ -32,6 +32,8 @@ export const Job = Schema.Struct({
   fingerprint: Schema.String,
   digest: Schema.optionalKey(Schema.String),
   commit: Schema.optionalKey(Schema.String),
+  expectedCommit: Schema.optionalKey(Schema.String),
+  supersededBy: Schema.optionalKey(Schema.String),
 });
 export type Job = typeof Job.Type;
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Job));
@@ -51,12 +53,23 @@ export function summary({
   return { id, runId, status, total, completed, failed, durationMs };
 }
 
+export interface CheckoutKey {
+  readonly root: string;
+  readonly directory: string;
+  readonly head: string;
+  readonly digest: string;
+}
+
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`CREATE TABLE IF NOT EXISTS k2_verification_jobs (
     id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, state TEXT NOT NULL, document TEXT NOT NULL, summary TEXT NOT NULL)`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_thread ON k2_verification_jobs(thread_id)`;
-  yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_commit ON k2_verification_jobs(json_extract(document,'$.projectId'),json_extract(document,'$.cwd'),json_extract(document,'$.commit'))`;
+  // Only jobs completed under the checkout lock have an ordering and a validated checkout key.
+  yield* sql`CREATE TABLE IF NOT EXISTS k2_verification_completions (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL,
+    root TEXT NOT NULL, directory TEXT NOT NULL, head TEXT NOT NULL, digest TEXT NOT NULL)`;
+  yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_key ON k2_verification_completions(root, directory, head, digest, sequence)`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_open ON k2_verification_jobs(state) WHERE state IN ('checking','queued')`;
   yield* sql`CREATE TABLE IF NOT EXISTS k2_verification_logs (job_id TEXT NOT NULL, position INTEGER NOT NULL, output TEXT NOT NULL, PRIMARY KEY(job_id, position))`;
   const changes = yield* SubscriptionRef.make<{ threadId: ThreadId } | null>(null);
@@ -91,20 +104,27 @@ const make = Effect.gen(function* () {
     return row;
   }, Effect.mapError(storageError));
   const latestForCheckout = Effect.fn("VerificationStore.latestForCheckout")(function* (
-    projectId: ProjectId,
-    cwd: string,
-    commit: string,
+    key: CheckoutKey,
   ) {
-    const [row] = yield* sql<{ document: string }>`SELECT document FROM k2_verification_jobs
-      WHERE json_extract(document,'$.projectId')=${projectId} AND json_extract(document,'$.cwd')=${cwd} AND json_extract(document,'$.commit')=${commit}
-      ORDER BY rowid DESC LIMIT 1`;
+    const [row] = yield* sql<{ document: string }>`SELECT document FROM k2_verification_completions
+      JOIN k2_verification_jobs ON id = job_id
+      WHERE root=${key.root} AND directory=${key.directory} AND head=${key.head} AND digest=${key.digest}
+      ORDER BY sequence DESC LIMIT 1`;
     return row ? yield* decode(row.document) : null;
   }, Effect.mapError(storageError));
-  const save = Effect.fn("VerificationStore.save")(function* (job: Job) {
+  const save = Effect.fn("VerificationStore.save")(function* (job: Job, key?: CheckoutKey) {
     const document = yield* encode(job);
     const compact = yield* encodeSummary(summary(job));
-    yield* sql`INSERT INTO k2_verification_jobs(id,thread_id,state,document,summary) VALUES(${job.id},${job.threadId},${job.status},${document},${compact})
+    const write = sql`INSERT INTO k2_verification_jobs(id,thread_id,state,document,summary) VALUES(${job.id},${job.threadId},${job.status},${document},${compact})
       ON CONFLICT(id) DO UPDATE SET state=excluded.state,document=excluded.document,summary=excluded.summary`;
+    if (key) {
+      yield* sql.withTransaction(
+        write.pipe(
+          Effect.andThen(sql`INSERT INTO k2_verification_completions(job_id, root, directory, head, digest)
+          VALUES (${job.id}, ${key.root}, ${key.directory}, ${key.head}, ${key.digest})`),
+        ),
+      );
+    } else yield* write;
     yield* SubscriptionRef.set(changes, { threadId: job.threadId });
   }, Effect.mapError(storageError));
   const subscribe = (threadId: ThreadId) =>

@@ -28,6 +28,7 @@ import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
 import * as Events from "../orchestration-v2/EventSink.ts";
 import * as Git from "../vcs/GitVcsDriver.ts";
 import * as ProcessRunner from "../processRunner.ts";
+import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
 import { discoverFolders } from "../workspace/WorkspaceFolders.ts";
 import * as Store from "./VerificationStore.ts";
@@ -119,6 +120,7 @@ const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const events = yield* Events.EventSinkV2;
   const driver = yield* Git.GitVcsDriver;
+  const vcsProcess = yield* VcsProcess.VcsProcess;
   const path = yield* Path.Path;
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const checkpoints = yield* Checkpoints.CheckpointStore;
@@ -127,7 +129,6 @@ const make = Effect.gen(function* () {
   const locks = yield* KeyedLock.make<string>();
   const slots = yield* Semaphore.make(2);
   const random = yield* SecureRandom.SecureRandom;
-  const completed = new Map<string, Job>();
   const windows = yield* HostProcess.isWindows;
   const host = yield* HostProcess.Environment;
   const env: NodeJS.ProcessEnv = { CI: "1", NO_COLOR: "1" };
@@ -151,7 +152,7 @@ const make = Effect.gen(function* () {
       const output = yield* driver.execute({
         operation: "VerificationRunner.git",
         cwd,
-        args: ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
+        args: ["--no-optional-locks", ...VcsProcess.WORKSPACE_GIT_HARDENED_CONFIG_ARGS, ...args],
         maxOutputBytes: 65536,
         appendTruncationMarker: args[0] === "status",
         timeoutMs: 15000,
@@ -162,47 +163,74 @@ const make = Effect.gen(function* () {
     Effect.mapError((cause) => new StandardsError({ reason: "invalid", cause })),
   );
 
-  const member = Effect.fn("VerificationRunner.member")(
+  const checkout = Effect.fn("VerificationRunner.checkout")(function* (cwd: string) {
+    const root = yield* fs.realPath(yield* git(cwd, ["rev-parse", "--show-toplevel"]));
+    return { root, directory: path.relative(root, cwd) };
+  });
+  const projectDirectory = Effect.fn("VerificationRunner.projectDirectory")(
     function* (workspace: string, cwd: string) {
-      if (workspace === cwd) return true;
+      if (workspace === cwd) return cwd;
+      const home = yield* checkout(workspace);
+      const target = yield* checkout(cwd);
+      if (target.directory && target.directory !== home.directory) return null;
+      if (target.root === home.root) return workspace;
       const common = Effect.fn("VerificationRunner.common")(function* (dir: string) {
         return yield* fs.realPath(
           path.resolve(dir, yield* git(dir, ["rev-parse", "--git-common-dir"])),
         );
       });
-      if ((yield* common(workspace)) !== (yield* common(cwd))) return false;
-      const registered = yield* git(workspace, ["worktree", "list", "--porcelain", "-z"]);
-      return registered
-        .split("\0")
-        .some((item) => item.startsWith("worktree ") && path.resolve(item.slice(9)) === cwd);
+      if ((yield* common(home.root)) !== (yield* common(target.root))) return null;
+      const registered = yield* git(home.root, ["worktree", "list", "--porcelain", "-z"]);
+      if (
+        !registered
+          .split("\0")
+          .some(
+            (item) => item.startsWith("worktree ") && path.resolve(item.slice(9)) === target.root,
+          )
+      )
+        return null;
+      const directory = path.resolve(target.root, home.directory);
+      if (
+        directory !== target.root &&
+        ((yield* fs.realPath(directory)) !== directory ||
+          (yield* checkout(directory)).root !== target.root)
+      )
+        return null;
+      return directory;
     },
-    Effect.orElseSucceed(() => false),
+    Effect.orElseSucceed(() => null),
   );
 
-  const cleanHead = Effect.fn("VerificationRunner.cleanHead")(function* (cwd: string) {
-    const head = yield* git(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]);
-    const args = [
+  const cleanHead = Effect.fn("VerificationRunner.cleanHead")(function* (root: string) {
+    const status = yield* git(root, [
       "status",
-      "--porcelain=v1",
+      "--porcelain=v2",
+      "--branch",
+      "--no-ahead-behind",
       "-z",
       "--untracked-files=normal",
       "--ignore-submodules=none",
-      "--",
-      ":/",
-    ];
-    const status = yield* git(cwd, args);
-    if (!status) return head;
-    if (status.split("\0").some((entry) => entry && !entry.startsWith("?? "))) return null;
-    // Separate repositories are checkpointed independently. Never hide a tracked change.
-    const folders = yield* discoverFolders(cwd).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, path),
+    ]);
+    const entries = status.split("\0");
+    const head = entries.find((entry) => entry.startsWith("# branch.oid "))?.slice(13);
+    if (!head || !/^[0-9a-f]{40,64}$/.test(head))
+      return yield* new StandardsError({ reason: "invalid" });
+    const changes = entries.filter((entry) => entry && !entry.startsWith("# "));
+    if (changes.length) {
+      if (changes.some((entry) => !entry.startsWith("? "))) return { head, clean: false };
+      // Only independent repositories are excluded. Tracked changes always count.
+      const folders = yield* discoverFolders(root).pipe(
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      );
+      const excluded = new Set(folders.map((folder) => folder.path));
+      if (changes.some((entry) => !excluded.has(path.resolve(root, entry.slice(2)))))
+        return { head, clean: false };
+    }
+    const flagged = yield* Git.scanFlaggedIndexEntries(root).pipe(
+      Effect.provideService(VcsProcess.VcsProcess, vcsProcess),
     );
-    if (!folders.length) return null;
-    const exclude = folders.map(
-      (folder) => ":(exclude,literal)" + path.relative(cwd, folder.path).split(path.sep).join("/"),
-    );
-    return (yield* git(cwd, [...args, ...exclude])) === "" ? head : null;
+    return { head, clean: !flagged };
   });
 
   const changed = Effect.fn("VerificationRunner.changed")(function* (inputs: Job["inputs"]) {
@@ -216,20 +244,18 @@ const make = Effect.gen(function* () {
     }
     return different;
   });
-  const snapshot = Effect.fn("VerificationRunner.snapshot")(function* (job: Job) {
+  const snapshot = Effect.fn("VerificationRunner.snapshot")(function* (job: Job, root?: string) {
+    const staleSnapshot = { fingerprint: "", stale: true, head: undefined, commit: undefined };
     const primary = job.inputs[0];
-    if (primary && (yield* fs.realPath(primary.cwd)) !== job.cwd)
-      return { fingerprint: "", stale: true };
-    if (job.inputs.length <= 1) {
-      const commit = yield* cleanHead(job.cwd);
-      if (commit) {
-        const stale = primary?.ref
-          ? (yield* git(job.cwd, ["rev-parse", "--verify", primary.ref + "^{tree}"])) !==
-            (yield* git(job.cwd, ["rev-parse", "--verify", commit + "^{tree}"]))
-          : false;
-        return { fingerprint: commit, stale, ...(stale ? {} : { commit }) };
-      }
-      if (job.trigger === "pr") return { fingerprint: "", stale: true };
+    if (primary && (yield* fs.realPath(primary.cwd)) !== job.cwd) return staleSnapshot;
+    const { head, clean } = yield* cleanHead(root ?? (yield* checkout(job.cwd)).root);
+    if (job.expectedCommit && (!clean || head !== job.expectedCommit)) return staleSnapshot;
+    if (job.inputs.length <= 1 && clean) {
+      const stale = primary?.ref
+        ? (yield* git(job.cwd, ["rev-parse", "--verify", primary.ref + "^{tree}"])) !==
+          (yield* git(job.cwd, ["rev-parse", "--verify", head + "^{tree}"]))
+        : false;
+      return { fingerprint: head, stale, head, ...(stale ? {} : { commit: head }) };
     }
     const sources = job.inputs.length
       ? job.inputs
@@ -257,9 +283,9 @@ const make = Effect.gen(function* () {
         if (tree !== after) stale = true;
       }
     }
-    return { fingerprint: hashes.join(":"), stale };
+    return { fingerprint: hashes.join(":"), stale, head, ...(clean ? { commit: head } : {}) };
   });
-  const writer = Effect.fn("VerificationRunner.writer")(function* (job: Job) {
+  const writer = Effect.fn("VerificationRunner.writer")(function* (job: Job, root: string) {
     const rows = yield* sql<{
       cwd: string;
       thread_id: string;
@@ -267,16 +293,25 @@ const make = Effect.gen(function* () {
       FROM orchestration_v2_projection_runs r INDEXED BY orchestration_v2_projection_runs_recovery_idx JOIN orchestration_v2_projection_threads t ON t.thread_id=r.thread_id
       JOIN projection_projects p ON p.project_id=json_extract(t.payload_json,'$.projectId')
       WHERE r.status IN ('queued','preparing','starting','running','waiting') AND r.status <> 'queued' AND r.thread_id <> ${job.threadId}`;
-    for (const row of rows)
-      if ((yield* fs.realPath(row.cwd).pipe(Effect.orElseSucceed(() => row.cwd))) === job.cwd)
+    for (const row of rows) {
+      const cwd = yield* fs.realPath(row.cwd).pipe(Effect.orElseSucceed(() => row.cwd));
+      if (cwd === job.cwd || cwd === root) return row.thread_id;
+      if (
+        cwd.startsWith(path.join(root, path.sep)) &&
+        (yield* checkout(cwd).pipe(Effect.orElseSucceed(() => null)))?.root === root
+      )
         return row.thread_id;
+    }
     return null;
   });
-  const awaitWriters = Effect.fn("VerificationRunner.awaitWriters")(function* (job: Job) {
+  const awaitWriters = Effect.fn("VerificationRunner.awaitWriters")(function* (
+    job: Job,
+    root: string,
+  ) {
     while (true) {
       // Subscribe from before the read so a writer finishing during path resolution still wakes us.
       const afterSequence = yield* events.latestSequence();
-      const threadId = yield* writer(job);
+      const threadId = yield* writer(job, root);
       if (threadId === null) return;
       yield* events.stream({ afterSequence, eventType: "run.updated" }).pipe(
         Stream.filter(({ event }) => event.threadId === threadId),
@@ -287,10 +322,11 @@ const make = Effect.gen(function* () {
   const execute = Effect.fn("VerificationRunner.execute")(function* (
     job: Job,
     validate: (job: Job) => Effect.Effect<VerificationStatus | null, StandardsError>,
-    applicable: boolean,
+    location?: Effect.Success<ReturnType<typeof checkout>>,
   ) {
     const start = yield* Clock.currentTimeMillis;
     let current = job;
+    let key: Store.CheckoutKey | undefined;
     const persist = Effect.fn("VerificationRunner.persist")(function* (status: VerificationStatus) {
       const updated = yield* Clock.currentTimeMillis;
       current = {
@@ -304,18 +340,21 @@ const make = Effect.gen(function* () {
               verificationActive(result.status) ? { ...result, status } : result,
             ),
       };
-      if (status === "verified" && job.trigger === "turn") {
-        if (completed.size >= 32) completed.delete(completed.keys().next().value ?? "");
-        completed.set(job.cwd, current);
-      }
-      yield* store.save(current);
+      yield* store.save(
+        current,
+        !verificationActive(status) &&
+          (current.commit || status === "failed" || status === "unverified" || status === "blocked")
+          ? key
+          : undefined,
+      );
       return current;
     });
 
-    if (!applicable) return yield* persist("skipped");
+    if (!location) return yield* persist("skipped");
     const refused = yield* validate(job);
     if (refused) return yield* persist(refused);
-    const before = yield* snapshot(job);
+    const before = yield* snapshot(job, location.root);
+    if (before.head && job.digest) key = { ...location, head: before.head, digest: job.digest };
     current = {
       ...current,
       ...(before.commit ? { commit: before.commit } : {}),
@@ -323,23 +362,6 @@ const make = Effect.gen(function* () {
       started: start,
     };
     if (before.stale) return yield* persist("stale");
-    const previous = completed.get(job.cwd);
-    if (
-      job.trigger === "turn" &&
-      previous &&
-      previous.updated >= job.started &&
-      previous.projectId === job.projectId &&
-      previous.digest === job.digest &&
-      previous.revision === job.revision &&
-      previous.fingerprint === before.fingerprint
-    ) {
-      current = { ...current, results: previous.results, completed: previous.completed };
-      for (const [index] of previous.results.entries()) {
-        const text = yield* store.output(previous.id, index);
-        if (text) yield* store.log(job.id, index, text);
-      }
-      return yield* persist("verified");
-    }
     const results = [...job.results];
     const update = (index: number, result: VerificationResult) => {
       results[index] = result;
@@ -363,32 +385,45 @@ const make = Effect.gen(function* () {
       yield* persist("checking");
       const denied = yield* validate(job);
       if (denied) return yield* persist(denied);
-      const output = yield* processRunner.run({
-        ...(windows
-          ? {
-              command: windowsPowerShellPath(host),
-              args: [
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-EncodedCommand",
-                Buffer.from(windowsLauncher, "utf16le").toString("base64"),
-              ],
-              env: {
-                ...env,
-                K2_CHECK_SHELL: windowsSystem32Path(host, "cmd.exe"),
-                K2_CHECK_COMMAND: check.command,
-              },
-            }
-          : { command: "/bin/sh", args: ["-c", check.command], env }),
-        cwd,
-        extendEnv: false,
-        timeout: check.timeoutSeconds * 1000,
-        timeoutBehavior: "timedOutResult",
-        maxOutputBytes: 16384,
-        outputMode: "truncate",
-        stdin: "",
-      });
+      const output = yield* processRunner
+        .run({
+          ...(windows
+            ? {
+                command: windowsPowerShellPath(host),
+                args: [
+                  "-NoLogo",
+                  "-NoProfile",
+                  "-NonInteractive",
+                  "-EncodedCommand",
+                  Buffer.from(windowsLauncher, "utf16le").toString("base64"),
+                ],
+                env: {
+                  ...env,
+                  K2_CHECK_SHELL: windowsSystem32Path(host, "cmd.exe"),
+                  K2_CHECK_COMMAND: check.command,
+                },
+              }
+            : { command: "/bin/sh", args: ["-c", check.command], env }),
+          cwd,
+          extendEnv: false,
+          timeout: check.timeoutSeconds * 1000,
+          timeoutBehavior: "timedOutResult",
+          maxOutputBytes: 16384,
+          outputMode: "truncate",
+          stdin: "",
+        })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.succeed({
+              code: null,
+              timedOut: false,
+              stdout: "",
+              stderr: diagnostic(error),
+              stdoutTruncated: false,
+              stderrTruncated: false,
+            }),
+          ),
+        );
       const sanitized = redact([output.stdout, output.stderr].filter(Boolean).join("\n"));
       yield* store.log(job.id, index, sanitized.text);
       const infrastructure =
@@ -415,14 +450,15 @@ const make = Effect.gen(function* () {
         durationMs: (yield* Clock.currentTimeMillis) - began,
         truncated: sanitized.cut || output.stderrTruncated || output.stdoutTruncated,
       });
-      if (status === "unverified") {
+      if (status === "unverified" && check.required) {
         current = { ...current, reason: "command" };
         return yield* persist(status);
       }
       yield* persist("checking");
     }
-    const after = yield* snapshot(job);
-    if (after.stale || after.fingerprint !== before.fingerprint) return yield* persist("stale");
+    const after = yield* snapshot(job, location.root);
+    if (after.stale || after.fingerprint !== before.fingerprint || after.commit !== before.commit)
+      return yield* persist("stale");
     const final = yield* validate(job);
     return yield* persist(
       final ??
@@ -442,9 +478,13 @@ const make = Effect.gen(function* () {
     const queued = Effect.gen(function* () {
       const applicable =
         job.results.length > 0 && (job.trigger !== "turn" || (yield* changed(job.inputs)));
-      if (!applicable) return yield* execute(job, validate, false);
-      if (job.trigger === "turn") yield* awaitWriters(job);
-      return yield* locks.withLock(job.cwd, slots.withPermit(execute(job, validate, true)));
+      if (!applicable) return yield* execute(job, validate);
+      const location = yield* checkout(job.cwd);
+      if (job.trigger === "turn") yield* awaitWriters(job, location.root);
+      return yield* locks.withLock(
+        location.root,
+        slots.withPermit(execute(job, validate, location)),
+      );
     });
     const done = yield* queued.pipe(
       Effect.timeout("15 minutes"),
@@ -484,7 +524,15 @@ const make = Effect.gen(function* () {
     );
     return done;
   });
-  return { run, snapshot, cleanHead, member, changed, withCheckout: locks.withLock };
+  return {
+    run,
+    snapshot,
+    checkout,
+    cleanHead,
+    projectDirectory,
+    changed,
+    withCheckout: locks.withLock,
+  };
 });
 export class VerificationRunner extends Context.Service<
   VerificationRunner,

@@ -12,7 +12,7 @@ Send `/standards` by itself in chat on web, desktop or mobile. It also works in 
 - **Use a saved profile** to apply shared instructions and checks. On web or desktop, open **Verification checks** in Settings to customize the list for a project or edit the shared profile.
 - **Set up with the agent** prepares a message. Send it to ask the agent to inspect your project, discuss conventions and propose checks for review.
 
-Review each shell command, its working directory relative to the checkout, and its timeout. Commands run on the computer hosting the project. A command such as `npm test` can execute code from the checkout. Only trust projects whose code you are willing to run. Cancel setup to keep your current settings.
+Review each shell command, its working directory relative to the project folder, and its timeout. Commands run on the computer hosting the project. A command such as `npm test` can execute code from the checkout. Only trust projects whose code you are willing to run. Cancel setup to keep your current settings.
 
 Choose **Trust these commands to run automatically in this project** and approve to enable automatic checks. Each project needs its own trust, even when it inherits a profile. Changing the checks or redirecting the project folder to another checkout requires renewed trust. To turn automatic execution off, edit the project’s checks, choose **Review**, turn trust off and approve. You can still run approved checks manually with permission to run commands.
 
@@ -28,7 +28,7 @@ A model can miss an instruction. The verification gate enforces the required che
 
 ## Run checks and read the result
 
-In **Full access** with the default interaction mode, trusted fast checks run after a completed turn changes files. Expensive checks run alongside fast checks before opening a pull request or when you choose **Run checks**. On web and desktop you can run checks from the command palette or assign a shortcut. In restricted modes, an authorized person can run checks manually.
+In **Full access** with the default interaction mode, trusted fast checks run after a completed turn changes files. When you choose **Run checks**, K2 Code runs fast and expensive checks together. In an idle, trusted thread with the same access, K2 Code also runs expensive checks before opening a pull request. Turning off **Require checks before opening a PR** lets the PR proceed even if those checks fail. On web and desktop you can run checks from the command palette or assign a shortcut. In restricted modes, an authorized person can run checks manually.
 
 Expand the status in chat to see individual results or cancel a run. **Rerun** is available for the current trusted checks. On web and desktop, expand a check for its log. Output is limited and redacted. Each command defaults to five minutes. You can set a timeout of up to fifteen minutes per command. The entire job has a fifteen-minute limit.
 
@@ -37,8 +37,10 @@ Expand the status in chat to see individual results or cancel a run. **Rerun** i
 - **Blocked** means a required command is missing or execution is restricted. Review the commands, trust and access mode.
 - **Interrupted** means the server stopped during execution. Review the output before rerunning. Queued checks resume when the server restarts.
 
-With **Require checks before opening a PR** enabled, commit or set aside staged, unstaged and untracked changes first. K2 Code checks the current commit in a clean checkout. A passing check on uncommitted changes does not count. The latest result for that commit in the same checkout applies across threads. Optional failures remain visible.
+With **Require checks before opening a PR** enabled, commit or set aside staged, unstaged and untracked changes across the Git checkout first. Clear any `assume-unchanged` or `skip-worktree` flags, which can hide edits from Git.
 
-An agent can open a PR during a turn if the clean commit already passed the required checks. Otherwise, run the checks and retry. K2 Code pushes the verified commit and checks that the remote branch still points to it before opening the PR. If the remote has advanced, reconcile the branch and verify the new commit.
+K2 Code can reuse the latest completed result across threads when it covers the same checks, project folder, checkout and commit. Only a run on one clean checkout can qualify. If a later run fails, including a turn that checked several repositories, K2 Code runs the checks again before opening the PR when automatic execution is allowed. Optional failures remain visible and do not block the PR.
+
+An agent can open a PR during a turn if the clean commit already passed the required checks. Otherwise, run the checks and retry. Keep the same branch checked out during verification. K2 Code pushes the verified commit and confirms the branch at the push URL before opening the PR. If the remote has advanced, reconcile the branch and verify the new commit.
 
 **Automatic repairs** are off by default. Choose one or two attempts to let the agent work on failed checks in the same thread. Repairs stop on repeated failures, new work, permission changes or infrastructure errors. Reviewer side chats never start automatic repairs. You can also choose **Fix** on a failed result on web or desktop.

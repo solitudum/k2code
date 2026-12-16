@@ -760,6 +760,45 @@ const gitSupportsRemergeDiff = (versionOutput: string): boolean => {
   return major > 2 || (major === 2 && Number(match[2]) >= 36);
 };
 
+export const scanFlaggedIndexEntries = Effect.fn("GitVcsDriver.scanFlaggedIndexEntries")(function* (
+  cwd: string,
+) {
+  const vcsProcess = yield* VcsProcess.VcsProcess;
+  let flagged = false;
+  let recordStart = true;
+  yield* vcsProcess.run({
+    operation: "GitVcsDriver.checkpoints.resolveCleanHead",
+    command: "git",
+    cwd,
+    args: [
+      "--no-optional-locks",
+      ...VcsProcess.WORKSPACE_GIT_HARDENED_CONFIG_ARGS,
+      "-c",
+      "core.hooksPath=/dev/null",
+      "ls-files",
+      "-v",
+      "-z",
+    ],
+    maxOutputBytes: 1,
+    outputMode: "truncate",
+    // Only each record's leading tag matters; scan NUL-delimited records.
+    onStdoutChunk: (chunk) => {
+      let start = 0;
+      while (start < chunk.length && !flagged) {
+        if (recordStart) {
+          const tag = chunk[start]!;
+          flagged = (tag >= 97 && tag <= 122) || tag === 83;
+        }
+        const end = chunk.indexOf(0, start);
+        recordStart = end !== -1;
+        if (!recordStart) break;
+        start = end + 1;
+      }
+    },
+  });
+  return flagged;
+});
+
 export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -1289,30 +1328,9 @@ export const makeVcsDriverShape = Effect.fn("makeGitVcsDriverShape")(function* (
       Effect.orElseSucceed(() => null),
     );
     if (indexStat !== null && unflaggedIndexes.get(cwd) === indexStat) return false;
-    let flagged = false;
-    let recordStart = true;
-    yield* vcsProcess.run({
-      operation: "GitVcsDriver.checkpoints.resolveCleanHead",
-      command: "git",
-      cwd,
-      args: ["ls-files", "-v", "-z"],
-      maxOutputBytes: 1,
-      outputMode: "truncate",
-      // Only each record's leading tag matters; scan NUL-delimited records.
-      onStdoutChunk: (chunk) => {
-        let start = 0;
-        while (start < chunk.length && !flagged) {
-          if (recordStart) {
-            const tag = chunk[start]!;
-            flagged = (tag >= 97 && tag <= 122) || tag === 83;
-          }
-          const end = chunk.indexOf(0, start);
-          recordStart = end !== -1;
-          if (!recordStart) break;
-          start = end + 1;
-        }
-      },
-    });
+    const flagged = yield* scanFlaggedIndexEntries(cwd).pipe(
+      Effect.provideService(VcsProcess.VcsProcess, vcsProcess),
+    );
     if (flagged) unflaggedIndexes.delete(cwd);
     else if (indexStat !== null) unflaggedIndexes.set(cwd, indexStat);
     return flagged;

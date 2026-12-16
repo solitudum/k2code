@@ -19,8 +19,6 @@ import {
 export interface ProcessRunInput {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
-  /** Run a script with command as its shell. Node requires an empty args list in this mode. */
-  readonly shellScript?: string;
   readonly cwd?: string | undefined;
   readonly spawnCwd?: string | undefined;
   readonly timeout?: Duration.Input | undefined;
@@ -282,7 +280,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
     input.args,
     input.env === undefined ? {} : { env: input.env, extendEnv },
   );
-  const shell = input.shellScript === undefined ? spawnCommand.shell : spawnCommand.command;
+  const { shell } = spawnCommand;
 
   const toSpawnError = (cause: unknown) =>
     new ProcessSpawnError({
@@ -299,7 +297,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
   const stdin = input.stdin;
   const spawn = spawner
     .spawn(
-      ChildProcess.make(input.shellScript ?? spawnCommand.command, spawnCommand.args, {
+      ChildProcess.make(spawnCommand.command, spawnCommand.args, {
         ...((input.spawnCwd ?? input.cwd) ? { cwd: input.spawnCwd ?? input.cwd } : {}),
         ...(input.env !== undefined
           ? {
