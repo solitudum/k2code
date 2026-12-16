@@ -3620,6 +3620,33 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       }),
   );
 
+  it.effect("refuses a strict linked-only project when separate metadata is named .git", () =>
+    Effect.gen(function* () {
+      const { linked, remote } = yield* prRepo("separate", ".git");
+      const { stores, configure } = yield* prVerification;
+      const threadId = ThreadId.make("linked-thread");
+      const { manager, providerCalls } = yield* makeManager({
+        stores,
+        seed: registerProject(prThreadProject, linked).pipe(
+          Effect.andThen(seedWorktreeThread(linked, threadId)),
+        ),
+      });
+      yield* configure(prThreadProject, true);
+      const error = yield* manager
+        .runStackedAction({
+          cwd: linked,
+          action: "create_pr",
+          actionId: "pr",
+          threadId,
+          projectId: prThreadProject,
+        })
+        .pipe(Effect.flip);
+      expect(error).toMatchObject({ verificationRefusal: "separateGitDir" });
+      expect(created(providerCalls)).toHaveLength(0);
+      expect((yield* runGit(linked, ["ls-remote", remote, "feature/linked"])).stdout).toBe("");
+    }),
+  );
+
   it.effect("refuses a supplied strict project outside the branch's worktrees", () =>
     Effect.gen(function* () {
       const { cwd, linked } = yield* prRepo();

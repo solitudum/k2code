@@ -1036,7 +1036,11 @@ export const make = Effect.gen(function* () {
           !roots.some((root) => contains(root, requested)) ||
           !(yield* fileSystem
             .exists(path.join(main, ".git"))
-            .pipe(Effect.orElseSucceed(() => false))));
+            .pipe(Effect.orElseSucceed(() => false))) ||
+          (yield* fileSystem.readDirectory(main).pipe(
+            Effect.map((entries) => entries.length === 1 && entries[0] === ".git"),
+            Effect.orElseSucceed(() => false),
+          )));
       if (!roots.includes(checkout)) roots.push(checkout);
       roots.sort((a, b) => b.length - a.length);
       const projectsInScope = yield* projects.listShells();
