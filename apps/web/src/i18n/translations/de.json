@@ -1,4 +1,5 @@
 {
+  "f23d46bd26ff5d46": "Hilf mir, Projektstandards einzurichten. Sieh dir die Manifeste, Skripte und die CI-Konfiguration dieses Repositorys an, ohne Prüfungen auszuführen. Verwende t3_standards mit detect und get. Frag mich nach Konventionen, Einschränkungen, schnellen Prüfungen, akzeptabler Laufzeit und Ausnahmen. Schlage dann mit t3_standards eine Anweisung mit den vereinbarten Prüfungen vor. Warte auf meine Freigabe unter „Projektstandards“.",
   "58340a699c9ec941": "Nebenchat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread auf ", ["machine"]],

@@ -22,7 +22,7 @@ export const Job = Schema.Struct({
   threadId: ThreadId,
   cwd: Schema.String,
   revision: Schema.String,
-  trigger: Schema.Literals(["turn", "pr", "agent", "manual"]),
+  trigger: Schema.Literals(["turn", "pr", "agent", "manual", "rerun"]),
   inputs: VerificationRequest.fields.inputs,
   chain: Schema.String,
   attempt: Schema.Int,
@@ -30,6 +30,8 @@ export const Job = Schema.Struct({
   started: Schema.Number,
   updated: Schema.Number,
   fingerprint: Schema.String,
+  digest: Schema.optionalKey(Schema.String),
+  commit: Schema.optionalKey(Schema.String),
 });
 export type Job = typeof Job.Type;
 const decode = Schema.decodeUnknownEffect(Schema.fromJsonString(Job));
@@ -54,7 +56,7 @@ const make = Effect.gen(function* () {
   yield* sql`CREATE TABLE IF NOT EXISTS k2_verification_jobs (
     id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, state TEXT NOT NULL, document TEXT NOT NULL, summary TEXT NOT NULL)`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_thread ON k2_verification_jobs(thread_id)`;
-  yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_checkout ON k2_verification_jobs(json_extract(document,'$.projectId'),json_extract(document,'$.cwd'))`;
+  yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_commit ON k2_verification_jobs(json_extract(document,'$.projectId'),json_extract(document,'$.cwd'),json_extract(document,'$.commit'))`;
   yield* sql`CREATE INDEX IF NOT EXISTS k2_verification_open ON k2_verification_jobs(state) WHERE state IN ('checking','queued')`;
   yield* sql`CREATE TABLE IF NOT EXISTS k2_verification_logs (job_id TEXT NOT NULL, position INTEGER NOT NULL, output TEXT NOT NULL, PRIMARY KEY(job_id, position))`;
   const changes = yield* SubscriptionRef.make<{ threadId: ThreadId } | null>(null);
@@ -72,15 +74,29 @@ const make = Effect.gen(function* () {
   const latest = Effect.fn("VerificationStore.latest")(function* (threadId: ThreadId) {
     const [row] = yield* sql<{
       summary: string;
-    }>`SELECT summary FROM k2_verification_jobs WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 1`;
-    return row ? yield* decodeSummary(row.summary) : null;
+      digest: string | null;
+      projectId: ProjectId;
+    }>`SELECT summary,json_extract(document,'$.digest') AS digest,json_extract(document,'$.projectId') AS projectId FROM k2_verification_jobs WHERE thread_id=${threadId} ORDER BY rowid DESC LIMIT 1`;
+    return row ? { ...row, summary: yield* decodeSummary(row.summary) } : null;
+  }, Effect.mapError(storageError));
+  const runningForCheckout = Effect.fn("VerificationStore.runningForCheckout")(function* (
+    cwd: string,
+  ) {
+    const [row] = yield* sql<{
+      id: string;
+      trigger: Job["trigger"];
+    }>`SELECT id,json_extract(document,'$.trigger') AS trigger FROM k2_verification_jobs
+      WHERE state IN ('queued','checking') AND json_extract(document,'$.cwd')=${cwd}
+      ORDER BY rowid LIMIT 1`;
+    return row;
   }, Effect.mapError(storageError));
   const latestForCheckout = Effect.fn("VerificationStore.latestForCheckout")(function* (
     projectId: ProjectId,
     cwd: string,
+    commit: string,
   ) {
     const [row] = yield* sql<{ document: string }>`SELECT document FROM k2_verification_jobs
-      WHERE json_extract(document,'$.projectId')=${projectId} AND json_extract(document,'$.cwd')=${cwd}
+      WHERE json_extract(document,'$.projectId')=${projectId} AND json_extract(document,'$.cwd')=${cwd} AND json_extract(document,'$.commit')=${commit}
       ORDER BY rowid DESC LIMIT 1`;
     return row ? yield* decode(row.document) : null;
   }, Effect.mapError(storageError));
@@ -95,8 +111,6 @@ const make = Effect.gen(function* () {
     SubscriptionRef.changes(changes).pipe(
       Stream.zipWithIndex,
       Stream.filter(([event, index]) => index === 0 || event?.threadId === threadId),
-      Stream.mapEffect(() => latest(threadId)),
-      Stream.changes,
     );
   const log = Effect.fn("VerificationStore.log")(function* (
     id: string,
@@ -131,7 +145,19 @@ const make = Effect.gen(function* () {
     Effect.flatMap((rows) => Effect.forEach(rows, (row) => decode(row.document))),
     Effect.mapError(storageError),
   );
-  return { read, get, latest, latestForCheckout, save, subscribe, log, logs, output, open };
+  return {
+    read,
+    get,
+    latest,
+    runningForCheckout,
+    latestForCheckout,
+    save,
+    subscribe,
+    log,
+    logs,
+    output,
+    open,
+  };
 });
 
 export class VerificationStore extends Context.Service<

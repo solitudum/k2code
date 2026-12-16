@@ -1,3 +1,4 @@
+import { projectCommandsForAgent } from "../workspace/TaskFolders.ts";
 import type {
   OrchestrationV2ThreadLinkMetadata,
   GuestShareId,
@@ -199,6 +200,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import {
   DispatchModeLimit,
+  VerificationRepair,
   exceededDispatchModeLimit,
   narrowToCeiling,
   type RuntimeModeCeiling,
@@ -7968,6 +7970,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }
         : undefined,
     );
+    const repair = yield* VerificationRepair;
+    if (repair?.threadId === command.threadId) {
+      const { thread, runs } = projection;
+      const latest = runs.reduce<OrchestrationV2Run | undefined>(
+        (last, run) => (!last || run.ordinal > last.ordinal ? run : last),
+        undefined,
+      );
+      if (
+        (latest?.id ?? null) !== repair.expectedRunId ||
+        runs.some((run) => isActiveRun(run) || run.status === "queued") ||
+        thread.deletedAt ||
+        thread.archivedAt ||
+        thread.lineage.sideChat ||
+        thread.runtimeMode !== repair.runtimeMode ||
+        thread.interactionMode !== repair.interactionMode ||
+        (repair.automatic &&
+          projectCommandsForAgent(thread.linkOrigin, thread, runtimeModeCeiling?.maxRuntimeMode) !==
+            "permitted")
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "The thread changed before verification repair.",
+        });
+      }
+    }
     if (command.steerFollowUpOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.steerFollowUpOfRunId);
       if (

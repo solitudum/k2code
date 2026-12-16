@@ -12,6 +12,7 @@ import {
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -185,6 +186,7 @@ export class ProjectStandardsApprovalWrites extends Context.Service<
 >()("t3/project/ProjectStandardsApprovalWrites") {}
 
 const make = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
   const repo = yield* Repository.ProjectStandardsRepository;
   const sql = yield* SqlClient.SqlClient;
   const digest = yield* Digest.Digest;
@@ -234,7 +236,7 @@ const make = Effect.gen(function* () {
           let binding = yield* editBinding(state.catalog, state.binding, change, now, proposal);
           const policy = resolveVerification(state.catalog, binding);
           if (change.type === "configure" && change.trust && policy) {
-            binding = { ...binding, trustedDigest: yield* trustDigest(projectId, policy) };
+            binding = { ...binding, trustedDigest: (yield* trustDigest(projectId, policy)).digest };
           }
           if (change.type === "approve" && proposal?.checks?.length) {
             if (!change.checks || !sameChecks(change.checks, proposal.checks))
@@ -254,6 +256,7 @@ const make = Effect.gen(function* () {
       `;
       },
       sql.withTransaction,
+      Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Digest.Digest, digest),
       Effect.provideService(SqlClient.SqlClient, sql),
       Effect.mapError((cause) =>

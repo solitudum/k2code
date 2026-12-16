@@ -1,4 +1,5 @@
 {
+  "f23d46bd26ff5d46": "Ajude-me a configurar os padrões do projeto. Examine os manifestos, os scripts e a configuração de CI deste repositório sem executar verificações. Use t3_standards com detect e get. Pergunte sobre convenções, restrições, verificações rápidas, tempo de execução aceitável e exceções. Depois, use t3_standards para propor uma instrução com as verificações combinadas. Aguarde minha aprovação em Padrões do projeto.",
   "58340a699c9ec941": "Chat paralelo",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread em ", ["machine"]],

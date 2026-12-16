@@ -15,7 +15,11 @@ import {
   type VerificationCheck,
   verificationActive,
 } from "@t3tools/contracts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import * as Deferred from "effect/Deferred";
+import * as SqlClient from "effect/sql/SqlClient";
+import { ServerActivation } from "../serverActivation.ts";
 import * as Exit from "effect/Exit";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -25,6 +29,9 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as Checkpoints from "../checkpointing/CheckpointStore.ts";
 import * as Config from "../config.ts";
+import * as Git from "../vcs/GitVcsDriver.ts";
+import * as Events from "../orchestration-v2/EventSink.ts";
+import * as EventStore from "../orchestration-v2/EventStore.ts";
 import * as Projects from "../orchestration-v2/ProjectStore.ts";
 import * as Threads from "../orchestration-v2/ProjectionStore.ts";
 import * as Database from "../persistence/Sqlite.ts";
@@ -44,6 +51,8 @@ const testLayer = (processLayer = Processes.layer) =>
     Layer.provideMerge(
       Layer.mergeAll(
         Projects.layer,
+        Git.layer,
+        Events.layer.pipe(Layer.provide(Layer.merge(Threads.layer, EventStore.layer))),
         Threads.layer,
         Store.layer,
         Standards.layer,
@@ -64,7 +73,7 @@ const threadId = ThreadId.make("thread");
 const runId = RunId.make("turn");
 const check: VerificationCheck = {
   name: "unit",
-  command: "printf ok",
+  command: "echo ok",
   phase: "fast",
   required: true,
   cwd: ".",
@@ -145,29 +154,31 @@ const fixture = Effect.fn("setup")(function* (mode: RuntimeMode = "full-access")
       },
     });
   yield* createThread(threadId);
-  yield* threads.apply({
-    threadId,
-    occurredAt: now,
-    id: EventId.make("run"),
-    type: "run.created",
-    payload: {
-      id: runId,
+  const createRun = (id: RunId, ordinal: number, active = false) =>
+    threads.apply({
       threadId,
-      ordinal: 1,
-      providerInstanceId,
-      modelSelection,
-      providerThreadId,
-      userMessageId: messageId,
-      rootNodeId: null,
-      activeAttemptId: null,
-      status: "completed",
-      requestedAt: now,
-      startedAt: now,
-      completedAt: now,
-      checkpointId: null,
-      contextHandoffId: null,
-    },
-  });
+      occurredAt: now,
+      id: EventId.make("run:" + id),
+      type: "run.created",
+      payload: {
+        id,
+        threadId,
+        ordinal,
+        providerInstanceId,
+        modelSelection,
+        providerThreadId,
+        userMessageId: messageId,
+        rootNodeId: null,
+        activeAttemptId: null,
+        status: active ? "running" : "completed",
+        requestedAt: now,
+        startedAt: now,
+        completedAt: active ? null : now,
+        checkpointId: null,
+        contextHandoffId: null,
+      },
+    });
+  yield* createRun(runId, 1);
   const configure = Effect.fn("test.configure")(function* (
     checks: readonly VerificationCheck[],
     trust = true,
@@ -211,18 +222,21 @@ const fixture = Effect.fn("setup")(function* (mode: RuntimeMode = "full-access")
     messageId,
     inputs: [{ cwd, baseline, ref, excludePaths: [], valid: true }],
   } as const;
-  return { cwd, gate, configure, run, wait, request, fs, createThread };
+  return { cwd, gate, configure, run, wait, request, fs, createThread, git, createRun };
 });
 it.effect("compares real checkpoint trees, runs only fast checks and blocks stale PR results", () =>
   Effect.gen(function* () {
-    const { gate, request, configure, wait, cwd, fs } = yield* fixture();
+    const { gate, request, configure, wait, cwd, fs, git } = yield* fixture();
     const revision = yield* configure([check, { ...check, phase: "expensive", command: "exit 9" }]);
     const job = yield* gate.submit(threadId, "turn", { ...request, revision });
     expect(yield* wait(job.id)).toMatchObject({ status: "verified", total: 1 });
+    yield* git("commit", "-am", "second");
     expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(false);
     expect((yield* gate.latest(threadId))?.failed).toBe(1);
-    yield* configure([{ ...check, command: "test -f file" }]);
-    expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(true);
+    yield* configure([{ ...check, command: "git ls-files --error-unmatch file" }]);
+    expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(
+      (yield* git("rev-parse", "HEAD")).stdout.trim(),
+    );
     yield* fs.remove(cwd + "/file");
     expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(false);
   }).pipe(Effect.provide(layer)),
@@ -249,19 +263,25 @@ it.effect.each(["unreadable", "missing"] as const)("never verifies a %s checkpoi
 );
 it.effect("requires project trust and full access, but lets a human run restricted checks", () =>
   Effect.gen(function* () {
-    const { run, configure, gate, cwd } = yield* fixture("approval-required");
+    const { run, configure, gate, cwd, git } = yield* fixture("approval-required");
+    yield* git("restore", "file");
     yield* configure([check]);
     expect((yield* run("agent")).status).toBe("blocked");
     const job = yield* run();
     expect(job.status).toBe("verified");
-    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(true);
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(job.commit);
     yield* configure(
-      [{ ...check, command: "printf 'TOKEN=xyz123\\n'; printf '%20000s' x" }],
+      [
+        {
+          ...check,
+          command: `node -e "console.log('TOKEN=xyz123\\nCookie: id=foo123\\nsession_id=bar123\\n-----BEGIN PRIVATE KEY-----\\nbody123\\n-----END PRIVATE KEY-----\\n' + 'x'.repeat(20000))"`,
+        },
+      ],
       false,
     );
     const logs = yield* run();
     const page = yield* gate.logs({ threadId, id: logs.id, index: 0, offset: 0 });
-    expect(page.text).not.toContain("xyz123");
+    expect(page.text).not.toMatch(/xyz123|foo123|bar123|body123/);
     expect(page.next).toBe(4096);
     expect(logs.results[0]?.truncated).toBe(true);
     expect(
@@ -273,7 +293,7 @@ it.effect("requires project trust and full access, but lets a human run restrict
 it.effect("invalidates changed inputs and recovers only queued jobs", () =>
   Effect.gen(function* () {
     const { gate, configure, run, wait } = yield* fixture();
-    yield* configure([{ ...check, command: "printf changed > file" }]);
+    yield* configure([{ ...check, command: "echo changed > file" }]);
     const job = yield* run();
     expect(job.status).toBe("stale");
     const store = yield* Store.VerificationStore;
@@ -283,10 +303,18 @@ it.effect("invalidates changed inputs and recovers only queued jobs", () =>
       ...job,
       id: "waiting",
       revision,
+      digest: (yield* (yield* Standards.ProjectStandardsService).verificationState(projectId))
+        .identity!.digest,
       status: "queued",
-      results: [{ ...job.results[0]!, status: "queued", command: "printf ok" }],
+      results: [{ ...job.results[0]!, status: "queued", command: "echo ok" }],
     });
-    yield* gate.recover({ dispatch: () => Effect.die("unexpected repair") });
+    const activate = yield* Deferred.make<void>();
+    yield* gate
+      .recover({ dispatch: () => Effect.die("unexpected repair") })
+      .pipe(Effect.provideService(ServerActivation, Deferred.await(activate)));
+    expect(gate.active(threadId)).toBe(false);
+    expect((yield* store.get(threadId, "waiting")).status).toBe("queued");
+    yield* Deferred.succeed(activate, undefined);
     expect((yield* store.get(threadId, "running")).status).toBe("interrupted");
     expect((yield* wait("waiting"))?.status).toBe("verified");
   }).pipe(Effect.provide(layer)),
@@ -310,6 +338,7 @@ it.live(
   "serializes one checkout, validates cancellation ownership and reaps the spawned shell tree",
   () =>
     Effect.gen(function* () {
+      const windows = yield* HostProcess.isWindows;
       const ready = yield* Deferred.make<number>();
       const observed = Layer.effect(
         Processes.ProcessRunner,
@@ -317,18 +346,11 @@ it.live(
           const process = yield* Processes.make();
           return Processes.ProcessRunner.of({
             run: (input) =>
-              process.run(
-                input.command !== "/bin/sh"
-                  ? input
-                  : {
-                      ...input,
-                      onStdoutChunk: (chunk) =>
-                        Deferred.doneUnsafe(
-                          ready,
-                          Exit.succeed(Number(new TextDecoder().decode(chunk))),
-                        ),
-                    },
-              ),
+              process.run({
+                ...input,
+                onStdoutChunk: (chunk) =>
+                  Deferred.doneUnsafe(ready, Exit.succeed(Number(new TextDecoder().decode(chunk)))),
+              }),
           });
         }),
       );
@@ -336,7 +358,10 @@ it.live(
         const other = ThreadId.make("other");
         const { gate, configure, createThread } = yield* fixture();
         yield* createThread(other);
-        yield* configure([{ ...check, command: "sh -c 'echo $$; exec sleep 60' & wait" }]);
+        const command = windows
+          ? 'node -e "console.log(process.pid); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,60000)"'
+          : "sh -c 'echo $$; exec sleep 60' & wait";
+        yield* configure([{ ...check, command }]);
         const first = yield* gate.submit(threadId, "manual");
         const pid = yield* Deferred.await(ready);
         expect(pid).toBeGreaterThan(1);
@@ -348,6 +373,15 @@ it.live(
         expect((yield* gate.get(threadId, first.id)).status).toBe("cancelled");
         expect((yield* gate.get(other, next.id)).status).toBe("cancelled");
         const processes = yield* Processes.ProcessRunner;
+        if (windows) {
+          const state = yield* processes.run({
+            command: windowsSystem32Path(yield* HostProcess.Environment, "tasklist.exe"),
+            args: ["/fi", "PID eq " + pid, "/fo", "csv", "/nh"],
+          });
+          expect(state.code).toBe(0);
+          expect(state.stdout).not.toContain('"' + pid + '"');
+          return;
+        }
         const state = yield* processes.run({
           command: "ps",
           args: ["-p", String(pid), "-o", "stat="],
@@ -358,8 +392,12 @@ it.live(
 );
 it.effect("requires trust, deduplicates outbox redelivery and stops a repeated repair", () =>
   Effect.gen(function* () {
-    const { gate, configure, request, run } = yield* fixture();
-    const fail = { ...check, command: "printf 'TOKEN=%s\\n' secret; exit 1" };
+    const { gate, configure, request, run, createRun, fs, cwd } = yield* fixture();
+    yield* fs.writeFileString(cwd + "/.git/diagnostic", "first failure");
+    const fail = {
+      ...check,
+      command: `node -e "console.log('TOKEN=credential'); console.log(require('fs').readFileSync('.git/diagnostic','utf8')); process.exitCode=1"`,
+    };
     yield* configure([fail], false);
     expect((yield* run("agent")).status).toBe("blocked");
     const revision = yield* configure([fail], true, 2);
@@ -374,13 +412,40 @@ it.effect("requires trust, deduplicates outbox redelivery and stops a repeated r
     const result = yield* gate.submit(threadId, "turn", { ...request, revision }, sender);
     expect(yield* gate.awaitTurn(projectId, threadId, runId)).toBe(false);
     expect(messages).toHaveLength(1);
-    expect(messages[0]).not.toContain("TOKEN=secret\n");
+    expect(messages[0]).not.toContain("credential");
     yield* gate.submit(threadId, "turn", { ...request, revision }, sender);
+    const retry = RunId.make("retry");
+    yield* createRun(retry, 2);
+    yield* gate.submit(
+      threadId,
+      "turn",
+      {
+        ...request,
+        revision,
+        runId: retry,
+        messageId: MessageId.make("verification-fix:" + result.id),
+      },
+      sender,
+    );
+    expect(yield* gate.awaitTurn(projectId, threadId, retry)).toBe(false);
     expect(messages).toHaveLength(1);
-    const job = yield* gate.get(threadId, result.id);
-    yield* (yield* Store.VerificationStore).save({ ...job, attempt: 1, previousFailure: "0" });
-    yield* gate.fix(sender, threadId, result.id, true);
-    expect(messages).toHaveLength(1);
+    yield* fs.writeFileString(cwd + "/.git/diagnostic", "different failure");
+    const final = RunId.make("different");
+    yield* createRun(final, 3);
+    yield* gate.submit(
+      threadId,
+      "turn",
+      {
+        ...request,
+        revision,
+        runId: final,
+        messageId: MessageId.make("verification-fix:" + result.id),
+      },
+      sender,
+    );
+    expect(yield* gate.awaitTurn(projectId, threadId, final)).toBe(false);
+    expect(messages).toHaveLength(2);
+    expect(messages[1]).toContain("different failure");
   }).pipe(Effect.provide(layer)),
 );
 
@@ -388,7 +453,7 @@ it.effect(
   "skips an unchanged checkpoint and refuses a working directory outside the checkout",
   () =>
     Effect.gen(function* () {
-      const { fs, cwd, gate, configure, request, run, wait } = yield* fixture();
+      const { fs, cwd, gate, configure, request, run, wait, git } = yield* fixture();
       const revision = yield* configure([{ ...check, command: "exit 1" }]);
       const [input] = request.inputs;
       const job = yield* gate.submit(threadId, "turn", {
@@ -402,6 +467,8 @@ it.effect(
       yield* configure([{ ...check, cwd: "linked", command: "touch escaped" }]);
       expect((yield* run()).status).toBe("blocked");
       expect(yield* fs.exists(outside + "/escaped")).toBe(false);
+      yield* fs.remove(cwd + "/linked");
+      yield* git("restore", "file");
       yield* configure([{ ...check, command: "" }]);
       expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(false);
       expect((yield* gate.latest(threadId))?.status).toBe("blocked");
@@ -433,4 +500,212 @@ it.effect("detects CI scripts statically and gives K2 its affected-package comma
         ?.command,
     ).toBe("pnpm run test:ci --runInBand");
   }).pipe(Effect.provide(layer)),
+);
+
+it.effect("never accepts a receipt earned on an uncommitted edit for the published commit", () =>
+  Effect.gen(function* () {
+    const { run, configure, gate, cwd, git, fs } = yield* fixture("approval-required");
+    yield* configure([{ ...check, command: "git grep second -- file" }]);
+    expect((yield* run()).status).toBe("verified");
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+    yield* git("restore", "file");
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+    yield* configure([check]);
+    const job = yield* run();
+    expect(job.status).toBe("verified");
+    yield* fs.writeFileString(cwd + "/another", "pending");
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+    yield* git("add", "another");
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("excludes separate nested repositories but still rejects ordinary untracked files", () =>
+  Effect.gen(function* () {
+    const { run, configure, gate, cwd, git, fs } = yield* fixture();
+    yield* git("restore", "file");
+    yield* git("init", "nested");
+    yield* fs.writeFileString(cwd + "/nested/file", "other project");
+    yield* configure([check]);
+    const pass = yield* run();
+    expect(pass.commit).toBe((yield* git("rev-parse", "HEAD")).stdout.trim());
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(pass.commit);
+    yield* fs.writeFileString(cwd + "/extra", "untracked");
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("a later failing fast check supersedes an older receipt on a clean commit", () =>
+  Effect.gen(function* () {
+    const { run, configure, gate, cwd, git, fs, request, wait } = yield* fixture();
+    yield* git("commit", "-am", "second");
+    const revision = yield* configure([
+      {
+        ...check,
+        command: `node -e "process.exit(Number(require('fs').existsSync('.git/fail')))"`,
+      },
+    ]);
+    const pass = yield* run();
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(pass.commit);
+    yield* fs.writeFileString(cwd + "/.git/fail", "fail");
+    const turn = yield* gate.submit(threadId, "turn", { ...request, revision });
+    expect((yield* wait(turn.id))?.status).toBe("failed");
+    expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("validates a clean receipt without executing repository hooks or writing refs", () =>
+  Effect.gen(function* () {
+    const { run, configure, gate, cwd, git, fs } = yield* fixture("approval-required");
+    yield* git("restore", "file");
+    yield* configure([check]);
+    yield* run();
+    const marker = cwd + "/.git/executed";
+    const hook = cwd + "/.git/hooks/reference-transaction";
+    yield* fs.writeFileString(hook, "#!/bin/sh\necho hook >> .git/executed\n");
+    yield* fs.chmod(hook, 0o755);
+    yield* git("config", "hook.probe.command", "echo configured >> .git/executed");
+    yield* git("config", "hook.probe.event", "reference-transaction");
+    expect(yield* gate.beforePr(projectId, threadId, cwd)).toBeTruthy();
+    expect(yield* fs.exists(marker)).toBe(false);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("ignores approvals after a symlink retarget or a switch to an unrelated worktree", () =>
+  Effect.gen(function* () {
+    const { run, configure, cwd, git, fs } = yield* fixture();
+    const sql = yield* SqlClient.SqlClient;
+    const parent = yield* fs.makeTempDirectoryScoped();
+    const link = parent + "/checkout";
+    const other = parent + "/other";
+    yield* git("clone", "-q", cwd, other);
+    yield* fs.symlink(cwd, link);
+    yield* sql`UPDATE projection_projects SET workspace_root=${link}`;
+    yield* configure([{ ...check, command: "echo ran > .git/executed" }]);
+    yield* fs.remove(link);
+    yield* fs.symlink(other, link);
+    expect((yield* run("agent")).status).toBe("blocked");
+    yield* fs.remove(link);
+    yield* fs.symlink(cwd, link);
+    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.worktreePath',${other})`;
+    expect((yield* run("agent")).status).toBe("blocked");
+    expect(yield* fs.exists(other + "/.git/executed")).toBe(false);
+    const linked = parent + "/linked";
+    yield* git("worktree", "add", "-b", "linked", linked);
+    yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json=json_set(payload_json,'$.worktreePath',${linked})`;
+    yield* configure([check]);
+    expect((yield* run("agent")).status).toBe("verified");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect.each(["fast", "expensive"] as const)(
+  "skips an unchanged restricted turn with optional %s checks",
+  (phase) =>
+    Effect.gen(function* () {
+      const { gate, request, configure, wait } = yield* fixture("approval-required");
+      const revision = yield* configure([{ ...check, phase, required: false }]);
+      const job = yield* gate.submit(threadId, "turn", {
+        ...request,
+        revision,
+        inputs: [{ ...request.inputs[0], baseline: request.inputs[0].ref }],
+      });
+      expect(yield* gate.awaitTurn(projectId, threadId, runId)).toBe(true);
+      expect((yield* wait(job.id))?.status).toBe("skipped");
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("invalidates a live badge when reviewed checks change", () =>
+  Effect.gen(function* () {
+    const { gate, run, configure } = yield* fixture();
+    yield* configure([check]);
+    const job = yield* run();
+    const pull = yield* Stream.toPull(gate.subscribe(threadId));
+    expect((yield* pull)[0]?.status).toBe("verified");
+    yield* configure([{ ...check, command: "exit 3" }], false);
+    expect((yield* gate.latest(threadId))?.status).toBe("stale");
+    expect((yield* gate.get(threadId, job.id)).status).toBe("stale");
+    expect((yield* pull)[0]).toMatchObject({ status: "stale", trusted: false });
+    expect((yield* gate.rerun(threadId, job.id).pipe(Effect.flip)).reason).toBe("stale");
+  }).pipe(Effect.provide(layer)),
+);
+it.effect.each([
+  "exit 137",
+  "exit 143",
+  "node -e \"console.error('out of memory'); process.exitCode=1\"",
+])("does not dispatch a repair after infrastructure termination (%s)", (command) =>
+  Effect.gen(function* () {
+    const { gate, request, configure } = yield* fixture();
+    const revision = yield* configure([{ ...check, command }], true, 2);
+    let sent = false;
+    yield* gate.submit(
+      threadId,
+      "turn",
+      { ...request, revision },
+      {
+        dispatch: () =>
+          Effect.sync(() => {
+            sent = true;
+            return { sequence: 1, storedEvents: [] };
+          }),
+      },
+    );
+    expect(yield* gate.awaitTurn(projectId, threadId, runId)).toBe(false);
+    expect(sent).toBe(false);
+    expect((yield* gate.latest(threadId))?.status).toBe("unverified");
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect(
+  "checks the latest receipt across threads and allows a foreground caller to use a clean receipt",
+  () =>
+    Effect.gen(function* () {
+      const { gate, configure, run, createRun, git, cwd, fs, createThread } = yield* fixture();
+      yield* git("restore", "file");
+      const other = ThreadId.make("other");
+      yield* createThread(other);
+      yield* configure([
+        {
+          ...check,
+          command: `node -e "process.exit(Number(require('fs').existsSync('.git/fail')))"`,
+        },
+      ]);
+      const pass = yield* run();
+      yield* createRun(RunId.make("foreground"), 2, true);
+      expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(pass.commit);
+      yield* fs.writeFileString(cwd + "/.git/fail", "fail");
+      const failed = yield* gate.submit(other, "manual");
+      expect(yield* gate.beforePr(projectId, threadId, cwd)).toBe(false);
+      expect((yield* gate.get(other, failed.id)).status).toBe("failed");
+      expect(yield* gate.beforePr(projectId, undefined, cwd)).toBe(false);
+    }).pipe(Effect.provide(layer)),
+);
+
+it.effect("keeps an on-demand job when a post-turn request has no applicable checks", () =>
+  Effect.gen(function* () {
+    const ready = yield* Deferred.make<void>();
+    const release = yield* Deferred.make<void>();
+    const observed = Layer.effect(
+      Processes.ProcessRunner,
+      Effect.gen(function* () {
+        const process = yield* Processes.make();
+        return Processes.ProcessRunner.of({
+          run: (input) =>
+            Deferred.succeed(ready, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.andThen(process.run(input)),
+            ),
+        });
+      }),
+    );
+    yield* Effect.gen(function* () {
+      const { gate, configure, request, wait } = yield* fixture();
+      const revision = yield* configure([{ ...check, phase: "expensive" }]);
+      const job = yield* gate.submit(threadId, "agent");
+      yield* Deferred.await(ready);
+      yield* gate.submit(threadId, "turn", { ...request, revision });
+      expect((yield* gate.get(threadId, job.id)).status).toBe("checking");
+      yield* Deferred.succeed(release, undefined);
+      expect((yield* wait(job.id))?.status).toBe("verified");
+    }).pipe(Effect.provide(testLayer(observed)));
+  }),
 );

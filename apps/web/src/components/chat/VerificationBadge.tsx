@@ -129,11 +129,11 @@ function Results({ thread, job }: { thread: ScopedThreadRef; job: VerificationSu
                 onClick={() => void cancel({ environmentId, input })}
               >{gt`Cancel`}</Button>
             )}
-            {!active && canRun && (
+            {!active && canRun && job.trusted && (
               <Button
                 size="xs"
                 variant="outline"
-                onClick={() => void run({ environmentId, input: { threadId } })}
+                onClick={() => void run({ environmentId, input: { threadId, rerunId: job.id } })}
               >{gt`Rerun`}</Button>
             )}
             {job.status === "failed" && canFix && (

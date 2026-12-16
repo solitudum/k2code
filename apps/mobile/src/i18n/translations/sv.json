@@ -1,4 +1,6 @@
 {
+  "f23d46bd26ff5d46": "Hjälp mig att konfigurera projektstandarder. Granska manifest, skript och CI-konfiguration i det här kodförrådet utan att köra kontroller. Använd t3_standards med detect och get. Fråga mig om konventioner, begränsningar, snabba kontroller, godtagbar körtid och undantag. Föreslå sedan en instruktion med de överenskomna kontrollerna via t3_standards. Vänta på mitt godkännande under Projektstandarder.",
+  "fe592057db370a86": "En obligatorisk kontroll saknar kommando. Ange det under Projektstandarder på webben eller i skrivbordsappen.",
   "20bcb51b72f81d18": "Läs in ändå",
   "ff043b6f11a3c75e": "Filen är för stor för att förhandsgranska.",
   "1cddd78588e82fc5": "Chattar",

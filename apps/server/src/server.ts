@@ -509,6 +509,8 @@ const layerThreadIssueService = ThreadIssueService.layer;
 
 const layerCheckpointStore = CheckpointStore.layer.pipe(Layer.provide(layerVcsDriverRegistry));
 const layerVerification = Verification.layer.pipe(
+  Layer.provide(RuntimeLayer.layerEventSink),
+  Layer.provide(GitVcsDriver.layer),
   Layer.provide(layerCheckpointStore),
   Layer.provide(ProcessRunner.layer),
   Layer.provide(ManagedPolicy.layer),

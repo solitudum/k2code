@@ -1,4 +1,5 @@
 {
+  "f23d46bd26ff5d46": "Help me set up project standards. Inspect this repository’s manifests, scripts and CI without running checks. Use t3_standards detect and get. Ask me about conventions, restrictions, fast checks, acceptable runtime and exceptions. Then propose an instruction with the agreed checks using t3_standards. Wait for my approval in Project standards.",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread on ", ["machine"]],

@@ -8,7 +8,7 @@ import {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
-import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
+import { windowsPowerShellPath, windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -20,24 +20,65 @@ import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as Checkpoints from "../checkpointing/CheckpointStore.ts";
 import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
+import * as Events from "../orchestration-v2/EventSink.ts";
+import * as Git from "../vcs/GitVcsDriver.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
+import { discoverFolders } from "../workspace/WorkspaceFolders.ts";
 import * as Store from "./VerificationStore.ts";
 import type { Job } from "./VerificationStore.ts";
 
-function redact(text: string, maxChars = 32768) {
+// The shell may exit while grandchildren still hold the pipes. Put the launcher itself in
+// a kill-on-close job before spawning cmd so every descendant inherits membership.
+const windowsLauncher = String.raw`
+$ErrorActionPreference = 'Stop'
+try {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class VerificationJob {
+  [DllImport("kernel32.dll")] static extern IntPtr CreateJobObjectW(IntPtr attributes, IntPtr name);
+  [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int info, byte[] data, int length);
+  [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+  public static void Enter() {
+    IntPtr job = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
+    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION.BasicLimitInformation.LimitFlags
+    byte[] limits = new byte[IntPtr.Size == 8 ? 144 : 112];
+    BitConverter.GetBytes(0x2000).CopyTo(limits, 16);
+    if (job == IntPtr.Zero || !SetInformationJobObject(job, 9, limits, limits.Length) ||
+        !AssignProcessToJobObject(job, new IntPtr(-1))) throw new InvalidOperationException();
+  }
+}
+'@
+  [VerificationJob]::Enter()
+  $start = New-Object System.Diagnostics.ProcessStartInfo
+  $start.UseShellExecute = $false
+  $start.FileName = $env:K2_CHECK_SHELL
+  $start.Arguments = '/d /s /c "' + $env:K2_CHECK_COMMAND + '"'
+  Remove-Item Env:K2_CHECK_COMMAND, Env:K2_CHECK_SHELL
+  $child = [System.Diagnostics.Process]::Start($start)
+  $child.WaitForExit()
+  exit $child.ExitCode
+} catch { exit 126 }
+`;
+
+export function redact(text: string, maxChars = 32768) {
   return scrubFeedbackText(
     text
       .replaceAll(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
       .replaceAll(
-        /(?:authorization|bearer|password|passwd|secret|token|api[_-]?key|private[_-]?key)["']*[\s:=]+[^\n]+/gi,
+        /-----BEGIN [^\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^\r\n]*PRIVATE KEY-----|$)/gi,
         "[redacted]",
       )
-      .replaceAll(/-----BEGIN [^\n]*PRIVATE KEY-----[\s\S]*/g, "[redacted]"),
+      .replaceAll(
+        /(?:authorization|bearer|password|passwd|secret|token|api[_-]?key|private[_-]?key|cookie|session(?:[_-]?(?:id|key))?|sid)["']*[\s:=]+[^\n]+/gi,
+        "[redacted]",
+      ),
     [],
     maxChars,
   );
@@ -76,6 +117,8 @@ function diagnostic(error: unknown) {
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const events = yield* Events.EventSinkV2;
+  const driver = yield* Git.GitVcsDriver;
   const path = yield* Path.Path;
   const processRunner = yield* ProcessRunner.ProcessRunner;
   const checkpoints = yield* Checkpoints.CheckpointStore;
@@ -103,29 +146,95 @@ const make = Effect.gen(function* () {
   ])
     if (host[key]) env[key] = host[key];
 
-  const git = Effect.fn("VerificationRunner.git")(function* (cwd: string, args: string[]) {
-    const output = yield* processRunner.run({
-      command: "git",
-      args,
-      cwd,
-      env,
-      extendEnv: false,
-      maxOutputBytes: 2048,
-      timeout: "15 seconds",
-    });
-    if (output.code !== 0) return yield* new StandardsError({ reason: "invalid" });
-    return output.stdout.trim();
+  const git = Effect.fn("VerificationRunner.git")(
+    function* (cwd: string, args: string[]) {
+      const output = yield* driver.execute({
+        operation: "VerificationRunner.git",
+        cwd,
+        args: ["--no-optional-locks", "-c", "core.fsmonitor=false", ...args],
+        maxOutputBytes: 65536,
+        appendTruncationMarker: args[0] === "status",
+        timeoutMs: 15000,
+      });
+      return output.stdout.replace(/\n$/, "");
+    },
+    Effect.provideService(Git.RepositoryHooks, { _tag: "none" }),
+    Effect.mapError((cause) => new StandardsError({ reason: "invalid", cause })),
+  );
+
+  const member = Effect.fn("VerificationRunner.member")(
+    function* (workspace: string, cwd: string) {
+      if (workspace === cwd) return true;
+      const common = Effect.fn("VerificationRunner.common")(function* (dir: string) {
+        return yield* fs.realPath(
+          path.resolve(dir, yield* git(dir, ["rev-parse", "--git-common-dir"])),
+        );
+      });
+      if ((yield* common(workspace)) !== (yield* common(cwd))) return false;
+      const registered = yield* git(workspace, ["worktree", "list", "--porcelain", "-z"]);
+      return registered
+        .split("\0")
+        .some((item) => item.startsWith("worktree ") && path.resolve(item.slice(9)) === cwd);
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
+  const cleanHead = Effect.fn("VerificationRunner.cleanHead")(function* (cwd: string) {
+    const head = yield* git(cwd, ["rev-parse", "--verify", "HEAD^{commit}"]);
+    const args = [
+      "status",
+      "--porcelain=v1",
+      "-z",
+      "--untracked-files=normal",
+      "--ignore-submodules=none",
+      "--",
+      ":/",
+    ];
+    const status = yield* git(cwd, args);
+    if (!status) return head;
+    if (status.split("\0").some((entry) => entry && !entry.startsWith("?? "))) return null;
+    // Separate repositories are checkpointed independently. Never hide a tracked change.
+    const folders = yield* discoverFolders(cwd).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
+    if (!folders.length) return null;
+    const exclude = folders.map(
+      (folder) => ":(exclude,literal)" + path.relative(cwd, folder.path).split(path.sep).join("/"),
+    );
+    return (yield* git(cwd, [...args, ...exclude])) === "" ? head : null;
+  });
+
+  const changed = Effect.fn("VerificationRunner.changed")(function* (inputs: Job["inputs"]) {
+    if (!inputs.length) return yield* new StandardsError({ reason: "invalid" });
+    let different = false;
+    for (const { cwd, valid, baseline, ref } of inputs) {
+      if (!valid || !baseline || !ref) return yield* new StandardsError({ reason: "invalid" });
+      const before = yield* git(cwd, ["rev-parse", "--verify", baseline + "^{tree}"]);
+      const after = yield* git(cwd, ["rev-parse", "--verify", ref + "^{tree}"]);
+      if (before !== after) different = true;
+    }
+    return different;
   });
   const snapshot = Effect.fn("VerificationRunner.snapshot")(function* (job: Job) {
-    if (job.trigger === "turn" && !job.inputs.length)
-      return yield* new StandardsError({ reason: "invalid" });
-    if (job.inputs[0] && (yield* fs.realPath(job.inputs[0].cwd)) !== job.cwd)
-      return { fingerprint: "", changed: false, stale: true };
+    const primary = job.inputs[0];
+    if (primary && (yield* fs.realPath(primary.cwd)) !== job.cwd)
+      return { fingerprint: "", stale: true };
+    if (job.inputs.length <= 1) {
+      const commit = yield* cleanHead(job.cwd);
+      if (commit) {
+        const stale = primary?.ref
+          ? (yield* git(job.cwd, ["rev-parse", "--verify", primary.ref + "^{tree}"])) !==
+            (yield* git(job.cwd, ["rev-parse", "--verify", commit + "^{tree}"]))
+          : false;
+        return { fingerprint: commit, stale, ...(stale ? {} : { commit }) };
+      }
+      if (job.trigger === "pr") return { fingerprint: "", stale: true };
+    }
     const sources = job.inputs.length
       ? job.inputs
       : [{ cwd: job.cwd, excludePaths: [], ref: null, baseline: null, valid: true }];
     const hashes: string[] = [];
-    let changed = false;
     let stale = false;
     for (const source of sources) {
       const { cwd, ref, baseline, excludePaths } = source;
@@ -144,29 +253,41 @@ const make = Effect.gen(function* () {
       );
       hashes.push(head, tree);
       if (ref && baseline) {
-        const before = yield* git(cwd, ["rev-parse", "--verify", baseline + "^{tree}"]);
         const after = yield* git(cwd, ["rev-parse", "--verify", ref + "^{tree}"]);
-        if (before !== after) changed = true;
         if (tree !== after) stale = true;
       }
     }
-    return { fingerprint: hashes.join(":"), changed, stale };
+    return { fingerprint: hashes.join(":"), stale };
   });
   const writer = Effect.fn("VerificationRunner.writer")(function* (job: Job) {
     const rows = yield* sql<{
       cwd: string;
-    }>`SELECT DISTINCT COALESCE(json_extract(t.payload_json,'$.worktreePath'),p.workspace_root) AS cwd
-      FROM orchestration_v2_projection_runs r JOIN orchestration_v2_projection_threads t ON t.thread_id=r.thread_id
+      thread_id: string;
+    }>`SELECT DISTINCT r.thread_id, COALESCE(json_extract(t.payload_json,'$.worktreePath'),p.workspace_root) AS cwd
+      FROM orchestration_v2_projection_runs r INDEXED BY orchestration_v2_projection_runs_recovery_idx JOIN orchestration_v2_projection_threads t ON t.thread_id=r.thread_id
       JOIN projection_projects p ON p.project_id=json_extract(t.payload_json,'$.projectId')
-      WHERE r.status IN ('preparing','starting','running','waiting') AND r.thread_id <> ${job.threadId}`;
+      WHERE r.status IN ('queued','preparing','starting','running','waiting') AND r.status <> 'queued' AND r.thread_id <> ${job.threadId}`;
     for (const row of rows)
       if ((yield* fs.realPath(row.cwd).pipe(Effect.orElseSucceed(() => row.cwd))) === job.cwd)
-        return true;
-    return false;
+        return row.thread_id;
+    return null;
+  });
+  const awaitWriters = Effect.fn("VerificationRunner.awaitWriters")(function* (job: Job) {
+    while (true) {
+      // Subscribe from before the read so a writer finishing during path resolution still wakes us.
+      const afterSequence = yield* events.latestSequence();
+      const threadId = yield* writer(job);
+      if (threadId === null) return;
+      yield* events.stream({ afterSequence, eventType: "run.updated" }).pipe(
+        Stream.filter(({ event }) => event.threadId === threadId),
+        Stream.runHead,
+      );
+    }
   });
   const execute = Effect.fn("VerificationRunner.execute")(function* (
     job: Job,
     validate: (job: Job) => Effect.Effect<VerificationStatus | null, StandardsError>,
+    applicable: boolean,
   ) {
     const start = yield* Clock.currentTimeMillis;
     let current = job;
@@ -191,19 +312,24 @@ const make = Effect.gen(function* () {
       return current;
     });
 
+    if (!applicable) return yield* persist("skipped");
     const refused = yield* validate(job);
     if (refused) return yield* persist(refused);
     const before = yield* snapshot(job);
-    current = { ...current, fingerprint: before.fingerprint, started: start };
+    current = {
+      ...current,
+      ...(before.commit ? { commit: before.commit } : {}),
+      fingerprint: before.fingerprint,
+      started: start,
+    };
     if (before.stale) return yield* persist("stale");
-    if (job.trigger === "turn" && !before.changed) return yield* persist("skipped");
-    if (!job.results.length) return yield* persist("skipped");
     const previous = completed.get(job.cwd);
     if (
       job.trigger === "turn" &&
       previous &&
       previous.updated >= job.started &&
       previous.projectId === job.projectId &&
+      previous.digest === job.digest &&
       previous.revision === job.revision &&
       previous.fingerprint === before.fingerprint
     ) {
@@ -238,12 +364,24 @@ const make = Effect.gen(function* () {
       const denied = yield* validate(job);
       if (denied) return yield* persist(denied);
       const output = yield* processRunner.run({
-        // Node's cmd.exe shell mode preserves embedded quotes with /d /s /c and verbatim arguments.
         ...(windows
-          ? { command: windowsSystem32Path(host, "cmd.exe"), args: [], shellScript: check.command }
-          : { command: "/bin/sh", args: ["-c", check.command] }),
+          ? {
+              command: windowsPowerShellPath(host),
+              args: [
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-EncodedCommand",
+                Buffer.from(windowsLauncher, "utf16le").toString("base64"),
+              ],
+              env: {
+                ...env,
+                K2_CHECK_SHELL: windowsSystem32Path(host, "cmd.exe"),
+                K2_CHECK_COMMAND: check.command,
+              },
+            }
+          : { command: "/bin/sh", args: ["-c", check.command], env }),
         cwd,
-        env,
         extendEnv: false,
         timeout: check.timeoutSeconds * 1000,
         timeoutBehavior: "timedOutResult",
@@ -253,7 +391,23 @@ const make = Effect.gen(function* () {
       });
       const sanitized = redact([output.stdout, output.stderr].filter(Boolean).join("\n"));
       yield* store.log(job.id, index, sanitized.text);
-      const status = output.timedOut ? "timeout" : output.code === 0 ? "verified" : "failed";
+      const infrastructure =
+        output.code === null ||
+        output.code === 126 ||
+        output.code === 127 ||
+        output.code < 0 ||
+        output.code >= 128 ||
+        (output.code !== 0 &&
+          /\b(?:oom(?:killed)?|out of memory|cannot allocate memory|heap limit)\b/i.test(
+            sanitized.text,
+          ));
+      const status = output.timedOut
+        ? "timeout"
+        : infrastructure
+          ? "unverified"
+          : output.code === 0
+            ? "verified"
+            : "failed";
       update(index, {
         ...check,
         status,
@@ -261,6 +415,10 @@ const make = Effect.gen(function* () {
         durationMs: (yield* Clock.currentTimeMillis) - began,
         truncated: sanitized.cut || output.stderrTruncated || output.stdoutTruncated,
       });
+      if (status === "unverified") {
+        current = { ...current, reason: "command" };
+        return yield* persist(status);
+      }
       yield* persist("checking");
     }
     const after = yield* snapshot(job);
@@ -282,8 +440,11 @@ const make = Effect.gen(function* () {
     validate: Parameters<typeof execute>[1],
   ) {
     const queued = Effect.gen(function* () {
-      if (job.trigger === "turn") while (yield* writer(job)) yield* Effect.sleep("500 millis");
-      return yield* locks.withLock(job.cwd, slots.withPermit(execute(job, validate)));
+      const applicable =
+        job.results.length > 0 && (job.trigger !== "turn" || (yield* changed(job.inputs)));
+      if (!applicable) return yield* execute(job, validate, false);
+      if (job.trigger === "turn") yield* awaitWriters(job);
+      return yield* locks.withLock(job.cwd, slots.withPermit(execute(job, validate, true)));
     });
     const done = yield* queued.pipe(
       Effect.timeout("15 minutes"),
@@ -323,7 +484,7 @@ const make = Effect.gen(function* () {
     );
     return done;
   });
-  return { run, snapshot };
+  return { run, snapshot, cleanHead, member, changed, withCheckout: locks.withLock };
 });
 export class VerificationRunner extends Context.Service<
   VerificationRunner,

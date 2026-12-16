@@ -8,8 +8,9 @@ import type {
 } from "@t3tools/contracts";
 import { msg, mFallback, type M } from "gt-i18n";
 
-export const standardsPrompt =
-  "Help me set up project standards. Inspect this repository’s manifests, scripts and CI without running checks. Use t3_standards detect and get. Ask me about conventions, restrictions, fast checks, acceptable runtime and exceptions. Then propose an instruction with the agreed checks using t3_standards. Wait for my approval in Project standards.";
+export const standardsPrompt = msg(
+  "Help me set up project standards. Inspect this repository’s manifests, scripts and CI without running checks. Use t3_standards detect and get. Ask me about conventions, restrictions, fast checks, acceptable runtime and exceptions. Then propose an instruction with the agreed checks using t3_standards. Wait for my approval in Project standards.",
+);
 
 export function presetLabel(preset: VerificationPreset, m: M = mFallback) {
   switch (preset) {

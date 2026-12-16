@@ -55,6 +55,7 @@ export function StandardsDialog({
   compose,
 }: Target & { projectName: string; close: () => void; compose: (text: string) => void }) {
   const gt = useGT();
+  const m = useMessages();
   const read = useAtomValue(serverEnvironment.saveStandards.permissionAtom(environmentId));
   const data = useEnvironmentQuery(
     read ? serverEnvironment.standards({ environmentId, input: { projectId } }) : null,
@@ -89,7 +90,7 @@ export function StandardsDialog({
               setup
               busy={busy}
               compose={() => {
-                compose(standardsPrompt);
+                compose(m(standardsPrompt));
                 close();
               }}
               save={async (change) => {

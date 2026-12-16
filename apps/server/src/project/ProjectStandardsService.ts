@@ -17,6 +17,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -50,13 +51,18 @@ export const trustDigest = Effect.fn("ProjectStandardsService.trustDigest")(func
     workspace_root: string;
   }>`SELECT workspace_root FROM projection_projects WHERE project_id = ${projectId} AND deleted_at IS NULL`;
   if (!row) return yield* new StandardsError({ reason: "invalid" });
+  const fs = yield* FileSystem.FileSystem;
+  const workspace = yield* fs.realPath(row.workspace_root);
   const digest = yield* Digest.Digest;
-  return Hex.encode(
-    yield* digest.digest(
-      Digest.sha256,
-      new TextEncoder().encode(yield* encodeTrust([projectId, row.workspace_root, policy])),
+  return {
+    workspace,
+    digest: Hex.encode(
+      yield* digest.digest(
+        Digest.sha256,
+        new TextEncoder().encode(yield* encodeTrust([projectId, workspace, policy])),
+      ),
     ),
-  );
+  };
 }, Effect.mapError(Repository.storageError));
 
 export function instructions(rules: readonly StandardsRule[]) {
@@ -70,9 +76,8 @@ function projectUpdate(
   if (
     !previous ||
     next.defaultProfileId !== previous.defaultProfileId ||
-    next.trusted !== previous.trusted ||
     !Equal.equals(next.profiles, previous.profiles) ||
-    !Equal.equals(next.verification, previous.verification)
+    (!next.verification && previous.verification)
   )
     return next;
   const pending = new Map(previous.proposals.map((proposal) => [proposal.id, proposal]));
@@ -81,12 +86,25 @@ function projectUpdate(
     pending.delete(proposal.id);
     return !Equal.equals(prior, proposal);
   });
-  const { revision, binding, rules } = next;
+  const { revision, binding, rules, verification, trusted } = next;
+  const changed =
+    revision !== previous.revision ||
+    trusted !== previous.trusted ||
+    !Equal.equals(verification, previous.verification);
   return {
     _tag: "changed",
     proposals,
     removed: [...pending.keys()],
-    ...(revision !== previous.revision ? { project: { revision, binding, rules } } : {}),
+    ...(changed
+      ? {
+          project: {
+            revision,
+            binding,
+            rules,
+            ...(verification ? { verification, trusted: trusted === true } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -110,6 +128,12 @@ export class ProjectStandardsService extends Context.Service<
       Pick<StandardsSnapshot, "revision" | "rules" | "verification" | "trusted">,
       StandardsError
     >;
+    readonly verificationState: (projectId: ProjectId) => Effect.Effect<
+      Pick<StandardsSnapshot, "revision" | "rules" | "verification" | "trusted"> & {
+        readonly identity?: { readonly digest: string; readonly workspace: string };
+      },
+      StandardsError
+    >;
     readonly resolve: (
       projectId: ProjectId,
     ) => Effect.Effect<{ block: string; digest: string } | undefined, StandardsError>;
@@ -129,35 +153,37 @@ export class ProjectStandardsService extends Context.Service<
 >()("t3/project/ProjectStandardsService") {}
 
 const make = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
   const random = yield* SecureRandom.SecureRandom;
   const digest = yield* Digest.Digest;
   const repo = yield* Repository.ProjectStandardsRepository;
   const sql = yield* SqlClient.SqlClient;
 
-  const get = Effect.fn("ProjectStandardsService.get")(
-    function* (projectId: ProjectId) {
-      const { catalog, binding, revision } = yield* repo.read(projectId);
-      const verification = resolveVerification(catalog, binding);
-      return {
-        revision,
-        rules: resolveRules(catalog, binding),
-        ...(verification
-          ? {
-              verification,
-              trusted: binding.trustedDigest === (yield* trustDigest(projectId, verification)),
-            }
-          : {}),
-      };
-    },
-    Effect.provideService(Digest.Digest, digest),
-    Effect.provideService(SqlClient.SqlClient, sql),
-  );
   const readTrust = (projectId: ProjectId, verification: VerificationPolicy) =>
     trustDigest(projectId, verification).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Digest.Digest, digest),
       Effect.provideService(SqlClient.SqlClient, sql),
+      Effect.orElseSucceed(() => undefined),
     );
+  const verificationState = Effect.fn("ProjectStandardsService.verificationState")(function* (
+    projectId: ProjectId,
+  ) {
+    const { catalog, binding, revision } = yield* repo.read(projectId);
+    const verification = resolveVerification(catalog, binding);
+    const identity = verification ? yield* readTrust(projectId, verification) : undefined;
+    return {
+      revision,
+      rules: resolveRules(catalog, binding),
+      ...(identity ? { identity } : {}),
+      ...(verification
+        ? { verification, trusted: !!identity && binding.trustedDigest === identity.digest }
+        : {}),
+    };
+  });
 
+  const get = (projectId: ProjectId) =>
+    verificationState(projectId).pipe(Effect.map(({ identity: _identity, ...state }) => state));
   const snapshot = Effect.fn("ProjectStandardsService.snapshot")(
     function* (projectId: ProjectId | null, summariesOnly = false) {
       const { catalog, binding, revision } = yield* repo.read(projectId);
@@ -170,7 +196,9 @@ const make = Effect.gen(function* () {
         ...(projectId && verification
           ? {
               verification,
-              trusted: binding.trustedDigest === (yield* readTrust(projectId, verification)),
+              trusted:
+                !!binding.trustedDigest &&
+                binding.trustedDigest === (yield* readTrust(projectId, verification))?.digest,
             }
           : {}),
         rules,
@@ -204,6 +232,7 @@ const make = Effect.gen(function* () {
 
   return ProjectStandardsService.of({
     get,
+    verificationState,
     resolve: Effect.fn("ProjectStandardsService.resolve")(function* (projectId) {
       const { rules } = yield* get(projectId);
       const block = instructions(rules);

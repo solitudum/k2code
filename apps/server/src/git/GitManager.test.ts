@@ -50,6 +50,7 @@ import {
   TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Verification from "../project/VerificationService.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import {
   fromRunner,
@@ -639,6 +640,7 @@ function preparePullRequestThread(
 }
 
 function makeManager(input?: {
+  beforePr?: Verification.VerificationService["Service"]["beforePr"];
   providerScenario?: FakeProviderScenario;
   pullRequests?: Partial<PullRequestService.PullRequestService["Service"]>;
   sourceControlProvider?: SourceControlProvider["Service"];
@@ -759,6 +761,12 @@ function makeManager(input?: {
   );
 
   const layerManager = Layer.mergeAll(
+    input?.beforePr
+      ? Layer.mock(Verification.VerificationService)({
+          beforePr: input.beforePr,
+          active: () => false,
+        })
+      : Layer.empty,
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
     Layer.mock(PullRequestService.PullRequestService)(input?.pullRequests ?? {}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({
@@ -3381,6 +3389,97 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
           ),
         ).toBe(true);
       }),
+  );
+
+  it.effect(
+    "enforces checkout policy for a create_pr from a subdirectory without optional ids",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTempDir("k2-verify-root-");
+        yield* initRepo(cwd);
+        yield* runGit(cwd, ["checkout", "-b", "feature/strict"]);
+        yield* makeDirectory(NodePath.join(cwd, "nested"));
+        const id = ProjectId.make("owner");
+        const { manager, providerCalls } = yield* makeManager({
+          seed: Effect.gen(function* () {
+            const projects = yield* ProjectStore.ProjectStoreV2;
+            const createdAt = DateTime.formatIso(yield* DateTime.now);
+            yield* projects.apply({
+              sequence: 0,
+              eventId: EventId.make("project"),
+              aggregateKind: "project",
+              aggregateId: id,
+              occurredAt: createdAt,
+              commandId: null,
+              causationEventId: null,
+              correlationId: null,
+              metadata: {},
+              type: "project.created",
+              payload: {
+                projectId: id,
+                title: "App",
+                workspaceRoot: cwd,
+                defaultModelSelection: null,
+                scripts: [],
+                createdAt,
+                updatedAt: createdAt,
+              },
+            });
+          }),
+          beforePr: (project, thread, root) => {
+            expect(project).toBe(id);
+            expect(thread).toBeUndefined();
+            expect(root).toBe(NodeFS.realpathSync(cwd));
+            return Effect.succeed(false);
+          },
+        });
+        const failure = yield* runStackedAction(manager, {
+          cwd: NodePath.join(cwd, "nested"),
+          action: "create_pr",
+        }).pipe(Effect.flip);
+        expect(failure.message).toContain("Required verification");
+        expect(created(providerCalls)).toHaveLength(0);
+      }),
+  );
+
+  it.effect("pushes only the verified commit and refuses a remote branch ahead of it", () =>
+    Effect.gen(function* () {
+      const cwd = yield* makeTempDir("k2-verify-push-");
+      yield* initRepo(cwd);
+      const remote = yield* createBareRemote();
+      yield* runGit(cwd, ["remote", "add", "origin", remote]);
+      yield* runGit(cwd, ["push", "-u", "origin", "main"]);
+      yield* runGit(cwd, ["checkout", "-b", "feature/strict"]);
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Verified"]);
+      const commit = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const { manager, providerCalls } = yield* makeManager({
+        beforePr: () => Effect.succeed(commit),
+        providerScenario: { prListSequence: [[], [], []] },
+      });
+      const input = { cwd, projectId: ProjectId.make("owner"), title: "Feature", body: "Body" };
+      yield* runGit(cwd, ["commit", "--allow-empty", "-m", "Concurrent"]);
+      yield* manager.createPullRequest(input).pipe(Effect.ignore);
+      expect(
+        (yield* runGit(cwd, ["ls-remote", "origin", "refs/heads/feature/strict"])).stdout.split(
+          "\t",
+        )[0],
+      ).toBe(commit);
+      yield* runGit(cwd, ["push"]);
+      yield* runGit(cwd, ["reset", "--hard", commit]);
+      const error = yield* manager.createPullRequest(input).pipe(Effect.flip);
+      expect(error.cause).toMatchObject({
+        detail: expect.stringContaining("does not match the verified commit"),
+      });
+      expect(created(providerCalls)).toHaveLength(0);
+      yield* runGit(cwd, ["merge", "--ff-only", "origin/feature/strict"]);
+      const latest = (yield* runGit(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+      const matching = yield* makeManager({
+        beforePr: () => Effect.succeed(latest),
+        providerScenario: { prListSequence: [[], []] },
+      });
+      yield* matching.manager.createPullRequest(input);
+      expect(created(matching.providerCalls)).toHaveLength(1);
+    }),
   );
 
   describe("createPullRequest and the repository's push hooks", () => {

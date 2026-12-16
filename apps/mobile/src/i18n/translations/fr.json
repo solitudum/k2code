@@ -1,4 +1,6 @@
 {
+  "f23d46bd26ff5d46": "Aide-moi à configurer les normes du projet. Examine les manifestes, les scripts et la configuration CI de ce dépôt sans lancer de vérifications. Utilise t3_standards avec detect et get. Demande-moi quelles sont les conventions, les restrictions, les vérifications rapides, la durée d’exécution acceptable et les exceptions. Propose ensuite une instruction avec les vérifications convenues à l’aide de t3_standards. Attends mon approbation dans les normes du projet.",
+  "fe592057db370a86": "Il manque la commande d’une vérification obligatoire. Configurez-la dans les normes du projet sur le Web ou dans l’application de bureau.",
   "20bcb51b72f81d18": "Charger quand même",
   "ff043b6f11a3c75e": "Ce fichier est trop volumineux pour être prévisualisé.",
   "1cddd78588e82fc5": "Discussions",

@@ -1,4 +1,6 @@
 {
+  "f23d46bd26ff5d46": "Help me set up project standards. Inspect this repository’s manifests, scripts and CI without running checks. Use t3_standards detect and get. Ask me about conventions, restrictions, fast checks, acceptable runtime and exceptions. Then propose an instruction with the agreed checks using t3_standards. Wait for my approval in Project standards.",
+  "fe592057db370a86": "A required check has no command. Set it up in Project standards on web or desktop.",
   "20bcb51b72f81d18": "Load anyway",
   "ff043b6f11a3c75e": "This file is too large to preview.",
   "1cddd78588e82fc5": "Chats",

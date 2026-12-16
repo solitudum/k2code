@@ -1,4 +1,6 @@
 {
+  "f23d46bd26ff5d46": "Ayúdame a configurar los estándares del proyecto. Revisa los manifiestos, los scripts y la configuración de CI de este repositorio sin ejecutar comprobaciones. Usa t3_standards con detect y get. Pregúntame por las convenciones, las restricciones, las comprobaciones rápidas, el tiempo de ejecución aceptable y las excepciones. Después, usa t3_standards para proponer una instrucción con las comprobaciones acordadas. Espera mi aprobación en Estándares del proyecto.",
+  "fe592057db370a86": "Falta el comando de una comprobación obligatoria. Configúralo en Estándares del proyecto en la web o en la aplicación de escritorio.",
   "20bcb51b72f81d18": "Cargar de todos modos",
   "ff043b6f11a3c75e": "Este archivo es demasiado grande para la vista previa.",
   "1cddd78588e82fc5": "Chats",

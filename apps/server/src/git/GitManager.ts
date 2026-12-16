@@ -952,37 +952,46 @@ export const make = Effect.gen(function* () {
       projectId?: ProjectId | undefined;
     }) {
       if (!verification) return;
-      const cwd = yield* canonicalizeExistingPath(input.cwd);
-      const owner = Option.getOrUndefined(yield* projects.findActiveByWorkspaceRoot(cwd));
-      const thread = input.threadId ? yield* threads.getThreadShell(input.threadId) : null;
-      let projectId = owner?.projectId ?? thread?.projectId ?? input.projectId;
-      if (
-        !owner &&
-        (!thread?.worktreePath || (yield* canonicalizeExistingPath(thread.worktreePath)) !== cwd)
-      ) {
-        const worktree = (yield* threads.getThreadWorktreePaths({ includeArchived: true })).find(
-          (item) => path.resolve(item.worktreePath) === cwd,
-        );
-        if (worktree)
-          projectId = (yield* threads.getThreadShell(worktree.threadId))?.projectId ?? projectId;
-        else if (!projectId) {
-          const roots = yield* projects.listShells();
-          for (const root of roots) {
-            if ((yield* canonicalizeExistingPath(root.workspaceRoot)) === cwd) {
-              projectId = root.id;
-              break;
-            }
+      const root = yield* gitCore.execute({
+        operation: "GitManager.verifyPr.root",
+        cwd: input.cwd,
+        args: ["rev-parse", "--show-toplevel"],
+      });
+      const cwd = yield* fileSystem.realPath(root.stdout.replace(/\n$/, ""));
+      let projectId = Option.getOrUndefined(
+        yield* projects.findActiveByWorkspaceRoot(cwd),
+      )?.projectId;
+      if (!projectId) {
+        for (const project of yield* projects.listShells()) {
+          if ((yield* canonicalizeExistingPath(project.workspaceRoot)) === cwd) {
+            projectId = project.id;
+            break;
           }
         }
       }
-      if (projectId && !(yield* verification.beforePr(projectId, input.threadId, cwd)))
+      if (!projectId) {
+        for (const worktree of yield* threads.getThreadWorktreePaths({ includeArchived: true })) {
+          if ((yield* canonicalizeExistingPath(worktree.worktreePath)) === cwd) {
+            projectId = (yield* threads.getThreadShell(worktree.threadId))?.projectId;
+            if (projectId) break;
+          }
+        }
+      }
+      if (!projectId && input.threadId)
+        projectId = (yield* threads.getThreadShell(input.threadId))?.projectId;
+      projectId ??= input.projectId;
+      if (!projectId) return;
+      const receipt = yield* verification.beforePr(projectId, input.threadId, cwd);
+      if (receipt === false)
         return yield* new GitManagerError({
           operation: "createPullRequest",
           cwd: input.cwd,
           detail:
-            "Required verification is pending or failed. Run the approved checks for this checkout and retry after they pass. Nothing was pushed.",
+            "Required verification is pending or failed. Commit or set aside local changes, run the approved checks for this checkout and retry after they pass. Nothing was pushed.",
         });
+      return typeof receipt === "string" ? receipt : undefined;
     },
+    Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
     (effect, input) =>
       effect.pipe(
         Effect.mapError((cause) =>
@@ -1103,8 +1112,12 @@ export const make = Effect.gen(function* () {
     cwd: string,
     branch: string | null,
     expectedBranch?: string,
+    verifiedCommit?: string,
   ) {
-    const result = yield* gitCore.pushCurrentBranch(cwd, branch, { expectedBranch });
+    const result = yield* gitCore.pushCurrentBranch(cwd, branch, {
+      expectedBranch,
+      verifiedCommit,
+    });
     if (result.status === "pushed" && result.branch) {
       yield* shareBranchBase(cwd, result.branch);
     }
@@ -3086,6 +3099,30 @@ export const make = Effect.gen(function* () {
     });
   });
 
+  const confirmVerifiedHead = Effect.fn("GitManager.confirmVerifiedHead")(function* (
+    cwd: string,
+    remote: string | null,
+    branch: string,
+    verifiedCommit: string | undefined,
+  ) {
+    if (!verifiedCommit) return;
+    const ref = "refs/heads/" + branch;
+    const remoteHead =
+      remote &&
+      (yield* gitCore.execute({
+        operation: "GitManager.confirmVerifiedHead",
+        cwd,
+        args: ["ls-remote", "--refs", "--", remote, ref],
+      })).stdout.trimEnd();
+    if (remoteHead !== verifiedCommit + "\t" + ref)
+      return yield* new GitManagerError({
+        operation: "createPullRequest",
+        cwd,
+        detail:
+          "The remote branch does not match the verified commit. Check the branch and run verification again.",
+      });
+  });
+
   const openPrFromBranch = Effect.fn("openPrFromBranch")(function* <E>(
     cwd: string,
     fallbackBranch: string | null,
@@ -3100,6 +3137,7 @@ export const make = Effect.gen(function* () {
       readonly headBranch: string;
     }) => Effect.Effect<{ readonly title: string; readonly body: string }, E>,
     expectedBranch?: string,
+    verifiedCommit?: string,
   ) {
     const provider = yield* sourceControlProvider(cwd);
     const terms = sourceControlDefinitions.get(provider.kind).changeRequest;
@@ -3196,7 +3234,16 @@ export const make = Effect.gen(function* () {
         bodyFile,
         ...(draft ? { draft: true } : {}),
       })
-      .pipe(Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)));
+      .pipe(
+        (create) =>
+          confirmVerifiedHead(
+            cwd,
+            headContext.remoteName,
+            headContext.headBranch,
+            verifiedCommit,
+          ).pipe(Effect.andThen(create)),
+        Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
+      );
 
     // The PR already exists at this point, so a failed lookup only loses its metadata.
     const created = yield* findOpenPr(cwd, headContext).pipe(
@@ -3234,6 +3281,7 @@ export const make = Effect.gen(function* () {
     emit: GitActionProgressEmitter,
     pushRemoteRef: { readonly remoteName: string; readonly upstreamRef: string } | undefined,
     expectedBranch: string | undefined,
+    verifiedCommit: string | undefined,
   ) =>
     openPrFromBranch(
       cwd,
@@ -3277,6 +3325,7 @@ export const make = Effect.gen(function* () {
           });
         }),
       expectedBranch,
+      verifiedCommit,
     );
 
   /** The worktree found for a named head can change branch before each read of its status. */
@@ -3294,6 +3343,7 @@ export const make = Effect.gen(function* () {
 
   const openPrivatePullRequest = Effect.fn("GitManager.openPrivatePullRequest")(function* (
     input: Parameters<GitManager["Service"]["createPullRequest"]>[0],
+    verifiedCommit?: string,
   ) {
     const { cwd } = input;
     const provider = yield* sourceControlProvider(cwd);
@@ -3358,7 +3408,12 @@ export const make = Effect.gen(function* () {
       .execute({
         operation: "GitManager.openPrivatePullRequest.push",
         cwd,
-        args: ["push", "--", remoteName, `refs/heads/${branch}:refs/heads/${branch}`],
+        args: [
+          "push",
+          "--",
+          remoteName,
+          `${verifiedCommit ?? "refs/heads/" + branch}:refs/heads/${branch}`,
+        ],
         timeoutMs: null,
         pushes: true,
       })
@@ -3426,6 +3481,8 @@ export const make = Effect.gen(function* () {
         ...(input.draft === true ? { draft: true } : {}),
       })
       .pipe(
+        (create) =>
+          confirmVerifiedHead(cwd, remoteName, branch, verifiedCommit).pipe(Effect.andThen(create)),
         Effect.ensuring(fileSystem.remove(bodyFile).pipe(Effect.ignore)),
         Effect.ensuring(invalidateStatus(cwd)),
         afterPush,
@@ -3450,6 +3507,7 @@ export const make = Effect.gen(function* () {
 
   const pushAndOpenPullRequest = Effect.fn("GitManager.pushAndOpenPullRequest")(function* (
     input: Parameters<GitManager["Service"]["createPullRequest"]>[0],
+    verifiedCommit?: string,
   ) {
     const status = yield* gitCore.statusDetails(input.cwd);
     yield* requireHeadBranch(input, status.branch);
@@ -3463,7 +3521,12 @@ export const make = Effect.gen(function* () {
       yield* requireApprovedPushHooks(input.cwd, status.branch);
     }
     const push = needsPush
-      ? yield* pushCurrentBranch(input.cwd, status.branch, input.headBranch).pipe(
+      ? yield* pushCurrentBranch(
+          input.cwd,
+          status.branch,
+          input.headBranch ?? (verifiedCommit ? (status.branch ?? undefined) : undefined),
+          verifiedCommit,
+        ).pipe(
           Effect.mapError(
             (cause) =>
               pushHooksUnapproved(status.branch ?? "HEAD", cause) ??
@@ -3495,7 +3558,8 @@ export const make = Effect.gen(function* () {
         input.baseBranch,
         input.draft === true,
         () => Effect.succeed({ title: input.title, body: input.body }),
-        input.headBranch,
+        input.headBranch ?? (verifiedCommit ? (status.branch ?? undefined) : undefined),
+        verifiedCommit,
       );
       if (!status.branch || (push === null && !status.hasUpstream)) return yield* opened;
       return yield* opened.pipe(
@@ -3574,10 +3638,17 @@ export const make = Effect.gen(function* () {
     const input =
       request.headBranch === undefined
         ? request
-        : { ...request, cwd: yield* worktreeOfBranch(request.cwd, request.headBranch) };
-    yield* verifyPr(input);
+        : {
+            ...request,
+            cwd: yield* worktreeOfBranch(request.cwd, request.headBranch).pipe(
+              Effect.provideService(GitVcsDriver.RepositoryHooks, { _tag: "none" }),
+            ),
+          };
+    const verifiedCommit = yield* verifyPr(input);
     const opening =
-      input.private === true ? openPrivatePullRequest(input) : pushAndOpenPullRequest(input);
+      input.private === true
+        ? openPrivatePullRequest(input, verifiedCommit)
+        : pushAndOpenPullRequest(input, verifiedCommit);
     const opened = yield* input.pushHooks === undefined
       ? opening
       : opening.pipe(
@@ -4901,7 +4972,7 @@ export const make = Effect.gen(function* () {
           : { status: "skipped_not_requested" as const };
         const { indexSyncFailed, ...commit } = { indexSyncFailed: false, ...commitStep };
 
-        if (wantsPr) yield* verifyPr(input);
+        const verifiedCommit = wantsPr ? yield* verifyPr(input) : undefined;
         const push = wantsPush
           ? yield* progress
               .emit({
@@ -4917,6 +4988,7 @@ export const make = Effect.gen(function* () {
                     currentBranch,
                     // The request is opened for the pushed branch, so push it by name.
                     stepBranch ?? (wantsPr ? (currentBranch ?? undefined) : undefined),
+                    verifiedCommit,
                   ),
                 ),
               )
@@ -4943,6 +5015,7 @@ export const make = Effect.gen(function* () {
                       : undefined,
                     // The push sent this branch, so the request must not follow a later checkout.
                     currentBranch ?? undefined,
+                    verifiedCommit,
                   ),
                 ),
               )

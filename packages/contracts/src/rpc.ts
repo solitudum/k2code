@@ -1942,7 +1942,10 @@ const WsVerificationGetRpc = Rpc.make(WS_METHODS.verificationGet, {
   error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
 });
 const WsVerificationRunRpc = Rpc.make(WS_METHODS.verificationRun, {
-  payload: VerificationThread,
+  payload: Schema.Struct({
+    ...VerificationThread.fields,
+    rerunId: Schema.optionalKey(VerificationJob.fields.id),
+  }),
   success: VerificationSummary,
   error: Schema.Union([StandardsError, EnvironmentAuthorizationError]),
 });

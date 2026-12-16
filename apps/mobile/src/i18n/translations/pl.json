@@ -1,4 +1,6 @@
 {
+  "f23d46bd26ff5d46": "Pomóż mi skonfigurować standardy projektu. Przejrzyj manifesty, skrypty i konfigurację CI tego repozytorium bez uruchamiania kontroli. Użyj t3_standards z akcjami detect i get. Zapytaj mnie o konwencje, ograniczenia, szybkie kontrole, dopuszczalny czas wykonania i wyjątki. Następnie za pomocą t3_standards zaproponuj instrukcję z uzgodnionymi kontrolami. Poczekaj na moją zgodę w sekcji Standardy projektu.",
+  "fe592057db370a86": "Brakuje polecenia wymaganej kontroli. Ustaw je w sekcji Standardy projektu w aplikacji internetowej lub komputerowej.",
   "20bcb51b72f81d18": "Wczytaj mimo to",
   "ff043b6f11a3c75e": "Ten plik jest za duży, aby wyświetlić podgląd.",
   "1cddd78588e82fc5": "Czaty",

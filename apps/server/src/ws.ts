@@ -3223,7 +3223,8 @@ export const layerWsRpc = (
         [WS_METHODS.verificationSubscribeThread]: ({ threadId }) =>
           verification.subscribe(threadId),
         [WS_METHODS.verificationGet]: ({ threadId, id }) => verification.get(threadId, id),
-        [WS_METHODS.verificationRun]: ({ threadId }) => verification.submit(threadId, "manual"),
+        [WS_METHODS.verificationRun]: ({ threadId, rerunId }) =>
+          rerunId ? verification.rerun(threadId, rerunId) : verification.submit(threadId, "manual"),
         [WS_METHODS.verificationCancel]: ({ threadId, id }) => verification.cancel(threadId, id),
         [WS_METHODS.verificationLogs]: (input) => verification.logs(input),
         [WS_METHODS.verificationFix]: ({ threadId, id }) =>

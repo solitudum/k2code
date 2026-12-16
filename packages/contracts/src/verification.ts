@@ -71,6 +71,7 @@ export const VerificationSummary = Schema.Struct({
   id: Schema.String,
   runId: Schema.NullOr(RunId),
   status: VerificationStatus,
+  trusted: Schema.optionalKey(Schema.Boolean),
   completed: Schema.Int,
   total: Schema.Int,
   failed: Schema.Int,

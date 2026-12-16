@@ -3,6 +3,7 @@ import {
   type OrchestrationV2DomainEvent,
   type ProviderInteractionMode,
   type RuntimeMode,
+  type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -110,3 +111,12 @@ export const threadsStartingWork = (
   }
   return starting;
 };
+
+export const VerificationRepair = Context.Reference<
+  | (DispatchModes & {
+      readonly threadId: ThreadId;
+      readonly expectedRunId: RunId | null;
+      readonly automatic: boolean;
+    })
+  | undefined
+>("t3/orchestration-v2/VerificationRepair", { defaultValue: () => undefined });

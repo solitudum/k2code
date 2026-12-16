@@ -70,11 +70,12 @@ export function VerificationBadge({ thread }: { thread: ScopedThreadRef }) {
                 onPress={() => void cancel({ environmentId, input })}
               />
             )
-          : canRun && (
+          : canRun &&
+            job.trusted && (
               <Button
                 size="compact"
                 label={gt`Rerun`}
-                onPress={() => void run({ environmentId, input: { threadId } })}
+                onPress={() => void run({ environmentId, input: { threadId, rerunId: job.id } })}
               />
             )}
       </View>
@@ -139,8 +140,9 @@ export function StandardsSheet({
   const [trust, setTrust] = useState(false);
   const [busy, setBusy] = useState(false);
   const [repair, setRepair] = useState(false);
+  const incomplete = draft?.policy.checks.some((check) => check.required && !check.command.trim());
   const approve = async () => {
-    if (!draft || busy) return;
+    if (!draft || busy || incomplete) return;
     setBusy(true);
     const result = await save({
       environmentId,
@@ -216,10 +218,13 @@ export function StandardsSheet({
                   </View>
                 </>
               )}
+              {incomplete && (
+                <Text className="text-foreground">{gt`A required check has no command. Set it up in Project standards on web or desktop.`}</Text>
+              )}
               <Button
                 tone="primary"
                 label={gt`Approve`}
-                disabled={busy || draft.revision !== data.revision}
+                disabled={busy || incomplete || draft.revision !== data.revision}
                 onPress={() => void approve()}
               />
             </>
@@ -242,12 +247,15 @@ export function StandardsSheet({
                             input: { projectId, preset },
                           });
                           setBusy(false);
-                          if (result._tag === "Success")
+                          if (result._tag === "Success") {
+                            const policy = data.verification ?? emptyPolicy;
+                            setRepair(policy.retryLimit > 0);
                             setDraft({
-                              policy: { ...emptyPolicy, checks: result.value.checks },
+                              policy: { ...policy, checks: result.value.checks },
                               revision: data.revision,
                               instruction: result.value.instruction,
                             });
+                          }
                         }}
                       />
                     ))}
@@ -277,7 +285,7 @@ export function StandardsSheet({
               <Button
                 label={gt`Set up with the agent`}
                 onPress={() => {
-                  compose(standardsPrompt);
+                  compose(m(standardsPrompt));
                   close();
                 }}
               />

@@ -1,3 +1,4 @@
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
@@ -29,11 +30,12 @@ const sessionId = AuthSessionId.make("owner");
 const layer = Layer.merge(Standards.layer, Writes.layer).pipe(
   Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
   Layer.provide(NodeCrypto.layer),
+  Layer.provide(NodeFileSystem.layer),
 );
 const setup = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, workspace_root TEXT DEFAULT '/project', deleted_at TEXT)`;
-  yield* sql`INSERT INTO projection_projects (project_id) VALUES (${projectId})`;
+  yield* sql`INSERT INTO projection_projects (project_id,workspace_root) VALUES (${projectId},${process.cwd()})`;
   const service = yield* Standards.ProjectStandardsService;
   const owner = yield* Writes.ProjectStandardsApprovalWrites;
   const read = (scope: ProjectId | null) =>
@@ -328,8 +330,12 @@ it.effect("binds project trust to the reviewed checks and keeps agent proposals 
     const policy = { checks: [fast], strict: true, retryLimit: 0 } as const;
     yield* change(null, { type: "configure", profileId, verification: policy, trust: false });
     const profile = (yield* read(null)).profiles[0]!;
+    const pull = yield* Stream.toPull(service.subscribeChanges(projectId));
+    const initial = applyStandardsUpdate(undefined, (yield* pull)[0]);
     yield* change(projectId, { type: "configure", profile, verification: null, trust: true });
     expect((yield* service.get(projectId)).trusted).toBe(true);
+    const approved = applyStandardsUpdate(initial, (yield* pull)[0]);
+    expect(approved).toMatchObject({ trusted: true, verification: policy });
     const edited = { ...fast, command: "pnpm test" };
     yield* change(null, {
       type: "configure",
@@ -340,6 +346,10 @@ it.effect("binds project trust to the reviewed checks and keeps agent proposals 
     const updated = yield* service.get(projectId);
     expect(updated.trusted).toBe(false);
     expect(updated.verification?.checks).toEqual([edited]);
+    expect(applyStandardsUpdate(approved, (yield* pull)[0])).toMatchObject({
+      trusted: false,
+      verification: { checks: [edited] },
+    });
     yield* change(projectId, { type: "configure", verification: null, trust: true });
     const { revision } = yield* service.get(projectId);
     const proposalId = yield* service.propose({

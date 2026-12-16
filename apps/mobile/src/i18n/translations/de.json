@@ -1,4 +1,6 @@
 {
+  "f23d46bd26ff5d46": "Hilf mir, Projektstandards einzurichten. Sieh dir die Manifeste, Skripte und die CI-Konfiguration dieses Repositorys an, ohne Prüfungen auszuführen. Verwende t3_standards mit detect und get. Frag mich nach Konventionen, Einschränkungen, schnellen Prüfungen, akzeptabler Laufzeit und Ausnahmen. Schlage dann mit t3_standards eine Anweisung mit den vereinbarten Prüfungen vor. Warte auf meine Freigabe unter „Projektstandards“.",
+  "fe592057db370a86": "Für eine erforderliche Prüfung fehlt der Befehl. Richte ihn unter „Projektstandards“ im Web oder in der Desktop-App ein.",
   "20bcb51b72f81d18": "Trotzdem laden",
   "ff043b6f11a3c75e": "Diese Datei ist zu groß für die Vorschau.",
   "1cddd78588e82fc5": "Chats",
