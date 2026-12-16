@@ -52,35 +52,35 @@ const section = (input: PrEvidence) => {
 
 describe("withPrVerification", () => {
   it.each([
-    ["passing receipt", {}, "Commit `a18d942` · 2 of 2 required checks passed", "Passed"],
+    ["passing receipt", {}, "Commit `a18d942`: 2 of 2 required checks passed", "Passed"],
     [
       "receipt for the previous commit",
       { receipt: { ...receipt, commit: previous, fingerprint: previous } },
-      "Commit `a18d942` · Not verified: no checks ran for this commit",
+      "Commit `a18d942`: not verified, no checks ran for this commit",
       "Not run",
     ],
     [
       "receipt for a dirty tree on this commit",
       { receipt: { ...withoutCommit, fingerprint: `${head}:tree` } },
-      "Commit `a18d942` · Not verified: no checks ran for this commit",
+      "Commit `a18d942`: not verified, no checks ran for this commit",
       "Not run",
     ],
     [
       "receipt from before the checks changed",
       { revision: "r2" },
-      "Commit `a18d942` · Not verified: results are out of date",
+      "Commit `a18d942`: not verified, results are out of date",
       "Out of date",
     ],
     [
       "interrupted receipt",
       { receipt: { ...receipt, status: "interrupted" } },
-      "Commit `a18d942` · Not verified: checks were interrupted",
+      "Commit `a18d942`: not verified, checks were interrupted",
       "Not confirmed",
     ],
     [
       "unknown published commit",
       { commit: undefined },
-      "Published commit unknown · Not verified: K2 Code couldn't confirm the published commit",
+      "Published commit unknown: not verified, K2 Code couldn't confirm the published commit",
       "Not run",
     ],
   ] satisfies [string, Partial<PrEvidence>, string, string][])(
@@ -102,7 +102,7 @@ describe("withPrVerification", () => {
         }),
       ),
     ).toEqual({
-      summary: "Commit `a18d942` · 1 of 2 required checks passed · 1 required check failed",
+      summary: "Commit `a18d942`: 1 of 2 required checks passed, 1 required check failed",
       results: ["Passed", "Failed", "Passed"],
     });
     expect(
@@ -112,7 +112,7 @@ describe("withPrVerification", () => {
         }),
       ),
     ).toEqual({
-      summary: "Commit `a18d942` · 1 of 2 required checks passed · 1 required check not run",
+      summary: "Commit `a18d942`: 1 of 2 required checks passed, 1 required check not run",
       results: ["Passed", "Not run", "Passed"],
     });
   });

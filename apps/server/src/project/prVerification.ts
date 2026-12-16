@@ -4,7 +4,8 @@ import type { Job } from "./VerificationStore.ts";
 
 const HEADING = "### Checks run by K2 Code";
 const COLUMNS = "| Check | Result | Duration |";
-const SUMMARY = /^(?:Commit `[0-9a-f]{7}`|Published commit unknown) · /;
+const SUMMARY =
+  /^(?:Commit `[0-9a-f]{7}`(?: \(same content as a checked turn\))?|Published commit unknown): /;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const SECTION = /^ {0,3}##[ \t]+verification[ \t]*(?:#+[ \t]*)?$/i;
 
@@ -119,21 +120,21 @@ function render({ checks, revision, commit, receipt }: PrEvidence) {
   const failed = outcomes.filter((outcome) => outcome === "failed" || outcome === "timeout").length;
   const missing = outcomes.filter((outcome) => outcome === undefined).length;
   const summary = !head
-    ? "Not verified: K2 Code couldn't confirm the published commit"
+    ? "not verified, K2 Code couldn't confirm the published commit"
     : !matched
-      ? "Not verified: no checks ran for this commit"
+      ? "not verified, no checks ran for this commit"
       : status === undefined
-        ? `Not verified: ${UNFINISHED.stale}`
+        ? `not verified, ${UNFINISHED.stale}`
         : status !== "verified" && status !== "failed"
-          ? `Not verified: ${UNFINISHED[status]}`
+          ? `not verified, ${UNFINISHED[status]}`
           : [
               `${passed} of ${count(pool.length, kind, "passed")}`,
               ...(failed ? [count(failed, kind, "failed")] : []),
               ...(missing ? [count(missing, kind, "not run")] : []),
-            ].join(" · ");
+            ].join(", ");
   const subject = head ? `Commit \`${head.slice(0, 7)}\`` : "Published commit unknown";
-  const basis = complete && current?.sameTreeAs ? " · checked the same content" : "";
-  return [HEADING, "", `${subject}${basis} · ${summary}`, "", COLUMNS, "|---|---|---:|", ...rows];
+  const basis = complete && current?.sameTreeAs ? " (same content as a checked turn)" : "";
+  return [HEADING, "", `${subject}${basis}: ${summary}`, "", COLUMNS, "|---|---|---:|", ...rows];
 }
 
 const nextFilled = (lines: readonly string[], from: number) => {

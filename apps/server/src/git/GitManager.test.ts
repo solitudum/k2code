@@ -3770,7 +3770,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       expect(bodies(providerCalls)).toEqual([
         mode === "unconfigured"
           ? written
-          : `${written}\n\n## Verification\n\n### Checks run by K2 Code\n\nCommit \`${head}\` · 1 of 1 required check passed\n\n| Check | Result | Duration |\n|---|---|---:|\n| test | Passed | 0.0s |`,
+          : `${written}\n\n## Verification\n\n### Checks run by K2 Code\n\nCommit \`${head}\`: 1 of 1 required check passed\n\n| Check | Result | Duration |\n|---|---|---:|\n| test | Passed | 0.0s |`,
       ]);
       const job = yield* verification.latest(threadId);
       if (mode === "unconfigured") return expect(job).toBeNull();
@@ -3818,8 +3818,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const head = (yield* runGit(linked, ["rev-parse", "--short=7", "HEAD"])).stdout.trim();
         expect(yield* publish).toContain(
           scenario === "identical"
-            ? `Commit \`${head}\` · checked the same content · 1 of 1 required check passed`
-            : `Commit \`${head}\` · Not verified: no checks ran for this commit`,
+            ? `Commit \`${head}\` (same content as a checked turn): 1 of 1 required check passed`
+            : `Commit \`${head}\`: not verified, no checks ran for this commit`,
         );
       }),
   );
@@ -3870,11 +3870,11 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         const body = yield* publish;
         if (scenario === "identical") {
           expect(body).toContain(
-            `Commit \`${head}\` · checked the same content · 1 of 1 required check passed`,
+            `Commit \`${head}\` (same content as a checked turn): 1 of 1 required check passed`,
           );
           expect(body).toContain("| test | Passed |");
         } else {
-          expect(body).toContain(`Commit \`${head}\` · Not verified`);
+          expect(body).toContain(`Commit \`${head}\`: not verified`);
           expect(body).toContain("| test | Not run |");
         }
       }),
