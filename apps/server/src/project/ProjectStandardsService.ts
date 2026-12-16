@@ -104,11 +104,11 @@ const make = Effect.gen(function* () {
   return ProjectStandardsService.of({
     get,
     resolve: Effect.fn("ProjectStandardsService.resolve")(function* (projectId) {
-      const { rules, revision } = yield* get(projectId);
+      const { rules } = yield* get(projectId);
       const block = instructions(rules);
       if (!block) return undefined;
       const hash = yield* digest
-        .digest(Digest.sha256, new TextEncoder().encode(revision + block))
+        .digest(Digest.sha256, new TextEncoder().encode(block))
         .pipe(Effect.mapError(Repository.storageError));
       return { block, digest: Hex.encode(hash) };
     }),

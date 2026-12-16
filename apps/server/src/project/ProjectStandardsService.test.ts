@@ -120,7 +120,12 @@ it.effect(
       yield* change(null, { type: "enableProfile", profileId, enabled: false });
       expect(yield* service.resolve(projectId)).toBeUndefined();
       yield* change(null, { type: "enableProfile", profileId, enabled: true });
-      expect((yield* service.resolve(projectId))?.block).toContain("Run all tests");
+      const active = yield* service.resolve(projectId);
+      expect(active?.block).toContain("Run all tests");
+      const { revision: beforeDisabledEdit } = yield* service.get(projectId);
+      yield* change(projectId, { type: "saveRule", value: "Disabled", enabled: false });
+      expect((yield* service.get(projectId)).revision).not.toBe(beforeDisabledEdit);
+      expect(yield* service.resolve(projectId)).toEqual(active);
     }).pipe(Effect.provide(layer)),
 );
 

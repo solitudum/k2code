@@ -1024,6 +1024,7 @@ interface ActiveCursorTextStream {
 
 interface ActiveCursorTurn {
   standardsDigest: string | undefined;
+  standardsInvalidated: boolean;
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly run: CursorAgentSdk.CursorAgentSdkRun;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
@@ -1148,6 +1149,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
           readonly backgroundWait: boolean;
           readonly runtime: string | undefined;
           readonly standardsDigest?: string | undefined;
+          readonly standardsInvalidated: boolean;
         } | null>(null);
         // Servers the team MCP policy rejected, left out of later turns so they skip the failed start.
         const blockedMcpServers = yield* Ref.make<ReadonlySet<string>>(new Set());
@@ -2575,7 +2577,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             case "summary-completed":
               if (update.failed !== true) {
                 context.compactionMarker = Symbol();
-                context.standardsDigest = undefined;
+                context.standardsInvalidated = true;
                 yield* Ref.set(told, {
                   agent: context.run.agentId,
                   orchestration: false,
@@ -2583,6 +2585,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   browser: false,
                   backgroundWait: false,
                   runtime: undefined,
+                  standardsDigest: context.standardsDigest,
+                  standardsInvalidated: true,
                 });
                 yield* Ref.update(interruptedPrompt, (current) =>
                   current?.agent === context.run.agentId
@@ -3109,6 +3113,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     backgroundWait: false,
                     runtime: undefined,
                     standardsDigest: undefined,
+                    standardsInvalidated: false,
                   };
             const interrupted = yield* Ref.get(interruptedPrompt);
             const runCheckpointed = (runId?: string) =>
@@ -3262,10 +3267,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               ),
             );
             // A resume sends no new instructions, and a native one still continues the stopped request.
-            const standardsDigest =
-              resume !== undefined || runtimeInstructions === undefined
-                ? delivered.standardsDigest
-                : turnInput.runtimePolicy.standards?.digest;
+            const sentRuntime = resume === undefined && runtimeInstructions !== undefined;
+            const standardsDigest = sentRuntime
+              ? turnInput.runtimePolicy.standards?.digest
+              : delivered.standardsDigest;
+            const standardsInvalidated =
+              compacted || (!sentRuntime && delivered.standardsInvalidated);
             if (resume === undefined) {
               yield* Ref.set(told, {
                 agent: agent.nativeThreadId,
@@ -3275,7 +3282,8 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 backgroundWait:
                   !compacted && (delivered.backgroundWait || mcpServers !== undefined),
                 runtime: compacted ? undefined : delivered.runtime,
-                standardsDigest: compacted ? undefined : standardsDigest,
+                standardsDigest,
+                standardsInvalidated,
               });
             }
             if (!compacted && resume !== "native") {
@@ -3293,6 +3301,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             context = {
               input: turnInput,
               standardsDigest,
+              standardsInvalidated,
               run: sdkRun,
               providerTurnId,
               startedAt,
@@ -3640,7 +3649,9 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 });
               }
               const marker = context.compactionMarker;
-              const changed = context.standardsDigest !== turnInput.standards?.digest;
+              const changed =
+                context.standardsDigest !== turnInput.standards?.digest ||
+                (context.standardsInvalidated && turnInput.standards !== undefined);
               const block =
                 changed && !text.trimStart().startsWith("/")
                   ? turnInput.standards?.block
@@ -3652,9 +3663,15 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               if (outcome === "complete_delivered") {
                 if (block && marker === context.compactionMarker) {
                   context.standardsDigest = turnInput.standards?.digest;
+                  context.standardsInvalidated = false;
                   yield* Ref.update(told, (current) =>
                     current?.agent === context.run.agentId
-                      ? { ...current, runtime: undefined, standardsDigest: context.standardsDigest }
+                      ? {
+                          ...current,
+                          runtime: undefined,
+                          standardsDigest: context.standardsDigest,
+                          standardsInvalidated: false,
+                        }
                       : current,
                   );
                 } else if (changed && !block) {
@@ -3860,6 +3877,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                     browser: false,
                     backgroundWait: false,
                     runtime: undefined,
+                    standardsInvalidated: false,
                   }),
                   Ref.set(interruptedPrompt, null),
                   Ref.set(resumedAgent, null),

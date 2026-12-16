@@ -2056,6 +2056,7 @@ interface PendingPromptSteer {
 
 interface ActiveAcpTurn {
   standardsDigest: string | undefined;
+  standardsInvalidated: boolean;
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly providerTurnId: OrchestrationV2ProviderTurn["id"];
   readonly nativeThreadId: string;
@@ -3112,11 +3113,14 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           yield* Ref.update(compactionMarkers, (current) =>
             new Map(current).set(sessionId, Symbol()),
           );
+          const currentTurn = yield* Ref.get(activeTurn);
+          const turn = currentTurn?.nativeThreadId === sessionId ? currentTurn : undefined;
           yield* Ref.update(promptRuntimeInstructions, (current) => {
-            if (!current.has(sessionId)) return current;
-            const updated = new Map(current);
-            updated.delete(sessionId);
-            return updated;
+            if (!turn && !current.has(sessionId)) return current;
+            return new Map(current).set(sessionId, {
+              text: undefined,
+              digest: turn ? turn.standardsDigest : current.get(sessionId)?.digest,
+            });
           });
           yield* Ref.update(deliveredAppContext, (current) => {
             if (!current.has(sessionId)) return current;
@@ -3124,11 +3128,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             updated.delete(sessionId);
             return updated;
           });
-          const currentTurn = yield* Ref.get(activeTurn);
-          if (currentTurn !== null && currentTurn.nativeThreadId === sessionId) {
-            currentTurn.standardsDigest = undefined;
-            currentTurn.appContextOffered = undefined;
-            currentTurn.appContextCommittedSequence.clear();
+          if (turn) {
+            turn.standardsInvalidated = true;
+            turn.appContextOffered = undefined;
+            turn.appContextCommittedSequence.clear();
           }
         });
         const advertisedCommandNames = yield* SubscriptionRef.make(
@@ -11390,6 +11393,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     yield* Ref.update(promptRuntimeInstructions, (current) => {
                       if (
                         promptParts?.runtimeInstructions === undefined ||
+                        context.standardsInvalidated ||
                         context.standardsDigest !== context.input.runtimePolicy.standards?.digest
                       )
                         return current;
@@ -11791,6 +11795,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 promptParts?.runtimeInstructions === undefined
                   ? (yield* Ref.get(promptRuntimeInstructions)).get(requestedSessionId)?.digest
                   : turnInput.runtimePolicy.standards?.digest,
+              standardsInvalidated:
+                promptParts?.runtimeInstructions === undefined &&
+                (yield* Ref.get(compactionMarkers)).has(requestedSessionId),
               providerTurnId,
               nativeThreadId: requestedSessionId,
               nativeTurnId,
@@ -12126,6 +12133,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
         ) {
           if ((yield* Ref.get(compactionMarkers)).get(context.nativeThreadId) !== marker) return;
           context.standardsDigest = digest;
+          context.standardsInvalidated = false;
           yield* Ref.update(promptRuntimeInstructions, (current) =>
             new Map(current).set(context.nativeThreadId, { text: undefined, digest }),
           );
@@ -12134,7 +12142,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           context: ActiveAcpTurn,
           input: ProviderAdapter.ProviderAdapterV2SteerInput,
         ) {
-          if (context.standardsDigest === input.standards?.digest) return;
+          if (
+            context.standardsDigest === input.standards?.digest &&
+            !(context.standardsInvalidated && input.standards)
+          )
+            return;
           if (input.standards && !input.message.text.trimStart().startsWith("/"))
             return {
               ...input.standards,
@@ -12175,7 +12187,6 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   detail: `Provider turn ${turnInput.providerTurnId} is not active and cannot be steered.`,
                 });
               }
-              const standards = trackSteer ? yield* steerStandards(context, turnInput) : undefined;
               const generation = yield* Ref.get(runtimeCallbackGeneration);
               const checkPromptOutcome =
                 flavor.watchPromptOutcome === undefined
@@ -12189,7 +12200,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               const steered = yield* runRuntimeCallbackAtGeneration(
                 generation,
                 Effect.gen(function* () {
-                  if (context.finalized || context.interrupted) return false;
+                  if (context.finalized || context.interrupted) return undefined;
+                  const standards = trackSteer
+                    ? yield* steerStandards(context, turnInput)
+                    : undefined;
                   const compactionMarker = (yield* Ref.get(compactionMarkers)).get(
                     context.nativeThreadId,
                   );
@@ -12402,10 +12416,11 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                     },
                   ).pipe(Effect.forkIn(sessionScope));
                   yield* Deferred.succeed(released, undefined);
-                  return true;
+                  return { standards };
                 }),
               );
-              if (!Option.contains(steered, true)) return undefined;
+              if (Option.isNone(steered) || !steered.value) return undefined;
+              const { standards } = steered.value;
               const promptDispatched = context.promptDispatched;
               // The provider prompt lives on if its caller stops waiting for dispatch.
               return yield* Effect.raceFirst(
