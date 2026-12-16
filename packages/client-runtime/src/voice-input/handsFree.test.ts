@@ -13,6 +13,7 @@ import {
   GuestShareId,
   MessageId,
   NodeId,
+  ProviderDriverKind,
   ProviderSessionId,
   RunId,
   RunAttemptId,
@@ -22,17 +23,16 @@ import {
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
-import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import { initializeGT, mFallback } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { errorDisplayMessage } from "../errors/translatable.ts";
 import { HandsFreeController, handsFreeCopy, type HandsFreeCapture } from "./handsFree.ts";
-import { handsFreeThread } from "./handsFreeThread.ts";
+import { createHandsFreeMcpAtom, handsFreeThread } from "./handsFreeThread.ts";
 import { scopeThreadShell, type EnvironmentThreadShell } from "../state/models.ts";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
@@ -122,7 +122,6 @@ function setup({
   synchronized = true,
   shellStatus = "live" as EnvironmentShellStatus,
   supported = true,
-  dismissSignIn = false,
   reject = undefined as unknown,
 } = {}) {
   vi.useFakeTimers();
@@ -139,7 +138,11 @@ function setup({
   const children = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([]);
   const shellSync = Atom.make(shellStatus);
   const capability = Atom.make(supported);
-  const signedInAt = Atom.make(0);
+  const serverSettings = Atom.make(DEFAULT_SERVER_SETTINGS);
+  const mcpSignInAtom = createHandsFreeMcpAtom(
+    { settingsValueAtom: () => serverSettings },
+    { threadShellAtom: () => owner },
+  )({ environmentId, threadId: v2ThreadId });
   registry.mount(shellSync);
   registry.mount(owner);
   let target: HandsFreeCapture;
@@ -159,15 +162,8 @@ function setup({
       permissionAtom: Atom.make(true),
       creationSource: "web",
       supportedAtom: capability,
-      server: {
-        settingsValueAtom: () =>
-          Atom.make(
-            dismissSignIn ? { ...DEFAULT_SERVER_SETTINGS, dismissedMcpSignIns: ["example"] } : null,
-          ),
-        mcpGatewayServers: () => Atom.make(AsyncResult.success({ enabled: false, servers: [] })),
-      },
+      mcpSignInAtom,
       commands: {
-        mcpSignedInAtom: (_, { noticeAt }) => Atom.make((get) => get(signedInAt) >= noticeAt),
         reconcileHandsFree: {
           label: "receipt",
           run: (_, { input }) => receipt(input.messageId),
@@ -256,7 +252,7 @@ function setup({
     input,
     controller,
     start,
-    signIn: () => registry.set(signedInAt, DateTime.toEpochMillis(v2Now)),
+    configure: (value: typeof DEFAULT_SERVER_SETTINGS) => registry.set(serverSettings, value),
     supported: (value: boolean) => registry.set(capability, value),
     level,
     say,
@@ -513,10 +509,18 @@ it("announces new completed hook warnings and sign-ins once, ignoring historical
   h.update({ ...v2Projection, turnItems: [warning] });
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);
-  const login = { ...notice("login", 15), mcpSignIn: { server: "example" } };
+  const login = {
+    ...notice("login", 15),
+    nativeItemRef: {
+      driver: ProviderDriverKind.make("codex"),
+      nativeId: "login",
+      strength: "weak",
+    },
+    mcpSignIn: { server: "example" },
+  } as const;
   h.update({ ...v2Projection, turnItems: [warning, login] });
   await vi.advanceTimersByTimeAsync(0);
-  expect(h.heard).toEqual([announcement, announcement, announcement]);
+  expect(h.heard).toEqual([announcement, announcement, handsFreeCopy.mcp_sign_in]);
   expect(h.phase()).toBe("attention");
   expect(h.send).not.toHaveBeenCalled();
   h.controller.stop();
@@ -575,6 +579,7 @@ it.each([
     "invalid_message",
     new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "invalid_message" }),
   ],
+  ["mcp_sign_in", new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "mcp_sign_in" })],
   ["busy", new HandsFreeAttentionRequired({ threadId: v2ThreadId, reason: "busy" })],
 ] as const)(
   "pauses with %s on a definite refusal and forgets the target",
@@ -668,56 +673,25 @@ it("announces server rejection only once even if the card arrives later", async 
   h.controller.stop();
 });
 
-it("keeps requested sign-ins and waiting warnings blocked through start, Resume and dispatch", async () => {
-  const signIn = {
-    ...baseItem("login"),
-    type: "system_notice",
-    message: "Sign in",
-    mcpSignIn: { server: "example", requested: true },
-  } as const;
-  const warning = {
-    ...baseItem("warning"),
-    type: "system_notice",
-    status: "waiting",
-    message: "Warning",
-  } as const;
-  const h = setup({ projection: { ...v2Projection, turnItems: [signIn, warning] } });
+it("releases the microphone when an HTTP MCP server is enabled and waits for an explicit Resume", async () => {
+  const h = setup();
   await vi.advanceTimersByTimeAsync(0);
-  h.controller.resume();
-  expect(h.phase()).toBe("attention");
-  h.update({ ...v2Projection, turnItems: [signIn] });
-  h.controller.resume();
-  expect(h.phase()).toBe("attention");
-  expect(await h.send(messageId, "123456", new AbortController().signal)).toBe("cancelled");
-  expect(h.record).not.toHaveBeenCalled();
-  expect(h.heard).toEqual([announcement]);
-  h.signIn();
-  expect(h.phase()).toBe("paused");
-  h.controller.resume();
-  await vi.advanceTimersByTimeAsync(0);
-  expect(h.phase()).toBe("listening");
-  h.controller.stop();
-});
-
-it("keeps a requested sign-in distinct from a newer dismissed advisory for the same server", async () => {
-  const request = {
-    ...baseItem("sign-in"),
-    type: "system_notice",
-    message: "Sign in",
-    mcpSignIn: { server: "example", requested: true },
-  } as const;
-  const advisory = {
-    ...request,
-    id: baseItem("advisory").id,
-    updatedAt: DateTime.add(v2Now, { seconds: 1 }),
-    mcpSignIn: { server: "example" },
-  };
-  const h = setup({
-    dismissSignIn: true,
-    projection: { ...v2Projection, turnItems: [request, advisory] },
+  h.configure({
+    ...DEFAULT_SERVER_SETTINGS,
+    mcpServers: {
+      logs: {
+        enabled: true,
+        transport: { type: "http", url: "https://logs.test/mcp", headers: [] },
+      },
+    },
   });
-  expect(h.phase()).toBe("attention");
-  h.signIn();
+  await vi.advanceTimersByTimeAsync(0);
+  h.controller.resume();
+  expect(h.controller.getSnapshot()).toMatchObject({ phase: "attention", reason: "mcp_sign_in" });
+  expect(h.release).toHaveBeenCalledOnce();
+  expect(await h.send(messageId, "123456", new AbortController().signal)).toBe("cancelled");
+  expect(h.heard).toEqual([handsFreeCopy.mcp_sign_in]);
+  h.shell({ ...v2ThreadShell, toolOverrides: { mcpServers: { logs: false } } });
   expect(h.phase()).toBe("paused");
   h.controller.resume();
   await vi.advanceTimersByTimeAsync(0);

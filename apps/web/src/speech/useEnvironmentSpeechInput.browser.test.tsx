@@ -73,7 +73,7 @@ vi.mock("../components/sidebar/mainAppLocation", () => ({
 vi.mock("../state/threads", () => ({
   threadEnvironment: {},
   environmentThreadDetails: { stateAtom: vi.fn() },
-  environmentThreadShells: {},
+  environmentThreadShells: { threadShellAtom: () => Atom.make(null) },
 }));
 vi.mock("../state/shell", () => ({ environmentShell: { statusAtom: () => Atom.make("live") } }));
 vi.mock("../state/session", () => ({
@@ -344,7 +344,7 @@ function HandsFreeProbe({ id, environment = THREAD_ENV }: { id: string; environm
     readDraft: () => ({ text: "", selection: { start: 0, end: 0 } }),
     commitDraft: mocks.committed,
   });
-  const { phase, supported, toggle } = useHandsFree({
+  const { phase, disabledReason, toggle } = useHandsFree({
     ref: { environmentId, threadId: ThreadId.make(id) },
     formRef,
     enabled: true,
@@ -353,7 +353,7 @@ function HandsFreeProbe({ id, environment = THREAD_ENV }: { id: string; environm
   return (
     <form ref={formRef}>
       <input aria-label={id} />
-      <HandsFreeStart onClick={toggle} supported={supported} />
+      <HandsFreeStart onClick={toggle} disabledReason={disabledReason} />
       <output>{phase}</output>
     </form>
   );

@@ -3,9 +3,11 @@ import { useIsFocused } from "@react-navigation/native";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   HandsFreeController,
+  createHandsFreeMcpAtom,
   MICROPHONE_PERMISSION_ERROR,
   handsFreeCopy,
   handsFreePermissionAtom,
+  handsFreeStartReason,
   handsFreeSupportedAtom,
   handsFreeThread,
   voiceInputBlocksSubmission,
@@ -41,6 +43,7 @@ import { voiceRouteAtom } from "./voiceDestination";
 import type { VoiceInputSession } from "./voiceInputSession";
 
 const controller = new HandsFreeController();
+const mcpSignIn = createHandsFreeMcpAtom(serverEnvironment, environmentThreadShells);
 const permissions = Atom.family((environmentId: EnvironmentId) =>
   handsFreePermissionAtom(environmentSession.sessionStateAtom(environmentId)),
 );
@@ -64,6 +67,8 @@ export function useHandsFree(
   const permitted = useAtomValue(permissionAtom);
   const supportedAtom = support(environmentId);
   const supported = useAtomValue(supportedAtom);
+  const mcpSignInAtom = mcpSignIn(ref);
+  const disabledReason = handsFreeStartReason(supported, useAtomValue(mcpSignInAtom));
   const visible = enabled && focused && permitted && !!native;
   const available = visible && supported;
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
@@ -107,6 +112,7 @@ export function useHandsFree(
     };
   }, [active, available, key, ownerKey, session]);
   const start = async () => {
+    if (disabledReason) return Dialog.alert(m(handsFreeCopy[disabledReason]));
     const observer = windowFocus.current;
     if (
       !observer?.foreground() ||
@@ -148,7 +154,7 @@ export function useHandsFree(
         shellStatus: environmentShell.statusAtom(ref.environmentId),
         permissionAtom,
         supportedAtom,
-        server: serverEnvironment,
+        mcpSignInAtom,
         creationSource: "mobile",
       }),
       capture: (target) => session.start({ ...target, handsFree: target }),
@@ -156,7 +162,12 @@ export function useHandsFree(
       cancel: () => session.cancel(key),
     });
   };
-  return { phase, reason: state?.reason, start: visible && !active ? start : undefined, supported };
+  return {
+    phase,
+    reason: state?.reason,
+    start: visible && !active ? start : undefined,
+    disabledReason,
+  };
 }
 
 export function HandsFreeBar({

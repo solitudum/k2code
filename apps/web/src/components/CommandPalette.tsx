@@ -1,3 +1,5 @@
+import { handsFreeCopy, handsFreeStartReason } from "@t3tools/client-runtime/voice-input";
+import { hasHttpMcpServer } from "@t3tools/shared/agentTools";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1715,14 +1717,20 @@ function OpenCommandPaletteDialog(props: {
 
   if (activeThread && canUseHandsFree && paletteRouteTarget?.kind === "server") {
     const supported = activeThreadServerConfig?.environment.capabilities.handsFreeDispatch === true;
+    const mcpBlocked =
+      supported &&
+      hasHttpMcpServer(
+        activeThreadServerConfig.settings,
+        activeThread.projectId,
+        activeThread.source.toolOverrides,
+      );
+    const disabledReason = handsFreeStartReason(supported, mcpBlocked);
     actionItems.push({
       kind: "action",
       value: "action:hands-free",
       searchTerms: ["hands-free", "voice", "microphone"],
-      title: supported
-        ? gt`Start hands-free mode`
-        : gt`Update the K2 Code server to use hands-free mode.`,
-      disabled: !supported,
+      title: messages(handsFreeCopy[disabledReason ?? "start"]),
+      disabled: !!disabledReason,
       icon: <HeadphonesIcon className={ITEM_ICON_CLASS} />,
       shortcutCommand: "composer.handsFree",
       run: props.startHandsFree,

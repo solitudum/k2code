@@ -36,6 +36,12 @@ export const handsFreeCopy = {
   unsupported: msg("Update the K2 Code server to use hands-free mode."),
 };
 
+export function handsFreeStartReason(supported: boolean, mcpBlocked: boolean) {
+  if (!supported) return "unsupported" as const;
+  if (mcpBlocked) return "mcp_sign_in" as const;
+  return undefined;
+}
+
 type Phase = keyof typeof labels;
 export type HandsFreeCapture = {
   ownerKey: string;
@@ -201,7 +207,8 @@ export class HandsFreeController {
     const options = this.options;
     if (!options) return;
     if (this.announced) {
-      if (pending && this.snapshot?.phase !== "attention") this.publish("attention");
+      if (pending && (this.snapshot?.phase !== "attention" || this.snapshot.reason !== reason))
+        this.publish("attention", reason);
       return;
     }
     this.announced = true;
@@ -219,7 +226,7 @@ export class HandsFreeController {
     }
     this.target = turn.target;
     if (turn.pending || turn.notice) {
-      this.attention(turn.pending);
+      this.attention(!!turn.pending, turn.pending === "mcp_sign_in" ? turn.pending : undefined);
       return null;
     }
     if (this.snapshot?.phase === "attention") {

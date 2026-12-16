@@ -14295,6 +14295,7 @@
   "5908c8eb6574b111": "No tienes permiso para enviar mensajes aquí.",
   "12db2b053332b76c": "K2 Code no pudo confirmar la entrega. Reanuda para volver a comprobarla.",
   "290c8767465798a3": "Hay una solicitud pendiente. Revísala en pantalla.",
+  "79996a30d4223da1": "El modo manos libres está desactivado porque un servidor MCP puede pedirte que inicies sesión. Desactiva el servidor para este proyecto o envía mensajes desde la pantalla.",
   "3e4bcfcb38d4ec22": "La grabación alcanzó el límite de cinco minutos. No se envió tu mensaje.",
   "b0637a6fb37bb4d2": "Pausar el modo manos libres"
 }

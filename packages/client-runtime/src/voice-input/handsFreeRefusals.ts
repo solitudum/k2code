@@ -5,6 +5,9 @@ export type HandsFreeRefusal = HandsFreeAttentionRequired["reason"] | "permissio
 
 export const handsFreeRefusals = {
   request: msg("A request needs your attention. Review it on screen."),
+  mcp_sign_in: msg(
+    "Hands-free mode is off because an MCP server may ask you to sign in. Turn off the server for this project or send messages on screen.",
+  ),
   handoff: msg("Wait for the thread transfer to finish."),
   held_queue: msg("Resume or clear the queue on screen."),
   invalid_message: msg("Send this message on screen."),

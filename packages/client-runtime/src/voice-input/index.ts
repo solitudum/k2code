@@ -1,5 +1,11 @@
-export { HandsFreeController, handsFreeCopy, type HandsFreeCapture } from "./handsFree.ts";
 export {
+  HandsFreeController,
+  handsFreeCopy,
+  handsFreeStartReason,
+  type HandsFreeCapture,
+} from "./handsFree.ts";
+export {
+  createHandsFreeMcpAtom,
   handsFreePermissionAtom,
   handsFreeSupportedAtom,
   handsFreeThread,

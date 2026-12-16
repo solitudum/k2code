@@ -14138,6 +14138,7 @@
   "5908c8eb6574b111": "Du har inte behörighet att skicka meddelanden här.",
   "12db2b053332b76c": "K2 Code kunde inte bekräfta leveransen. Återuppta för att kontrollera igen.",
   "290c8767465798a3": "En förfrågan kräver din uppmärksamhet. Granska den på skärmen.",
+  "79996a30d4223da1": "Handsfreeläget är avstängt eftersom en MCP-server kan be dig att logga in. Stäng av servern för det här projektet eller skicka meddelanden via skärmen.",
   "3e4bcfcb38d4ec22": "Inspelningen nådde gränsen på fem minuter. Ditt meddelande skickades inte.",
   "b0637a6fb37bb4d2": "Pausa handsfreeläge"
 }

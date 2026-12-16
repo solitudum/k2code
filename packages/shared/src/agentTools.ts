@@ -1,6 +1,6 @@
-import type { ServerSettings, ThreadToolOverrides } from "@t3tools/contracts";
+import type { ProjectId, ServerSettings, ThreadToolOverrides } from "@t3tools/contracts";
 
-import { mergeProjectDisabledSkills } from "./projectSettings.ts";
+import { mergeProjectDisabledSkills, resolveProjectSettings } from "./projectSettings.ts";
 
 type EffectiveTools = Pick<ServerSettings, "disabledSkills" | "mcpServers">;
 
@@ -53,4 +53,19 @@ export function applyThreadToolOverrides<Tools extends EffectiveTools>(
     Object.fromEntries(Object.entries(skills).map(([name, on]) => [name, !on])),
   );
   return { ...effective, mcpServers, disabledSkills };
+}
+
+// HTTP servers can discover OAuth at connection time. An explicit OAuth client is optional.
+export function hasHttpMcpServer(
+  settings: ServerSettings,
+  projectId: ProjectId | null,
+  overrides: ThreadToolOverrides | undefined,
+) {
+  const effective = applyThreadToolOverrides(
+    resolveProjectSettings(settings, projectId).settings,
+    overrides,
+  );
+  return Object.values(effective.mcpServers).some(
+    (server) => server.enabled && server.transport.type === "http",
+  );
 }

@@ -27,7 +27,9 @@ In **Settings → Voice → Transcription**, filter by language, download a mode
 
 Choose transcription and **Read aloud** in **Settings → Voice**. In an existing thread, select the headphones beside the microphone. On web and desktop, focus the composer you want to use, then press `mod+alt+v` or choose **Start hands-free mode** in the command palette.
 
-If the headphones are disabled, update the K2 Code server for this thread. Each environment needs its own update.
+If the headphones ask you to update K2 Code, update the server for this thread. Each environment needs its own update.
+
+Hands-free mode is off if this thread or a child thread uses an [HTTP MCP server](./tools.md), which can ask you to sign in again at any time. Turn off the server for the affected threads or the project, or send messages on screen.
 
 Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
 

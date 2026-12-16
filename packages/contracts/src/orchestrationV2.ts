@@ -5126,6 +5126,7 @@ export class HandsFreeAttentionRequired extends Schema.TaggedError<HandsFreeAtte
       "inactive",
       "busy",
       "remote_subtree",
+      "mcp_sign_in",
       "provider_disabled",
       "refused",
     ]),

@@ -1,7 +1,9 @@
 import {
   HandsFreeController,
+  createHandsFreeMcpAtom,
   handsFreeCopy,
   handsFreePermissionAtom,
+  handsFreeStartReason,
   handsFreeSupportedAtom,
   handsFreeThread,
   voiceInputBlocksSubmission,
@@ -35,6 +37,7 @@ import { toastManager } from "../ui/toast";
 import { ComposerBanner } from "./ComposerBanner";
 
 const controller = new HandsFreeController();
+const mcpSignIn = createHandsFreeMcpAtom(serverEnvironment, environmentThreadShells);
 const permissions = Atom.family((environmentId: ScopedThreadRef["environmentId"]) =>
   handsFreePermissionAtom(environmentSession.sessionStateAtom(environmentId)),
 );
@@ -70,11 +73,14 @@ export function useHandsFree(input: {
   const phase = snapshot?.ownerKey === ownerKey ? snapshot.phase : null;
   const supportedAtom = support(input.ref.environmentId);
   const supported = useAtomValue(supportedAtom);
+  const mcpSignInAtom = mcpSignIn(input.ref);
+  const disabledReason = handsFreeStartReason(supported, useAtomValue(mcpSignInAtom));
   const enabled = input.enabled && canOperate && supported;
   const available =
     input.enabled && canOperate && input.speechInput.available && !input.speechInput.busyElsewhere;
   const toggle = useStableCallback(() => {
     if (controller.getSnapshot()?.ownerKey === ownerKey) return controller.stop();
+    if (disabledReason) return error(m(handsFreeCopy[disabledReason]));
     if (!enabled || !session || readAloud.provider === "off") {
       error(m(handsFreeCopy.setup));
       return;
@@ -101,7 +107,7 @@ export function useHandsFree(input: {
         shellStatus: environmentShell.statusAtom(input.ref.environmentId),
         permissionAtom,
         supportedAtom,
-        server: serverEnvironment,
+        mcpSignInAtom,
         creationSource: "web",
       }),
       capture: (target) =>
@@ -201,24 +207,25 @@ export function useHandsFree(input: {
       },
     );
   }, [enabled, formRef, view, toggle]);
-  return { available, supported, phase, reason: snapshot?.reason, toggle };
+  return { available, disabledReason, phase, reason: snapshot?.reason, toggle };
 }
 
 export function HandsFreeStart({
   onClick,
-  supported,
+  disabledReason,
 }: {
   onClick: () => void;
-  supported: boolean;
+  disabledReason: ReturnType<typeof handsFreeStartReason>;
 }) {
   const resolve = useMessages();
-  const label = resolve(supported ? handsFreeCopy.start : handsFreeCopy.unsupported);
+  const label = resolve(handsFreeCopy[disabledReason ?? "start"]);
   return (
     <Button
       type="button"
       size="icon-sm"
       variant="ghost"
-      disabled={!supported}
+      disabled={disabledReason === "unsupported"}
+      aria-disabled={!!disabledReason}
       data-hands-free-start="true"
       aria-label={label}
       title={label}

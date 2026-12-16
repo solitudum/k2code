@@ -14332,6 +14332,7 @@
   "5908c8eb6574b111": "Du hast keine Berechtigung, hier Nachrichten zu senden.",
   "12db2b053332b76c": "K2 Code konnte die Zustellung nicht bestätigen. Wähle „Fortsetzen“, um erneut zu prüfen.",
   "290c8767465798a3": "Eine Anfrage erfordert deine Aufmerksamkeit. Prüfe sie auf dem Bildschirm.",
+  "79996a30d4223da1": "Der Freisprechmodus ist aus, weil ein MCP-Server eine Anmeldung verlangen kann. Deaktiviere den Server für dieses Projekt oder sende Nachrichten über den Bildschirm.",
   "3e4bcfcb38d4ec22": "Die Aufnahme hat das Limit von fünf Minuten erreicht. Deine Nachricht wurde nicht gesendet.",
   "b0637a6fb37bb4d2": "Freisprechmodus pausieren"
 }
