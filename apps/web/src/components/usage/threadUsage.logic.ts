@@ -241,6 +241,7 @@ function scopedNodeTotals(
 }
 
 export function filteredTotals(report: ThreadUsageReport, filter: ThreadUsageFilter) {
+  if (filter.role === null && filter.agent === null && filter.model === null) return report.totals;
   return sumTotals(scopedNodeTotals(report, filter).map(({ totals }) => totals));
 }
 

@@ -20,7 +20,9 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 
 ## One thread's usage
 
-On web and desktop, pick **Thread usage** from a thread's menu or the command palette, or click the **Context** row on the thread details card. It shows the tokens, cost, and tool calls of that thread and of every delegate, subagent, cross-review, and audit it started, split by role, agent, and model, with a turn-by-turn table. Filter by role, agent, or model to see what one part of a team spent. Figures are what each provider reported, so a turn whose provider reported nothing shows as not reported rather than zero.
+On web and desktop, click **Tokens** on the thread details card to open **Thread usage**. You can also open it from the thread menu or command palette. The row shows total tokens and estimated cost when available. To hide or show it, go to **Settings → Appearance → Thread details**. Drag the row on the card to move it.
+
+The totals include the thread and every delegate, subagent, cross-review, and audit it started. Open **Thread usage** to see tool calls and a turn-by-turn table. Filter by role, agent, or model to see what each part of the team spent. A turn whose provider reported no usage shows as **Not reported**.
 
 ## Custom model prices and filtering
 

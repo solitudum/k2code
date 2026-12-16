@@ -31,6 +31,7 @@ describe("thread details items", () => {
     });
     expect(visibility.usage).toBe(row.usage);
     expect(visibility.context).toBe(row.context);
+    expect(visibility.tokens).toBe(true);
     expect(visibility.servers).toBe(true);
     expect(visibility.gitActions).toBe(row.gitActions);
     expect(visibility.repositories).toBe(false);
@@ -61,6 +62,7 @@ describe("thread details items", () => {
       "tasks",
       "usage",
       "context",
+      "tokens",
       "machineLoad",
       "environment",
       "openIn",
@@ -71,6 +73,18 @@ describe("thread details items", () => {
       "repositories",
       "servers",
       "automations",
+    ]);
+  });
+
+  it("inserts Tokens after a moved Context until the user places it elsewhere", () => {
+    const saved = ["context", "environment", "machineLoad"];
+    const order = resolveThreadDetailsOrder({ threadDetailsOrder: saved });
+    expect(order.slice(0, 3)).toEqual(["context", "tokens", "environment"]);
+    const moved = moveThreadDetailsBlock(order, "tokens", "context");
+    expect(resolveThreadDetailsOrder({ threadDetailsOrder: moved }).slice(0, 3)).toEqual([
+      "tokens",
+      "context",
+      "environment",
     ]);
   });
 

@@ -45,8 +45,8 @@ export function UsageShareBar({
             }
             label={
               <>
-                {m(segment.label)} · {format(segment.value)} ·{" "}
-                {formatPercent(segment.value / total, undefined, locale)}
+                {m(segment.label)}: {format(segment.value)} (
+                {formatPercent(segment.value / total, undefined, locale)})
               </>
             }
           />

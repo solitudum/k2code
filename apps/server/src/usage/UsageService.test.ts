@@ -625,6 +625,12 @@ describe("UsageService", () => {
           assert.isUndefined(missing.inputTokens);
           assert.isUndefined(report.nodes[2]?.totals.outputTokens);
           assert.isNull(missing.costUsd);
+
+          yield* sql`UPDATE orchestration_v2_projection_provider_turns
+            SET payload_json = json_set(payload_json, '$.turnTokenUsage.outputTokens', 6)
+            WHERE thread_id = 'child'`;
+          const summary = yield* service.threadUsageSummary({ threadId: main });
+          assert.deepEqual(summary, { inputTokens: 10, outputTokens: 10, costUsd: null });
         }).pipe(Effect.provide(layerService({ prefix: "usage-tree", home, settings })));
       }),
   );
@@ -670,6 +676,12 @@ describe("UsageService", () => {
           const expected = (30 * 2 + 60 * 1 + 10 * 3 + 20 * 8) / 1_000_000;
           assert.closeTo(turn.costUsd!, expected, 1e-12);
           assert.strictEqual(report.totals.costUsd, turn.costUsd);
+          const summary = yield* service.threadUsageSummary({ threadId });
+          assert.deepEqual(summary, {
+            inputTokens: 100,
+            outputTokens: 20,
+            costUsd: report.totals.costUsd,
+          });
           assert.strictEqual(report.nodes[0]?.totals.costUsd, turn.costUsd);
           assert.deepEqual(report.nodes[0]?.byModel, [
             { model: "executed", totals: report.totals },
