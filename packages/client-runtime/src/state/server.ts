@@ -2830,6 +2830,14 @@ export function createServerEnvironmentAtoms<R, E>(
           JSON.stringify([environmentId, input.threadId, input.turnItemId]),
       },
     }),
+    threadUsageSummary: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:thread-usage-summary",
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      refreshTrigger: ({ environmentId }) => usageScanSettingsAtom(environmentId),
+      execute: (input: EnvironmentRpcInput<typeof WS_METHODS.serverGetThreadUsageSummary>) =>
+        requestGuarded(WS_METHODS.serverGetThreadUsageSummary, input),
+    }),
     threadUsageReport: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:thread-usage-report",
       tag: WS_METHODS.serverGetThreadUsageReport,

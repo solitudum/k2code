@@ -17,13 +17,18 @@ import {
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { useAtomSubscribe } from "@effect/atom-react";
+import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { Link } from "@tanstack/react-router";
 import { msg, useGT, useLocale, useMessages } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { useEnvironmentQuery } from "../../state/query";
+import { serverEnvironment } from "../../state/server";
 import { useEnvironmentScope } from "../../state/session";
+import { environmentThreadShells } from "../../state/threads";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { formatContextWindowTokens } from "../../lib/contextWindow";
@@ -33,6 +38,7 @@ import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
+import { totalTokens } from "../usage/threadUsage.logic";
 import { openThreadUsageDialog } from "../usage/threadUsageDialogState";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
@@ -212,14 +218,54 @@ function UsageAccessRow({
   );
 }
 
-/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. With a thread whose usage this client may read, the row opens it. */
-export function ThreadDetailsContext({
-  usage,
+export function ThreadDetailsTokens({
   threadRef,
+  canReadSummary,
 }: {
-  readonly usage: ContextWindowSnapshot;
-  readonly threadRef: ScopedThreadRef | null;
+  readonly threadRef: ScopedThreadRef;
+  readonly canReadSummary: boolean;
 }) {
+  const gt = useGT();
+  const locale = useLocale();
+  const { data, error, isPending, refresh } = useEnvironmentQuery(
+    canReadSummary
+      ? serverEnvironment.threadUsageSummary({
+          environmentId: threadRef.environmentId,
+          input: { threadId: threadRef.threadId },
+        })
+      : null,
+  );
+  useAtomSubscribe(environmentThreadShells.treeCompletionAtom(threadRef), refresh);
+  let value = isPending ? "…" : "";
+  if (data && !error) {
+    const tokens = totalTokens(data);
+    value = tokens === null ? "–" : formatTokens(tokens, locale);
+    if (tokens !== null && data.costUsd !== null) value += ` · ${formatUsd(data.costUsd, locale)}`;
+  }
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-tokens-heading"
+      title={gt`Tokens`}
+      showHeading={false}
+      data-thread-details-compact-rows
+    >
+      <div className="grid grid-cols-[auto_1fr_auto] gap-x-3 text-xs">
+        <UsageRow
+          label={gt`Tokens`}
+          fill={null}
+          tone={null}
+          value={value}
+          ariaValue={value || gt`Open thread usage`}
+          onOpen={() => openThreadUsageDialog(threadRef)}
+          tooltip={gt`Tokens and cost across this thread and every agent it started.`}
+        />
+      </div>
+    </ThreadDetailsSection>
+  );
+}
+
+/** The thread's context window. The bar fills as context is used; the tick marks auto-compaction. */
+export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowSnapshot }) {
   const maxTokens = usage.maxTokens != null && usage.maxTokens > 0 ? usage.maxTokens : null;
   const used =
     maxTokens !== null && usage.usedPercentage !== null
@@ -249,7 +295,6 @@ export function ThreadDetailsContext({
           tone={used === null ? null : used >= 90 ? "error" : used >= 80 ? "warning" : null}
           tick={tick}
           muted
-          onOpen={threadRef ? () => openThreadUsageDialog(threadRef) : undefined}
           value={
             maxTokens !== null
               ? `${usedTokens} / ${formatContextWindowTokens(maxTokens, formattingLocale)}`

@@ -12,6 +12,7 @@ import {
   type ThreadUsageReport,
   ThreadUsageReportError,
   type ThreadUsageReportInput,
+  type ThreadUsageSummary,
   type UsageProviderKind,
   type UsageSource,
   type UsagePricing,
@@ -315,6 +316,9 @@ export class UsageService extends Context.Service<
     readonly threadUsageReport: (
       input: ThreadUsageReportInput,
     ) => Effect.Effect<ThreadUsageReport, ThreadUsageReportError>;
+    readonly threadUsageSummary: (
+      input: Pick<ThreadUsageReportInput, "threadId">,
+    ) => Effect.Effect<ThreadUsageSummary, ThreadUsageReportError>;
     readonly refreshRates: Effect.Effect<UsagePricing>;
   }
 >()("t3/usage/UsageService") {}
@@ -2410,8 +2414,8 @@ export const make = Effect.gen(function* () {
   });
 
   const readThreadUsage = yield* makeThreadUsageReader;
-  const threadUsageReport = Effect.fn("UsageService.threadUsageReport")(function* (
-    input: ThreadUsageReportInput,
+  const threadUsageSettings = Effect.fn("UsageService.threadUsageSettings")(function* (
+    input: Pick<ThreadUsageReportInput, "threadId">,
   ) {
     const settings = yield* settingsService.getSettings.pipe(
       Effect.mapError(
@@ -2420,10 +2424,26 @@ export const make = Effect.gen(function* () {
       ),
     );
     yield* ensureRates(false);
-    return yield* readThreadUsage(input, settings, rates);
+    return settings;
+  });
+  const threadUsageReport = Effect.fn("UsageService.threadUsageReport")(function* (
+    input: ThreadUsageReportInput,
+  ) {
+    return yield* readThreadUsage.report(input, yield* threadUsageSettings(input), rates);
+  });
+  const threadUsageSummary = Effect.fn("UsageService.threadUsageSummary")(function* (
+    input: Pick<ThreadUsageReportInput, "threadId">,
+  ) {
+    return yield* readThreadUsage.summary(input, yield* threadUsageSettings(input), rates);
   });
 
-  return { readSummary, threadUsageReport, refreshRates, awaitPersisted } as const;
+  return {
+    readSummary,
+    threadUsageReport,
+    threadUsageSummary,
+    refreshRates,
+    awaitPersisted,
+  } as const;
 });
 
 const encodeRevisionPayload = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));

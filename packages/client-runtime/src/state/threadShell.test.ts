@@ -484,6 +484,56 @@ describe("v2 thread shell lists", () => {
     registry.dispose();
   });
 
+  it("signals usage only for completed runs in the selected subtree, including nested reviews", () => {
+    const { registry, threads, snapshotAtom } = makeHarness();
+    const root = v2ThreadShell;
+    const child = {
+      ...root,
+      id: ThreadId.make("delegate"),
+      lineage: {
+        ...root.lineage,
+        parentThreadId: root.id,
+        relationshipToParent: "subagent" as const,
+      },
+    };
+    const review = {
+      ...root,
+      id: ThreadId.make("review"),
+      lineage: { ...root.lineage, parentThreadId: child.id, sideChat: true },
+      status: "running" as const,
+      latestRunId: RunId.make("review-run"),
+    };
+    const completed = (thread: OrchestrationV2ThreadShell) => ({
+      ...thread,
+      status: "completed" as const,
+      latestRunId: thread.latestRunId ?? RunId.make(thread.id),
+      latestRunCompletedAt: v2Now,
+    });
+    const update = (...rows: OrchestrationV2ThreadShell[]) =>
+      registry.set(snapshotAtom(environmentId), { ...v2ShellSnapshot, threads: rows });
+    update(root, child, review);
+    expect(
+      registry.get(threads.descendantSubagentsAtom({ environmentId, threadId: root.id })),
+    ).toEqual([child]);
+    const signal = threads.treeCompletionAtom({ environmentId, threadId: child.id });
+    const values: number[] = [];
+    const unsubscribe = registry.subscribe(signal, (value) => values.push(value));
+    update(completed(root), child, { ...review, itemCount: 100 });
+    expect(values).toHaveLength(0);
+    update(completed(root), child, completed(review));
+    expect(values).toHaveLength(1);
+    update(completed(root), child, { ...completed(review), title: "Done" });
+    update(completed(root), child, { ...review, latestRunId: RunId.make("follow-up") });
+    expect(values).toHaveLength(1);
+    const followUp = { ...completed(review), latestRunId: RunId.make("follow-up") };
+    update(completed(root), child, followUp);
+    expect(values).toHaveLength(2);
+    update(completed(root), completed(child), followUp);
+    expect(values).toHaveLength(3);
+    unsubscribe();
+    registry.dispose();
+  });
+
   it("brings a parent back from Working while a nested subagent waits for approval", () => {
     const { registry, threads, snapshotAtom } = makeHarness();
     const child = {

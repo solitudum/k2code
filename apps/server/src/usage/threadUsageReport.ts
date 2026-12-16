@@ -9,6 +9,7 @@ import {
   type ThreadUsageReport,
   ThreadUsageReportError,
   type ThreadUsageReportInput,
+  type ThreadUsageSummary,
   type ThreadUsageTotals,
   type ThreadUsageTurn,
   TurnTokenUsage,
@@ -74,24 +75,24 @@ const tokenFields = [
   "reasoningTokens",
 ] as const;
 
-function addTurn(totals: MutableTotals, turn: ThreadUsageTurn) {
+function addTurn(totals: MutableTotals, turn: TurnTokenUsage | undefined, costUsd: number | null) {
   totals.turnCount++;
-  if (turn.usageStatus === "partial") totals.partialUsageTurns++;
-  if (turn.costUsd === null) totals.unpricedTurns++;
-  else totals.costUsd = (totals.costUsd ?? 0) + turn.costUsd;
+  if (turn?.usageStatus === "partial") totals.partialUsageTurns++;
+  if (costUsd === null) totals.unpricedTurns++;
+  else totals.costUsd = (totals.costUsd ?? 0) + costUsd;
   let reported = false;
   for (const key of tokenFields) {
-    const value = turn[key];
+    const value = turn?.[key];
     if (value !== undefined) {
       totals[key] = (totals[key] ?? 0) + value;
       reported = true;
     }
   }
   if (!reported) totals.missingUsageTurns++;
-  if (turn.inputTokens !== undefined && turn.cachedInputTokens !== undefined) {
+  if (turn?.inputTokens !== undefined && turn.cachedInputTokens !== undefined) {
     totals.cacheReportedInputTokens = (totals.cacheReportedInputTokens ?? 0) + turn.inputTokens;
   }
-  if (turn.otherUsage) {
+  if (turn?.otherUsage) {
     totals.otherUsage = {
       inputTokens: (totals.otherUsage?.inputTokens ?? 0) + turn.otherUsage.inputTokens,
       outputTokens: (totals.otherUsage?.outputTokens ?? 0) + turn.otherUsage.outputTokens,
@@ -168,29 +169,83 @@ function makeTurnPricer(settings: ServerSettings, rates: RateTable) {
   };
 }
 
+function makeTurnResolver(settings: ServerSettings, rates: RateTable) {
+  const price = makeTurnPricer(settings, rates);
+  return (row: TurnRow) => {
+    const { selectionJson, usageJson } = row;
+    const requested =
+      selectionJson === null ? undefined : Option.getOrUndefined(decodeSelection(selectionJson));
+    const selection = requested?.instanceId === row.providerInstanceId ? requested : undefined;
+    const usage = usageJson === null ? undefined : Option.getOrUndefined(decodeUsage(usageJson));
+    const multipleModels = (usage?.models?.length ?? 0) > 1;
+    const reported = row.model ?? (multipleModels ? undefined : usage?.models?.[0]);
+    const model = reported ?? (multipleModels ? null : (selection?.model ?? null));
+    const driver =
+      row.driver ??
+      (row.providerInstanceId && settings.providerInstances[row.providerInstanceId]?.driver) ??
+      null;
+    return { usage, driver, model, reported, cost: price(driver, model, selection, usage) };
+  };
+}
+
 export const makeThreadUsageReader = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const reviews = yield* CrossReviewStore.CrossReviewStore;
 
+  // Match the root expression index, then walk down from the requested member only.
+  // UNION visits a thread once even if a lineage cycle reaches the starting member.
+  const tree = (threadId: ThreadId) => sql`
+    WITH RECURSIVE family AS MATERIALIZED (
+      SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') AS parent_id
+      FROM orchestration_v2_projection_threads
+      WHERE deleted_at IS NULL AND CASE WHEN json_valid(payload_json)
+        THEN json_extract(payload_json, '$.lineage.rootThreadId') END = (
+          SELECT json_extract(payload_json, '$.lineage.rootThreadId')
+          FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
+        )
+    ), tree(thread_id) AS (
+      SELECT thread_id FROM family WHERE thread_id = ${threadId}
+      UNION
+      SELECT f.thread_id FROM tree JOIN family f ON f.parent_id = tree.thread_id
+      LIMIT ${MAX_NODES + 1}
+    )
+  `;
+
+  const readTurns = Effect.fn("UsageService.readThreadUsageTurns")(function* (
+    threadId: ThreadId,
+    threads: ReadonlyArray<{ readonly threadId: ThreadId }>,
+  ) {
+    if (threads.length === 0)
+      return yield* new ThreadUsageReportError({ threadId, reason: "threadNotFound" });
+    if (threads.length > MAX_NODES)
+      return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
+
+    const rows = yield* sql<TurnRow>`
+      SELECT t.thread_id AS threadId, t.provider_turn_id AS providerTurnId, t.ordinal,
+        t.started_at AS startedAt, t.completed_at AS completedAt,
+        COALESCE(a.provider_instance_id, p.provider_instance_id, a.provider, p.provider) AS providerInstanceId,
+        COALESCE(p.driver, json_extract(t.payload_json, '$.nativeTurnRef.driver')) AS driver,
+        json_extract(t.payload_json, '$.model') AS model,
+        json_extract(t.payload_json, '$.turnTokenUsage') AS usageJson,
+        json_extract(r.payload_json, '$.modelSelection') AS selectionJson
+      FROM orchestration_v2_projection_provider_turns t
+      LEFT JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id = t.provider_thread_id
+      LEFT JOIN orchestration_v2_projection_run_attempts a ON a.attempt_id = t.run_attempt_id
+      LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = a.run_id
+      WHERE t.thread_id IN (SELECT value FROM json_each(${encodeIds(threads.map((t) => t.threadId))}))
+      ORDER BY t.started_at IS NULL, t.started_at, t.thread_id, t.ordinal, t.provider_turn_id
+      LIMIT ${MAX_TURNS + 1}
+    `;
+    if (rows.length > MAX_TURNS)
+      return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
+
+    return rows;
+  });
+
   const readRows = Effect.fn("UsageService.readThreadUsageRows")(
     function* ({ threadId, turnOffset = 0 }: ThreadUsageReportInput) {
-      // Match the root expression index, then walk down from the requested member only.
-      // UNION visits a thread once even if a lineage cycle reaches the starting member.
       const threads = yield* sql<NodeRow>`
-        WITH RECURSIVE family AS MATERIALIZED (
-          SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') AS parent_id
-          FROM orchestration_v2_projection_threads
-          WHERE deleted_at IS NULL AND CASE WHEN json_valid(payload_json)
-            THEN json_extract(payload_json, '$.lineage.rootThreadId') END = (
-              SELECT json_extract(payload_json, '$.lineage.rootThreadId')
-              FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
-            )
-        ), tree(thread_id) AS (
-          SELECT thread_id FROM family WHERE thread_id = ${threadId}
-          UNION
-          SELECT f.thread_id FROM tree JOIN family f ON f.parent_id = tree.thread_id
-          LIMIT ${MAX_NODES + 1}
-        )
+        ${tree(threadId)}
         SELECT t.thread_id AS threadId, t.title, t.created_at AS createdAt,
           json_extract(t.payload_json, '$.lineage.parentThreadId') AS parentThreadId,
           json_extract(t.payload_json, '$.lineage.relationshipToParent') AS relationship,
@@ -206,11 +261,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
           AND s.child_thread_id = t.thread_id
         ORDER BY t.thread_id = ${threadId} DESC, t.created_at, t.thread_id
       `;
-      if (threads.length === 0)
-        return yield* new ThreadUsageReportError({ threadId, reason: "threadNotFound" });
-      if (threads.length > MAX_NODES)
-        return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
-
+      const rows = yield* readTurns(threadId, threads);
       const nodes: Omit<ThreadUsageNode, "models" | "totals" | "byModel" | "toolCalls">[] = [];
       const loops = new Map<string, CrossReviewLoop | null>();
       for (const { relationship, native, ...node } of threads) {
@@ -230,25 +281,6 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         }
         nodes.push({ ...node, parentThreadId: main ? null : node.parentThreadId, role, label });
       }
-
-      const rows = yield* sql<TurnRow>`
-        SELECT t.thread_id AS threadId, t.provider_turn_id AS providerTurnId, t.ordinal,
-          t.started_at AS startedAt, t.completed_at AS completedAt,
-          COALESCE(a.provider_instance_id, p.provider_instance_id, a.provider, p.provider) AS providerInstanceId,
-          COALESCE(p.driver, json_extract(t.payload_json, '$.nativeTurnRef.driver')) AS driver,
-          json_extract(t.payload_json, '$.model') AS model,
-          json_extract(t.payload_json, '$.turnTokenUsage') AS usageJson,
-          json_extract(r.payload_json, '$.modelSelection') AS selectionJson
-        FROM orchestration_v2_projection_provider_turns t
-        LEFT JOIN orchestration_v2_projection_provider_threads p ON p.provider_thread_id = t.provider_thread_id
-        LEFT JOIN orchestration_v2_projection_run_attempts a ON a.attempt_id = t.run_attempt_id
-        LEFT JOIN orchestration_v2_projection_runs r ON r.run_id = a.run_id
-        WHERE t.thread_id IN (SELECT value FROM json_each(${encodeIds(threads.map((t) => t.threadId))}))
-        ORDER BY t.started_at IS NULL, t.started_at, t.thread_id, t.ordinal, t.provider_turn_id
-        LIMIT ${MAX_TURNS + 1}
-      `;
-      if (rows.length > MAX_TURNS)
-        return yield* new ThreadUsageReportError({ threadId, reason: "tooLarge" });
 
       const page = rows.slice(turnOffset, turnOffset + PAGE_SIZE);
       const tools = yield* sql<{ providerTurnId: ProviderTurnId; name: string; count: number }>`
@@ -281,7 +313,7 @@ export const makeThreadUsageReader = Effect.gen(function* () {
     NodeSqliteClient.readOnly,
   );
 
-  return Effect.fn("UsageService.buildThreadUsageReport")(function* (
+  const report = Effect.fn("UsageService.buildThreadUsageReport")(function* (
     input: ThreadUsageReportInput,
     settings: ServerSettings,
     rates: RateTable,
@@ -306,26 +338,23 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         },
       ]),
     );
-    const price = makeTurnPricer(settings, rates);
+    const resolve = makeTurnResolver(settings, rates);
     const totals = emptyTotals();
     const turns: ThreadUsageTurn[] = [];
-    for (const [index, { usageJson, selectionJson, ...row }] of rows.entries()) {
+    for (const [index, row] of rows.entries()) {
       const node = byThread.get(row.threadId)!;
-      const requested =
-        selectionJson === null ? undefined : Option.getOrUndefined(decodeSelection(selectionJson));
-      const selection = requested?.instanceId === row.providerInstanceId ? requested : undefined;
-      const usage = usageJson === null ? undefined : Option.getOrUndefined(decodeUsage(usageJson));
-      const multipleModels = (usage?.models?.length ?? 0) > 1;
-      const reported = row.model ?? (multipleModels ? undefined : usage?.models?.[0]);
-      const model = reported ?? (multipleModels ? null : (selection?.model ?? null));
+      const { usage, driver, model, reported, cost } = resolve(row);
       if (model !== null) node.models.add(model);
       for (const name of usage?.models ?? []) node.models.add(name);
-      const driver =
-        row.driver ??
-        (row.providerInstanceId && settings.providerInstances[row.providerInstanceId]?.driver) ??
-        null;
-      const turn: ThreadUsageTurn = {
-        ...row,
+      addTurn(node.totals, usage, cost.costUsd);
+      const modelTotals = node.byModel.get(model) ?? emptyTotals();
+      node.byModel.set(model, modelTotals);
+      addTurn(modelTotals, usage, cost.costUsd);
+      addTurn(totals, usage, cost.costUsd);
+      if (index < turnOffset || index >= turnOffset + PAGE_SIZE) continue;
+      const { usageJson: _usage, selectionJson: _selection, ...turn } = row;
+      turns.push({
+        ...turn,
         driver,
         model,
         modelSource: reported ? "reported" : model ? "requested" : "unknown",
@@ -336,15 +365,9 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         outputTokens: usage?.outputTokens,
         reasoningTokens: usage?.reasoningTokens,
         otherUsage: usage?.otherUsage,
-        ...price(driver, model, selection, usage),
+        ...cost,
         toolCalls: countTools(toolsByTurn.get(row.providerTurnId) ?? []),
-      };
-      addTurn(node.totals, turn);
-      const modelTotals = node.byModel.get(model) ?? emptyTotals();
-      node.byModel.set(model, modelTotals);
-      addTurn(modelTotals, turn);
-      addTurn(totals, turn);
-      if (index >= turnOffset && index < turnOffset + PAGE_SIZE) turns.push(turn);
+      });
     }
     return {
       threadId,
@@ -366,4 +389,36 @@ export const makeThreadUsageReader = Effect.gen(function* () {
       totals,
     };
   });
+
+  const summary = Effect.fn("UsageService.buildThreadUsageSummary")(function* (
+    { threadId }: Pick<ThreadUsageReportInput, "threadId">,
+    settings: ServerSettings,
+    rates: RateTable,
+  ): Effect.fn.Return<ThreadUsageSummary, ThreadUsageReportError> {
+    const rows = yield* Effect.gen(function* () {
+      const threads = yield* sql<{ threadId: ThreadId }>`
+        ${tree(threadId)}
+        SELECT thread_id AS threadId FROM tree
+      `;
+      return yield* readTurns(threadId, threads);
+    }).pipe(
+      sql.withTransaction,
+      NodeSqliteClient.readOnly,
+      Effect.mapError((cause) =>
+        cause._tag === "ThreadUsageReportError"
+          ? cause
+          : new ThreadUsageReportError({ threadId, reason: "readFailed", cause }),
+      ),
+    );
+    const resolve = makeTurnResolver(settings, rates);
+    const totals = emptyTotals();
+    for (const row of rows) {
+      const { usage, cost } = resolve(row);
+      addTurn(totals, usage, cost.costUsd);
+    }
+    const { inputTokens, outputTokens, costUsd } = totals;
+    return { inputTokens, outputTokens, costUsd };
+  });
+
+  return { report, summary };
 });
