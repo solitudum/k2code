@@ -293,6 +293,7 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
       cause,
     });
 
+  const stdin = input.stdin;
   const spawn = spawner
     .spawn(
       ChildProcess.make(spawnCommand.command, spawnCommand.args, {
@@ -304,6 +305,8 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
             }
           : {}),
         shell: spawnCommand.shell,
+        // Give the child EOF at spawn. Even a zero-byte write can race a fast exit with EPIPE.
+        stdin: stdin === "" ? "ignore" : "pipe",
         forceKillAfter: FORCE_KILL_AFTER,
       }),
     )
@@ -319,10 +322,9 @@ const runProcessCore = Effect.fn("processRunner.runProcessCore")(function* (
         Effect.uninterruptible,
       );
 
-  const stdin = input.stdin;
   const onStdoutChunk = input.onStdoutChunk;
   const writeStdin =
-    stdin === undefined
+    stdin === undefined || stdin === ""
       ? Effect.void
       : Stream.run(Stream.encodeText(Stream.make(stdin)), child.stdin).pipe(
           Effect.mapError(
