@@ -1,10 +1,11 @@
 import { mFallback, msg, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import { type MarkedText, markedTextEnglish } from "../errors/translatable.ts";
+import { type MarkedText, markedTextEnglish, withI18nMessage } from "../errors/translatable.ts";
 import {
   EnvironmentId,
   type EnvironmentId as EnvironmentIdType,
   GitActionProgressPhase,
+  GitManagerError,
   type GitActionProgressEvent,
   type GitRunStackedActionInput,
   type GitRunStackedActionResult,
@@ -313,6 +314,8 @@ function normalizeVcsActionProgressEvent(
   };
 }
 
+const isGitManagerError = Schema.is(GitManagerError);
+
 export function consumeVcsActionProgress<E, R>(
   stream: Stream.Stream<GitActionProgressEvent, E, R>,
   input: {
@@ -340,6 +343,41 @@ export function consumeVcsActionProgress<E, R>(
           terminalEvent = normalized;
         }
         return input.onProgress(normalized);
+      }),
+      Effect.mapError((error) => {
+        if (!isGitManagerError(error)) return error;
+        switch (error.verificationRefusal) {
+          case "separateGitDir":
+            return withI18nMessage(
+              error,
+              msg(
+                "Checks can't be confirmed for repositories that keep Git metadata in a separate directory. Open this pull request outside K2 Code, or use a standard checkout.",
+              ),
+            );
+          case "checks":
+            return withI18nMessage(
+              error,
+              msg(
+                "Required checks no longer cover this pull request. Run the checks again and retry.",
+              ),
+            );
+          case "project":
+            return withI18nMessage(
+              error,
+              msg(
+                "Strict verification can't identify the project for this branch. Open the PR from the project's thread and make sure its folder exists in the branch's worktree.",
+              ),
+            );
+          case "remote":
+            return withI18nMessage(
+              error,
+              msg(
+                "Strict verification can't confirm the PR head for this remote setup. Use one remote with the same fetch and push URL for the PR branch.",
+              ),
+            );
+          default:
+            return error;
+        }
       }),
       // A finished action's result stands even if the connection drops before the closing reply.
       Effect.catchCause((cause) =>

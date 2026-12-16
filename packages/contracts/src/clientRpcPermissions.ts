@@ -1,7 +1,10 @@
+import { StandardsSaveInput } from "./standards.ts";
 import * as Schema from "effect/Schema";
 import { GitPreparePullRequestThreadInput, GitRunStackedActionInput } from "./git.ts";
 import {
   AuthAccessWriteScope,
+  AuthFilesystemReadScope,
+  AuthTerminalReadScope,
   AuthEnvironmentMaintainScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
@@ -21,6 +24,13 @@ import { WS_METHODS } from "./rpc.ts";
 export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.standardsSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.standardsSubscribePending]: AuthOrchestrationReadScope,
+  [WS_METHODS.standardsDetect]: AuthFilesystemReadScope,
+  [WS_METHODS.verificationSubscribeThread]: AuthOrchestrationReadScope,
+  [WS_METHODS.verificationGet]: AuthOrchestrationReadScope,
+  [WS_METHODS.verificationRun]: AuthTerminalOperateScope,
+  [WS_METHODS.verificationCancel]: AuthOrchestrationOperateScope,
+  [WS_METHODS.verificationLogs]: AuthTerminalReadScope,
+  [WS_METHODS.verificationFix]: AuthOrchestrationOperateScope,
   [WS_METHODS.standardsSave]: AuthSettingsWriteScope,
   [WS_METHODS.providerAuthRemoveMethod]: AuthProvidersManageScope,
   // An MCP sign-in stores a credential for the agent, as an account sign-in does.
@@ -143,6 +153,7 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
 } as const;
 export type ClientGuardedRpcTag = keyof typeof CLIENT_GUARDED_RPC_SCOPES;
 
+const decodeStandardsSave = Schema.decodeUnknownSync(StandardsSaveInput);
 const decodePrepareThread = Schema.decodeUnknownSync(GitPreparePullRequestThreadInput);
 const decodeStackedAction = Schema.decodeUnknownSync(GitRunStackedActionInput);
 const decodeLinkPairing = Schema.decodeUnknownSync(PeerLinkLinkPairingInput);
@@ -151,8 +162,19 @@ export function clientRpcRequiredScopes(
   method: string,
   input: unknown,
 ): readonly AuthEnvironmentScope[] {
-  if (method === WS_METHODS.standardsSave)
-    return [AuthSettingsWriteScope, AuthOrchestrationOperateScope];
+  if (method === WS_METHODS.standardsSave) {
+    const change = input === undefined ? undefined : decodeStandardsSave(input).change;
+    return change?.type === "configure" ||
+      (change?.type === "approve" && change.checks !== undefined)
+      ? [AuthSettingsWriteScope, AuthOrchestrationOperateScope, AuthTerminalOperateScope]
+      : [AuthSettingsWriteScope, AuthOrchestrationOperateScope];
+  }
+  if (method === WS_METHODS.verificationRun)
+    return [AuthTerminalOperateScope, AuthOrchestrationOperateScope];
+  if (method === WS_METHODS.verificationFix)
+    return [AuthOrchestrationOperateScope, AuthOrchestrationReadScope, AuthTerminalReadScope];
+  if (method === WS_METHODS.verificationLogs)
+    return [AuthTerminalReadScope, AuthOrchestrationReadScope];
   if (method === WS_METHODS.gitPreparePullRequestThread && input !== undefined) {
     const payload = decodePrepareThread(input);
     if (payload.mode === "worktree" && payload.threadId !== undefined)

@@ -32,6 +32,8 @@ import * as ServerConfig from "../config.ts";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { VcsProcessTimeoutError } from "@t3tools/contracts";
+import * as Standards from "../project/ProjectStandardsService.ts";
+import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointCaptureService from "./CheckpointCaptureService.ts";
 import * as EventSink from "./EventSink.ts";
@@ -316,10 +318,33 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         );
 
         const committed = yield* Ref.make<ReadonlyArray<OrchestrationV2DomainEvent>>([]);
+        const pending = yield* Ref.make<ReadonlyArray<PendingOrchestrationEffectV2>>([]);
         const layerCapture = CheckpointCaptureService.layer.pipe(
           Layer.provide(
             Layer.mergeAll(
               IdAllocator.layer,
+              NodeCrypto.layer,
+              Layer.mock(Standards.ProjectStandardsService)({
+                get: () =>
+                  Effect.succeed({
+                    revision: "1",
+                    rules: [],
+                    verification: {
+                      strict: true,
+                      retryLimit: 0,
+                      checks: [
+                        {
+                          name: "unit",
+                          command: "npm test",
+                          cwd: ".",
+                          phase: "fast",
+                          required: true,
+                          timeoutSeconds: 300,
+                        },
+                      ],
+                    },
+                  }),
+              }),
               refLookupFails
                 ? CheckpointService.layer.pipe(
                     Layer.provide(
@@ -356,6 +381,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
               Layer.mock(EventSink.EventSinkV2)({
                 commitCommand: (input) =>
                   Ref.set(committed, input.events).pipe(
+                    Effect.andThen(Ref.set(pending, input.effects ?? [])),
                     Effect.as({
                       commandId: input.commandId,
                       committed: true,
@@ -378,6 +404,12 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           yield* service.execute({ threadId, runId, scopeId });
 
           const events = yield* Ref.get(committed);
+          const queued = yield* Ref.get(pending);
+          assert.equal(queued.length, 1);
+          assert.equal(queued[0]?.id, "verification:" + runId);
+          const request = queued[0]?.request;
+          assert(request?.type === "verification.run");
+          assert.equal(request.inputs[0]?.ref, captured.ref);
           const runUpdated = events.find((event) => event.type === "run.updated");
           assert.isDefined(runUpdated);
           if (runUpdated?.type !== "run.updated") {

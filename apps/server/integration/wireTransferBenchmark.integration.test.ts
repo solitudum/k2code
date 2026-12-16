@@ -210,6 +210,8 @@ import * as VcsProvisioningService from "../src/vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "../src/vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowRuntime from "../src/workflows/WorkflowRuntime.ts";
 import * as Workflows from "../src/workflows/Workflows.ts";
+import * as Verification from "../src/project/VerificationService.ts";
+import * as Detector from "../src/project/StandardsDetection.ts";
 import * as Standards from "../src/project/ProjectStandardsService.ts";
 // oxlint-disable-next-line t3code/no-layout-command-approval-writes -- This test mounts the client RPC layer.
 import * as StandardsWrites from "../src/project/ProjectStandardsApprovalWrites.ts";
@@ -1417,6 +1419,8 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(TaskFolders.TaskFolders)({}),
         Layer.mock(ThreadWorktreeRestore)({}),
         Layer.mock(Standards.ProjectStandardsService)({}),
+        Layer.mock(Verification.VerificationService)({ active: () => false }),
+        Layer.mock(Detector.StandardsDetector)({}),
         Layer.mock(StandardsWrites.ProjectStandardsApprovalWrites)({}),
         Layer.mock(LayoutCommandApprovalWrites.LayoutCommandApprovalWrites)({}),
         Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),

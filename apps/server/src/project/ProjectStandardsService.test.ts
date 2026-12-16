@@ -1,3 +1,4 @@
+import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it } from "@effect/vitest";
 import {
@@ -29,11 +30,12 @@ const sessionId = AuthSessionId.make("owner");
 const layer = Layer.merge(Standards.layer, Writes.layer).pipe(
   Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
   Layer.provide(NodeCrypto.layer),
+  Layer.provide(NodeFileSystem.layer),
 );
 const setup = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* sql`CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, deleted_at TEXT)`;
-  yield* sql`INSERT INTO projection_projects (project_id) VALUES (${projectId})`;
+  yield* sql`CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, workspace_root TEXT DEFAULT '/project', deleted_at TEXT)`;
+  yield* sql`INSERT INTO projection_projects (project_id,workspace_root) VALUES (${projectId},${process.cwd()})`;
   const service = yield* Standards.ProjectStandardsService;
   const owner = yield* Writes.ProjectStandardsApprovalWrites;
   const read = (scope: ProjectId | null) =>
@@ -311,5 +313,70 @@ it.effect("checks the destination revision and inherited default even on unchang
     expect(updated.rules).toHaveLength(0);
     yield* change(projectId, { ...reset, defaultProfile: updated });
     expect((yield* Fiber.join(next))[0].rules).toHaveLength(2);
+  }).pipe(Effect.provide(layer)),
+);
+
+it.effect("binds project trust to the reviewed checks and keeps agent proposals inert", () =>
+  Effect.gen(function* () {
+    const { service, change, read, profileId } = yield* setup;
+    const fast = {
+      name: "unit",
+      phase: "fast",
+      required: true,
+      cwd: ".",
+      timeoutSeconds: 300,
+      command: "npm test",
+    } as const;
+    const policy = { checks: [fast], strict: true, retryLimit: 0 } as const;
+    yield* change(null, { type: "configure", profileId, verification: policy, trust: false });
+    const profile = (yield* read(null)).profiles[0]!;
+    const pull = yield* Stream.toPull(service.subscribeChanges(projectId));
+    const initial = applyStandardsUpdate(undefined, (yield* pull)[0]);
+    yield* change(projectId, { type: "configure", profile, verification: null, trust: true });
+    expect((yield* service.get(projectId)).trusted).toBe(true);
+    const approved = applyStandardsUpdate(initial, (yield* pull)[0]);
+    expect(approved).toMatchObject({ trusted: true, verification: policy });
+    const edited = { ...fast, command: "pnpm test" };
+    yield* change(null, {
+      type: "configure",
+      profileId,
+      verification: { ...policy, checks: [edited] },
+      trust: false,
+    });
+    const updated = yield* service.get(projectId);
+    expect(updated.trusted).toBe(false);
+    expect(updated.verification?.checks).toEqual([edited]);
+    expect(applyStandardsUpdate(approved, (yield* pull)[0])).toMatchObject({
+      trusted: false,
+      verification: { checks: [edited] },
+    });
+    yield* change(projectId, { type: "configure", verification: null, trust: true });
+    const { revision } = yield* service.get(projectId);
+    const proposalId = yield* service.propose({
+      projectId,
+      threadId,
+      revision,
+      value: "Check exports",
+      enabled: true,
+      checks: [fast],
+      rationale: "Consumer compatibility",
+    });
+    expect((yield* service.get(projectId)).trusted).toBe(true);
+    const approval = {
+      type: "approve",
+      proposalId,
+      enabled: true,
+      value: "Check exports",
+      reconcile: false,
+    } as const;
+    expect((yield* change(projectId, approval).pipe(Effect.flip)).reason).toBe("invalid");
+    expect(
+      (yield* change(projectId, { ...approval, checks: [edited] }).pipe(Effect.flip)).reason,
+    ).toBe("invalid");
+    yield* change(projectId, { ...approval, checks: [fast] });
+    expect(yield* service.get(projectId)).toMatchObject({
+      trusted: false,
+      verification: { checks: [edited, fast] },
+    });
   }).pipe(Effect.provide(layer)),
 );

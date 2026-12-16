@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { verificationLabel } from "@t3tools/client-runtime/state/threads";
 import { crossReviewStatus, latestCrossReviewLoop } from "@t3tools/client-runtime/cross-review";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
@@ -38,8 +39,30 @@ export function ThreadCrossReviewBar(props: {
   readonly canOperateThread: boolean;
 }) {
   const config = useAtomValue(serverEnvironment.configValueAtom(props.threadRef.environmentId));
-  if (config?.environment.capabilities.crossReview !== true) return null;
-  return <CrossReviewBarRow {...props} />;
+  return (
+    <>
+      {config?.environment.capabilities.verificationGate && (
+        <VerificationStatus thread={props.threadRef} />
+      )}
+      {config?.environment.capabilities.crossReview && <CrossReviewBarRow {...props} />}
+    </>
+  );
+}
+function VerificationStatus({ thread }: { thread: ScopedThreadRef }) {
+  const theme = useTheme();
+  const m = useMessages();
+  const result = useAtomValue(
+    serverEnvironment.verificationSubscribeThread({
+      environmentId: thread.environmentId,
+      input: { threadId: thread.threadId },
+    }),
+  );
+  const job = AsyncResult.getOrElse(result, () => null);
+  return job ? (
+    <Text fontSize={12} color={theme.muted} numberOfLines={1} iosRenderer="label">
+      {verificationLabel(job, m)}
+    </Text>
+  ) : null;
 }
 
 const NO_LOOPS = Atom.make(AsyncResult.initial<ReadonlyArray<CrossReviewLoop>>());

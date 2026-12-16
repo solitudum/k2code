@@ -53,6 +53,7 @@ import {
 } from "../cloud/config.ts";
 import { EnvironmentSigningKey } from "../cloud/environmentKeys.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as Verification from "../project/VerificationService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -440,6 +441,7 @@ export function resolveAgentAwarenessRelayActiveThreadIds(input: {
 export const make = Effect.gen(function* () {
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
+  const gate = Option.getOrUndefined(yield* Effect.serviceOption(Verification.VerificationService));
   const threads = yield* ThreadManagement.ThreadManagementService;
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
@@ -705,6 +707,15 @@ export const make = Effect.gen(function* () {
           statePhase: snapshot.state?.phase ?? null,
           shell: describeThreadShellForAwareness(thread),
         });
+        yield* schedulePublishConfirm(threadId);
+        return;
+      }
+      if (
+        snapshot.state?.phase === "completed" &&
+        gate &&
+        Option.isSome(thread) &&
+        (yield* gate.pending(threadId, thread.value.latestRunId))
+      ) {
         yield* schedulePublishConfirm(threadId);
         return;
       }

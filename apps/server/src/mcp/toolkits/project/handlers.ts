@@ -27,6 +27,8 @@ import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts"
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
 import * as ThreadMessageIntake from "../../../orchestration-v2/ThreadMessageIntake.ts";
 import * as Claims from "../../../orchestration-v2/AttachmentClaims.ts";
+import * as Verification from "../../../project/VerificationService.ts";
+import * as Detector from "../../../project/StandardsDetection.ts";
 import * as Recipes from "../../../recipes/RecipeService.ts";
 import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as Project from "../../../project/ProjectService.ts";
@@ -642,11 +644,22 @@ const standardsFailure = (error: StandardsError) =>
 
 export const layer = McpToolAccess.toLayer(ProjectToolkit, {
   t3_standards: McpToolAccess.either(
-    (input) => input.action === "get",
-    McpToolAccess.readsAsCaller(() =>
+    (input) => input.action === "get" || input.action === "detect" || input.action === "status",
+    McpToolAccess.readsAsCaller((input) =>
       Effect.gen(function* () {
-        const { caller } = yield* readCaller();
+        const context = yield* readCaller();
+        const { caller } = context;
         if (!caller) return yield* unavailable();
+        if (input.action === "status")
+          return yield* (yield* Verification.VerificationService)
+            .latest(caller.id)
+            .pipe(Effect.mapError(standardsFailure));
+        if (input.action === "detect") {
+          yield* assertNotLinked(context, "inspect project files");
+          return yield* (yield* Detector.StandardsDetector)
+            .detect(caller.projectId)
+            .pipe(Effect.mapError(standardsFailure));
+        }
         const service = yield* Standards.ProjectStandardsService;
         return yield* service.get(caller.projectId).pipe(Effect.mapError(standardsFailure));
       }),
@@ -657,6 +670,17 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
         yield* assertNotLinked(context, "propose project standards");
         const { caller } = context;
         if (!caller) return yield* unavailable();
+        if (input.action === "run" || input.action === "cancel") {
+          const gate = yield* Verification.VerificationService;
+          if (input.action === "run") {
+            if (caller.runtimeMode !== "full-access" || caller.interactionMode !== "default")
+              return yield* unavailable();
+            return yield* gate.submit(caller.id, "agent").pipe(Effect.mapError(standardsFailure));
+          }
+          const job = yield* gate.latest(caller.id).pipe(Effect.mapError(standardsFailure));
+          if (job) yield* gate.cancel(caller.id, job.id).pipe(Effect.mapError(standardsFailure));
+          return yield* gate.latest(caller.id).pipe(Effect.mapError(standardsFailure));
+        }
         const { revision, ruleId, value, enabled, rationale } = input;
         if (!revision || !value || !rationale)
           return yield* new OrchestratorMcpFailure({
@@ -670,6 +694,7 @@ export const layer = McpToolAccess.toLayer(ProjectToolkit, {
             threadId: caller.id,
             revision,
             ruleId,
+            checks: input.checks,
             value,
             enabled: enabled ?? true,
             rationale,

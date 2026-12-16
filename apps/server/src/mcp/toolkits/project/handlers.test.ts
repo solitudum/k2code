@@ -33,6 +33,8 @@ import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementSer
 import * as ServerConfig from "../../../config.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as Verification from "../../../project/VerificationService.ts";
+import * as Detector from "../../../project/StandardsDetection.ts";
 import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
@@ -469,8 +471,28 @@ it.effect("only the live caller can propose rules and only for its own project",
           deletedAt: null,
         } as unknown as OrchestrationV2ThreadShell,
       });
-      const dependencies = Layer.merge(
+      const dependencies = Layer.mergeAll(
         harness.dependencies,
+        Layer.mock(Verification.VerificationService)({
+          active: () => false,
+          latest: () => Effect.succeed(null),
+          submit: (id, trigger) => {
+            expect(id).toBe(threadId);
+            expect(trigger).toBe("agent");
+            return Effect.succeed({
+              id: "job",
+              runId: null,
+              status: "queued",
+              completed: 0,
+              total: 1,
+              failed: 0,
+              durationMs: 0,
+            });
+          },
+        }),
+        Layer.mock(Detector.StandardsDetector)({
+          detect: () => Effect.succeed({ preset: "Go", checks: [], instruction: "Test" }),
+        }),
         Layer.mock(Standards.ProjectStandardsService)({
           get: (id) => Effect.succeed({ revision: id, rules: [] }),
           propose: (input) =>
@@ -491,6 +513,18 @@ it.effect("only the live caller can propose rules and only for its own project",
         .handle("t3_standards", { action: "get" })
         .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
       expect(read.at(-1)?.result).toMatchObject({ revision: projectId, rules: [] });
+      const detection = yield* toolkit
+        .handle("t3_standards", { action: "detect" })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      expect(detection.at(-1)?.result).toMatchObject({ preset: "Go" });
+      for (const action of ["run", "cancel"] as const) {
+        const result = yield* toolkit
+          .handle("t3_standards", { action })
+          .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+        if (!active) expect(result.at(-1)?.result).toMatchObject({ code: "parent_not_active" });
+        else if (action === "run")
+          expect(result.at(-1)?.result).toMatchObject({ status: "queued" });
+      }
       const decision = yield* toolkit
         .handle("t3_standards", {
           action: "propose",

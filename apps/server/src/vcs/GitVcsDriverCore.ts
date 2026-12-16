@@ -5429,7 +5429,8 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
 
     // The branch read above is compared and pushed by its own ref, so a checkout that changes
     // meanwhile cannot send, or vouch for, another branch's commits.
-    const source = details.branch ? `refs/heads/${details.branch}` : "HEAD";
+    const source =
+      options?.verifiedCommit ?? (details.branch ? `refs/heads/${details.branch}` : "HEAD");
     // Callers pass exact Git remote names; trim() would strip Unicode whitespace Git allows.
     const requestedRemoteName = options?.remoteName || null;
     if (requestedRemoteName) {
@@ -5586,7 +5587,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       };
     }
 
-    if (options?.expectedBranch !== undefined) {
+    if (options?.expectedBranch !== undefined || options?.verifiedCommit) {
       // A plain push sends whatever is checked out now, which may no longer be the expected branch.
       return yield* new GitCommandError({
         ...gitCommandContext({
@@ -5594,7 +5595,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           cwd,
           args: ["push"],
         }),
-        detail: `Could not resolve where to push ${options.expectedBranch}. Nothing was pushed.`,
+        detail: `Could not resolve where to push ${options.expectedBranch ?? branch}. Nothing was pushed.`,
       });
     }
     yield* executeGitWithStableDiagnostics("GitVcsDriver.pushCurrentBranch.push", cwd, ["push"], {

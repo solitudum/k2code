@@ -34,6 +34,8 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as Verification from "../project/VerificationService.ts";
+import * as Detector from "../project/StandardsDetection.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -274,8 +276,10 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       Layer.provide(Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({})),
       Layer.provide(Layer.mock(ScheduledTaskService.ScheduledTaskService)({})),
       Layer.provide(
-        Layer.merge(
+        Layer.mergeAll(
           Layer.mock(Standards.ProjectStandardsService)({}),
+          Layer.mock(Verification.VerificationService)({ active: () => false }),
+          Layer.mock(Detector.StandardsDetector)({}),
           Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         ),
       ),
@@ -376,6 +380,8 @@ const makeLaptop = Effect.gen(function* () {
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(Standards.ProjectStandardsService)({}),
+        Layer.mock(Verification.VerificationService)({ active: () => false }),
+        Layer.mock(Detector.StandardsDetector)({}),
         Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
         ServerSettings.layerTest(),

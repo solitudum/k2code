@@ -2242,6 +2242,34 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:standards-pending",
       tag: WS_METHODS.standardsSubscribePending,
     }),
+    standardsDetect: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:standards.detect",
+      tag: WS_METHODS.standardsDetect,
+    }),
+    verificationSubscribeThread: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:verification.subscribeThread",
+      tag: WS_METHODS.verificationSubscribeThread,
+    }),
+    verificationGet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:verification.get",
+      tag: WS_METHODS.verificationGet,
+    }),
+    verificationRun: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:verification.run",
+      tag: WS_METHODS.verificationRun,
+    }),
+    verificationCancel: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:verification.cancel",
+      tag: WS_METHODS.verificationCancel,
+    }),
+    verificationLogs: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:verification.logs",
+      tag: WS_METHODS.verificationLogs,
+    }),
+    verificationFix: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:verification.fix",
+      tag: WS_METHODS.verificationFix,
+    }),
     saveStandards: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:standards-save",
       tag: WS_METHODS.standardsSave,

@@ -412,6 +412,8 @@ import { useDesignAutoOpen } from "../hooks/useDesignAutoOpen";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
+import { StandardsDialog } from "./settings/VerificationSettings";
+import { VerificationBadge } from "./chat/VerificationBadge";
 import { useProjectStandards } from "./chat/StandardsBanner";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
@@ -3095,6 +3097,11 @@ export default function ChatView(props: ChatViewProps) {
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const crossReviewBannerItem = useCrossReviewBannerItem(isServerThread ? activeThreadRef : null);
+  const [setupKey, setSetupKey] = useState<string | null>(null);
+  const gateAvailable = serverConfig?.environment.capabilities.verificationGate === true;
+  const openSetup = gateAvailable && activeProject ? () => setSetupKey(routeThreadKey) : undefined;
+  const runVerification = useAtomCommand(serverEnvironment.verificationRun);
+  const canVerify = useAtomValue(serverEnvironment.verificationRun.permissionAtom(environmentId));
   const standards = useProjectStandards(
     isServerThread && serverConfig?.environment.capabilities.projectStandards === true
       ? activeThreadRef
@@ -3307,6 +3314,11 @@ export default function ChatView(props: ChatViewProps) {
       "rightPanel.close": ({ event }) => {
         if (!activeRightPanelSurface) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
+      },
+      "verification.run": ({ event }) => {
+        if (!gateAvailable || !canVerify || !activeThreadRef || !isServerThread) return false;
+        if (!event.repeat)
+          void runVerification({ environmentId, input: { threadId: activeThreadRef.threadId } });
       },
       "standards.open": ({ event }) => {
         if (!standards.open) return false;
@@ -3550,6 +3562,7 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationDurationMs,
     keepFullHistory,
     freshSessionAvailable: freshSessionCommandAvailable,
+    onStandards: openSetup,
     onCrossReview: crossReviewCommandAvailable ? startCrossReviewStable : undefined,
     onFullAudit: fullAuditCommandAvailable ? startFullAuditStable : undefined,
     onOpenDesign: onDesignCommand,
@@ -4189,7 +4202,16 @@ export default function ChatView(props: ChatViewProps) {
                     : {})}
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
-                  footer={timelineFooter}
+                  footer={
+                    gateAvailable && isServerThread && activeThreadRef ? (
+                      <>
+                        <VerificationBadge key={routeThreadKey} thread={activeThreadRef} />
+                        {timelineFooter}
+                      </>
+                    ) : (
+                      timelineFooter
+                    )
+                  }
                   footerStatus={
                     shownThreadSyncPhase === null ? null : (
                       <ThreadSyncStatus phase={shownThreadSyncPhase} />
@@ -4426,6 +4448,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onFreshSession={
                                   freshSessionCommandAvailable ? armFreshSessionStable : undefined
                                 }
+                                onStandards={openSetup}
                                 onCrossReview={
                                   crossReviewCommandAvailable ? startCrossReviewStable : undefined
                                 }
@@ -4833,6 +4856,18 @@ export default function ChatView(props: ChatViewProps) {
         worktreePath={activeThread?.worktreePath ?? null}
         onConfirm={onConfirmRevertStable}
       />
+      {setupKey === routeThreadKey && activeProject && gateAvailable && (
+        <StandardsDialog
+          projectName={activeProject.title}
+          environmentId={activeProject.environmentId}
+          projectId={activeProject.id}
+          close={() => setSetupKey(null)}
+          compose={(text) => {
+            setComposerDraftPrompt(composerDraftTarget, text);
+            promptRef.current = text;
+          }}
+        />
+      )}
       {embedded ? null : <LinkPullRequestDialogHost />}
       {embedded || backgroundThread ? null : <ThreadHandoffFollower shell={activeThreadShell} />}
       <ThreadVisitWatermark threadRef={routeThreadRef} />

@@ -27,6 +27,7 @@ import * as Schema from "effect/Schema";
 import { OrchestratorCommandRejectedError } from "../orchestration-v2/Orchestrator.ts";
 import * as ThreadIssueService from "../orchestration-v2/ThreadIssueService.ts";
 import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import * as Verification from "../project/VerificationService.ts";
 import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -65,6 +66,7 @@ const failed = (reason: string) => (cause: unknown) =>
   });
 
 const make = Effect.gen(function* () {
+  const gate = Option.getOrUndefined(yield* Effect.serviceOption(Verification.VerificationService));
   const threads = yield* ThreadManagement.ThreadManagementService;
   const launches = yield* ThreadLaunch.ThreadLaunchService;
   const projects = yield* ProjectService.ProjectService;
@@ -325,6 +327,12 @@ const make = Effect.gen(function* () {
           const ending = run.status === "failed" ? ("failed" as const) : ("stopped" as const);
           return { ending, detail: run.status, reply: "" };
         }
+        if (gate && !(yield* gate.awaitTurn(shell.projectId, threadId, run.id)))
+          return {
+            ending: "failed" as const,
+            detail: "Project verification did not pass.",
+            reply: "",
+          };
         const records = yield* threads
           .getThreadRecords(threadId, ["messages", "turnItems", "providerTurns"], {
             messageRoles: ["assistant"],

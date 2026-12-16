@@ -17,6 +17,9 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as Standards from "../project/ProjectStandardsService.ts";
+import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.ts";
+import * as Digest from "effect/crypto/Digest";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -63,6 +66,8 @@ export const layer: Layer.Layer<
 > = Layer.effect(
   CheckpointCaptureServiceV2,
   Effect.gen(function* () {
+    const standards = yield* Effect.serviceOption(Standards.ProjectStandardsService);
+    const crypto = yield* Effect.serviceOption(Digest.Digest);
     const checkpoints = yield* CheckpointService.CheckpointServiceV2;
     const eventSink = yield* EventSink.EventSinkV2;
     const ids = yield* IdAllocator.IdAllocatorV2;
@@ -137,6 +142,7 @@ export const layer: Layer.Layer<
         return excludePaths === undefined ? {} : { excludePaths };
       };
       // Each scope is checked on its own, so a retried capture fills only what is missing.
+      let summaryFailed = false;
       const captureRoot = Effect.gen(function* () {
         // Materializing a baseline waits on the folder's lock before the capture does.
         const capturesBeforeLock = yield* checkpoints.capturesSoFar(scope.cwd);
@@ -146,6 +152,9 @@ export const layer: Layer.Layer<
           ? null
           : yield* materializeBaseline(baselineOrdinalWithinScope);
         const checkpoint = yield* checkpoints.capture({
+          onSummaryFailure: () => {
+            summaryFailed = true;
+          },
           scope,
           runId: run.id,
           nodeId: rootNode.id,
@@ -195,7 +204,7 @@ export const layer: Layer.Layer<
         // rows or bytes on the wire.
         return Option.match(captured, {
           onNone: () => [],
-          onSome: (capture) => [{ scope: changed ? target : null, ...capture }],
+          onSome: (capture) => [{ target, scope: changed ? target : null, ...capture }],
         });
       });
       const [{ threadStartCheckpoint, baselineCheckpoint, checkpoint }, repositoryCaptures] =
@@ -243,6 +252,43 @@ export const layer: Layer.Layer<
           ];
         }),
       );
+      const effects: PendingOrchestrationEffectV2[] = [];
+      if (!sideChat && context.thread && Option.isSome(standards) && Option.isSome(crypto)) {
+        const { projectId } = context.thread;
+        const state = yield* standards.value.get(projectId);
+        if (state.verification?.checks.length) {
+          const inputs = yield* Effect.forEach(
+            [{ target: scope, checkpoint, summaryFailed }, ...repositoryCaptures.flat()],
+            ({ target, checkpoint, summaryFailed }) =>
+              CheckpointService.checkpointRefForScopeOrdinal({
+                scopeId: target.id,
+                ordinalWithinScope: baselineOrdinalWithinScope,
+              }).pipe(
+                Effect.provideService(Digest.Digest, crypto.value),
+                Effect.map((baseline) => ({
+                  cwd: target.cwd,
+                  ref: checkpoint.ref,
+                  baseline,
+                  excludePaths: nested?.get(target.id) ?? [],
+                  valid: checkpoint.status === "ready" && !summaryFailed,
+                })),
+              ),
+          );
+          effects.push({
+            id: "verification:" + run.id,
+            commandId,
+            threadId: input.threadId,
+            request: {
+              type: "verification.run",
+              projectId,
+              runId: run.id,
+              revision: state.revision,
+              messageId: run.userMessageId,
+              inputs,
+            },
+          });
+        }
+      }
       // Stop and deletion may commit while Git captures; reread under their lock before finalizing.
       yield* threadCommands.withLock(
         input.threadId,
@@ -287,7 +333,8 @@ export const layer: Layer.Layer<
             threadId: input.threadId,
             commandType: "checkpoint.capture",
             acceptedAt: capturedAt,
-            effects: [],
+            effects:
+              (settlesRun ? settledStatus : currentRun.status) === "completed" ? effects : [],
             events: [
               // Root records come last: a client that takes the latest ordinal-0 baseline gets the thread's.
               ...repositoryEvents.flat(),

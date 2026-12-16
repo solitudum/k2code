@@ -75,6 +75,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.scheduledTasksSubscribe
   | typeof WS_METHODS.crossReviewSubscribeThread
   | typeof WS_METHODS.standardsSubscribe
+  | typeof WS_METHODS.verificationSubscribeThread
   | typeof WS_METHODS.standardsSubscribePending
   | typeof WS_METHODS.crossReviewSubscribeFalseAlarms
   | typeof WS_METHODS.designSubscribeThread

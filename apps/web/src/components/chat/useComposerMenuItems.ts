@@ -76,6 +76,7 @@ export function useComposerMenuItems({
   sideChatAvailable,
   sideChatDisabledReason,
   freshSessionAvailable,
+  standardsAvailable,
   crossReviewAvailable,
   fullAuditAvailable,
   designAvailable,
@@ -99,6 +100,7 @@ export function useComposerMenuItems({
   readonly sideChatAvailable: boolean;
   readonly sideChatDisabledReason: string | null;
   readonly freshSessionAvailable: boolean;
+  readonly standardsAvailable?: boolean;
   readonly crossReviewAvailable: boolean;
   readonly fullAuditAvailable: boolean;
   readonly designAvailable: boolean;
@@ -305,6 +307,17 @@ export function useComposerMenuItems({
                 command: "clear",
                 label: "/clear",
                 description: gt`Start a fresh session; earlier messages stay visible`,
+              },
+            ] as const)
+          : []),
+        ...(standardsAvailable
+          ? ([
+              {
+                id: "slash:standards",
+                type: "slash-command",
+                command: "standards",
+                label: "/standards",
+                description: gt`Project standards`,
               },
             ] as const)
           : []),

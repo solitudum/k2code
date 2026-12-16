@@ -1,8 +1,10 @@
+import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import {
   type AuthSessionId,
   type StandardsBinding,
   StandardsError,
+  VerificationChecks,
   type StandardsProposal,
   type StandardsRule,
   type StandardsSaveInput,
@@ -10,12 +12,19 @@ import {
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Repository from "./ProjectStandardsRepository.ts";
-import { instructions, resolveRules } from "./ProjectStandardsService.ts";
+import {
+  instructions,
+  resolveRules,
+  resolveVerification,
+  trustDigest,
+} from "./ProjectStandardsService.ts";
 
+const sameChecks = Schema.toEquivalence(VerificationChecks);
 const isStandardsError = Schema.is(StandardsError);
 type Change = StandardsSaveInput["change"];
 type RuleChange = Extract<Change, { type: "saveRule" | "removeRule" | "approve" }>;
@@ -26,6 +35,7 @@ const editRules = Effect.fn("ProjectStandardsApprovalWrites.editRules")(function
   change: RuleChange,
   approvedAt: string,
   proposal?: StandardsProposal,
+  source: "user" | "preset" = "user",
 ) {
   const id = change.type === "approve" ? proposal?.before?.id : change.ruleId;
   const existing = local.find((rule) => rule.id === id);
@@ -42,7 +52,7 @@ const editRules = Effect.fn("ProjectStandardsApprovalWrites.editRules")(function
     enabled: change.enabled,
     override: existing?.override ?? previous !== undefined,
     approvedAt,
-    ...(proposal ? { source: "agent", proposalId: proposal.id } : { source: "user" }),
+    ...(proposal ? { source: "agent", proposalId: proposal.id } : { source }),
   };
   return existing ? local.map((rule) => (rule === existing ? next : rule)) : [...local, next];
 });
@@ -79,6 +89,25 @@ const editCatalog = Effect.fn("ProjectStandardsApprovalWrites.editCatalog")(func
       return yield* new StandardsError({ reason: "inUse" });
     return { ...catalog, profiles: profiles.filter((item) => item !== profile) };
   }
+  if (change.type === "configure") {
+    if (!change.verification || change.profile !== undefined || change.trust)
+      return yield* new StandardsError({ reason: "invalid" });
+    const rules = change.instruction
+      ? yield* editRules(
+          profile.rules,
+          profile.rules,
+          { type: "saveRule", value: change.instruction, enabled: true },
+          now,
+        )
+      : profile.rules;
+    const updated = {
+      ...profile,
+      rules,
+      verification: change.verification,
+      revision: profile.revision + 1,
+    };
+    return { ...catalog, profiles: profiles.map((item) => (item === profile ? updated : item)) };
+  }
   const edit =
     change.type === "enableProfile"
       ? { enabled: change.enabled }
@@ -97,8 +126,29 @@ const editBinding = Effect.fn("ProjectStandardsApprovalWrites.editBinding")(func
   switch (change.type) {
     case "reset":
       return { rules: [] };
-    case "select":
-      return { ...binding, profileId: change.profile?.id ?? null };
+    case "select": {
+      const { trustedDigest: _trust, ...rest } = binding;
+      return { ...rest, profileId: change.profile?.id ?? null };
+    }
+    case "configure": {
+      const { trustedDigest: _trust, verification: _verification, ...rest } = binding;
+      const rules = change.instruction
+        ? yield* editRules(
+            binding.rules,
+            resolveRules(catalog, binding),
+            { type: "saveRule", value: change.instruction, enabled: true },
+            now,
+            undefined,
+            "preset",
+          )
+        : binding.rules;
+      return {
+        ...rest,
+        rules,
+        ...(change.profile !== undefined ? { profileId: change.profile?.id ?? null } : {}),
+        ...(change.verification ? { verification: change.verification } : {}),
+      };
+    }
     case "approve":
     case "saveRule":
     case "removeRule":
@@ -136,18 +186,24 @@ export class ProjectStandardsApprovalWrites extends Context.Service<
 >()("t3/project/ProjectStandardsApprovalWrites") {}
 
 const make = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
   const repo = yield* Repository.ProjectStandardsRepository;
   const sql = yield* SqlClient.SqlClient;
+  const digest = yield* Digest.Digest;
   return ProjectStandardsApprovalWrites.of({
     save: Effect.fn("ProjectStandardsApprovalWrites.save")(
       function* ({ projectId, revision, change }, sessionId) {
         if (projectId !== null) yield* repo.requireProject(projectId);
         const state = yield* repo.read(projectId);
         if (state.revision !== revision) return yield* new StandardsError({ reason: "stale" });
-        if (change.type === "select" || change.type === "reset") {
-          const expected = change.type === "select" ? change.profile : change.defaultProfile;
+        if (
+          change.type === "select" ||
+          change.type === "reset" ||
+          (change.type === "configure" && change.profile !== undefined)
+        ) {
+          const expected = change.type !== "reset" ? change.profile : change.defaultProfile;
           const id =
-            change.type === "select" ? (expected?.id ?? null) : state.catalog.defaultProfileId;
+            change.type !== "reset" ? (expected?.id ?? null) : state.catalog.defaultProfileId;
           const profile = state.catalog.profiles.find((item) => item.id === id);
           if ((expected?.id ?? null) !== id || expected?.revision !== profile?.revision)
             return yield* new StandardsError({ reason: "stale" });
@@ -177,7 +233,19 @@ const make = Effect.gen(function* () {
           `;
             if (change.type === "reject") return;
           }
-          const binding = yield* editBinding(state.catalog, state.binding, change, now, proposal);
+          let binding = yield* editBinding(state.catalog, state.binding, change, now, proposal);
+          const policy = resolveVerification(state.catalog, binding);
+          if (change.type === "configure" && change.trust && policy) {
+            binding = { ...binding, trustedDigest: (yield* trustDigest(projectId, policy)).digest };
+          }
+          if (change.type === "approve" && proposal?.checks?.length) {
+            if (!change.checks || !sameChecks(change.checks, proposal.checks))
+              return yield* new StandardsError({ reason: "invalid" });
+            const checks = [...(policy?.checks ?? []), ...change.checks];
+            if (checks.length > 24) return yield* new StandardsError({ reason: "limit" });
+            const { trustedDigest: _trust, ...rest } = binding;
+            binding = { ...rest, verification: { strict: true, retryLimit: 0, ...policy, checks } };
+          }
           if (binding.rules.length > 48) return yield* new StandardsError({ reason: "limit" });
           yield* validate(resolveRules(state.catalog, binding));
           document = yield* Repository.encodeBinding(binding);
@@ -188,6 +256,9 @@ const make = Effect.gen(function* () {
       `;
       },
       sql.withTransaction,
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Digest.Digest, digest),
+      Effect.provideService(SqlClient.SqlClient, sql),
       Effect.mapError((cause) =>
         isStandardsError(cause) ? cause : Repository.storageError(cause),
       ),

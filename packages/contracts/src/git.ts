@@ -437,11 +437,15 @@ export class TextGenerationError extends Schema.TaggedError<TextGenerationError>
 
 export class GitManagerError extends Schema.TaggedError<GitManagerError>()("GitManagerError", {
   operation: Schema.String,
+  verificationRefusal: ForwardCompatibleOptional(
+    Schema.Literals(["project", "remote", "checks", "separateGitDir"]),
+  ),
   cwd: Schema.String,
   detail: Schema.String,
   cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
+    if (this.verificationRefusal) return this.detail;
     return `Git manager failed in ${this.operation}: ${this.detail}`;
   }
 }

@@ -206,6 +206,8 @@ import * as VcsProvisioningService from "./vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "./vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
+import * as Verification from "./project/VerificationService.ts";
+import * as Detector from "./project/StandardsDetection.ts";
 import * as Standards from "./project/ProjectStandardsService.ts";
 import * as StandardsWrites from "./project/ProjectStandardsApprovalWrites.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -1709,6 +1711,8 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(TaskFolders.TaskFolders)({}),
   Layer.mock(ThreadWorktreeRestore)({}),
   Layer.mock(Standards.ProjectStandardsService)({}),
+  Layer.mock(Verification.VerificationService)({ active: () => false }),
+  Layer.mock(Detector.StandardsDetector)({}),
   Layer.mock(StandardsWrites.ProjectStandardsApprovalWrites)({}),
   Layer.mock(LayoutCommandApprovalWrites.LayoutCommandApprovalWrites)({}),
   Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),

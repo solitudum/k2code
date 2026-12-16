@@ -2,6 +2,8 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
+import { VerificationPolicy, VerificationChecks } from "./verification.ts";
+
 const Id = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
 const Text = TrimmedNonEmptyString.check(Schema.isMaxLength(3600));
 export const StandardsRule = Schema.Struct({
@@ -21,12 +23,15 @@ export const StandardsProfile = Schema.Struct({
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(80)),
   revision: Schema.Int,
   enabled: Schema.Boolean,
+  verification: Schema.optionalKey(VerificationPolicy),
   rules: Schema.Array(StandardsRule),
 });
 export type StandardsProfile = typeof StandardsProfile.Type;
 
 export const StandardsBinding = Schema.Struct({
+  trustedDigest: Schema.optionalKey(Id),
   profileId: Schema.optionalKey(Schema.NullOr(Id)),
+  verification: Schema.optionalKey(VerificationPolicy),
   rules: Schema.Array(StandardsRule),
 });
 export type StandardsBinding = typeof StandardsBinding.Type;
@@ -38,6 +43,7 @@ export const StandardsProposal = Schema.Struct({
   before: Schema.NullOr(StandardsRule),
   value: Text,
   enabled: Schema.Boolean,
+  checks: Schema.optionalKey(VerificationChecks),
   rationale: TrimmedNonEmptyString.check(Schema.isMaxLength(800)),
   createdAt: IsoDateTime,
 });
@@ -53,7 +59,9 @@ export type StandardsProposalReview = typeof StandardsProposalReview.Type;
 const ProjectRules = Schema.Struct({
   revision: Id,
   binding: StandardsBinding,
+  verification: Schema.optionalKey(VerificationPolicy),
   rules: Schema.Array(StandardsRule),
+  trusted: Schema.optionalKey(Schema.Boolean),
 });
 
 export const StandardsSnapshot = Schema.Struct({
@@ -100,6 +108,14 @@ export const StandardsSaveInput = Schema.Struct({
   ...StandardsScope.fields,
   revision: Id,
   change: Schema.Union([
+    Schema.Struct({
+      type: Schema.Literal("configure"),
+      profileId: Schema.optionalKey(Id),
+      profile: Schema.optionalKey(ProfileSelection),
+      verification: Schema.NullOr(VerificationPolicy),
+      trust: Schema.Boolean,
+      instruction: Schema.optionalKey(Text),
+    }),
     Schema.Struct({ type: Schema.Literal("createProfile"), name: StandardsProfile.fields.name }),
     Schema.Struct({
       type: Schema.Literal("enableProfile"),
@@ -127,6 +143,7 @@ export const StandardsSaveInput = Schema.Struct({
       value: Text,
       enabled: Schema.Boolean,
       reconcile: Schema.Boolean,
+      checks: Schema.optionalKey(VerificationChecks),
     }),
     Schema.Struct({ type: Schema.Literal("reject"), proposalId: Id }),
   ]),
@@ -134,7 +151,17 @@ export const StandardsSaveInput = Schema.Struct({
 export type StandardsSaveInput = typeof StandardsSaveInput.Type;
 
 export class StandardsError extends Schema.TaggedError<StandardsError>()("StandardsError", {
-  reason: Schema.Literals(["storage", "stale", "limit", "invalid", "inUse", "pending", "size"]),
+  reason: Schema.Literals([
+    "storage",
+    "stale",
+    "limit",
+    "invalid",
+    "inUse",
+    "pending",
+    "size",
+    "unconfigured",
+    "running",
+  ]),
   cause: Schema.optional(Schema.Defect()),
 }) {
   override get message(): string {
@@ -149,6 +176,10 @@ export class StandardsError extends Schema.TaggedError<StandardsError>()("Standa
         return "Remove this profile from the default and any projects using it first.";
       case "limit":
         return "This profile or project has reached its rule or profile limit.";
+      case "unconfigured":
+        return "No checks are configured. Use /standards to set them up.";
+      case "running":
+        return "Verification is already running for this thread.";
       case "pending":
         return "Review pending proposals before adding more.";
       case "invalid":

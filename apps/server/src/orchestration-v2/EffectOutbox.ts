@@ -1,5 +1,7 @@
 import {
   CheckpointId,
+  CheckpointRef,
+  ProjectId,
   CheckpointScopeId,
   CommandId,
   MessageId,
@@ -33,7 +35,26 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { forkParked } from "../serverActivation.ts";
 
+export const VerificationRequest = Schema.Struct({
+  type: Schema.Literal("verification.run"),
+  runId: RunId,
+  projectId: ProjectId,
+  revision: Schema.String,
+  messageId: MessageId,
+  inputs: Schema.Array(
+    Schema.Struct({
+      cwd: Schema.String,
+      ref: CheckpointRef,
+      baseline: CheckpointRef,
+      excludePaths: Schema.Array(Schema.String),
+      valid: Schema.Boolean,
+    }),
+  ),
+});
+export type VerificationRequest = typeof VerificationRequest.Type;
+
 export const OrchestrationEffectRequestV2 = Schema.Union([
+  VerificationRequest,
   Schema.Struct({
     type: Schema.Literal("provider-runtime.continue"),
     sourceRunId: RunId,
@@ -152,6 +173,7 @@ export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
   "provider-session.detach",
   "provider-thread.rollback",
   "checkpoint.capture",
+  "verification.run",
   "scheduled-tasks.cleanup",
   "terminal.cleanup",
   "preview.cleanup",

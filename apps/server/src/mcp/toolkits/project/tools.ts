@@ -19,6 +19,10 @@ import {
   ProjectCreatePayload,
   ProjectUpdatePayload,
   ProjectId,
+  VerificationChecks,
+  VerificationSummary,
+  VerificationPolicy,
+  StandardsDetection,
   StandardsProposal,
   StandardsRule,
   OrchestratorMcpClientRequestId,
@@ -41,6 +45,8 @@ import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as Verification from "../../../project/VerificationService.ts";
+import * as Detector from "../../../project/StandardsDetection.ts";
 import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
@@ -229,9 +235,10 @@ const ThreadImportTool = Tool.make("t3_thread_import", {
 
 const StandardsTool = Tool.make("t3_standards", {
   description:
-    "Get this project's rules. To propose one change for human approval, pass revision from get, value, rationale and optional existing ruleId. Nothing changes until approved.",
+    "Project rules and checks. Propose with revision from get, value and rationale for human approval. Run approved checks only.",
   parameters: Schema.Struct({
-    action: Schema.Literals(["get", "propose"]),
+    action: Schema.Literals(["get", "detect", "propose", "run", "status", "cancel"]),
+    checks: Schema.optional(VerificationChecks),
     revision: Schema.optional(StandardsProposal.fields.revision),
     ruleId: Schema.optional(StandardsRule.fields.id),
     value: Schema.optional(StandardsRule.fields.value),
@@ -239,7 +246,13 @@ const StandardsTool = Tool.make("t3_standards", {
     rationale: Schema.optional(StandardsProposal.fields.rationale),
   }),
   success: Schema.Union([
-    Schema.Struct({ revision: Schema.String, rules: Schema.Array(StandardsRule) }),
+    Schema.Struct({
+      revision: Schema.String,
+      rules: Schema.Array(StandardsRule),
+      verification: Schema.optionalKey(VerificationPolicy),
+    }),
+    StandardsDetection,
+    Schema.NullOr(VerificationSummary),
     Schema.Struct({ pendingProposalId: Schema.String }),
   ]),
   failure: OrchestratorMcpFailure,
@@ -248,6 +261,8 @@ const StandardsTool = Tool.make("t3_standards", {
     McpInvocationContext.McpInvocationContext,
     ThreadManagementService.ThreadManagementService,
     Standards.ProjectStandardsService,
+    Verification.VerificationService,
+    Detector.StandardsDetector,
   ],
 })
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients)

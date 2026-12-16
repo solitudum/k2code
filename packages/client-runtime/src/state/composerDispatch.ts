@@ -1,5 +1,6 @@
 import {
   isClearComposerCommand,
+  isStandardsCommand,
   isCrossReviewComposerCommand,
   parseFullAuditCommand,
   parseSideChatCommand,
@@ -70,6 +71,7 @@ export function composerRunsDraftLocally(input: {
   readonly usageLimits: boolean;
   readonly codexFeedback: boolean;
   readonly freshSession: boolean;
+  readonly standards?: boolean;
   readonly crossReview?: boolean;
   readonly fullAudit?: boolean;
 }): boolean {
@@ -80,6 +82,7 @@ export function composerRunsDraftLocally(input: {
     (input.usageLimits && isUsageLimitsCommand(input.text)) ||
     (input.codexFeedback && parseCodexFeedbackCommand(commandText) !== null) ||
     (input.freshSession && isClearComposerCommand(commandText)) ||
+    (input.standards === true && isStandardsCommand(commandText)) ||
     (input.crossReview === true && isCrossReviewComposerCommand(commandText)) ||
     (input.fullAudit === true && parseFullAuditCommand(commandText) !== null)
   );

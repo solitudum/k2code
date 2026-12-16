@@ -14,7 +14,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as Layer from "effect/Layer";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import { DispatchModeLimit } from "./DispatchModeLimit.ts";
+import { DispatchModeLimit, VerificationRepair } from "./DispatchModeLimit.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -62,6 +62,41 @@ const createThread = (threadId: ThreadId) =>
   });
 
 it.layer(layerTest)("DispatchModeLimit", (it) => {
+  it.effect(
+    "refuses verification repairs after the mode changed or a user turn won the dispatch lock",
+    () =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const threadId = ThreadId.make("thread:verification-repair");
+        yield* createThread(threadId);
+        const repair = orchestrator
+          .dispatch({
+            ...sendMessage(threadId, "repair"),
+            createdBy: "system",
+            creationSource: "server",
+          })
+          .pipe(
+            Effect.provideService(VerificationRepair, {
+              threadId,
+              expectedRunId: null,
+              ...supervised,
+              runtimeMode: "full-access",
+              automatic: true,
+            }),
+            Effect.flip,
+          );
+        yield* repair;
+        yield* orchestrator.dispatch({
+          type: "thread.runtime-mode.set",
+          commandId: CommandId.make("raise-repair"),
+          threadId,
+          runtimeMode: "full-access",
+        });
+        yield* orchestrator.dispatch(sendMessage(threadId, "user"));
+        yield* repair;
+        assert.lengthOf((yield* orchestrator.getThreadRecords(threadId, ["runs"])).runs, 1);
+      }),
+  );
   it.effect("refuses a limited command on a thread its user raised, and records nothing", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

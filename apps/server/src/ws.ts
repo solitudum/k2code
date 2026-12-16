@@ -266,6 +266,8 @@ import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/Atta
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
+import * as Verification from "./project/VerificationService.ts";
+import * as Detector from "./project/StandardsDetection.ts";
 import * as Standards from "./project/ProjectStandardsService.ts";
 import * as StandardsWrites from "./project/ProjectStandardsApprovalWrites.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
@@ -2166,6 +2168,8 @@ export const layerWsRpc = (
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const taskFolders = yield* TaskFolders.TaskFolders;
+      const verification = yield* Verification.VerificationService;
+      const detector = yield* Detector.StandardsDetector;
       const standards = yield* Standards.ProjectStandardsService;
       const standardsWrites = yield* StandardsWrites.ProjectStandardsApprovalWrites;
       const layoutCommandApprovalWrites =
@@ -3237,6 +3241,16 @@ export const layerWsRpc = (
             : standards.subscribe(input.projectId, input.summariesOnly),
         [WS_METHODS.standardsSubscribePending]: (input) =>
           standards.subscribePending(input.threadId, input.projectId),
+        [WS_METHODS.standardsDetect]: ({ projectId, preset }) => detector.detect(projectId, preset),
+        [WS_METHODS.verificationSubscribeThread]: ({ threadId }) =>
+          verification.subscribe(threadId),
+        [WS_METHODS.verificationGet]: ({ threadId, id }) => verification.get(threadId, id),
+        [WS_METHODS.verificationRun]: ({ threadId, rerunId }) =>
+          rerunId ? verification.rerun(threadId, rerunId) : verification.submit(threadId, "manual"),
+        [WS_METHODS.verificationCancel]: ({ threadId, id }) => verification.cancel(threadId, id),
+        [WS_METHODS.verificationLogs]: (input) => verification.logs(input),
+        [WS_METHODS.verificationFix]: ({ threadId, id }) =>
+          verification.fix(threadManagement, threadId, id),
         [WS_METHODS.standardsSave]: (input) => standardsWrites.save(input, currentSessionId),
         [WS_METHODS.crossReviewRule]: (input) => crossReview.rule(input),
         [WS_METHODS.crossReviewTrackRecord]: (input) => crossReview.trackRecord(input),

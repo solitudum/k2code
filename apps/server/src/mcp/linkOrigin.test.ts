@@ -39,6 +39,8 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.t
 import * as ProviderReplayHarness from "../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
+import * as Verification from "../project/VerificationService.ts";
+import * as Detector from "../project/StandardsDetection.ts";
 import * as Standards from "../project/ProjectStandardsService.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -189,8 +191,10 @@ const layerTools = Layer.mergeAll(
     }),
   ),
   Layer.provide(
-    Layer.merge(
+    Layer.mergeAll(
       Layer.mock(Standards.ProjectStandardsService)({}),
+      Layer.mock(Verification.VerificationService)({ active: () => false }),
+      Layer.mock(Detector.StandardsDetector)({}),
       Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({}),
     ),
   ),
