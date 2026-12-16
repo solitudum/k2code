@@ -462,7 +462,7 @@ it("opens thread usage from Tokens and leaves Context as a meter", async () => {
   await screen.getByText("Context", { exact: true }).click();
   expect(appAtomRegistry.get(threadUsageDialogAtom)).toBeNull();
   expect(report).not.toHaveBeenCalled();
-  await screen.getByRole("button", { name: "Tokens: 1.20M · $3.40" }).click();
+  await screen.getByRole("button", { name: "Tokens: 1.20M, $3.40" }).click();
   await expect.element(page.getByRole("dialog", { name: "Thread usage" })).toBeVisible();
   expect(appAtomRegistry.get(threadUsageDialogAtom)).toEqual(threadRef);
   await expect.element(page.getByRole("button", { name: "Try again" })).toBeVisible();
