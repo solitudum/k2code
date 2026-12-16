@@ -44,7 +44,7 @@ const dependencies = Layer.mergeAll(
   Layer.mock(Providers.ProviderRegistry)({}),
   Layer.mock(ProviderAdapters.ProviderAdapterRegistryV2)({}),
   Layer.mock(Threads.ThreadManagementService)({}),
-  Layer.mock(Launch.ThreadLaunchService)({}),
+  Layer.mock(Launch.ThreadLaunchService)({ isNonGitProject: () => Effect.succeed(false) }),
   Layer.mock(Git.GitVcsDriver)({}),
   Layer.mock(Secrets.SecretRequests)({}),
   Layer.mock(RemoteDelegation.RemoteDelegation)({}),
@@ -207,6 +207,19 @@ it.effect(
         ...client,
         client: { sessionId: "limited", label: "Limited", access: "approval-required" as const },
       };
+      const listed = yield* mcp.listScheduledTasks(limited, { includeMaintenanceTemplates: true });
+      expect(Object.keys(listed.maintenanceTemplates ?? {})).toHaveLength(10);
+      expect(listed.maintenanceTemplates?.docs).toBe("Documentation drift");
+      const escalation = yield* Effect.flip(
+        mcp.scheduleTask(limited, {
+          projectId,
+          prompt: "Maintenance",
+          schedule: { type: "fixed_time", timeOfDay: "03:00" },
+          maintenance: { templateId: "docs", modelSelection, runtimeMode: "auto" },
+        }),
+      );
+      expect(escalation.code).toBe("runtime_mode_escalation_denied");
+      expect((yield* schedules.list()).tasks).toHaveLength(1);
       let current = saved;
       const racing = yield* Mcp.OrchestratorMcpService.pipe(
         Effect.provide(Layer.fresh(Mcp.layer)),
@@ -241,6 +254,38 @@ it.effect(
         editing: current,
         draft: { ...draft, runtimeMode: "full-access" },
       });
+      const maintenance = yield* mcp.scheduleTask(limited, {
+        projectId,
+        prompt: "Maintenance",
+        schedule: { type: "fixed_time", timeOfDay: "04:30" },
+        maintenance: { recipe, modelSelection, notify: "never" },
+      });
+      const maintenanceTarget = { scheduledTaskId: maintenance.scheduledTaskId };
+      expect(yield* schedules.find(maintenance.scheduledTaskId)).toMatchObject({
+        recipe,
+        runtimeMode: "approval-required",
+        workspaceStrategy: { type: "worktree" },
+        maintenance: { notify: "never" },
+      });
+      const raised = yield* Effect.flip(
+        mcp.updateScheduledTask(limited, {
+          ...maintenanceTarget,
+          maintenance: { runtimeMode: "auto" },
+        }),
+      );
+      expect(raised.code).toBe("runtime_mode_escalation_denied");
+      expect(
+        yield* mcp.updateScheduledTask(limited, {
+          ...maintenanceTarget,
+          enabled: false,
+          maintenance: { reset: true },
+        }),
+      ).toMatchObject({
+        enabled: false,
+        schedule: { type: "fixed_time", timeOfDay: "03:00" },
+        maintenance: { notify: "findings" },
+      });
+      yield* mcp.deleteScheduledTask(limited, maintenanceTarget);
       const denied = yield* Effect.flip(mcp.deleteScheduledTask(limited, target));
       expect(denied.code).toBe("runtime_mode_escalation_denied");
       expect((yield* mcp.listScheduledTasks(client, target)).tasks[0]?.runtimeMode).toBe(

@@ -252,7 +252,44 @@ export function scheduledTaskThreadMode(
   return task.threadMode ?? (task.threadId === null ? "new_thread" : "continue");
 }
 
+export const MaintenanceTemplateId = Schema.Literals([
+  "dependencies",
+  "advisories",
+  "tests",
+  "lint",
+  "todos",
+  "docs",
+  "unused",
+  "translations",
+  "branches",
+  "release",
+]);
+export type MaintenanceTemplateId = typeof MaintenanceTemplateId.Type;
+
+export const MaintenanceOptions = Schema.Struct({
+  templateId: Schema.optionalKey(MaintenanceTemplateId),
+  templateVersion: Schema.optionalKey(Schema.Int),
+  scope: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8192))),
+  action: Schema.Literals(["report", "fix", "draft"]),
+  notify: Schema.Literals(["always", "findings", "never"]),
+  skipUnchanged: Schema.Boolean,
+  maxMinutes: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1440 })),
+  defaultBranch: Schema.Boolean,
+});
+export type MaintenanceOptions = typeof MaintenanceOptions.Type;
+
+export const MaintenanceRun = Schema.Struct({
+  threadId: Schema.optionalKey(ThreadId),
+  commit: Schema.optionalKey(Schema.String),
+  skipped: Schema.optionalKey(Schema.Literals(["busy", "unchanged"])),
+  skippedAt: Schema.optionalKey(IsoDateTime),
+  pending: Schema.optionalKey(Schema.Boolean),
+  deadline: Schema.optionalKey(IsoDateTime),
+});
+
 export const ScheduledTask = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenanceOptions),
+  maintenanceRun: Schema.optionalKey(MaintenanceRun),
   id: ScheduledTaskId,
   title: TrimmedNonEmptyString,
   recipe: Schema.optionalKey(RecipeReference),
@@ -293,6 +330,7 @@ export const ScheduledTaskListResult = Schema.Struct({
 export type ScheduledTaskListResult = typeof ScheduledTaskListResult.Type;
 
 export const ScheduledTaskUpsertInput = Schema.Struct({
+  maintenance: Schema.optionalKey(MaintenanceOptions),
   id: Schema.optional(ScheduledTaskId),
   requireExisting: Schema.optional(Schema.Boolean).annotate({
     description:

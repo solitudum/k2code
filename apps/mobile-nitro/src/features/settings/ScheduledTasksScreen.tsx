@@ -1,3 +1,11 @@
+import {
+  maintenanceRows,
+  scheduledTaskTitle,
+  maintenanceCatalog,
+  maintenanceStatus,
+} from "@t3tools/client-runtime/maintenance";
+import { maintenanceDefaults } from "@t3tools/shared/maintenance";
+import type { MaintenanceTemplateId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -221,7 +229,8 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
         >
           <Pressable
             onPress={() => {
-              if (task.recipe)
+              if (task.maintenance) void showAlert(task.title, maintenanceStatus(task, m));
+              else if (task.recipe)
                 void showAlert(
                   m(msg("Recipes")),
                   task.recipeMissing
@@ -233,11 +242,16 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
             layout={{ flex: 1, gap: 4 }}
           >
             <Text fontSize={17} color={theme.foreground} numberOfLines={1} iosRenderer="label">
-              {task.title}
+              {scheduledTaskTitle(task, m)}
             </Text>
             <Text fontSize={14} color={theme.secondary} numberOfLines={2}>
               {taskSummary(task, data?.timeZone, props.now, m, locale)}
             </Text>
+            {task.maintenance && (
+              <Text fontSize={14} color={theme.secondary}>
+                {m(msg("Maintenance"))} · {maintenanceStatus(task, m)}
+              </Text>
+            )}
             {task.recipeMissing ? (
               <Text fontSize={14} color={theme.danger} numberOfLines={2}>
                 {m(msg("Recipe deleted. Choose another recipe."))}
@@ -261,7 +275,7 @@ function EnvironmentTasks(props: { readonly target: SettingsTarget; readonly now
           <EllipsisMenu
             accessibilityTitle={m(msg`Actions for ${{ title: task.title }}`)}
             items={[
-              ...(task.recipe ? [] : [{ id: "edit", title: m(msg("Edit")) }]),
+              ...(task.recipe || task.maintenance ? [] : [{ id: "edit", title: m(msg("Edit")) }]),
               {
                 id: "toggle",
                 title: task.enabled ? m(msg("Pause")) : m(msg("Resume")),
@@ -1459,5 +1473,113 @@ function WebhookFilterRows(props: {
         </Caption>
       ) : null}
     </View>
+  );
+}
+
+export function MaintenanceTasks({
+  environmentId,
+  projectId,
+  label,
+}: {
+  environmentId: EnvironmentId;
+  projectId: ProjectId | null;
+  label: string;
+}) {
+  const m = useMessages();
+  const theme = useTheme();
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const projects = useAtomValue(environmentProjects.projectsAtom).filter(
+    (p) =>
+      p.environmentId === environmentId &&
+      p.archivedAt == null &&
+      (!projectId || p.id === projectId),
+  );
+  const [selected, setSelected] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const project = projects.find((p) => p.id === selected) ?? projects[0];
+  const selection = scheduledTaskDefaultModel(config, project ?? null);
+  const tasks = AsyncResult.getOrElse(useAtomValue(tasksAtom(environmentId)), () => null);
+  const canOperate = useAtomValue(
+    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
+  );
+  const update = async (id: MaintenanceTemplateId | null, task: ScheduledTask | null) => {
+    if (!canOperate || busy || !project) return;
+    setBusy(true);
+    const result = task
+      ? await runAtomCommand(appAtomRegistry, serverEnvironment.setScheduledTaskEnabled, {
+          environmentId,
+          input: { id: task.id, enabled: !task.enabled },
+        })
+      : id && selection
+        ? await runAtomCommand(appAtomRegistry, serverEnvironment.upsertScheduledTask, {
+            environmentId,
+            input: { ...maintenanceDefaults(project.id, selection, id), creationSource: "mobile" },
+          })
+        : null;
+    setBusy(false);
+    if (result) alertFailure(m(msg("Could not save task")), result);
+  };
+  return (
+    <GroupedSection title={label}>
+      <ValueRow
+        label={m(msg("Project"))}
+        value={project?.title ?? m(msg("No projects available"))}
+        chevron="down"
+        disabled={!projects.length}
+        menu={
+          <MenuOverlay
+            items={projects.map((p) => ({
+              id: p.id,
+              title: p.title,
+              group: "project",
+              on: p.id === project?.id,
+            }))}
+            onSelect={setSelected}
+          />
+        }
+      />
+      {project &&
+        tasks &&
+        maintenanceRows(tasks.tasks, project.id).map(({ id, task }) => {
+          const title = task ? scheduledTaskTitle(task, m) : id ? m(maintenanceCatalog[id][0]) : "";
+          const at = task?.maintenanceRun?.skippedAt ?? task?.lastRunAt;
+          return (
+            <View
+              key={task?.id ?? id}
+              layout={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                paddingLeft: 18,
+                paddingRight: 18,
+                paddingTop: 12,
+                paddingBottom: 12,
+              }}
+            >
+              <View layout={{ flex: 1, gap: 4 }}>
+                <Text fontSize={17} color={theme.foreground}>
+                  {title}
+                </Text>
+                {id && (
+                  <Text fontSize={14} color={theme.secondary}>
+                    {m(maintenanceCatalog[id][1])}
+                  </Text>
+                )}
+                {task && (
+                  <Text fontSize={14} color={theme.secondary}>
+                    {maintenanceStatus(task, m)}
+                    {at ? " · " + new Date(at).toLocaleString() : ""}
+                  </Text>
+                )}
+              </View>
+              <Switch
+                disabled={!canOperate || busy || (!task && !selection)}
+                value={task?.enabled ?? false}
+                onChange={() => void update(id, task)}
+              />
+            </View>
+          );
+        })}
+    </GroupedSection>
   );
 }

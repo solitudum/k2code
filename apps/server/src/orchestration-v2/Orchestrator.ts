@@ -256,6 +256,8 @@ const isMessageQuestionAnswer = Schema.is(
   Schema.Union([TrimmedNonEmptyString, Schema.NonEmptyArray(TrimmedNonEmptyString)]),
 );
 
+export const MAINTENANCE_BUSY = "Maintenance skipped while the project was busy.";
+
 export class OrchestratorDispatchError extends Schema.TaggedError<OrchestratorDispatchError>()(
   "OrchestratorDispatchError",
   {
@@ -8418,7 +8420,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             LeadHandoff.isReviewApply(command.messageId)) &&
           !modelSelectionsEqual(modelSelection, projection.thread.modelSelection))) &&
       projection.thread.team?.some((member) => modelSelectionsEqual(member, modelSelection));
+    const maintenanceNotify =
+      command.maintenanceNotify ??
+      (continuedRunId === undefined
+        ? undefined
+        : projection.runs.find((run) => run.id === continuedRunId)?.maintenanceNotify);
     const runDetails = {
+      ...(maintenanceNotify === undefined ? {} : { maintenanceNotify }),
       ...(outputSchema === undefined ? {} : { outputSchema }),
       ...(promotedTeamMember ? { promotedTeamMember: true as const } : {}),
     };
@@ -17623,6 +17631,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     let updateDelegatedCompletionOnlyRunId: RunId | undefined;
     switch (command.type) {
       case "thread.create": {
+        if (
+          command.initialMessage?.maintenanceNotify !== undefined &&
+          (yield* projectionStore
+            .hasActiveUserRun(command.projectId, command.worktreePath ?? null)
+            .pipe(
+              Effect.mapError(
+                (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
+              ),
+            ))
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: MAINTENANCE_BUSY,
+          });
+        }
         yield* dispatchThreadCreate(command, events);
         const initialMessage = threadCreateInitialMessage(command);
         if (initialMessage !== undefined) {

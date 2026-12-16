@@ -1,3 +1,4 @@
+import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
 import * as Recipes from "../recipes/RecipeService.ts";
 import * as ScheduledTasksTest from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
@@ -25,6 +26,8 @@ import {
   EnvironmentId,
   GitCommandError,
   MessageId,
+  EventId,
+  NodeId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -51,6 +54,7 @@ import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations";
 
@@ -430,6 +434,7 @@ const reviewRecipe = {
 
 function recipeLayer() {
   const harness = makeHarness({
+    hasCommit: () => Effect.succeed(true),
     providers: [
       {
         instanceId: modelSelection.instanceId,
@@ -466,6 +471,12 @@ function recipeLayer() {
   });
   const dependencies = Layer.mergeAll(
     harness.layer,
+    Layer.mock(GitVcsDriver.GitVcsDriver)({
+      resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+      resolveDefaultBranchName: () => Effect.succeed("main"),
+      fetchWorktreeBaseCommit: () =>
+        Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
+    }),
     NodeCrypto.layer,
     Scheduler.layer,
     Layer.mock(SecretRequests.SecretRequests)({}),
@@ -476,6 +487,182 @@ function recipeLayer() {
     Layer.provideMerge(dependencies),
   );
 }
+
+it.effect(
+  "maintenance respects a live user's work and resets an ordinary scheduled task without resuming it",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* ScheduledTasks.ScheduledTaskService;
+      const defaults = maintenanceDefaults(projectId, modelSelection, "docs");
+      const { task } = yield* service.upsert(defaults);
+      assert.deepEqual(task.schedule, { type: "fixed_time", timeOfDay: "03:00" });
+      assert.equal(task.runtimeMode, "approval-required");
+      assert.equal(task.workspaceStrategy.type, "worktree");
+      assert.deepEqual(task.maintenance, {
+        templateId: "docs",
+        templateVersion: 1,
+        action: "report",
+        notify: "findings",
+        skipUnchanged: true,
+        maxMinutes: 30,
+        defaultBranch: true,
+      });
+      assert.match(task.prompt, /entire project/);
+      assert.deepEqual((yield* service.list()).tasks, [task]);
+      const { task: edited } = yield* service.upsert({
+        ...defaults,
+        id: task.id,
+        enabled: false,
+        maintenance: { ...defaults.maintenance, action: "draft", maxMinutes: 5 },
+      });
+      const { task: reset } = yield* service.upsert(resetMaintenance(edited, modelSelection));
+      assert.deepEqual(reset.maintenance, task.maintenance);
+      assert.isFalse(reset.enabled);
+      const launch = yield* ThreadLaunch.ThreadLaunchService;
+      yield* launch.launch(
+        launchInput({ command: "maintenance:busy", thread: "thread:busy", message: "User work" }),
+      );
+      const skipped = yield* service.runNow({ id: task.id });
+      assert.isNull(skipped.threadId);
+      assert.equal(skipped.task.maintenanceRun?.skipped, "busy", skipped.task.lastRunError ?? "");
+      assert.equal(skipped.task.runCount, 0);
+    }).pipe(Effect.provide(recipeLayer())),
+);
+
+it.effect("nightly maintenance skips an unchanged default branch but Run now still runs", () =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse("2026-07-01T02:59:57"));
+    yield* Effect.gen(function* () {
+      const service = yield* ScheduledTasks.ScheduledTaskService;
+      const sql = yield* SqlClient.SqlClient;
+      const { task } = yield* service.upsert(
+        maintenanceDefaults(projectId, modelSelection, "docs"),
+      );
+      yield* sql`UPDATE scheduled_tasks SET schedule_json = json_set(schedule_json, '$.maintenanceRun',
+        json('{"commit":"remote-main-sha","threadId":"thread:prior"}')), last_run_status='succeeded', run_count=1
+        WHERE task_id=${task.id}`;
+      yield* TestClock.adjust("6 seconds");
+      const skipped = (yield* service.list()).tasks[0]!;
+      assert.equal(skipped.maintenanceRun?.skipped, "unchanged");
+      assert.equal(skipped.maintenanceRun?.threadId, "thread:prior");
+      assert.equal(skipped.runCount, 1);
+      assert.notEqual(skipped.nextRunAt, task.nextRunAt);
+      const manual = yield* service.runNow({ id: task.id });
+      assert.isNotNull(manual.threadId, manual.task.lastRunError ?? "");
+      assert.equal(manual.task.maintenanceRun?.commit, "remote-main-sha");
+      assert.equal(manual.task.maintenanceRun?.skipped, undefined);
+    }).pipe(Effect.provide(recipeLayer()));
+  }),
+);
+
+it.effect("maintenance interrupts its own turn at the configured deadline", () =>
+  Effect.gen(function* () {
+    const service = yield* ScheduledTasks.ScheduledTaskService;
+    const defaults = maintenanceDefaults(projectId, modelSelection, "advisories");
+    const { task } = yield* service.upsert({
+      ...defaults,
+      enabled: false,
+      maintenance: { ...defaults.maintenance, maxMinutes: 1 },
+    });
+    const result = yield* service.runNow({ id: task.id });
+    assert.isNotNull(result.threadId, result.task.lastRunError ?? "");
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const projection = yield* threads.getThreadProjection(result.threadId!);
+    assert.equal(projection.runs[0]?.maintenanceNotify, "findings");
+    assert.match(projection.messages[0]?.text ?? "", /K2_MAINTENANCE=CLEAN/);
+    const finished = yield* service.subscribeList().pipe(
+      Stream.filter((r) => r.tasks[0]?.maintenanceRun?.pending === false),
+      Stream.runHead,
+      Effect.forkChild,
+    );
+    yield* TestClock.adjust("1 minute");
+    const recorded = Option.getOrThrow(yield* Fiber.join(finished)).tasks[0]!;
+    assert.match(recorded.lastRunError ?? "", /time limit/);
+    const shell = yield* threads.getThreadShell(result.threadId!);
+    assert.isTrue(shell?.latestRunStopRequested || shell?.status === "interrupted");
+  }).pipe(Effect.provide(recipeLayer())),
+);
+
+it.effect("maintenance reads a provider reply on a child node in both shell projections", () =>
+  Effect.gen(function* () {
+    const service = yield* ScheduledTasks.ScheduledTaskService;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const { task } = yield* service.upsert(maintenanceDefaults(projectId, modelSelection, "docs"));
+    const result = yield* service.runNow({ id: task.id });
+    const threadId = result.threadId!;
+    const initial = yield* store.getThreadProjection(threadId);
+    const run = initial.runs[0]!;
+    const root = initial.nodes.find((node) => node.id === run.rootNodeId)!;
+    const occurredAt = yield* DateTime.now;
+    const nodeId = NodeId.make("node:answer");
+    yield* store.apply({
+      id: EventId.make("event:answer-node"),
+      type: "node.updated",
+      threadId,
+      occurredAt,
+      payload: {
+        ...root,
+        id: nodeId,
+        parentNodeId: root.id,
+        kind: "assistant_message",
+        status: "completed",
+        completedAt: occurredAt,
+      },
+    });
+    yield* store.apply({
+      id: EventId.make("event:answer"),
+      type: "message.updated",
+      threadId,
+      occurredAt,
+      payload: {
+        id: MessageId.make("message:reply"),
+        threadId,
+        nodeId,
+        runId: run.id,
+        createdBy: "agent",
+        creationSource: "provider",
+        role: "assistant",
+        text: "OK\nK2_MAINTENANCE=CLEAN",
+        streaming: false,
+        attachments: [],
+        createdAt: occurredAt,
+        updatedAt: occurredAt,
+      },
+    });
+    yield* store.apply({
+      id: EventId.make("event:completion"),
+      type: "run.updated",
+      threadId,
+      occurredAt,
+      payload: { ...run, status: "completed", completedAt: occurredAt },
+    });
+    const memory = ProjectionStore.threadShellFromProjection(
+      yield* store.getThreadProjection(threadId),
+    );
+    assert.isTrue(memory.latestRunQuiet);
+    const sql = (yield* store.getShellSnapshot()).threads.find((row) => row.id === threadId);
+    assert.isTrue(sql?.latestRunQuiet);
+  }).pipe(Effect.provide(ProjectionStore.layer.pipe(Layer.provideMerge(recipeLayer())))),
+);
+
+it("only a valid final clean maintenance verdict silences findings notifications", () => {
+  for (const answer of [
+    null,
+    "",
+    "K2_MAINTENANCE=unknown",
+    "K2_MAINTENANCE=CLEAN\nmore",
+    "K2_MAINTENANCE=FINDINGS\nK2_MAINTENANCE=CLEAN",
+  ]) {
+    assert.isFalse(ProjectionStore.quietMaintenanceRun("findings", "completed", answer));
+  }
+  assert.isTrue(
+    ProjectionStore.quietMaintenanceRun("findings", "completed", "Done\nK2_MAINTENANCE=CLEAN\n"),
+  );
+  assert.isFalse(
+    ProjectionStore.quietMaintenanceRun("always", "completed", "K2_MAINTENANCE=CLEAN"),
+  );
+  assert.isTrue(ProjectionStore.quietMaintenanceRun("never", "failed"));
+});
 
 it.effect(
   "only referenced recipes wake schedules and only visible changes reach a subscriber",

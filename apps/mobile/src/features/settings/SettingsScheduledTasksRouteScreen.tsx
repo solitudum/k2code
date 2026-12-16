@@ -1,3 +1,14 @@
+import {
+  maintenanceRows,
+  scheduledTaskTitle,
+  maintenanceCatalog,
+  maintenanceActions,
+  maintenanceNotifications,
+  maintenanceStatus,
+} from "@t3tools/client-runtime/maintenance";
+import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
+import type { MaintenanceOptions, MaintenanceTemplateId } from "@t3tools/contracts";
+import { RUNTIME_MODE_CHOICES } from "../threads/thread-settings-options";
 import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
 import { currentRecipeValues, recipeSupportsPlan, renderRecipe } from "@t3tools/contracts";
 import { FormField, RecipeInputs, SelectRow } from "./components/SettingsFormFields";
@@ -675,7 +686,9 @@ function TaskForm({
     )
     .sort((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
   const automaticBaseRef =
-    !draft.recipe && draft.workspace === "worktree" && !trimAsciiWhitespace(draft.baseRef);
+    (!draft.recipe || draft.maintenance !== undefined) &&
+    draft.workspace === "worktree" &&
+    !trimAsciiWhitespace(draft.baseRef);
   const automaticBaseRefCwd = automaticBaseRef
     ? (projects.find((project) => project.id === projectId)?.workspaceRoot ?? null)
     : null;
@@ -686,7 +699,10 @@ function TaskForm({
   });
   const worktreeBaseRef = scheduledTaskWorktreeBaseRef(draft.baseRef, automaticBaseRefs.refs);
   // Until the project's refs load, the automatic base would save as `main`. A failed lookup falls back to it.
+  const maintenanceDefaultBranch =
+    !!draft.maintenance && !draft.baseRef.trim() && draft.startFromOrigin;
   const automaticBaseRefLoading =
+    !maintenanceDefaultBranch &&
     automaticBaseRefCwd !== null &&
     automaticBaseRefs.data === null &&
     automaticBaseRefs.error === null;
@@ -783,7 +799,9 @@ function TaskForm({
         ? currentRecipeValues(selectedRecipe, draft.recipe.values)
         : {};
     const destination = selectedRecipe?.projectId ?? draft.projectId;
-    const selection = selectedRecipe?.modelSelection ?? draft.modelSelection;
+    const selection = draft.maintenance
+      ? draft.modelSelection
+      : (selectedRecipe?.modelSelection ?? draft.modelSelection);
     const rendered = selectedRecipe ? renderRecipe(selectedRecipe, currentValues) : null;
     if (selectedRecipe) {
       const problem = recipeFormProblem(selectedRecipe, currentValues, m, {
@@ -817,6 +835,14 @@ function TaskForm({
     const input: ScheduledTaskUpsertInput = {
       ...(draft.task ? { id: draft.task.id, requireExisting: true } : {}),
       title: draft.title.trim(),
+      ...(draft.maintenance
+        ? {
+            maintenance: {
+              ...draft.maintenance,
+              defaultBranch: maintenanceDefaultBranch,
+            },
+          }
+        : {}),
       ...(!selectedRecipe ? { prompt: draft.prompt.trim() } : {}),
       ...(offersRecipes
         ? { recipe: selectedRecipe ? { id: selectedRecipe.id, values: currentValues } : null }
@@ -829,20 +855,19 @@ function TaskForm({
       ...(draft.threadId === null && draft.task?.threadId != null ? { unbindThread: true } : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
       workspaceStrategy:
-        selectedRecipe?.workspaceStrategy ??
+        (!draft.maintenance ? selectedRecipe?.workspaceStrategy : undefined) ??
         (draft.workspace === "root"
           ? { type: "root" }
           : draft.workspace === "existing_worktree"
             ? { type: "existing_worktree", worktreePath: draft.checkoutPath.trim() }
             : {
                 type: "worktree",
-                baseRef: worktreeBaseRef,
+                baseRef: maintenanceDefaultBranch ? "HEAD" : worktreeBaseRef,
                 startFromOrigin: draft.startFromOrigin,
               }),
-      // Tasks have no mode picker; a mode above the administrator's ceiling is refused.
       runtimeMode:
         clampManagedRuntimeMode(config?.managedPolicy, draft.runtimeMode) ?? draft.runtimeMode,
-      interactionMode: draft.task?.interactionMode ?? "default",
+      interactionMode: draft.maintenance ? "default" : (draft.task?.interactionMode ?? "default"),
       creationSource: draft.task?.creationSource ?? "mobile",
     };
     submissionPending.current = true;
@@ -914,7 +939,8 @@ function TaskForm({
             placeholder={gt`Check for issues`}
             onChange={(title) => setDraft((current) => ({ ...current, title }))}
           />
-          {offersRecipes &&
+          {!draft.maintenance?.templateId &&
+          offersRecipes &&
           draft.schedule.mode !== "webhook" &&
           (draft.recipe || library.data?.length) ? (
             <SelectRow
@@ -927,7 +953,7 @@ function TaskForm({
                   : gt`Prompt`)
               }
               actions={[
-                { id: "prompt", title: gt`Prompt` },
+                ...(draft.maintenance ? [] : [{ id: "prompt", title: gt`Prompt` }]),
                 ...(library.data ?? []).map((item) => ({ id: item.id, title: item.name })),
               ]}
               onSelect={(id) => {
@@ -936,7 +962,7 @@ function TaskForm({
                   ...current,
                   threadId: null,
                   threadMode: "new_thread",
-                  workspace: "root",
+                  workspace: current.maintenance ? current.workspace : "root",
                   recipe: next ? { id, values: {} } : null,
                   projectId: next?.projectId ?? current.projectId,
                   prompt:
@@ -960,8 +986,46 @@ function TaskForm({
               <Text className="p-4 text-foreground-muted">{detail.error ?? gt`Loading…`}</Text>
             ) : null
           ) : (
-            promptField
+            !draft.maintenance && promptField
           )}
+          {draft.recipe &&
+            !draft.task?.maintenance &&
+            config?.environment.capabilities.maintenance && (
+              <View className="flex-row items-center justify-between gap-2 px-4 py-3">
+                <Text className="text-foreground">{gt`Maintenance`}</Text>
+                <ThemedSwitch
+                  value={!!draft.maintenance}
+                  accessibilityLabel={gt`Maintenance`}
+                  onValueChange={(enabled) => {
+                    if (!enabled) {
+                      setDraft(({ maintenance: _maintenance, ...current }) => current);
+                      return;
+                    }
+                    const project = projects.find((p) => p.id === projectId);
+                    const selection = scheduledTaskDefaultModel(config, project ?? null);
+                    if (!selection || !project || !draft.recipe) return;
+                    const defaults = maintenanceDefaults(project.id, selection, draft.recipe);
+                    setDraft((current) => ({
+                      ...current,
+                      title: current.title || recipe?.name || "",
+                      maintenance: defaults.maintenance,
+                      workspace: "worktree",
+                      baseRef: "",
+                      startFromOrigin: true,
+                      modelSelection: selection,
+                      modelSelectionIsExplicit: false,
+                      runtimeMode: defaults.runtimeMode,
+                      schedule: {
+                        ...current.schedule,
+                        mode: "fixed_time",
+                        timeOfDay: defaults.schedule.timeOfDay,
+                        weekdays: [0, 1, 2, 3, 4, 5, 6],
+                      },
+                    }));
+                  }}
+                />
+              </View>
+            )}
         </SettingsSection>
 
         <SettingsSection title={gt({ context: "section heading: project and model" })`Context`}>
@@ -1000,7 +1064,7 @@ function TaskForm({
                 return {
                   ...changeDraftProject(current, project.id),
                   modelSelection:
-                    recipe?.modelSelection ??
+                    (!current.maintenance ? recipe?.modelSelection : undefined) ??
                     (keepsExplicitModel
                       ? current.modelSelection
                       : scheduledTaskDefaultModel(config, project)),
@@ -1009,7 +1073,7 @@ function TaskForm({
               });
             }}
           />
-          {draft.recipe ? (
+          {draft.recipe && !draft.maintenance ? (
             <Text className="px-4 py-3 text-foreground-muted">
               {recipe?.modelSelection.model} · {gt`Each run starts a new thread.`}
             </Text>
@@ -1035,60 +1099,92 @@ function TaskForm({
           )}
         </SettingsSection>
 
-        {!draft.recipe && (
+        {draft.maintenance && (
+          <MaintenanceFields
+            options={draft.maintenance}
+            draft={draft}
+            setDraft={setDraft}
+            onReset={() => {
+              const project = projects.find((p) => p.id === projectId);
+              const selection = scheduledTaskDefaultModel(config, project ?? null);
+              if (!draft.task || !selection) return;
+              const defaults = resetMaintenance(draft.task, selection);
+              setDraft((current) => ({
+                ...current,
+                title: defaults.title,
+                maintenance: defaults.maintenance!,
+                workspace: "worktree",
+                baseRef: "",
+                startFromOrigin: true,
+                modelSelection: selection,
+                modelSelectionIsExplicit: false,
+                runtimeMode: defaults.runtimeMode,
+                schedule: {
+                  ...current.schedule,
+                  mode: "fixed_time",
+                  timeOfDay: "03:00",
+                  weekdays: [0, 1, 2, 3, 4, 5, 6],
+                },
+              }));
+            }}
+          />
+        )}
+        {(!draft.recipe || draft.maintenance) && (
           <>
-            <SettingsSection
-              title={gt`Destination`}
-              footer={
-                draft.threadMode === "new_thread"
-                  ? gt`Each run starts a new thread.`
-                  : draft.threadMode === "continue"
-                    ? draft.threadId === null
-                      ? gt`Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.`
-                      : gt`Runs continue one conversation. Deleting it also deletes this task.`
-                    : draft.threadId === null
-                      ? gt`Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.`
-                      : gt`Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.`
-              }
-            >
-              {offersThreadModes ? (
-                <SelectRow
-                  label={gt`Runs go to`}
-                  value={m(THREAD_MODE_LABELS[draft.threadMode])}
-                  actions={(Object.keys(THREAD_MODE_LABELS) as ScheduledTaskThreadMode[]).map(
-                    (mode) => ({
-                      id: mode,
-                      title: m(THREAD_MODE_LABELS[mode]),
-                      state: draft.threadMode === mode ? "on" : undefined,
-                    }),
-                  )}
-                  onSelect={(id) => {
-                    if (id === "new_thread")
-                      setDraft((current) => ({
-                        ...unbindDraftFromThread(current),
-                        threadMode: id,
-                      }));
-                    else if (id === "continue" || id === "fresh_session")
-                      setDraft((current) => ({ ...current, threadMode: id }));
-                  }}
-                />
-              ) : null}
-              {!offersThreadModes || draft.threadMode !== "new_thread" ? (
-                <PickerRow
-                  label={gt`Thread`}
-                  borderTop={offersThreadModes}
-                  value={
-                    draft.threadId === null && draft.threadMode !== "new_thread"
-                      ? gt`Started by the first run`
-                      : destinationLabel
-                  }
-                  onPress={() => navigation.navigate("SettingsScheduledTaskThread")}
-                  disabled={
-                    !draft.projectId || saving || dictationPending || environmentUnavailable
-                  }
-                />
-              ) : null}
-            </SettingsSection>
+            {!draft.maintenance && (
+              <SettingsSection
+                title={gt`Destination`}
+                footer={
+                  draft.threadMode === "new_thread"
+                    ? gt`Each run starts a new thread.`
+                    : draft.threadMode === "continue"
+                      ? draft.threadId === null
+                        ? gt`Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.`
+                        : gt`Runs continue one conversation. Deleting it also deletes this task.`
+                      : draft.threadId === null
+                        ? gt`Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.`
+                        : gt`Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.`
+                }
+              >
+                {offersThreadModes ? (
+                  <SelectRow
+                    label={gt`Runs go to`}
+                    value={m(THREAD_MODE_LABELS[draft.threadMode])}
+                    actions={(Object.keys(THREAD_MODE_LABELS) as ScheduledTaskThreadMode[]).map(
+                      (mode) => ({
+                        id: mode,
+                        title: m(THREAD_MODE_LABELS[mode]),
+                        state: draft.threadMode === mode ? "on" : undefined,
+                      }),
+                    )}
+                    onSelect={(id) => {
+                      if (id === "new_thread")
+                        setDraft((current) => ({
+                          ...unbindDraftFromThread(current),
+                          threadMode: id,
+                        }));
+                      else if (id === "continue" || id === "fresh_session")
+                        setDraft((current) => ({ ...current, threadMode: id }));
+                    }}
+                  />
+                ) : null}
+                {!offersThreadModes || draft.threadMode !== "new_thread" ? (
+                  <PickerRow
+                    label={gt`Thread`}
+                    borderTop={offersThreadModes}
+                    value={
+                      draft.threadId === null && draft.threadMode !== "new_thread"
+                        ? gt`Started by the first run`
+                        : destinationLabel
+                    }
+                    onPress={() => navigation.navigate("SettingsScheduledTaskThread")}
+                    disabled={
+                      !draft.projectId || saving || dictationPending || environmentUnavailable
+                    }
+                  />
+                ) : null}
+              </SettingsSection>
+            )}
 
             <SettingsSection title={gt`Workspace`}>
               <SelectRow
@@ -1158,48 +1254,50 @@ function TaskForm({
           </>
         )}
         <SettingsSection title={gt({ context: "noun, section heading" })`Schedule`}>
-          <View className="px-4 py-3">
-            <SegmentedControl
-              variant="card"
-              options={[
-                { value: "fixed_time", label: gt`At a time` },
-                // Older servers reject one-time schedules on save.
-                ...(offersOnce || draft.schedule.mode === "once"
-                  ? [
-                      {
-                        value: "once" as const,
-                        label: gt({ context: "one-time schedule option" })`Once`,
-                      },
-                    ]
-                  : []),
-                { value: "interval", label: gt`Interval` },
-                ...(!draft.recipe &&
-                (webhookDenial === undefined || draft.schedule.mode === "webhook")
-                  ? [{ value: "webhook" as const, label: gt`On webhook` }]
-                  : []),
-              ]}
-              selected={draft.schedule.mode}
-              onSelect={(mode) => {
-                setTimePickerOpen(false);
-                setRunAtPicker(null);
-                setDraft((current) => ({
-                  ...current,
-                  prompt:
-                    mode === "webhook" && !current.prompt.trim()
-                      ? DEFAULT_WEBHOOK_PROMPT
-                      : current.prompt,
-                  schedule: {
-                    ...current.schedule,
-                    mode,
-                    runAt:
-                      mode === "once" && !current.schedule.runAt
-                        ? new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000).toISOString()
-                        : current.schedule.runAt,
-                  },
-                }));
-              }}
-            />
-          </View>
+          {!draft.maintenance && (
+            <View className="px-4 py-3">
+              <SegmentedControl
+                variant="card"
+                options={[
+                  { value: "fixed_time", label: gt`At a time` },
+                  // Older servers reject one-time schedules on save.
+                  ...(offersOnce || draft.schedule.mode === "once"
+                    ? [
+                        {
+                          value: "once" as const,
+                          label: gt({ context: "one-time schedule option" })`Once`,
+                        },
+                      ]
+                    : []),
+                  { value: "interval", label: gt`Interval` },
+                  ...(!draft.recipe &&
+                  (webhookDenial === undefined || draft.schedule.mode === "webhook")
+                    ? [{ value: "webhook" as const, label: gt`On webhook` }]
+                    : []),
+                ]}
+                selected={draft.schedule.mode}
+                onSelect={(mode) => {
+                  setTimePickerOpen(false);
+                  setRunAtPicker(null);
+                  setDraft((current) => ({
+                    ...current,
+                    prompt:
+                      mode === "webhook" && !current.prompt.trim()
+                        ? DEFAULT_WEBHOOK_PROMPT
+                        : current.prompt,
+                    schedule: {
+                      ...current.schedule,
+                      mode,
+                      runAt:
+                        mode === "once" && !current.schedule.runAt
+                          ? new Date(Math.ceil(Date.now() / 3_600_000) * 3_600_000).toISOString()
+                          : current.schedule.runAt,
+                    },
+                  }));
+                }}
+              />
+            </View>
+          )}
           {draft.schedule.mode === "fixed_time" ? (
             <>
               <Pressable
@@ -1688,8 +1786,13 @@ function EnvironmentTasks({
               className="min-w-0 flex-1 gap-1 active:opacity-70"
             >
               <Text textRole="body" className="text-foreground" numberOfLines={1}>
-                {task.title}
+                {scheduledTaskTitle(task, m)}
               </Text>
+              {task.maintenance && (
+                <Text className="text-sm text-foreground-muted">
+                  {gt`Maintenance`} · {maintenanceStatus(task, m)}
+                </Text>
+              )}
               <Text className="text-sm text-foreground-muted" numberOfLines={2}>
                 {!task.enabled
                   ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} · Paused`
@@ -1716,7 +1819,8 @@ function EnvironmentTasks({
             <Menu
               actions={[
                 { id: "edit", title: gt`Edit` },
-                ...(task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread"
+                ...(task.maintenanceRun?.threadId ||
+                (task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread")
                   ? [{ id: "thread", title: gt`Open thread` }]
                   : []),
                 {
@@ -1737,12 +1841,15 @@ function EnvironmentTasks({
                 const action = nativeEvent.event;
                 if (action === "edit") {
                   onEdit(task);
-                } else if (action === "thread" && task.threadId !== null) {
+                } else if (
+                  action === "thread" &&
+                  (task.maintenanceRun?.threadId || task.threadId !== null)
+                ) {
                   selectDetail({
                     name: "Thread",
                     params: {
                       environmentId: String(environmentId),
-                      threadId: String(task.threadId),
+                      threadId: String(task.maintenanceRun?.threadId ?? task.threadId),
                     },
                   });
                 } else if (action === "delete") {
@@ -1774,6 +1881,203 @@ function EnvironmentTasks({
             </Menu>
           </View>
         ))
+      )}
+    </SettingsSection>
+  );
+}
+
+export function MaintenanceTasks({
+  environmentId,
+  projectId,
+  label,
+}: {
+  environmentId: EnvironmentId;
+  projectId: ProjectId | null;
+  label: string;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useLocale();
+  const config = useEnvironmentServerConfig(environmentId);
+  const projects = useProjects().filter(
+    (p) =>
+      p.environmentId === environmentId &&
+      p.archivedAt == null &&
+      (!projectId || p.id === projectId),
+  );
+  const [selected, setSelected] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const project = projects.find((p) => p.id === selected) ?? projects[0];
+  const selection = scheduledTaskDefaultModel(config, project ?? null);
+  const tasks = useEnvironmentQuery(
+    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+  );
+  const canOperate = useAtomValue(
+    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
+  );
+  const create = useAtomCommand(serverEnvironment.upsertScheduledTask, {
+    label: "maintenance",
+    reportFailure: false,
+  });
+  const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
+    label: "maintenance",
+    reportFailure: false,
+  });
+  const { startEditor } = useScheduledTaskEditor();
+  const navigation = useNavigation<NativeStackNavigationProp<ScheduledTaskRoutes>>();
+  const selectDetail = useSelectWorkspaceDetail();
+  const update = async (id: MaintenanceTemplateId | null, task: ScheduledTask | null) => {
+    if (!project || busy || !canOperate) return;
+    setBusy(true);
+    const result = task
+      ? await toggle({ environmentId, input: { id: task.id, enabled: !task.enabled } })
+      : id && selection
+        ? await create({
+            environmentId,
+            input: { ...maintenanceDefaults(project.id, selection, id), creationSource: "mobile" },
+          })
+        : null;
+    setBusy(false);
+    if (result?._tag === "Failure" && !isAtomCommandInterrupted(result))
+      Dialog.alert(gt`Could not save task`, String(squashAtomCommandFailure(result)));
+  };
+  return (
+    <SettingsSection title={label}>
+      <SelectRow
+        label={gt`Project`}
+        value={project?.title ?? gt`No projects available`}
+        actions={projects.map((p) => ({ id: p.id, title: p.title }))}
+        onSelect={setSelected}
+      />
+      {tasks.error && <Text className="p-4 text-danger-foreground">{tasks.error}</Text>}
+      {project &&
+        tasks.data &&
+        maintenanceRows(tasks.data.tasks, project.id).map(({ id, task }) => {
+          const title = task ? scheduledTaskTitle(task, m) : id ? m(maintenanceCatalog[id][0]) : "";
+          const at = task?.maintenanceRun?.skippedAt ?? task?.lastRunAt;
+          const threadId = task?.maintenanceRun?.threadId;
+          return (
+            <View
+              key={task?.id ?? id}
+              className="flex-row items-center gap-2 border-t border-border-subtle px-4 py-3"
+            >
+              <View className="min-w-0 flex-1 gap-1">
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={!task}
+                  onPress={() => {
+                    if (!task) return;
+                    startEditor({ environmentId, environmentLabel: label, draft: editDraft(task) });
+                    navigation.navigate("SettingsScheduledTaskEdit");
+                  }}
+                >
+                  <Text textRole="body" className="text-foreground">
+                    {title}
+                  </Text>
+                  {id && (
+                    <Text className="text-sm text-foreground-muted">
+                      {m(maintenanceCatalog[id][1])}
+                    </Text>
+                  )}
+                  {task && (
+                    <Text className="text-sm text-foreground-muted">
+                      {describeSchedule(task, tasks.data?.timeZone, m, locale)}
+                      {"\n"}
+                      {maintenanceStatus(task, m)}
+                      {at && " · " + new Date(at).toLocaleString()}
+                    </Text>
+                  )}
+                </Pressable>
+                {threadId && (
+                  <Pressable
+                    accessibilityRole="link"
+                    onPress={() =>
+                      selectDetail({ name: "Thread", params: { environmentId, threadId } })
+                    }
+                  >
+                    <Text className="text-primary">{gt`Open thread`}</Text>
+                  </Pressable>
+                )}
+              </View>
+              <ThemedSwitch
+                accessibilityLabel={title}
+                disabled={busy || !canOperate || (!task && !selection)}
+                value={task?.enabled ?? false}
+                onValueChange={() => void update(id, task)}
+              />
+            </View>
+          );
+        })}
+    </SettingsSection>
+  );
+}
+
+function MaintenanceFields({
+  options,
+  draft,
+  setDraft,
+  onReset,
+}: {
+  options: MaintenanceOptions;
+  draft: Draft;
+  setDraft: (update: (current: Draft) => Draft) => void;
+  onReset: () => void;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const patch = (change: Partial<MaintenanceOptions>) =>
+    setDraft((current) => ({ ...current, maintenance: { ...options, ...change } }));
+  return (
+    <SettingsSection title={gt`Maintenance`}>
+      {options.templateId && (
+        <FormField
+          label={gt`Scope`}
+          value={options.scope ?? ""}
+          placeholder={gt`Entire project`}
+          onChange={(scope) => patch({ scope })}
+        />
+      )}
+      <SelectRow
+        label={gt`What it may do`}
+        value={m(maintenanceActions[options.action])}
+        actions={Object.entries(maintenanceActions).map(([id, label]) => ({ id, title: m(label) }))}
+        onSelect={(id) => patch({ action: id as MaintenanceOptions["action"] })}
+      />
+      <SelectRow
+        label={gt`Notify`}
+        value={m(maintenanceNotifications[options.notify])}
+        actions={Object.entries(maintenanceNotifications).map(([id, label]) => ({
+          id,
+          title: m(label),
+        }))}
+        onSelect={(id) => patch({ notify: id as MaintenanceOptions["notify"] })}
+      />
+      <SelectRow
+        label={gt`Permissions`}
+        value={m(RUNTIME_MODE_CHOICES.find((c) => c.mode === draft.runtimeMode)!.label)}
+        actions={RUNTIME_MODE_CHOICES.map((c) => ({ id: c.mode, title: m(c.label) }))}
+        onSelect={(id) =>
+          setDraft((current) => ({ ...current, runtimeMode: id as Draft["runtimeMode"] }))
+        }
+      />
+      <FormField
+        label={gt`Time limit (minutes)`}
+        value={String(options.maxMinutes || "")}
+        keyboardType="number-pad"
+        onChange={(v) => patch({ maxMinutes: Number(v) })}
+      />
+      <View className="flex-row items-center gap-2 px-4 py-3">
+        <Text className="flex-1 text-foreground">{gt`Skip when the default branch is unchanged`}</Text>
+        <ThemedSwitch
+          accessibilityLabel={gt`Skip when the default branch is unchanged`}
+          value={options.skipUnchanged}
+          onValueChange={(skipUnchanged) => patch({ skipUnchanged })}
+        />
+      </View>
+      {draft.task?.maintenance && (
+        <Pressable accessibilityRole="button" onPress={onReset} className="px-4 py-3">
+          <Text className="text-primary">{gt`Reset to template defaults`}</Text>
+        </Pressable>
       )}
     </SettingsSection>
   );

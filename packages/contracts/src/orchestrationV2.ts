@@ -917,6 +917,7 @@ export const OrchestrationV2RunOutput = Schema.Struct({
 export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
 export const OrchestrationV2Run = Schema.Struct({
+  maintenanceNotify: Schema.optionalKey(Schema.Literals(["always", "findings", "never"])),
   id: RunId,
   threadId: ThreadId,
   ordinal: PositiveInt,
@@ -2659,6 +2660,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   latestRunRequestedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunStartedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   latestRunCompletedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  latestRunQuiet: Schema.optional(Schema.Boolean),
   latestRunStopRequested: Schema.optional(Schema.Boolean),
   /** The latest run answers a background-work progress wake, like a Monitor line, not a terminal one. Absent from older servers. */
   latestRunBackgroundWake: Schema.optional(Schema.Boolean),
@@ -2757,6 +2759,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   latestRunRequestedAt: OrchestrationV2ThreadShell.fields.latestRunRequestedAt,
   latestRunStartedAt: OrchestrationV2ThreadShell.fields.latestRunStartedAt,
   latestRunCompletedAt: OrchestrationV2ThreadShell.fields.latestRunCompletedAt,
+  latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,
   latestRunStopRequested: OrchestrationV2ThreadShell.fields.latestRunStopRequested,
   latestRunBackgroundWake: OrchestrationV2ThreadShell.fields.latestRunBackgroundWake,
   activeRunId: Schema.optionalKey(OrchestrationV2ThreadShell.fields.activeRunId),
@@ -3750,6 +3753,7 @@ export const OrchestrationV2Command = Schema.Union([
         context: Schema.optional(OrchestrationMessageContext),
         titleSeed: Schema.optional(TrimmedNonEmptyString),
         scheduledTaskId: Schema.optional(ScheduledTaskId),
+        maintenanceNotify: OrchestrationV2Run.fields.maintenanceNotify,
         senderThreadId: Schema.optional(ThreadId),
         outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
         workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
@@ -4026,6 +4030,7 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("message.dispatch"),
+    maintenanceNotify: OrchestrationV2Run.fields.maintenanceNotify,
     notification: Schema.optional(OrchestrationV2Notification),
     /** Sends this pending guest message; the server uses the guest's text, not `text`. */
     guestMessageId: Schema.optional(GuestMessageId),

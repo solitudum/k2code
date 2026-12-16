@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./maintenance": "./src/maintenance.ts",
     "./credentials": "./src/credentials.ts",
     "./providerCommands": "./src/providerCommands.ts",
     "./read-aloud": "./src/readAloud.ts",

@@ -19,7 +19,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { act, render } from "../../../test/render";
-import { ScheduledTasksSettings } from "./ScheduledTasksSettings";
+import { maintenanceDefaults } from "@t3tools/shared/maintenance";
+import { MaintenanceSettings, ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 
 const environmentId = EnvironmentId.make("laptop");
@@ -114,7 +115,12 @@ function environment() {
     entry: { target: { _tag: "PrimaryConnectionTarget" } },
     connection: { phase: state.connected ? "connected" : "disconnected" },
     serverConfig: state.connected
-      ? { environment: { platform: "linux", capabilities: { oneTimeSchedules: true } } }
+      ? {
+          environment: {
+            platform: "linux",
+            capabilities: { oneTimeSchedules: true, maintenance: true },
+          },
+        }
       : null,
   };
 }
@@ -250,6 +256,32 @@ async function fillTitleAndPrompt() {
 }
 
 describe("ScheduledTasksSettings", () => {
+  it("enables maintenance with the default model options and edits the same schedule", async () => {
+    const selection = setupEffortTask();
+    const defaults = maintenanceDefaults(projectId, selection, "docs");
+    await using screen = await render(<MaintenanceSettings />);
+    await screen.getByRole("switch", { name: "Enable Documentation drift" }).click();
+    expect(state.upsert).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+      environmentId,
+      input: defaults,
+    });
+    state.tasks = [{ ...task, ...defaults, threadId: null, prompt: "Check the docs" }];
+    await screen.rerender(<MaintenanceSettings />);
+    await screen.getByRole("button", { name: "Actions for Documentation drift" }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    await userEvent.fill(page.getByRole("textbox", { name: "Scope" }), "guides");
+    await page.getByRole("button", { name: "Save task" }).click();
+    expect(state.upsert).toHaveBeenLastCalledWith(expect.anything(), {
+      environmentId,
+      input: expect.objectContaining({
+        id: task.id,
+        modelSelection: selection,
+        runtimeMode: "approval-required",
+        maintenance: { ...defaults.maintenance, scope: "guides" },
+      }),
+    });
+  });
+
   it("only deletes a scheduled task after confirmation, including after cancelling", async () => {
     setup();
     await using screen = await render(

@@ -171,6 +171,7 @@ function layerProjectionStore(
       searchThreadStream: () => Stream.empty,
       getThreadHistoryPage: () => Effect.die("unused"),
       getTimelinePage: () => Effect.die("Unused timeline read"),
+      hasActiveUserRun: () => Effect.succeed(false),
       getMessageCount: () => Effect.die("unused message count"),
       getTranscriptByteFloor: () => Effect.die("unused transcript byte floor"),
       hasPendingDelegatedCompletion: () => Effect.die("unused hasPendingDelegatedCompletion"),
