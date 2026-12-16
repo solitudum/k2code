@@ -73,12 +73,19 @@ function scopedVariables(css: string) {
   const scopes: string[] = [];
   let prelude = 0;
   let cursor = 0;
+  let quote: string | null = null;
   return cssVariables(css).map((variable) => {
     for (; cursor < variable.start; cursor++) {
       const char = scanned[cursor];
-      if (char === "{") scopes.push(scanned.slice(prelude, cursor).trim().replace(/\s+/g, " "));
-      else if (char === "}") scopes.pop();
-      if (char === "{" || char === "}" || char === ";") prelude = cursor + 1;
+      if (char === "\\") cursor++;
+      else if (quote !== null) {
+        if (char === quote || char === "\n") quote = null;
+      } else if (char === '"' || char === "'") quote = char;
+      else if (char === "{" || char === "}" || char === ";") {
+        if (char === "{") scopes.push(scanned.slice(prelude, cursor).trim().replace(/\s+/g, " "));
+        else if (char === "}") scopes.pop();
+        prelude = cursor + 1;
+      }
     }
     return { name: variable.name, scope: scopes.join(" "), value: variable.value };
   });
