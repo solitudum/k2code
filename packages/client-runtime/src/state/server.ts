@@ -21,6 +21,8 @@ import {
   type ServerProviderWorkspaceSnapshot,
   ServerSelfUpdateError,
   type ServerSelfUpdateOutcome,
+  applyStandardsUpdate,
+  type StandardsSnapshot,
   applyWorkflowRunsUpdate,
   applyCrossReviewThreadEvent,
   applyDesignThreadEvent,
@@ -2222,6 +2224,27 @@ export function createServerEnvironmentAtoms<R, E>(
         const snapshot = liveWorkflowSnapshot(environmentId);
         return Atom.make((get) => snapshot(get)?.definition?.revision);
       },
+    }),
+    standards: createEnvironmentSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:standards",
+      subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.standardsSubscribe>) =>
+        subscribe(WS_METHODS.standardsSubscribe, { ...input, changes: true }).pipe(
+          Stream.mapAccum(
+            (): StandardsSnapshot | undefined => undefined,
+            (snapshot, update) => {
+              const next = applyStandardsUpdate(snapshot, update);
+              return [next, next ? [next] : []] as const;
+            },
+          ),
+        ),
+    }),
+    standardsPending: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:standards-pending",
+      tag: WS_METHODS.standardsSubscribePending,
+    }),
+    saveStandards: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:standards-save",
+      tag: WS_METHODS.standardsSave,
     }),
     crossReviewFalseAlarms: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:cross-review:false-alarms",

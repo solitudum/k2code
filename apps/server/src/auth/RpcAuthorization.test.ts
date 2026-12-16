@@ -113,6 +113,40 @@ it("requires operate permission for tool updates even alongside a read-only chec
 });
 
 describe("RPC scope middleware", () => {
+  it.effect.each([
+    { scope: AuthSettingsWriteScope, missing: AuthOrchestrationOperateScope },
+    { scope: AuthOrchestrationOperateScope, missing: AuthSettingsWriteScope },
+  ])("rejects project rule approvals without $missing", ({ scope, missing }) =>
+    Effect.gen(function* () {
+      const method = WS_METHODS.standardsSave;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+        ),
+      );
+      const client = yield* RpcTest.makeClient(group).pipe(
+        Effect.provide(
+          Layer.merge(
+            group.toLayerHandler(method, () => Effect.die("must not approve")),
+            RpcAuthorization.layer([scope]),
+          ),
+        ),
+      );
+      expect(
+        yield* client[method]({
+          projectId: ProjectId.make("app"),
+          revision: "0:0",
+          change: {
+            type: "approve",
+            proposalId: "one",
+            enabled: true,
+            value: "Run tests",
+            reconcile: false,
+          },
+        }).pipe(Effect.flip),
+      ).toMatchObject({ requiredPermission: missing });
+    }),
+  );
   const tested = [WS_METHODS.serverProbe, WS_METHODS.serverRetryResourceTelemetry] as const;
   const group = WsRpcGroup.omit(
     ...[...WsRpcGroup.requests.keys()].filter(

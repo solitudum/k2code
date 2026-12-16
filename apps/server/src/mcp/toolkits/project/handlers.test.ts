@@ -32,6 +32,7 @@ import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementSer
 import * as ServerConfig from "../../../config.ts";
 import * as ServerSettings from "../../../serverSettings.ts";
 import * as Project from "../../../project/ProjectService.ts";
+import * as Standards from "../../../project/ProjectStandardsService.ts";
 import * as ProjectCloneTracker from "../../../project/ProjectCloneTracker.ts";
 import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.ts";
 import * as HandoffImport from "../../../peer/handoff/HandoffImport.ts";
@@ -402,6 +403,66 @@ it.effect("a launch steps an inherited mode down to the provider's, and refuses 
 
     const offered = yield* launchPi("approval-required");
     expect(offered.launched[0]?.runtimeMode).toBe("approval-required");
+  }),
+);
+
+it.effect("only the live caller can propose rules and only for its own project", () =>
+  Effect.gen(function* () {
+    const threadId = ThreadId.make("thread:caller");
+    const projectId = ProjectId.make("project:caller");
+    const proposals: unknown[] = [];
+    const call = Effect.fn("test.standards")(function* (active: boolean) {
+      const harness = clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched: [],
+        callerThread: {
+          id: threadId,
+          projectId,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
+          providerInstanceId: ProviderInstanceId.make("codex"),
+          activeRunId: active ? "run:bot" : null,
+          archivedAt: null,
+          deletedAt: null,
+        } as unknown as OrchestrationV2ThreadShell,
+      });
+      const dependencies = Layer.merge(
+        harness.dependencies,
+        Layer.mock(Standards.ProjectStandardsService)({
+          get: (id) => Effect.succeed({ revision: id, rules: [] }),
+          propose: (input) =>
+            Effect.sync(() => {
+              proposals.push(input);
+              return "pending";
+            }),
+        }),
+      );
+      const toolkit = yield* ProjectToolkit.pipe(
+        Effect.provide(
+          McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
+            Layer.provide(dependencies),
+          ),
+        ),
+      );
+      const read = yield* toolkit
+        .handle("t3_standards", { action: "get" })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      expect(read.at(-1)?.result).toMatchObject({ revision: projectId, rules: [] });
+      const decision = yield* toolkit
+        .handle("t3_standards", {
+          action: "propose",
+          revision: projectId,
+          value: "Use pnpm",
+          rationale: "Lockfile",
+        })
+        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
+      return decision.at(-1)?.result;
+    });
+    expect(yield* call(false)).toMatchObject({ code: "parent_not_active" });
+    expect(proposals).toHaveLength(0);
+    expect(yield* call(true)).toEqual({ pendingProposalId: "pending" });
+    expect(proposals).toMatchObject([{ projectId, threadId, value: "Use pnpm" }]);
   }),
 );
 

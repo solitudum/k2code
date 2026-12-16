@@ -412,6 +412,7 @@ import { useDesignAutoOpen } from "../hooks/useDesignAutoOpen";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
 import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
+import { useProjectStandards } from "./chat/StandardsBanner";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
@@ -3094,9 +3095,18 @@ export default function ChatView(props: ChatViewProps) {
   );
   const threadHandoffBannerItem = useThreadHandoffBannerItem(activeThreadShell);
   const crossReviewBannerItem = useCrossReviewBannerItem(isServerThread ? activeThreadRef : null);
+  const standards = useProjectStandards(
+    isServerThread && serverConfig?.environment.capabilities.projectStandards === true
+      ? activeThreadRef
+      : null,
+    activeProject,
+    activeProject
+      ? deriveLogicalProjectKeyFromSettings(activeProject, projectGroupingSettings)
+      : undefined,
+  );
   const composerBannerItems = (() => {
     const handoffItems = threadHandoffBannerItem === null ? [] : [threadHandoffBannerItem];
-    const crossReviewItems = crossReviewBannerItem === null ? [] : [crossReviewBannerItem];
+    const reviewItems = [crossReviewBannerItem, standards.banner].filter((item) => item !== null);
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
       draftDefaultModelSelection ??
@@ -3177,7 +3187,7 @@ export default function ChatView(props: ChatViewProps) {
         ...heldSendItems,
         ...systemComposerBannerItems,
         ...handoffItems,
-        ...crossReviewItems,
+        ...reviewItems,
       ];
     }
     return [
@@ -3191,7 +3201,7 @@ export default function ChatView(props: ChatViewProps) {
       ...heldSendItems,
       ...systemComposerBannerItems,
       ...handoffItems,
-      ...crossReviewItems,
+      ...reviewItems,
       branchMismatchBannerItem(
         {
           mismatchKey: activeBranchMismatchKey,
@@ -3297,6 +3307,10 @@ export default function ChatView(props: ChatViewProps) {
       "rightPanel.close": ({ event }) => {
         if (!activeRightPanelSurface) return false;
         if (!event.repeat) closeActiveRightPanelSurfaceStable();
+      },
+      "standards.open": ({ event }) => {
+        if (!standards.open) return false;
+        if (!event.repeat) standards.open();
       },
       "thread.copyReference": ({ event }) => {
         if (!event.repeat) copyActiveThreadReference();

@@ -265,6 +265,8 @@ import { deletePendingAttachment, issueAttachmentUploadUrl } from "./assets/Atta
 import * as PortScanner from "./preview/PortScanner.ts";
 import * as WorkspaceEntries from "./workspace/WorkspaceEntries.ts";
 import * as WorkspaceFolders from "./workspace/WorkspaceFolders.ts";
+import * as Standards from "./project/ProjectStandardsService.ts";
+import * as StandardsWrites from "./project/ProjectStandardsApprovalWrites.ts";
 import * as LayoutCommandApprovalWrites from "./workspace/LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "./workspace/TaskFolders.ts";
 import * as KnownWorkspaces from "./workspace/KnownWorkspaces.ts";
@@ -2162,6 +2164,8 @@ export const layerWsRpc = (
       const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const taskFolders = yield* TaskFolders.TaskFolders;
+      const standards = yield* Standards.ProjectStandardsService;
+      const standardsWrites = yield* StandardsWrites.ProjectStandardsApprovalWrites;
       const layoutCommandApprovalWrites =
         yield* LayoutCommandApprovalWrites.LayoutCommandApprovalWrites;
       const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
@@ -3205,6 +3209,13 @@ export const layerWsRpc = (
             Effect.andThen(crossReview.start(input)),
           ),
         [WS_METHODS.crossReviewStop]: (input) => crossReview.stop(input),
+        [WS_METHODS.standardsSubscribe]: (input) =>
+          input.changes && input.projectId !== null
+            ? standards.subscribeChanges(input.projectId)
+            : standards.subscribe(input.projectId, input.summariesOnly),
+        [WS_METHODS.standardsSubscribePending]: (input) =>
+          standards.subscribePending(input.threadId, input.projectId),
+        [WS_METHODS.standardsSave]: (input) => standardsWrites.save(input, currentSessionId),
         [WS_METHODS.crossReviewRule]: (input) => crossReview.rule(input),
         [WS_METHODS.crossReviewTrackRecord]: (input) => crossReview.trackRecord(input),
         [WS_METHODS.crossReviewSubscribeFalseAlarms]: (input) =>

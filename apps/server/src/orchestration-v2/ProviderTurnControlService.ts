@@ -22,6 +22,7 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 
 const yieldToRuntime = Effect.yieldNow.pipe(
@@ -117,6 +118,7 @@ export const layer: Layer.Layer<
   | EventSink.EventSinkV2
   | McpAppModelContext.McpAppModelContext
   | ProjectionStore.ProjectionStoreV2
+  | RuntimePolicy.RuntimePolicyV2
   | ProviderSessionManager.ProviderSessionManagerV2
 > = Layer.effect(
   ProviderTurnControlServiceV2,
@@ -124,6 +126,7 @@ export const layer: Layer.Layer<
     const eventSink = yield* EventSink.EventSinkV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+    const policy = yield* RuntimePolicy.RuntimePolicyV2;
     const mcpAppModelContext = yield* McpAppModelContext.McpAppModelContext;
 
     const load = Effect.fn("ProviderTurnControlService.load")(function* (input: {
@@ -452,8 +455,10 @@ export const layer: Layer.Layer<
             mcpAppModelContext,
             input.threadId,
           );
+          const standards = yield* policy.resolveStandards(loaded.context.projectId);
           yield* loaded.session.value
             .steerTurn({
+              standards,
               threadId: input.threadId,
               runId: run.id,
               providerThread: loaded.providerThread,
