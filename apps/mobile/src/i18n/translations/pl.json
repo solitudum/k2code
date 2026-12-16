@@ -15493,5 +15493,14 @@
   "290c8767465798a3": "Prośba wymaga Twojej uwagi. Sprawdź ją na ekranie.",
   "79996a30d4223da1": "Tryb głośnomówiący jest wyłączony, ponieważ serwer MCP może poprosić o zalogowanie. Wyłącz ten serwer w tym projekcie lub wysyłaj wiadomości z ekranu.",
   "3e4bcfcb38d4ec22": "Nagranie osiągnęło limit pięciu minut. Wiadomość nie została wysłana.",
-  "b0637a6fb37bb4d2": "Wstrzymaj tryb głośnomówiący"
+  "b0637a6fb37bb4d2": "Wstrzymaj tryb głośnomówiący",
+  "d662e9d6b922db77": "Zadanie w przeglądarce zakończone",
+  "a069b8e067b76254": "Czeka na Ciebie",
+  "0cbd8c3fbfbca972": "Zatwierdź",
+  "43258e7f35c83899": "Nic na Ciebie nie czeka.",
+  "1fc15c762d39e1aa": [
+    "Środowisko ",
+    ["environment"],
+    " jest offline. Nie można wyświetlić próśb z tego środowiska."
+  ]
 }

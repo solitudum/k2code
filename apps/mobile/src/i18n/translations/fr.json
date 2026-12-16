@@ -14447,5 +14447,13 @@
   "290c8767465798a3": "Une demande requiert votre attention. Vérifiez-la à l’écran.",
   "79996a30d4223da1": "Le mode mains libres est désactivé, car un serveur MCP peut vous demander de vous connecter. Désactivez ce serveur pour ce projet ou envoyez vos messages à l’écran.",
   "3e4bcfcb38d4ec22": "L’enregistrement a atteint la limite de cinq minutes. Votre message n’a pas été envoyé.",
-  "b0637a6fb37bb4d2": "Suspendre le mode mains libres"
+  "b0637a6fb37bb4d2": "Suspendre le mode mains libres",
+  "d662e9d6b922db77": "Tâche dans le navigateur terminée",
+  "a069b8e067b76254": "En attente de votre réponse",
+  "0cbd8c3fbfbca972": "Approuver",
+  "43258e7f35c83899": "Aucune demande en attente.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " est hors ligne. Impossible d’afficher les demandes de cet environnement."
+  ]
 }

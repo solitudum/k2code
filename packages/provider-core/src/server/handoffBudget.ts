@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import type {
   ChatAttachment,
   ModelSelection,
@@ -159,7 +160,7 @@ export function historicalMessage(
       text = withMessageSenderNote(item, item.text);
       break;
     case "assistant_message":
-      text = item.text;
+      text = assistantTextForExport(item.text);
       break;
     case "command_execution":
       text = [

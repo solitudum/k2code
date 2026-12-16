@@ -14244,5 +14244,13 @@
   "290c8767465798a3": "En förfrågan kräver din uppmärksamhet. Granska den på skärmen.",
   "79996a30d4223da1": "Handsfreeläget är avstängt eftersom en MCP-server kan be dig att logga in. Stäng av servern för det här projektet eller skicka meddelanden via skärmen.",
   "3e4bcfcb38d4ec22": "Inspelningen nådde gränsen på fem minuter. Ditt meddelande skickades inte.",
-  "b0637a6fb37bb4d2": "Pausa handsfreeläge"
+  "b0637a6fb37bb4d2": "Pausa handsfreeläge",
+  "d662e9d6b922db77": "Webbläsaruppgiften är klar",
+  "a069b8e067b76254": "Väntar på dig",
+  "0cbd8c3fbfbca972": "Godkänn",
+  "43258e7f35c83899": "Inget väntar på dig.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " är offline. Förfrågningar från den miljön kan inte visas."
+  ]
 }

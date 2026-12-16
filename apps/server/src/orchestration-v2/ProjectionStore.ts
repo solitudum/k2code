@@ -116,6 +116,7 @@ import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import { isSameOrInsideProjectPath, normalizeProjectPathForComparison } from "@t3tools/shared/path";
 import { TURN_FOLD_CLASSIFICATION_TEXT_MAX_CHARS } from "@t3tools/shared/turnFoldReplies";
 import { threadHtmlRenderAttachmentIds } from "../attachmentStore.ts";
+import * as MaintenanceDeadlines from "../scheduledTasks/maintenanceDeadlines.ts";
 import { DELEGATED_TASK_MESSAGE_CONDITION } from "./delegatedTaskMessage.ts";
 import {
   DEFERRED_COMMAND_MESSAGE_CONDITION,
@@ -2674,7 +2675,7 @@ const isInlineWorkOutput = (payloadJson: string) => {
 
 type ProjectionStoreServices = SqlClient.SqlClient | Digest.Digest;
 
-export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> = Layer.effect(
+const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> = Layer.effect(
   ProjectionStoreV2,
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -2875,7 +2876,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       }>`
         SELECT (SELECT json_extract(payload_json,'$.maintenanceOutcome')
           FROM orchestration_v2_projection_runs WHERE run_id=${run.id} AND status=${run.status}) AS outcome,
-          (SELECT deadline FROM maintenance_deadlines WHERE message_id=${run.maintenanceMessageId ?? run.userMessageId}) AS deadline`;
+          (SELECT deadline FROM k2_maintenance_deadlines WHERE message_id=${run.maintenanceMessageId ?? run.userMessageId}) AS deadline`;
       if (record?.outcome) return record.outcome;
       // A restart or model switch can still resume these turns. Only the scheduler knows when recovery ended.
       if ((run.status === "failed" || run.status === "cancelled") && run.rootNodeId !== null)
@@ -12432,3 +12433,5 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     } satisfies ProjectionStoreV2Shape;
   }),
 );
+
+export const layer = layerBase.pipe(Layer.provide(MaintenanceDeadlines.layer));

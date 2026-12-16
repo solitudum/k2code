@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import {
   type OrchestrationV2AppThread,
   OrchestrationV2ContextHandoff,
@@ -237,7 +238,7 @@ function summarizeDeltaItem(item: OrchestrationV2TurnItem): string | null {
     case "user_message":
       return `- User: ${compactText(item.text)}`;
     case "assistant_message":
-      return `- Assistant: ${compactText(item.text)}`;
+      return `- Assistant: ${compactText(assistantTextForExport(item.text))}`;
     case "command_execution":
       return `- Command: ${compactText(item.input)}`;
     case "file_change":
@@ -318,7 +319,7 @@ function makeLegacyImportSummary(items: ReadonlyArray<OrchestrationV2TurnItem>):
       case "user_message":
         return [{ label: "User", body: item.text }];
       case "assistant_message":
-        return [{ label: "Assistant", body: item.text }];
+        return [{ label: "Assistant", body: assistantTextForExport(item.text) }];
       default:
         return [];
     }

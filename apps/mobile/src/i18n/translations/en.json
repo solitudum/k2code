@@ -14175,5 +14175,10 @@
   "290c8767465798a3": "A request needs your attention. Review it on screen.",
   "79996a30d4223da1": "Hands-free mode is off because an MCP server may ask you to sign in. Turn off the server for this project or send messages on screen.",
   "3e4bcfcb38d4ec22": "Recording reached the five-minute limit. Your message was not sent.",
-  "b0637a6fb37bb4d2": "Pause hands-free mode"
+  "b0637a6fb37bb4d2": "Pause hands-free mode",
+  "d662e9d6b922db77": "Browser task finished",
+  "a069b8e067b76254": "Waiting for you",
+  "0cbd8c3fbfbca972": "Approve",
+  "43258e7f35c83899": "Nothing is waiting for you.",
+  "1fc15c762d39e1aa": [["environment"], " is offline. Requests there can't be shown."]
 }

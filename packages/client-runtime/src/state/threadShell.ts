@@ -1012,23 +1012,17 @@ export function createEnvironmentThreadShellAtoms(input: {
     return next;
   }).pipe(Atom.withLabel("environment-navigation-thread-shells"));
 
-  // Quiet subagent children grouped by parent thread; suppresses streaming ticks on running subagents.
-  const subagentChildrenByParentAtomFamily = Atom.family((environmentId: EnvironmentId) => {
-    let previous = new Map<ThreadId, ReadonlyArray<OrchestrationV2ThreadShell>>();
+  const childrenByParentAtomFamily = Atom.family((environmentId: EnvironmentId) => {
+    let previous = new Map<ThreadId, ReadonlyArray<ThreadId>>();
     return Atom.make((get) => {
       const threads = get(environmentThreadsAtom(environmentId));
-      const next = new Map<ThreadId, OrchestrationV2ThreadShell[]>();
+      const next = new Map<ThreadId, ThreadId[]>();
       for (const thread of threads) {
-        if (thread.lineage.relationshipToParent !== "subagent") continue;
-        if (thread.lineage.sideChat === true) continue;
         const parentId = thread.lineage.parentThreadId;
         if (parentId === null || parentId === thread.id) continue;
-        const quiet =
-          get(quietThreadShellAtomFamily(threadKey({ environmentId, threadId: thread.id })))
-            ?.source ?? thread;
         const existing = next.get(parentId);
-        if (existing) existing.push(quiet);
-        else next.set(parentId, [quiet]);
+        if (existing) existing.push(thread.id);
+        else next.set(parentId, [thread.id]);
       }
       let same = next.size === previous.size;
       if (same) {
@@ -1043,34 +1037,60 @@ export function createEnvironmentThreadShellAtoms(input: {
       if (same) return previous;
       previous = next;
       return next;
-    }).pipe(Atom.withLabel(`environment-subagent-children-by-parent:${environmentId}`));
+    }).pipe(Atom.withLabel(`environment-children-by-parent:${environmentId}`));
   });
 
-  // Descendant subagent shells under a thread (direct children and nested sub-subagents).
-  const descendantSubagentsAtomFamily = Atom.family((key: string) => {
-    const ref = parseThreadKey(key);
-    let previous = EMPTY_THREADS;
-    return Atom.make((get) => {
-      const childrenByParent = get(subagentChildrenByParentAtomFamily(ref.environmentId));
-      if (!childrenByParent.has(ref.threadId)) {
-        previous = EMPTY_THREADS;
-        return previous;
-      }
-      const seen = new Set<ThreadId>([ref.threadId]);
-      const queue: ThreadId[] = [ref.threadId];
-      const next: OrchestrationV2ThreadShell[] = [];
-      for (const parentId of queue) {
-        for (const child of childrenByParent.get(parentId) ?? []) {
-          if (seen.has(child.id)) continue;
-          seen.add(child.id);
-          next.push(child);
-          queue.push(child.id);
+  const descendants = (subagentsOnly: boolean) =>
+    Atom.family((key: string) => {
+      const ref = parseThreadKey(key);
+      let previous = EMPTY_THREADS;
+      return Atom.make((get) => {
+        const childrenByParent = get(childrenByParentAtomFamily(ref.environmentId));
+        if (!childrenByParent.has(ref.threadId)) {
+          previous = EMPTY_THREADS;
+          return previous;
         }
+        const seen = new Set<ThreadId>([ref.threadId]);
+        const next: OrchestrationV2ThreadShell[] = [];
+        for (const parentId of seen) {
+          for (const threadId of childrenByParent.get(parentId) ?? []) {
+            if (seen.has(threadId)) continue;
+            const child = get(
+              quietThreadShellAtomFamily(threadKey({ environmentId: ref.environmentId, threadId })),
+            )?.source;
+            if (!child) continue;
+            if (
+              subagentsOnly &&
+              (child.lineage.relationshipToParent !== "subagent" || child.lineage.sideChat)
+            ) {
+              continue;
+            }
+            seen.add(threadId);
+            next.push(child);
+          }
+        }
+        if (arrayElementsEqual(previous, next)) return previous;
+        previous = next;
+        return next;
+      }).pipe(Atom.withLabel(`environment-descendants:${subagentsOnly}:${key}`));
+    });
+  const descendantSubagentsAtomFamily = descendants(true);
+  const descendantThreadsAtomFamily = descendants(false);
+
+  const treeCompletionAtomFamily = Atom.family((key: string) => {
+    let revision = 0;
+    let previous = new Map<ThreadId, OrchestrationV2ThreadShell["latestRunId"]>();
+    return Atom.make((get) => {
+      const root = get(quietThreadShellAtomFamily(key))?.source;
+      const completions = new Map<ThreadId, OrchestrationV2ThreadShell["latestRunId"]>();
+      for (const thread of [root, ...get(descendantThreadsAtomFamily(key))]) {
+        if (!thread?.latestRunCompletedAt) continue;
+        completions.set(thread.id, thread.latestRunId);
+        if (previous.get(thread.id) !== thread.latestRunId) revision++;
       }
-      if (arrayElementsEqual(previous, next)) return previous;
-      previous = next;
-      return next;
-    }).pipe(Atom.withLabel(`environment-descendant-subagents:${key}`));
+      previous = completions;
+      return revision;
+    }).pipe(Atom.withLabel(`environment-tree-completion:${key}`));
   });
 
   return {
@@ -1093,6 +1113,7 @@ export function createEnvironmentThreadShellAtoms(input: {
     threadShellAtom: (ref: ScopedThreadRef) => threadShellAtomFamily(threadKey(ref)),
     quietThreadShellAtom: (ref: ScopedThreadRef) => quietThreadShellAtomFamily(threadKey(ref)),
     childThreadInputsAtom: (ref: ScopedThreadRef) => childThreadInputsAtomFamily(threadKey(ref)),
+    treeCompletionAtom: (ref: ScopedThreadRef) => treeCompletionAtomFamily(threadKey(ref)),
     descendantSubagentsAtom: (ref: ScopedThreadRef) =>
       descendantSubagentsAtomFamily(threadKey(ref)),
     sideChatsAtom: (ref: ScopedThreadRef) => sideChatsAtomFamily(threadKey(ref)),

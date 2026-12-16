@@ -14401,5 +14401,13 @@
   "290c8767465798a3": "Hay una solicitud pendiente. Revísala en pantalla.",
   "79996a30d4223da1": "El modo manos libres está desactivado porque un servidor MCP puede pedirte que inicies sesión. Desactiva el servidor para este proyecto o envía mensajes desde la pantalla.",
   "3e4bcfcb38d4ec22": "La grabación alcanzó el límite de cinco minutos. No se envió tu mensaje.",
-  "b0637a6fb37bb4d2": "Pausar el modo manos libres"
+  "b0637a6fb37bb4d2": "Pausar el modo manos libres",
+  "d662e9d6b922db77": "Tarea del navegador finalizada",
+  "a069b8e067b76254": "Pendiente de tu respuesta",
+  "0cbd8c3fbfbca972": "Aprobar",
+  "43258e7f35c83899": "No hay nada pendiente.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " no tiene conexión. No se pueden mostrar las solicitudes de ese entorno."
+  ]
 }

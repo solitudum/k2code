@@ -1,3 +1,5 @@
+import { splitAssistantDirectives } from "@t3tools/shared/assistantDirectives";
+import { AssistantDirectiveRow } from "./AssistantDirectiveRow";
 import {
   StackActions,
   useIsFocused,
@@ -167,20 +169,32 @@ function LinkedThreadEntry(props: {
       </View>
     );
   }
-  // A message the agent sent with a tool reads as its own words, as on the thread screen.
-  if (entry.type === "sent-message") {
-    return <SelectableMarkdownText markdown={entry.text} textStyle={styles.nativeTextStyle} />;
+  if (entry.type !== "message" && entry.type !== "sent-message") return null;
+  const text = entry.type === "message" ? entry.message.text : entry.text;
+  if (!text.trim()) return null;
+  if (entry.type === "message" && entry.message.role === "user") {
+    return (
+      <View className="max-w-[88%] self-end rounded-2xl bg-user-bubble px-3.5 py-2.5">
+        <Text selectable className="text-sm text-user-bubble-foreground">
+          {text}
+        </Text>
+      </View>
+    );
   }
-  if (entry.type !== "message" || entry.message.text.trim() === "") return null;
-  return entry.message.role === "user" ? (
-    <View className="max-w-[88%] self-end rounded-2xl bg-user-bubble px-3.5 py-2.5">
-      <Text selectable className="text-sm text-user-bubble-foreground">
-        {entry.message.text}
-      </Text>
-    </View>
-  ) : (
-    <SelectableMarkdownText markdown={entry.message.text} textStyle={styles.nativeTextStyle} />
-  );
+  const segments = splitAssistantDirectives(text);
+  if (!segments)
+    return <SelectableMarkdownText markdown={text} textStyle={styles.nativeTextStyle} />;
+  return segments.map((segment) => {
+    if (segment.kind === "status")
+      return <AssistantDirectiveRow key={segment.sourceOffset} segment={segment} />;
+    return segment.markdown.trim() ? (
+      <SelectableMarkdownText
+        key={segment.sourceOffset}
+        markdown={segment.markdown}
+        textStyle={styles.nativeTextStyle}
+      />
+    ) : null;
+  });
 }
 
 function FailureCard(props: {

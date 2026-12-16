@@ -1,3 +1,4 @@
+import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import {
   CommandId,
   type EnvironmentId,
@@ -400,7 +401,9 @@ const make = Effect.gen(function* () {
           Effect.map((records) => ({
             subagent,
             child: records?.thread,
-            last: records?.messages?.at(-1)?.text.trim().slice(0, MAX_SUBAGENT_REPORT_CHARS),
+            last: assistantTextForExport(records?.messages?.at(-1)?.text ?? "")
+              .trim()
+              .slice(0, MAX_SUBAGENT_REPORT_CHARS),
           })),
         ),
       { concurrency: 8 },
@@ -430,7 +433,10 @@ const make = Effect.gen(function* () {
       const where = checkoutReport(moved);
       const task = subagent.prompt.trim();
       const said =
-        subagent.result?.trim() || last || subagent.progress?.trim() || "It reported nothing.";
+        (subagent.result && assistantTextForExport(subagent.result).trim()) ||
+        last ||
+        (subagent.progress && assistantTextForExport(subagent.progress).trim()) ||
+        "It reported nothing.";
       const section =
         budget > 0
           ? [
@@ -506,7 +512,10 @@ const make = Effect.gen(function* () {
                   continue;
                 const imported = {
                   role: message.role === "user" ? ("user" as const) : ("assistant" as const),
-                  text: message.text.slice(0, 200_000),
+                  text: (message.role === "assistant"
+                    ? assistantTextForExport(message.text)
+                    : message.text
+                  ).slice(0, 200_000),
                   createdAt: DateTime.formatIso(message.createdAt),
                 };
                 bytes += Buffer.byteLength(JSON.stringify(imported)) + 1;

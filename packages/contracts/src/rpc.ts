@@ -459,6 +459,7 @@ import {
 } from "./providerUsageLimits.ts";
 import {
   ThreadUsageReport,
+  ThreadUsageSummary,
   ThreadUsageReportError,
   ThreadUsageReportInput,
   UsagePricing,
@@ -748,6 +749,7 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverGetThreadUsageReport: "server.getThreadUsageReport",
+  serverGetThreadUsageSummary: "server.getThreadUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -1419,6 +1421,12 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
 const WsServerGetThreadUsageReportRpc = Rpc.make(WS_METHODS.serverGetThreadUsageReport, {
   payload: ThreadUsageReportInput,
   success: ThreadUsageReport,
+  error: Schema.Union([EnvironmentAuthorizationError, ThreadUsageReportError]),
+});
+
+const WsServerGetThreadUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetThreadUsageSummary, {
+  payload: Schema.Struct({ threadId: ThreadId }),
+  success: ThreadUsageSummary,
   error: Schema.Union([EnvironmentAuthorizationError, ThreadUsageReportError]),
 });
 
@@ -3092,6 +3100,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerGetThreadUsageReportRpc,
+  WsServerGetThreadUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,

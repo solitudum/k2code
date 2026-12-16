@@ -36,6 +36,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as RecipeStorage from "../recipes/recipeStorage.ts";
 import * as ScheduledTaskService from "./ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 
@@ -132,6 +133,9 @@ it.effect("loads only due tasks and skips corrupt due rows without decoding sett
     ]) {
       yield* insertRow(sql, { ...row, prompt: secret }, now);
     }
+    yield* Layer.build(RecipeStorage.layer);
+    yield* sql`INSERT INTO k2_scheduled_task_recipes (task_id, recipe_json)
+      VALUES ('due-now', '{"id":"deleted","values":{}}')`;
     const warnings: unknown[] = [];
     const tasks = yield* ScheduledTaskService.listDueTasks(DateTime.makeUnsafe(now)).pipe(
       Effect.provide(
@@ -146,6 +150,8 @@ it.effect("loads only due tasks and skips corrupt due rows without decoding sett
       tasks.map((task) => task.id),
       ["due-earlier", "due-now"],
     );
+    assert.deepEqual(tasks[1]?.recipe, { id: "deleted", values: {} });
+    assert.isTrue(tasks[1]?.recipeMissing);
     assert.equal(warnings.length, 6);
     const annotations = warnings.map(
       (warning) => (warning as ReadonlyArray<unknown>)[1] as Record<string, unknown>,
@@ -258,12 +264,15 @@ it.effect(
         yield* TestClock.adjust("1 millis");
         assert.equal(yield* Ref.get(attempts), 2);
         yield* tasks.delete({ id });
+        assert.deepEqual(yield* sql`SELECT task_id FROM k2_maintenance_deadlines`, [
+          { task_id: id },
+        ]);
       }).pipe(Effect.provide(serviceLayer));
       yield* Effect.gen(function* () {
         yield* ScheduledTaskService.ScheduledTaskService;
         yield* TestClock.adjust("2 seconds");
         assert.equal(yield* Ref.get(attempts), 3);
-        assert.deepEqual(yield* sql`SELECT * FROM maintenance_deadlines`, []);
+        assert.deepEqual(yield* sql`SELECT * FROM k2_maintenance_deadlines`, []);
       }).pipe(Effect.provide(serviceLayer));
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
 );

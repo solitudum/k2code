@@ -14382,5 +14382,13 @@
   "290c8767465798a3": "Uma solicitação precisa da sua atenção. Confira na tela.",
   "79996a30d4223da1": "O modo mãos livres está desativado porque um servidor MCP pode pedir que você faça login. Desative o servidor neste projeto ou envie mensagens pela tela.",
   "3e4bcfcb38d4ec22": "A gravação atingiu o limite de cinco minutos. Sua mensagem não foi enviada.",
-  "b0637a6fb37bb4d2": "Pausar o modo mãos livres"
+  "b0637a6fb37bb4d2": "Pausar o modo mãos livres",
+  "d662e9d6b922db77": "Tarefa no navegador concluída",
+  "a069b8e067b76254": "Aguardando sua resposta",
+  "0cbd8c3fbfbca972": "Aprovar",
+  "43258e7f35c83899": "Não há solicitações pendentes.",
+  "1fc15c762d39e1aa": [
+    ["environment"],
+    " está offline. Não é possível mostrar as solicitações desse ambiente."
+  ]
 }
