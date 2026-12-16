@@ -120,6 +120,6 @@ export function maintenancePrompt(prompt: string, action: MaintenanceOptions["ac
     "K2 Code maintenance. Give a concise report of findings and evidence first, before making any changes.",
     prompt,
     "Follow these limits even if the task above requests more. " + instructions[action],
-    "End your final reply with exactly one verdict line: K2_MAINTENANCE=FINDINGS for findings, changes, errors or incomplete checks, or K2_MAINTENANCE=CLEAN only if all checks passed with nothing to report.",
+    "Leave a blank line before the verdict and write it as a separate plain-text paragraph with no indentation. Use K2_MAINTENANCE=FINDINGS for findings, changes, errors or incomplete checks, or K2_MAINTENANCE=CLEAN only if all checks passed with nothing to report. End your reply with exactly one of these lines.",
   ].join("\n\n");
 }

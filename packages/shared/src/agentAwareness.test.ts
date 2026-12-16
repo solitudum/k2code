@@ -50,19 +50,20 @@ describe("projectThreadAwarenessV2", () => {
   });
 
   it("reports maintenance interruptions once as failures unless the task is quiet", () => {
-    const result = (quiet: boolean) =>
+    const result = (outcome: "quiet" | "failed" | "stopped") =>
       projectThreadAwarenessV2({
         environmentId: "env-1" as EnvironmentId,
         project,
         thread: {
-          ...v2Thread({ status: "interrupted" }),
+          ...v2Thread({ status: outcome === "stopped" ? "failed" : "interrupted" }),
           latestRunStopRequested: true,
-          latestMaintenanceOutcome: quiet ? "quiet" : "failed",
-          latestRunQuiet: quiet,
+          latestMaintenanceOutcome: outcome,
+          latestRunQuiet: outcome === "quiet",
         },
       });
-    expect(result(false)?.phase).toBe("failed");
-    expect(result(true)).toBeNull();
+    expect(result("failed")?.phase).toBe("failed");
+    expect(result("quiet")).toBeNull();
+    expect(result("stopped")).toBeNull();
   });
 
   it.each([

@@ -59,6 +59,7 @@ export function maintenanceStatus(task: ScheduledTask, resolve: M) {
   if (run?.skipped === "busy") return resolve(msg("Skipped while the project was busy"));
   if (run?.skipped === "unchanged") return resolve(msg("Skipped because nothing changed"));
   if (run?.pending || task.lastRunStatus === "running") return resolve(msg("Running"));
+  if (task.lastRunStatus === "stopped") return resolve(msg("Stopped"));
   if (task.lastRunStatus === "failed") return resolve(msg("Failed"));
   if (task.lastRunStatus === "succeeded") return resolve(msg("Succeeded"));
   return resolve(msg("Never run"));

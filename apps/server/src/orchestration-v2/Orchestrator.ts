@@ -783,6 +783,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "subagent.stop":
     case "run.interrupt":
     case "run.output.submit":
+    case "run.maintenance.fail":
     case "queued-message.promote-to-steer":
     case "queued-run.start":
     case "queue.resume":
@@ -8197,11 +8198,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (command.creationSource === "server" && command.createdBy === "system"
         ? command.manualContinuationOfRunId
         : undefined);
-    const continuedTaskId = projection.runs.find((run) =>
+    const continuedRun = projection.runs.find((run) =>
       continuedFrom === undefined
         ? command.senderThreadId === command.threadId && isActiveRun(run)
         : run.id === continuedFrom,
-    )?.delegatedTaskId;
+    );
+    const continuedTaskId = continuedRun?.delegatedTaskId;
 
     if (projection.thread.settledOverride !== null) {
       const now = yield* DateTime.now;
@@ -8428,13 +8430,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             LeadHandoff.isReviewApply(command.messageId)) &&
           !modelSelectionsEqual(modelSelection, projection.thread.modelSelection))) &&
       projection.thread.team?.some((member) => modelSelectionsEqual(member, modelSelection));
-    const maintenanceNotify =
-      command.maintenanceNotify ??
-      (continuedRunId === undefined
-        ? undefined
-        : projection.runs.find((run) => run.id === continuedRunId)?.maintenanceNotify);
+    const maintenanceSource = continuedFrom === undefined ? undefined : continuedRun;
+    const maintenanceNotify = maintenanceSource?.maintenanceNotify ?? command.maintenanceNotify;
     const runDetails = {
       ...(maintenanceNotify === undefined ? {} : { maintenanceNotify }),
+      ...(maintenanceSource?.maintenanceNotify
+        ? {
+            maintenanceMessageId:
+              maintenanceSource.maintenanceMessageId ?? maintenanceSource.userMessageId,
+          }
+        : {}),
       ...(outputSchema === undefined ? {} : { outputSchema }),
       ...(promotedTeamMember ? { promotedTeamMember: true as const } : {}),
     };
@@ -18198,6 +18203,32 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "queued-run.edit":
         yield* dispatchQueuedRunEdit(command, events, effects);
         break;
+      case "run.maintenance.fail": {
+        const {
+          runs: [run],
+        } = yield* loadProjectionForCommand(command, ["runs"], { runIds: [command.runId] });
+        if (
+          run?.maintenanceNotify &&
+          !run.maintenanceOutcome &&
+          (run.status === "cancelled" || run.status === "failed")
+        ) {
+          yield* emit(
+            events,
+            command,
+          )({
+            type: "run.updated",
+            threadId: command.threadId,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: yield* DateTime.now,
+            payload: {
+              ...run,
+              maintenanceOutcome: run.maintenanceNotify === "never" ? "quiet" : "failed",
+            },
+          });
+        }
+        break;
+      }
       case "run.output.submit":
         yield* dispatchRunOutputSubmit(command, events);
         break;

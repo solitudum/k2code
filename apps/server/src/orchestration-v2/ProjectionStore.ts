@@ -1,5 +1,7 @@
+import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
 import type { ProjectThreadAwarenessV2Input } from "@t3tools/shared/agentAwareness";
 import {
+  RUN_STOPPED_BY_USER_REASON,
   isIntermediateCheckpointBaseline,
   findProviderHandoffAtRewindBoundary,
   applyOrchestrationV2ThreadVisit,
@@ -1444,28 +1446,24 @@ export function quietMaintenanceRun(
     text.indexOf("K2_MAINTENANCE=") !== text.length - verdict.length
   )
     return false;
-  let fence = "";
-  let quoted = false;
-  for (const line of text.slice(0, -verdict.length - 1).split(/\r?\n/)) {
-    const content = line.trim();
-    const marker = /^(`{3,}|~{3,})/.exec(content)?.[0];
-    if (fence) {
-      if (marker && marker[0] === fence[0] && marker.length >= fence.length && content === marker)
-        fence = "";
-      continue;
-    }
-    if (marker) {
-      if (marker.startsWith("`") && content.slice(marker.length).includes("`")) return false;
-      fence = marker;
-      continue;
-    }
-    if (/`{3,}|~{3,}|<\/?(?:pre|code|blockquote|q)\b|<!--/i.test(content)) return false;
-    if (/^["'“‘«]/.test(content)) return false;
-    // Markdown allows a block quote to continue without another > until a blank line.
-    if (content.startsWith(">")) quoted = true;
-    if (!content) quoted = false;
+  // An unmatched quotation or a fence nested under a quote/list can end implicitly before the marker.
+  if (
+    /^[ \t]*["'“‘«]|<\/?(?:pre|code|blockquote|q)\b|<!--|^[ \t]*(?:>|[-+*]|\d+[.)])[ \t]+(?:`{3,}|~{3,})/im.test(
+      text,
+    )
+  )
+    return false;
+  try {
+    const last = parseMarkdownWithMath(text).children.at(-1);
+    return (
+      last?.type === "paragraph" &&
+      last.children.length === 1 &&
+      last.children[0]?.type === "text" &&
+      last.children[0].value === verdict
+    );
+  } catch {
+    return false;
   }
-  return !fence && !quoted;
 }
 
 function maintenanceShellFields(
@@ -1474,7 +1472,7 @@ function maintenanceShellFields(
 ) {
   return {
     ...(outcome ? { latestMaintenanceOutcome: outcome } : {}),
-    ...(outcome === "quiet" || notify === "never" ? { latestRunQuiet: true } : {}),
+    ...(notify && outcome !== "completed" && outcome !== "failed" ? { latestRunQuiet: true } : {}),
   };
 }
 
@@ -2871,16 +2869,24 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
     const maintenanceOutcome = Effect.fn("ProjectionStore.maintenanceOutcome")(function* (
       run: OrchestrationV2Run,
     ) {
-      if (run.maintenanceNotify === "never") return "quiet" as const;
-      if (run.status !== "completed") return "failed" as const;
       const [record] = yield* sql<{
         outcome: OrchestrationV2Run["maintenanceOutcome"] | null;
         deadline: string | null;
+        stopped: number;
       }>`
         SELECT (SELECT json_extract(payload_json,'$.maintenanceOutcome')
-          FROM orchestration_v2_projection_runs WHERE run_id=${run.id} AND status='completed') AS outcome,
-          (SELECT deadline FROM maintenance_deadlines WHERE message_id=${run.userMessageId}) AS deadline`;
+          FROM orchestration_v2_projection_runs WHERE run_id=${run.id} AND status=${run.status}) AS outcome,
+          (SELECT deadline FROM maintenance_deadlines WHERE message_id=${run.maintenanceMessageId ?? run.userMessageId}) AS deadline,
+          EXISTS (SELECT 1 FROM orchestration_v2_projection_turn_items
+            WHERE thread_id=${run.threadId} AND run_id=${run.id} AND type='run_interrupt_request'
+              AND status <> 'cancelled' AND json_extract(payload_json, '$.message')=${RUN_STOPPED_BY_USER_REASON}) AS stopped`;
       if (record?.outcome) return record.outcome;
+      if (record?.stopped) return "stopped" as const;
+      // A restart or model switch can still resume these turns. Only the scheduler knows when recovery ended.
+      if ((run.status === "failed" || run.status === "cancelled") && run.rootNodeId !== null)
+        return run.maintenanceOutcome;
+      if (run.maintenanceNotify === "never") return "quiet" as const;
+      if (run.status !== "completed") return "failed" as const;
       if (
         record?.deadline &&
         run.completedAt &&
@@ -3059,10 +3065,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             case "run.created":
             case "run.updated": {
               const run = event.payload;
-              const payloadJson = yield* encodeRunPayload(
+              const outcome =
                 run.maintenanceNotify && run.completedAt && run.status !== "rolled_back"
-                  ? { ...run, maintenanceOutcome: yield* maintenanceOutcome(run) }
-                  : run,
+                  ? yield* maintenanceOutcome(run)
+                  : undefined;
+              const payloadJson = yield* encodeRunPayload(
+                outcome ? { ...run, maintenanceOutcome: outcome } : run,
               );
               const payload = parseEncodedPayload(payloadJson);
               yield* sql`

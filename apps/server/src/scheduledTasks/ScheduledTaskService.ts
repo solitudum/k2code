@@ -1227,11 +1227,11 @@ export const layer = Layer.effect(
           timeoutMs,
         });
       let { run, timedOut } = yield* wait(timeoutMs);
-      if (
-        deadline &&
+      const exceededLimit =
+        deadline !== undefined &&
         (timedOut ||
-          (run?.completedAt && DateTime.toEpochMillis(run.completedAt) >= Date.parse(deadline)))
-      ) {
+          (run?.completedAt && DateTime.toEpochMillis(run.completedAt) >= Date.parse(deadline)));
+      if (exceededLimit) {
         let delay = 1000;
         let attempt = 0;
         while (timedOut) {
@@ -1266,6 +1266,26 @@ export const layer = Layer.effect(
           ({ run, timedOut } = yield* wait(delay));
           delay = Math.min(delay * 2, 30_000);
         }
+      }
+      if (deadline && run?.maintenanceOutcome === "stopped") {
+        yield* sql`UPDATE scheduled_tasks SET last_run_status='stopped', last_run_error=NULL
+          WHERE task_id=${taskId} AND pending_outcome_message_id=${messageId}`;
+        return yield* finished;
+      }
+      if (
+        deadline &&
+        run?.maintenanceNotify &&
+        !run.maintenanceOutcome &&
+        (run.status === "failed" || run.status === "cancelled")
+      ) {
+        yield* threadManagement.dispatch({
+          type: "run.maintenance.fail",
+          threadId,
+          runId: run.id,
+          commandId: CommandId.make(`maintenance-failed:${messageId}`),
+        });
+      }
+      if (exceededLimit) {
         const stopped = run?.status === "interrupted" || run?.status === "cancelled";
         yield* sql`UPDATE scheduled_tasks SET last_run_status='failed',
           last_run_error=${stopped ? "Maintenance time limit reached." : "Maintenance exceeded its time limit."}

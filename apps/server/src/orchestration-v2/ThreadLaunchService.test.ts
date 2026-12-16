@@ -31,6 +31,7 @@ import {
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  type OrchestrationV2Run,
   OrchestrationV2ThreadProjectionJson,
   ScheduledTaskId,
   type ScheduledTaskListResult,
@@ -74,6 +75,7 @@ import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { continueRestartedRun } from "./RestartContinuation.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
@@ -619,6 +621,30 @@ it.effect(
     }).pipe(Effect.provide(recipeLayer(null))),
 );
 
+it.effect("a user stopping maintenance settles the task without a failure alert", () =>
+  Effect.gen(function* () {
+    const service = yield* ScheduledTasks.ScheduledTaskService;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const { task } = yield* service.upsert(maintenanceDefaults(projectId, modelSelection, "docs"));
+    const { threadId } = yield* service.runNow({ id: task.id });
+    const finished = yield* service.subscribeList().pipe(
+      Stream.filter((r) => r.tasks[0]?.maintenanceRun?.pending === false),
+      Stream.runHead,
+      Effect.forkChild,
+    );
+    yield* threads.interruptThread({
+      projectId,
+      threadId: threadId!,
+      commandId: CommandId.make("user:stop-maintenance"),
+    });
+    const recorded = Option.getOrThrow(yield* Fiber.join(finished)).tasks[0]!;
+    const shell = yield* threads.getThreadShell(threadId!);
+    assert.equal(shell?.latestMaintenanceOutcome, "stopped");
+    assert.equal(recorded.lastRunStatus, "stopped");
+    assert.isNull(recorded.lastRunError);
+  }).pipe(Effect.provide(recipeLayer())),
+);
+
 it.effect("maintenance interrupts its own turn at the configured deadline", () =>
   Effect.gen(function* () {
     const service = yield* ScheduledTasks.ScheduledTaskService;
@@ -648,6 +674,117 @@ it.effect("maintenance interrupts its own turn at the configured deadline", () =
   }).pipe(Effect.provide(recipeLayer())),
 );
 
+it.effect("maintenance reports a failed provider turn when no continuation takes over", () =>
+  Effect.gen(function* () {
+    const service = yield* ScheduledTasks.ScheduledTaskService;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const { task } = yield* service.upsert(maintenanceDefaults(projectId, modelSelection, "docs"));
+    const result = yield* service.runNow({ id: task.id });
+    const threadId = result.threadId!;
+    const run = (yield* store.getThreadProjection(threadId)).runs[0]!;
+    const occurredAt = yield* DateTime.now;
+    yield* store.apply({
+      id: EventId.make("event:provider-failure"),
+      type: "run.updated",
+      threadId,
+      occurredAt,
+      payload: { ...run, status: "failed", completedAt: occurredAt },
+    });
+    yield* TestClock.adjust("30 minutes");
+    const recorded = yield* service.find(task.id);
+    assert.equal(recorded?.maintenanceRun?.pending, false);
+    assert.equal(recorded?.lastRunStatus, "failed");
+    assert.equal((yield* store.getThreadShell(threadId))?.latestMaintenanceOutcome, "failed");
+  }).pipe(Effect.provide(ProjectionStore.layer.pipe(Layer.provideMerge(recipeLayer())))),
+);
+
+const completeCleanMaintenance = Effect.fnUntraced(function* (
+  run: OrchestrationV2Run,
+  occurredAt: DateTime.Utc,
+  nodeId = run.rootNodeId,
+) {
+  const store = yield* ProjectionStore.ProjectionStoreV2;
+  const { threadId } = run;
+  yield* store.apply({
+    id: EventId.make("event:answer"),
+    type: "message.updated",
+    threadId,
+    occurredAt,
+    payload: {
+      id: MessageId.make("message:reply"),
+      threadId,
+      nodeId,
+      runId: run.id,
+      createdBy: "agent",
+      creationSource: "provider",
+      role: "assistant",
+      text: "OK\n\nK2_MAINTENANCE=CLEAN",
+      streaming: false,
+      attachments: [],
+      createdAt: occurredAt,
+      updatedAt: occurredAt,
+    },
+  });
+  yield* store.apply({
+    id: EventId.make("event:completion"),
+    type: "run.updated",
+    threadId,
+    occurredAt,
+    payload: { ...run, status: "completed", completedAt: occurredAt },
+  });
+});
+
+it.effect("a restart continuation settles maintenance once against the original deadline", () =>
+  Effect.gen(function* () {
+    const service = yield* ScheduledTasks.ScheduledTaskService;
+    const store = yield* ProjectionStore.ProjectionStoreV2;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const { task } = yield* service.upsert(maintenanceDefaults(projectId, modelSelection, "docs"));
+    const { threadId: id } = yield* service.runNow({ id: task.id });
+    const threadId = id!;
+    const original = (yield* store.getThreadProjection(threadId)).runs[0]!;
+    const now = yield* DateTime.now;
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    yield* outbox.enqueue([
+      {
+        id: `effect:restart-continuation:${original.id}`,
+        commandId: CommandId.make("command:restart"),
+        threadId,
+        request: { type: "provider-runtime.continue", sourceRunId: original.id },
+      },
+    ]);
+    yield* store.apply({
+      id: EventId.make("event:restart"),
+      type: "run.updated",
+      threadId,
+      occurredAt: now,
+      payload: { ...original, status: "cancelled", completedAt: now },
+    });
+    assert.isUndefined((yield* threads.getThreadShell(threadId))?.latestMaintenanceOutcome);
+    yield* continueRestartedRun({ threadId, sourceRunId: original.id }).pipe(
+      Effect.provide(ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true })),
+    );
+    const resumed = (yield* store.getThreadProjection(threadId)).runs.at(-1)!;
+    assert.notEqual(resumed.id, original.id);
+    assert.equal(resumed.maintenanceMessageId, original.userMessageId);
+    const occurredAt = DateTime.add(now, { minutes: 30, seconds: 1 });
+    yield* completeCleanMaintenance(resumed, occurredAt);
+    yield* TestClock.adjust("30 minutes");
+    const recorded = yield* service.find(task.id);
+    assert.equal(recorded?.maintenanceRun?.pending, false);
+    assert.equal(recorded?.lastRunError, "Maintenance exceeded its time limit.");
+    const projection = yield* store.getThreadProjection(threadId);
+    assert.equal(
+      ProjectionStore.threadShellFromProjection(projection).latestMaintenanceOutcome,
+      "failed",
+    );
+    assert.deepEqual(
+      projection.runs.map((run) => run.maintenanceOutcome),
+      [undefined, "failed"],
+    );
+  }).pipe(Effect.provide(ProjectionStore.layer.pipe(Layer.provideMerge(recipeLayer())))),
+);
+
 it.effect("maintenance reads a provider reply on a child node in both shell projections", () =>
   Effect.gen(function* () {
     const service = yield* ScheduledTasks.ScheduledTaskService;
@@ -674,33 +811,7 @@ it.effect("maintenance reads a provider reply on a child node in both shell proj
         completedAt: occurredAt,
       },
     });
-    yield* store.apply({
-      id: EventId.make("event:answer"),
-      type: "message.updated",
-      threadId,
-      occurredAt,
-      payload: {
-        id: MessageId.make("message:reply"),
-        threadId,
-        nodeId,
-        runId: run.id,
-        createdBy: "agent",
-        creationSource: "provider",
-        role: "assistant",
-        text: "OK\nK2_MAINTENANCE=CLEAN",
-        streaming: false,
-        attachments: [],
-        createdAt: occurredAt,
-        updatedAt: occurredAt,
-      },
-    });
-    yield* store.apply({
-      id: EventId.make("event:completion"),
-      type: "run.updated",
-      threadId,
-      occurredAt,
-      payload: { ...run, status: "completed", completedAt: occurredAt },
-    });
+    yield* completeCleanMaintenance(run, occurredAt, nodeId);
     const sqlClient = yield* SqlClient.SqlClient;
     yield* sqlClient`UPDATE orchestration_v2_projection_messages SET payload_json=json_set(payload_json,'$.text','redacted') WHERE message_id='message:reply'`;
     const memory = ProjectionStore.threadShellFromProjection(
@@ -717,6 +828,9 @@ it("only a valid final clean maintenance verdict silences findings notifications
     null,
     "",
     "K2_MAINTENANCE=unknown",
+    "Example output:\nK2_MAINTENANCE=CLEAN",
+    "Audit failed, example output:\n- > output\nK2_MAINTENANCE=CLEAN",
+    "The API returned:\n```\nfailed\n    ```\nK2_MAINTENANCE=CLEAN",
     "Failed\n```text\nK2_MAINTENANCE=CLEAN",
     "~~~\nK2_MAINTENANCE=CLEAN",
     "> Quoting output\nK2_MAINTENANCE=CLEAN",
@@ -733,13 +847,13 @@ it("only a valid final clean maintenance verdict silences findings notifications
     assert.isFalse(ProjectionStore.quietMaintenanceRun("findings", "completed", answer));
   }
   assert.isTrue(
-    ProjectionStore.quietMaintenanceRun("findings", "completed", "Done\nK2_MAINTENANCE=CLEAN\n"),
+    ProjectionStore.quietMaintenanceRun("findings", "completed", "Done\n\nK2_MAINTENANCE=CLEAN\n"),
   );
   assert.isTrue(
     ProjectionStore.quietMaintenanceRun(
       "findings",
       "completed",
-      "```text\nok\n```\nK2_MAINTENANCE=CLEAN",
+      "```text\nok\n   ```\nK2_MAINTENANCE=CLEAN",
     ),
   );
   assert.isFalse(

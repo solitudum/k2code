@@ -930,7 +930,10 @@ export const OrchestrationV2RunOutput = Schema.Struct({
 export type OrchestrationV2RunOutput = typeof OrchestrationV2RunOutput.Type;
 
 export const OrchestrationV2Run = Schema.Struct({
-  maintenanceOutcome: Schema.optionalKey(Schema.Literals(["quiet", "completed", "failed"])),
+  maintenanceMessageId: Schema.optionalKey(MessageId),
+  maintenanceOutcome: Schema.optionalKey(
+    Schema.Literals(["quiet", "completed", "failed", "stopped"]),
+  ),
   maintenanceNotify: Schema.optionalKey(Schema.Literals(["always", "findings", "never"])),
   id: RunId,
   threadId: ThreadId,
@@ -4290,6 +4293,12 @@ export type OrchestrationV2Command = typeof OrchestrationV2Command.Type;
 
 // Excluded from dispatchCommand so only the server can send these.
 const OrchestrationV2InternalCommand = Schema.Union([
+  Schema.Struct({
+    type: Schema.Literal("run.maintenance.fail"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+  }),
   // The server issues this after checking the value against the run's declared schema.
   Schema.Struct({
     type: Schema.Literal("run.output.submit"),
