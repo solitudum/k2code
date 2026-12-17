@@ -89,6 +89,21 @@ it.effect(
           ],
           currentValue: "low",
         },
+        {
+          id: "contextWindow",
+          label: "Context window",
+          type: "select",
+          options: [
+            { id: "default", label: "Default", isDefault: true },
+            { id: "500k", label: "500k" },
+            {
+              id: "max",
+              label: "Max",
+              description: "Use the largest window this model supports.",
+            },
+          ],
+          currentValue: "default",
+        },
       ]);
       const b = yield* chatGptModels("account-b", native).pipe(
         Effect.provideService(HttpClient.HttpClient, http),

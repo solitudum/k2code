@@ -5041,7 +5041,7 @@ describe("CodexAdapterV2 post-settle continuation", () => {
   );
 
   // regression: a thread loaded without its effort ignored a higher turn/start effort
-  it.effect("resumes and forks a thread at the selected reasoning effort", () =>
+  it.effect("reloads changed context windows and preserves effort and window on fork", () =>
     Effect.gen(function* () {
       const nativeThreadId = "effort-source";
       const config = { ...CodexAdapterV2.CODEX_THREAD_CONFIG, model_reasoning_effort: "high" };
@@ -5054,6 +5054,38 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         { type: "expect_outbound", label: method, frame: { id, method, params } },
         { type: "emit_inbound", label: method, frame: { id, result } },
       ];
+      const reload = (id: number, contextWindow?: number) => [
+        ...exchange(
+          id,
+          "config/read",
+          { cwd: "/workspace", includeLayers: false },
+          { config: {}, origins: {} },
+        ),
+        ...exchange(
+          id + 1,
+          "thread/unsubscribe",
+          { threadId: nativeThreadId },
+          { status: "unsubscribed" },
+        ),
+        {
+          type: "emit_inbound" as const,
+          label: "thread closed",
+          frame: { method: "thread/closed", params: { threadId: nativeThreadId } },
+        },
+        ...exchange(
+          id + 2,
+          "thread/resume",
+          {
+            threadId: nativeThreadId,
+            excludeTurns: true,
+            config:
+              contextWindow === undefined
+                ? config
+                : { ...config, model_context_window: contextWindow },
+          },
+          { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
+        ),
+      ];
       const transcript = makeCodexReplayTranscript({
         scenario: "codex-load-effort",
         entries: [
@@ -5062,36 +5094,36 @@ describe("CodexAdapterV2 post-settle continuation", () => {
             nativeTurnId: "effort-turn",
             prompt: "unused",
           }).slice(0, 5),
+          ...reload(3, 500_000),
           ...exchange(
-            3,
-            "thread/resume",
-            { threadId: nativeThreadId, excludeTurns: true, config },
-            { thread: { id: nativeThreadId, updatedAt: 1782622450 } },
-          ),
-          ...exchange(
-            4,
+            6,
             "thread/fork",
             {
               threadId: nativeThreadId,
               lastTurnId: "native-turn-first",
               excludeTurns: true,
-              config,
+              config: { ...config, model_context_window: 500_000 },
             },
             codexReplayThreadResult({
               nativeThreadId: "effort-fork",
               forkedFromId: nativeThreadId,
             }),
           ),
+          ...reload(7, 1_000_000),
+          ...reload(10),
         ],
       });
       const harness = yield* makeCodexReplayHarness(transcript);
-      const modelSelection = {
+      const selection = (value: string) => ({
         ...CODEX_TEST_MODEL_SELECTION,
-        options: [{ id: "reasoningEffort", value: "high" }],
-      } satisfies ModelSelection;
+        options: [
+          { id: "reasoningEffort", value: "high" },
+          { id: "contextWindow", value },
+        ],
+      });
       yield* harness.runtime.resumeThread({
         providerThread: harness.providerThread,
-        modelSelection,
+        modelSelection: selection("500k"),
         runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
       });
       const firstTurn = codexReplaySourceTurn({
@@ -5106,8 +5138,15 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         sourceProviderTurns: [firstTurn],
         providerTurnId: firstTurn.id,
         targetThreadId: ThreadId.make("thread-effort-fork"),
-        modelSelection,
+        modelSelection: selection("500k"),
       });
+      for (const value of ["max", "default"]) {
+        yield* harness.runtime.resumeThread({
+          providerThread: harness.providerThread,
+          modelSelection: selection(value),
+          runtimePolicy: CODEX_TEST_RUNTIME_POLICY,
+        });
+      }
     }).pipe(
       Effect.scoped,
       Effect.provide(

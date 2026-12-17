@@ -1,4 +1,8 @@
 {
+  "da9c1b56c3795cc9": "Default",
+  "19ada09ed292cacf": "500k",
+  "d13be1ae7deb4cf8": "Max",
+  "d0d80b1c30f333a9": "Use the largest window this model supports.",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
   "e059497cb4d3306a": ["Thread on ", ["machine"]],

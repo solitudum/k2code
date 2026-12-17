@@ -1,4 +1,9 @@
 {
+  "da9c1b56c3795cc9": "Default",
+  "19ada09ed292cacf": "500k",
+  "d13be1ae7deb4cf8": "Max",
+  "f70dcd91536eb023": "Context window",
+  "d0d80b1c30f333a9": "Use the largest window this model supports.",
   "20bcb51b72f81d18": "Load anyway",
   "ff043b6f11a3c75e": "This file is too large to preview.",
   "1cddd78588e82fc5": "Chats",
