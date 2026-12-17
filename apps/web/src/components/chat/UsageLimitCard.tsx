@@ -13,11 +13,12 @@ import { use, useId, useState } from "react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import { formatDateTimeTimestamp } from "../../timestampFormat";
+import { cn } from "~/lib/utils";
+import { formatUpcomingTimestamp } from "../../timestampFormat";
 import type { ChatFileAttachment } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
 import { Button } from "../ui/button";
-import { ComposerBanner } from "./ComposerBanner";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { TimelineRowCtx } from "./timelineRowContext";
 import { MESSAGE_HEADING_LEVEL } from "./TimelineRowParts";
@@ -37,7 +38,7 @@ export function UsageLimitCard({
   const copy = usageLimitCopy(
     notice,
     useMessages(),
-    notice.resetAt ? formatDateTimeTimestamp(notice.resetAt, ctx.timestampFormat) : undefined,
+    notice.resetAt ? formatUpcomingTimestamp(notice.resetAt, ctx.timestampFormat) : undefined,
   );
   const stopped = notice.kind === "limit";
   const resource = file?.downloadable === false ? null : usageReportResource(file);
@@ -45,60 +46,75 @@ export function UsageLimitCard({
   const report = useAtomValue(usageReportAtom(asset));
   const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
 
+  const details = `${notice.model}: ${notice.task}${copy.reset ? `. ${copy.reset}` : ""}`;
+  const summary = (
+    <span className="min-w-0 truncate">
+      <span className="font-medium text-foreground">{copy.title}</span>
+      <span className="text-muted-foreground"> {details}</span>
+    </span>
+  );
+
   return (
-    <ComposerBanner.Root detached variant={stopped ? "error" : "warning"} density="spacious">
-      <ComposerBanner.Row className="items-start">
-        <ComposerBanner.Icon
-          className={
-            stopped ? "pt-0.5 text-error [&>svg]:size-4" : "pt-0.5 text-warning [&>svg]:size-4"
-          }
+    <div className="py-0.5 text-xs">
+      <div className="flex min-w-0 items-center gap-2" role="status">
+        <span
+          className={cn("flex shrink-0 [&>svg]:size-3.5", stopped ? "text-error" : "text-warning")}
         >
           {stopped ? <CircleStopIcon /> : <TriangleAlertIcon />}
-        </ComposerBanner.Icon>
-        <ComposerBanner.Content className="flex-col items-start gap-1 wrap-anywhere" role="status">
-          <span className="text-sm font-medium text-foreground">{copy.title}</span>
-          <span className="text-muted-foreground">
-            {notice.model}: {notice.task}
-          </span>
-          <span className="text-muted-foreground">
-            {copy.status} {copy.reset}
-          </span>
-        </ComposerBanner.Content>
-      </ComposerBanner.Row>
-      <div className="mt-2 ms-(--composer-banner-icon-column) flex flex-wrap items-center gap-1">
+        </span>
         {resource ? (
-          <Button
-            size="xs"
-            variant="ghost"
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-start"
             aria-expanded={expanded}
             aria-controls={expanded ? reportId : undefined}
             onClick={() => setExpanded(!expanded)}
           >
-            <ChevronDownIcon className={expanded ? "rotate-180" : undefined} />
-            {copy.report}
-          </Button>
-        ) : null}
-        {expanded && AsyncResult.isSuccess(report) ? (
-          <MessageCopyButton text={report.value} label={copy.copy} variant="ghost" />
-        ) : null}
-        {canOpen ? (
-          <div className="ms-auto">
-            <Button
-              size="xs"
-              variant="outline"
-              {...trigger((intent) => ctx.onOpenThread(notice.childThreadId, undefined, intent))}
+            {summary}
+            <ChevronDownIcon
+              aria-label={copy.report}
+              className={cn("size-3.5 shrink-0 text-muted-foreground", expanded && "rotate-180")}
+            />
+          </button>
+        ) : (
+          <span className="flex min-w-0 flex-1">{summary}</span>
+        )}
+        <div className="flex shrink-0 items-center">
+          {expanded && AsyncResult.isSuccess(report) ? (
+            <MessageCopyButton
+              text={report.value}
+              label={copy.copy}
+              size="icon-xs"
+              variant="ghost"
+            />
+          ) : null}
+          {canOpen ? (
+            <SharedTooltipTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={copy.open}
+                  {...trigger((intent) =>
+                    ctx.onOpenThread(notice.childThreadId, undefined, intent),
+                  )}
+                />
+              }
+              label={<p>{copy.open}</p>}
             >
-              {copy.open}
-              <ArrowUpRightIcon />
-            </Button>
-          </div>
-        ) : null}
+              <ArrowUpRightIcon className="size-3.5" />
+            </SharedTooltipTrigger>
+          ) : null}
+        </div>
       </div>
       {expanded && resource ? (
-        <div id={reportId} className="mt-3 min-w-0 border-t border-border/60 px-1 pt-3">
+        <div
+          id={reportId}
+          className="ms-5.5 mt-1 min-w-0 rounded-lg border border-border/60 px-3 py-2"
+        >
           {AsyncResult.isSuccess(report) ? (
             <ChatMarkdown
-              className="text-sm"
+              className="text-xs"
               text={usageReportBody(report.value)}
               cwd={ctx.markdownCwd}
               threadRef={ctx.threadRef ?? undefined}
@@ -111,6 +127,6 @@ export function UsageLimitCard({
           )}
         </div>
       ) : null}
-    </ComposerBanner.Root>
+    </div>
   );
 }

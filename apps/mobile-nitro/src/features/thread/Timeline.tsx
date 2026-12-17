@@ -608,64 +608,47 @@ function UsageLimitCard(props: { notice: UsageLimitNotice; file: ChatAttachment 
   const asset = useAssetUrlState(threadRef.environmentId, expanded ? resource : null);
   const report = useAtomValue(usageReportAtom(asset));
   const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
-  return (
-    <View
-      layout={{ gap: 8, padding: 12, borderWidth: 1 }}
-      style={{
-        background: stopped ? theme.dangerBackground : theme.warningBackground,
-        borderColor: stopped ? theme.dangerBorder : theme.warningBorder,
-        cornerRadius: 16,
-      }}
-    >
-      <View layout={{ flexDirection: "row", gap: 8 }}>
-        <Icon
-          name={stopped ? "exclamationmark.circle" : "exclamationmark.triangle"}
-          size={18}
-          color={stopped ? theme.danger : theme.warningForeground}
-        />
-        <View layout={{ flex: 1, gap: 4 }}>
-          <Text fontSize={14} fontWeight="semibold" color={theme.foreground} numberOfLines={0}>
-            {copy.title}
-          </Text>
-          <Text fontSize={13} color={theme.muted} numberOfLines={0}>
-            {notice.model}: {notice.task}
-          </Text>
-          <Text fontSize={13} color={theme.muted} numberOfLines={0}>
-            {copy.status} {copy.reset ?? ""}
-          </Text>
-        </View>
+  const details = `${notice.model}: ${notice.task}${copy.reset ? `. ${copy.reset}` : ""}`;
+  const summary = (
+    <>
+      <Icon
+        name={stopped ? "exclamationmark.circle" : "exclamationmark.triangle"}
+        size={14}
+        color={stopped ? theme.danger : theme.warningForeground}
+      />
+      <View layout={{ flex: 1, gap: 1 }}>
+        <Text fontSize={13} fontWeight="medium" color={theme.foreground} numberOfLines={1}>
+          {copy.title}
+        </Text>
+        <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+          {details}
+        </Text>
       </View>
-      <View
-        layout={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-        }}
-      >
+    </>
+  );
+  return (
+    <View layout={{ gap: 6, paddingVertical: 4 }}>
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         {resource ? (
           <Pressable
-            layout={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40 }}
+            layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
             onPress={() => setExpanded(!expanded)}
           >
+            {summary}
             <Icon
               name={expanded ? "chevron.up" : "chevron.down"}
-              size={12}
+              size={11}
               color={theme.iconSubtle}
             />
-            <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-              {copy.report}
-            </Text>
           </Pressable>
-        ) : null}
-        {expanded && AsyncResult.isSuccess(report) ? (
-          <CopyButton text={report.value} size={30} />
-        ) : null}
-        <Button
-          compact
-          icon="arrow.up.right"
-          label={copy.open}
+        ) : (
+          <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {summary}
+          </View>
+        )}
+        {expanded && AsyncResult.isSuccess(report) ? <CopyButton text={report.value} /> : null}
+        <Pressable
+          layout={COPY_LAYOUT_28}
           onPress={() =>
             openThread(
               {
@@ -675,16 +658,23 @@ function UsageLimitCard(props: { notice: UsageLimitNotice; file: ChatAttachment 
               notice.task,
             )
           }
-        />
+        >
+          <Icon name="arrow.up.right" size={14} color={theme.iconSubtle} />
+        </Pressable>
       </View>
       {expanded && resource ? (
-        AsyncResult.isSuccess(report) ? (
-          <MessageMarkdown threadRef={threadRef} text={usageReportBody(report.value)} />
-        ) : (
-          <Text fontSize={13} color={theme.muted} numberOfLines={0}>
-            {failed ? copy.error : copy.loading}
-          </Text>
-        )
+        <View
+          layout={{ marginLeft: 22, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1 }}
+          style={{ borderColor: theme.borderSubtle, cornerRadius: 12 }}
+        >
+          {AsyncResult.isSuccess(report) ? (
+            <MessageMarkdown threadRef={threadRef} text={usageReportBody(report.value)} />
+          ) : (
+            <Text fontSize={12} color={theme.muted} numberOfLines={0}>
+              {failed ? copy.error : copy.loading}
+            </Text>
+          )}
+        </View>
       ) : null}
     </View>
   );

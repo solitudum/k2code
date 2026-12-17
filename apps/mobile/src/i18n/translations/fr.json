@@ -14292,8 +14292,6 @@
   "25cfaf6a2f7b280c": ["Il reste au plus 5 % de son quota au réviseur ", ["name"]],
   "897c2da0900cd0a7": [["name"], " a atteint sa limite d’utilisation"],
   "905f4d0f9f0ffe08": ["Il reste au plus 5 % de son quota à ", ["name"]],
-  "07d3c76a526c8d08": "Tâche interrompue.",
-  "f48a5b0edfaccfa7": "Travail en cours.",
   "fc72f73f495c736c": ["Réinitialisation du quota le ", ["resetTime"], "."],
   "b348a393617fb057": "Ouvrir la tâche",
   "59b05539fe2de47f": "Rapport d’avancement",

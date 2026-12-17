@@ -2432,7 +2432,7 @@ function renderFeedEntry(
           file={message.attachments[0]}
           iconColor={iconSubtleColor}
           renderMarkdown={(text) => (
-            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth - 24}>
+            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth - 48}>
               <AssistantMarkdownContent
                 markdown={text}
                 environmentId={props.environmentId}

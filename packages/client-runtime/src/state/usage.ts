@@ -146,7 +146,6 @@ export function usageLimitCopy(notice: UsageLimitNotice, resolve: M, resetTime?:
         : resolve(msg`${{ name }} has 5% or less of its quota left`);
   return {
     title,
-    status: stopped ? resolve(msg("Task stopped.")) : resolve(msg("Still working.")),
     reset: resetTime ? resolve(msg`Quota resets at ${{ resetTime }}.`) : null,
     open: resolve(msg("Open task")),
     report: resolve(msg("Progress report")),
@@ -156,10 +155,11 @@ export function usageLimitCopy(notice: UsageLimitNotice, resolve: M, resetTime?:
   };
 }
 
-// The card already shows the report file's title and status lines.
+// The card already shows the file's title and status lines, and its sections read better as
+// bold labels than as headings at the card's size.
 export function usageReportBody(report: string) {
   const start = report.search(/^## /m);
-  return start === -1 ? report : report.slice(start);
+  return (start === -1 ? report : report.slice(start)).replace(/^## (.+)$/gm, "**$1**");
 }
 
 export function usageReportResource(file: ChatAttachment | undefined) {

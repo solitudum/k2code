@@ -23298,8 +23298,6 @@
   "25cfaf6a2f7b280c": ["Reviewer ", ["name"], " has 5% or less of its quota left"],
   "897c2da0900cd0a7": [["name"], " reached its usage limit"],
   "905f4d0f9f0ffe08": [["name"], " has 5% or less of its quota left"],
-  "07d3c76a526c8d08": "Task stopped.",
-  "f48a5b0edfaccfa7": "Still working.",
   "fc72f73f495c736c": ["Quota resets at ", ["resetTime"], "."],
   "b348a393617fb057": "Open task",
   "59b05539fe2de47f": "Progress report",

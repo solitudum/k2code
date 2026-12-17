@@ -14227,8 +14227,6 @@
   "25cfaf6a2f7b280c": ["O revisor ", ["name"], " tem 5% ou menos da cota disponível"],
   "897c2da0900cd0a7": [["name"], " atingiu o limite de uso"],
   "905f4d0f9f0ffe08": [["name"], " tem 5% ou menos da cota disponível"],
-  "07d3c76a526c8d08": "Tarefa interrompida.",
-  "f48a5b0edfaccfa7": "O trabalho continua.",
   "fc72f73f495c736c": ["A cota será renovada em ", ["resetTime"], "."],
   "b348a393617fb057": "Abrir tarefa",
   "59b05539fe2de47f": "Relatório de progresso",

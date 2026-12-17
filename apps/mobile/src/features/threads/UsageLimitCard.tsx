@@ -12,7 +12,6 @@ import { useState, type ReactNode } from "react";
 import { Pressable, View, type ColorValue } from "react-native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
 import { useAssetUrlState } from "../../state/assets";
 import { CopyTextButton } from "./CopyTextButton";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
@@ -42,66 +41,71 @@ export function UsageLimitCard(props: {
   const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
   const stopped = notice.kind === "limit";
 
-  return (
-    <View
-      className={
-        stopped
-          ? "mb-2 gap-2 rounded-2xl border border-danger-border bg-danger p-3"
-          : "mb-2 gap-2 rounded-2xl border border-warning-border bg-warning p-3"
-      }
-    >
-      <View className="flex-row items-start gap-2">
-        <SymbolView
-          name={stopped ? "exclamationmark.circle" : "exclamationmark.triangle"}
-          size={18}
-          tintColorClassName={stopped ? "accent-danger-foreground" : "accent-warning-foreground"}
-        />
-        <View className="min-w-0 flex-1 gap-1" accessibilityLiveRegion="polite">
-          <Text className="font-t3-medium text-sm text-foreground">{copy.title}</Text>
-          <Text className="text-sm text-foreground-secondary">
-            {notice.model}: {notice.task}
-          </Text>
-          <Text className="text-sm text-foreground-secondary">
-            {copy.status} {copy.reset}
-          </Text>
-        </View>
+  const details = `${notice.model}: ${notice.task}${copy.reset ? `. ${copy.reset}` : ""}`;
+  const summary = (
+    <>
+      <SymbolView
+        name={stopped ? "exclamationmark.circle" : "exclamationmark.triangle"}
+        size={14}
+        tintColorClassName={stopped ? "accent-danger-foreground" : "accent-warning-foreground"}
+      />
+      <View className="min-w-0 flex-1">
+        <Text className="font-t3-medium text-xs text-foreground" numberOfLines={1}>
+          {copy.title}
+        </Text>
+        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+          {details}
+        </Text>
       </View>
-      <View className="flex-row flex-wrap items-center justify-between gap-2">
+    </>
+  );
+
+  return (
+    <View className="my-1.5 gap-1.5">
+      <View className="flex-row items-center gap-3" accessibilityLiveRegion="polite">
         {resource ? (
           <Pressable
             accessibilityRole="button"
+            accessibilityHint={copy.report}
             accessibilityState={{ expanded }}
-            className="min-h-10 flex-row items-center gap-1.5"
+            className="min-w-0 flex-1 flex-row items-center gap-2"
             onPress={() => setExpanded(!expanded)}
           >
+            {summary}
             <SymbolView
               name={expanded ? "chevron.up" : "chevron.down"}
-              size={12}
+              size={11}
               tintColor={props.iconColor}
             />
-            <Text className="font-t3-medium text-sm text-foreground">{copy.report}</Text>
           </Pressable>
-        ) : null}
+        ) : (
+          <View className="min-w-0 flex-1 flex-row items-center gap-2">{summary}</View>
+        )}
         {expanded && AsyncResult.isSuccess(report) ? (
           <CopyTextButton
             accessibilityLabel={copy.copy}
             text={report.value}
             tintColor={props.iconColor}
+            iconSize={14}
+            buttonSize={28}
           />
         ) : null}
-        <Button
-          size="compact"
-          label={copy.open}
-          icon="arrow.up.right"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={copy.open}
+          hitSlop={8}
+          className="size-7 items-center justify-center"
           onPress={() => openThread({ environmentId, threadId: notice.childThreadId })}
-        />
+        >
+          <SymbolView name="arrow.up.right" size={14} tintColor={props.iconColor} />
+        </Pressable>
       </View>
       {expanded && resource ? (
-        <View className="border-t border-border-subtle pt-2">
+        <View className="ms-5.5 rounded-xl border border-border-subtle px-3 py-2">
           {AsyncResult.isSuccess(report) ? (
             props.renderMarkdown(usageReportBody(report.value))
           ) : (
-            <Text className="text-sm text-foreground-muted">
+            <Text className="text-xs text-foreground-muted">
               {failed ? copy.error : copy.loading}
             </Text>
           )}
