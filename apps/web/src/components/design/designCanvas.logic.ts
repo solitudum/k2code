@@ -101,6 +101,23 @@ export function boardPointInView(
 
 type BoardBox = Pick<DesignBoard, "id" | "x" | "y" | "width" | "height">;
 
+export function showsAnyBoard(
+  view: CanvasView,
+  boards: ReadonlyArray<BoardBox>,
+  size: CanvasSize,
+): boolean {
+  return boards.some((board) => {
+    const left = view.x + board.x * view.zoom;
+    const top = view.y + board.y * view.zoom;
+    return (
+      left < size.width &&
+      top < size.height &&
+      left + board.width * view.zoom > 0 &&
+      top + board.height * view.zoom > 0
+    );
+  });
+}
+
 export function canvasPosition(x: number, y: number) {
   return {
     left: `calc(var(--design-x) + ${x}px * var(--design-zoom))`,
