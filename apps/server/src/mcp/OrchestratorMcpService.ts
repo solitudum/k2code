@@ -5,6 +5,7 @@ import {
   ProviderDriverKind,
   type RunId,
   idleCompactionOf,
+  isDelegatedAppThread,
   isProviderAvailable,
   MessageId,
   type ModelSelection,
@@ -100,6 +101,7 @@ import * as Stream from "effect/Stream";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
+  delegatedTaskFailureMessage,
   subagentResultForRun,
   subagentStopNotice,
   delegatedTaskProgress,
@@ -1300,7 +1302,7 @@ function withoutWebhookSigningSecret(toolInput: unknown): unknown {
   return { ...input, schedule: { ...schedule, signature: { ...signature, secret: WITHHELD } } };
 }
 
-function turnItemText(item: OrchestrationV2TurnItem): string | null {
+function turnItemText(item: OrchestrationV2TurnItem, delegated: boolean): string | null {
   switch (item.type) {
     case "notification":
       return [item.summary, item.detail].filter((part) => part !== undefined).join("\n");
@@ -1371,7 +1373,7 @@ function turnItemText(item: OrchestrationV2TurnItem): string | null {
     case "system_notice":
       return item.message;
     case "error":
-      return item.failure.message;
+      return delegated ? delegatedTaskFailureMessage(item.failure) : item.failure.message;
     case "compaction":
       return item.summary ?? null;
     case "handoff":
@@ -1422,12 +1424,13 @@ function textPageStart(text: string | null, offset: number): number {
 }
 
 function timelineItem(input: {
+  readonly delegated: boolean;
   readonly row: OrchestrationV2ThreadProjection["visibleTurnItems"][number];
   readonly maxChars: number;
   readonly textOffset?: number;
   readonly messagesByThreadId: ReadonlyMap<ThreadId, OrchestrationV2ThreadProjection["messages"]>;
 }): OrchestratorMcpThreadTimelineItem {
-  const itemText = turnItemText(input.row.item);
+  const itemText = turnItemText(input.row.item, input.delegated);
   const text = itemText === null ? null : withoutWebhookUrlToken(itemText);
   const offset = textPageStart(text, input.textOffset ?? 0);
   const end = textPageEnd(text, offset, input.maxChars);
@@ -2211,6 +2214,7 @@ const make = Effect.gen(function* () {
     const resultText = (run: OrchestrationV2Run) =>
       subagentResultForRun(
         {
+          thread: childControls.thread,
           providerTurns: childControls.providerTurns,
           messages: [...childControls.messages, ...resultRecords.messages],
           turnItems: resultRecords.turnItems,
@@ -4104,6 +4108,7 @@ const make = Effect.gen(function* () {
         },
         timeline.items.map((row) => ({
           row,
+          delegated: isDelegatedAppThread(target.thread) && row.sourceThreadId === target.thread.id,
           maxChars,
           messagesByThreadId,
           ...(input.itemId === undefined ? {} : { textOffset: input.textOffset ?? 0 }),

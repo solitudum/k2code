@@ -3,7 +3,7 @@ import {
   crossReviewApplyMessageId,
   isCrossReviewProviderReady,
   parseCrossReviewMessageId,
-  isProviderNativeSubagentThread,
+  isDelegatedAppThread,
   isProviderAvailable,
   resolveProjectProviderInstanceEnabled,
   type ModelSelection,
@@ -57,7 +57,7 @@ export function quota(provider: ServerProvider | undefined, model: string, now: 
 
 type LeadThread = Pick<
   OrchestrationV2AppThread,
-  "id" | "projectId" | "lineage" | "creationSource" | "team" | "modelSelection" | "runtimeMode"
+  "id" | "projectId" | "lineage" | "delegatedFrom" | "team" | "modelSelection" | "runtimeMode"
 >;
 
 export const isReviewApply = (id: OrchestrationV2Run["userMessageId"]) =>
@@ -67,6 +67,7 @@ export const isReviewApply = (id: OrchestrationV2Run["userMessageId"]) =>
 // Only structured errors can trigger a switch, never free text in a prompt or tool failure.
 export const startFailure = Effect.fn("LeadHandoff.startFailure")(function* (
   settings: ServerSettings.ServerSettingsService["Service"],
+  thread: OrchestrationV2AppThread,
   input: Parameters<typeof makeProviderFailure>[0],
 ) {
   let error = input.cause;
@@ -82,7 +83,7 @@ export const startFailure = Effect.fn("LeadHandoff.startFailure")(function* (
         ))
     ) {
       const preferences = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
-      if (!preferences?.autoHandoffLimitedLeads) break;
+      if (!preferences?.autoHandoffLimitedLeads && !isDelegatedAppThread(thread)) break;
       return makeProviderFailure({
         ...input,
         class: "usage_limit",
@@ -124,11 +125,12 @@ export const recoveryEffects = Effect.fn("LeadHandoff.recoveryEffects")(function
 export const awaitsLimitReset = (
   thread: Pick<
     OrchestrationV2AppThread,
-    "limitRecovery" | "archivedAt" | "deletedAt" | "settledOverride"
+    "limitRecovery" | "archivedAt" | "deletedAt" | "settledOverride" | "lineage" | "delegatedFrom"
   >,
   run: OrchestrationV2Run,
 ) =>
   run.status === "failed" &&
+  !isDelegatedAppThread(thread) &&
   !isReviewApply(run.userMessageId) &&
   thread.limitRecovery?.runId === run.id &&
   thread.limitRecovery.autoResume &&
@@ -155,7 +157,7 @@ export const make = Effect.fn("LeadHandoff.make")(function* <E>(
     },
   ) {
     const snapshot = adapters.getSnapshot;
-    if (!snapshot || isProviderNativeSubagentThread(thread)) return;
+    if (!snapshot || isDelegatedAppThread(thread)) return;
     const preferences = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
     if (!preferences?.autoHandoffLimitedLeads) return;
 
@@ -170,9 +172,13 @@ export const make = Effect.fn("LeadHandoff.make")(function* <E>(
       preferences.fallbackModelSelection,
       resolveProjectSettings(preferences, thread.projectId).settings.defaultModelSelection,
     ].filter((candidate) => candidate != null);
+    const instances = yield* adapters.list();
     const candidates = [
+      ...instances
+        .filter((id) => id !== lead.instanceId)
+        .map((id) => ({ id, selection: "same-model" as const })),
       ...preferred.map((selection) => ({ id: selection.instanceId, selection })),
-      ...(yield* adapters.list()).map((id) => ({ id, selection: undefined })),
+      ...instances.map((id) => ({ id, selection: undefined })),
     ];
     const providers = new Map([[lead.instanceId, source]]);
     const read = Effect.fnUntraced(function* (id: ModelSelection["instanceId"]) {
@@ -184,7 +190,6 @@ export const make = Effect.fn("LeadHandoff.make")(function* <E>(
       options?.needsTools ||
       options?.reviewers !== undefined ||
       !!thread.team?.length ||
-      thread.lineage.relationshipToParent === "subagent" ||
       thread.lineage.workflowStep;
     for (const entry of failed) yield* read(entry.instanceId);
     const limitedAccounts = [...providers.values()];
@@ -219,11 +224,12 @@ export const make = Effect.fn("LeadHandoff.make")(function* <E>(
         excludedDrivers.add(peer.driver);
       }
     }
-    for (const { id, selection } of candidates) {
+    for (const { id, selection: candidate } of candidates) {
       if (!resolveProjectProviderInstanceEnabled(preferences, thread.projectId, id)) continue;
       const provider = yield* read(id);
       if (
         !provider ||
+        (candidate === "same-model" && provider.driver !== source?.driver) ||
         excludedDrivers.has(provider.driver) ||
         !isCrossReviewProviderReady(provider) ||
         !isProviderAvailable(provider) ||
@@ -253,6 +259,7 @@ export const make = Effect.fn("LeadHandoff.make")(function* <E>(
         !sameModel(lead, choice) &&
         !failed.some((entry) => sameModel(entry, choice)) &&
         quota(provider, choice.model, now) === "available";
+      const selection = candidate === "same-model" ? { ...lead, instanceId: id } : candidate;
       let member = selection;
       if (selection) {
         if (

@@ -14223,7 +14223,7 @@
   "34162805805d30c8": "Peça ao agente para desenhar na tela de design",
   "cf9a7c662d8d7a9e": "Peça ao agente para criar um design ou comece uma mensagem com /design. Os quadros dele aparecem aqui.",
   "4543cc0fdd741548": "Trocar de modelo ao atingir limites de uso",
-  "83f83b87507a17b6": "Quando restarem 5% da cota ou um limite interromper o trabalho, outro modelo ativado receberá parte da conversa e usará a própria cota. Se nenhum estiver disponível, o trabalho será retomado na próxima renovação conhecida. Ao atingir esses limites, os membros da equipe e os revisores também publicam relatórios de progresso.",
+  "d6cf3dd80db1f0cb": "Quando restarem 5% da cota ou um limite interromper o trabalho, tente primeiro o mesmo modelo em outra conta e depois outros modelos ativados. O substituto recebe parte da conversa e usa a própria cota. Se nenhum atender aos requisitos, retome o trabalho na próxima renovação conhecida. As tarefas delegadas mantêm a conta e o modelo e param ao atingir o limite.",
   "0b64f8043f1a8451": "Limite de uso atingido. Retome a conversa para continuar com os resultados salvos.",
   "869650dfa5798e8f": [
     [

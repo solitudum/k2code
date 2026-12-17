@@ -23705,7 +23705,7 @@
   "11f824c4a7f16864": "Image de l’élément copiée",
   "c90abb38d41430c7": "L’élément sélectionné n’a aucune zone visible sur la planche.",
   "4543cc0fdd741548": "Changer de modèle à l’approche des limites",
-  "83f83b87507a17b6": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, un autre modèle activé reçoit une partie de la conversation et utilise son propre quota. Si aucun n’est disponible, le travail reprend à la prochaine réinitialisation connue. Les membres de l’équipe et les réviseurs publient aussi un rapport d’avancement à ces seuils.",
+  "d6cf3dd80db1f0cb": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, essayer d’abord le même modèle avec un autre compte, puis les autres modèles activés. Le remplaçant reçoit une partie de la conversation et utilise son propre quota. Si aucun ne convient, reprendre à la prochaine réinitialisation connue. Les tâches déléguées gardent leur compte et leur modèle et s’arrêtent à la limite.",
   "0b64f8043f1a8451": "Limite d’utilisation atteinte. Reprenez le fil pour continuer avec les résultats enregistrés.",
   "7b4e7c0d099e4bee": "équipe audit revue croisée quota transfert automatique",
   "c0b2ea899fb32d11": "Un modèle par autre fournisseur. Ajoutez ou retirez un réviseur pour enregistrer une liste personnalisée.",

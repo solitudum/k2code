@@ -15334,7 +15334,7 @@
   "34162805805d30c8": "Poproś agenta o rysowanie na płótnie projektowym",
   "cf9a7c662d8d7a9e": "Poproś agenta, by coś zaprojektował, albo zacznij wiadomość od /design. Jego plansze pojawią się tutaj.",
   "4543cc0fdd741548": "Zmieniaj model przy limicie użycia",
-  "83f83b87507a17b6": "Gdy pozostanie 5% limitu lub praca zatrzyma się z powodu jego wyczerpania, inny włączony model otrzyma część rozmowy i użyje własnego limitu. Jeśli żaden nie będzie dostępny, praca zostanie wznowiona w najbliższym znanym terminie odnowienia limitu. Po osiągnięciu tych progów członkowie zespołu i recenzenci publikują też raporty z postępów.",
+  "d6cf3dd80db1f0cb": "Gdy pozostanie 5% limitu lub jego wyczerpanie przerwie pracę, najpierw wypróbuj ten sam model na innym koncie, a potem inne włączone modele. Wybrany model otrzyma część rozmowy i skorzysta z własnego limitu. Jeśli żaden nie spełnia wymagań, wznów pracę w najbliższym znanym terminie odnowienia limitu. Delegowane zadania zachowują konto i model i kończą się po osiągnięciu limitu.",
   "0b64f8043f1a8451": "Osiągnięto limit użycia. Wznów wątek, aby kontynuować pracę z zapisanymi wynikami.",
   "869650dfa5798e8f": [
     [
