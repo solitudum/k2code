@@ -96,13 +96,7 @@ import { type DesignCodeTarget, designCodeRequest } from "./designCode.logic";
 import { DesignElementActions } from "./DesignElementActions";
 import { DesignFormatBar } from "./DesignFormatBar";
 import { DesignPreviewSizeMenu } from "./DesignPreviewSizeMenu";
-import {
-  boardInViewport,
-  boardLabel,
-  canvasPosition,
-  parseDesignBridgeMessage,
-  zoomAt,
-} from "./designCanvas.logic";
+import { boardLabel, canvasPosition, parseDesignBridgeMessage, zoomAt } from "./designCanvas.logic";
 import {
   DESIGN_COMMENT_BOX_WIDTH,
   type DesignFrameEntry,
@@ -474,9 +468,6 @@ function DesignCanvas(props: {
       : null;
   const { shown, size, observeCanvas, zoomLabel, readView, setView, wheel, startPan, panning } =
     useDesignCanvasView(displayBoards, activeSelection, canWrite);
-  const visibleItems = canvasItems.filter(
-    ({ frame }) => frame.id === draggingBoardId || boardInViewport(frame, shown, size),
-  );
   const fullscreenBoard =
     fullscreenBoardId === null ? undefined : placed.find((board) => board.id === fullscreenBoardId);
   const fullscreenReportedSize =
@@ -963,7 +954,7 @@ function DesignCanvas(props: {
         {boardFrames}
       </div>
       <DesignSnapGuides guides={isPreview ? [] : guides} />
-      {visibleItems.map(({ board, frame, fixedWidth }) => {
+      {canvasItems.map(({ board, frame, fixedWidth }) => {
         const label = boardLabel(frame, displayBoards, shown.zoom);
         const trimmed = props.snapshots?.get(board.id)?.historyTrimmed;
         const notice = trimmed ? trimmedLabel : fixedWidth ? fixedWidthLabel : null;
@@ -1061,7 +1052,7 @@ function DesignCanvas(props: {
         <DesignCommentPins
           live
           view={shown}
-          boards={visibleItems.map(({ board }) => board)}
+          boards={canvasItems.map(({ board }) => board)}
           comments={designComments.comments}
           numbers={commentNumbersById}
           showResolved={false}

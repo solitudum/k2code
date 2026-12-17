@@ -1,7 +1,7 @@
 import type { DesignBoardId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { applyWheel, boardInViewport, boardPointInView } from "./designCanvas.logic";
+import { applyWheel, boardPointInView } from "./designCanvas.logic";
 import {
   type DesignFrameSize,
   layoutPreviewBoards,
@@ -71,22 +71,6 @@ describe("layoutPreviewBoards", () => {
     const zoomed = applyWheel(panned, pinch, at, size, second);
     expect(zoomed.zoom).toBeGreaterThan(panned.zoom);
     expect(boardPointInView(zoomed, second, at)).toEqual({ x: 150, y: 50 });
-  });
-
-  it("keeps partial and nearby overlays but drops distant boards at the displayed scale", () => {
-    const size = { width: 320, height: 500 };
-    const view = { x: -900, y: -700, zoom: 0.5 };
-    const boards = [
-      board("partial", 500, 600),
-      board("near", 2400, 1500),
-      board("left", -1200, 1500),
-      board("above", 1800, -40000),
-      board("right", 4000, 1500),
-      board("below", 1800, 4000),
-    ];
-    expect(
-      boards.filter((frame) => boardInViewport(frame, view, size)).map(({ id }) => id),
-    ).toEqual(["partial", "near"]);
   });
 
   it("uses reported heights clamped to 200-8000 and the stored height until one is measured at this width", () => {

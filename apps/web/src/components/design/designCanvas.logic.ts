@@ -16,7 +16,6 @@ export interface CanvasSize {
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 4;
 const FIT_PADDING = 56;
-const OVERLAY_MARGIN = 256;
 const LINE_HEIGHT_PX = 16;
 const LABEL_MAX_HEIGHT = 30;
 const LABEL_MIN_HEIGHT = 6;
@@ -101,18 +100,6 @@ export function boardPointInView(
 }
 
 type BoardBox = Pick<DesignBoard, "id" | "x" | "y" | "width" | "height">;
-
-/** Keep nearby overlays mounted while a gesture moves the viewport between commits. */
-export function boardInViewport(board: BoardBox, view: CanvasView, size: CanvasSize): boolean {
-  const left = view.x + board.x * view.zoom;
-  const top = view.y + board.y * view.zoom;
-  return (
-    left <= size.width + OVERLAY_MARGIN &&
-    top <= size.height + OVERLAY_MARGIN &&
-    left + board.width * view.zoom >= -OVERLAY_MARGIN &&
-    top + board.height * view.zoom >= -OVERLAY_MARGIN
-  );
-}
 
 export function canvasPosition(x: number, y: number) {
   return {
