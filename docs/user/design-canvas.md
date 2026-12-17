@@ -30,6 +30,12 @@ A one-off chart or diagram still appears in the reply as a [visual reply](./html
 
 If the agent changes a board while you retype or format it, your edit is refused with **Text not saved** or **Style not saved** and the board reloads with the agent's version.
 
+## Clear the canvas
+
+Choose **Clear canvas** in the bottom-right corner and confirm. On mobile, tap the trash can above the board list. This permanently deletes every board in the thread, including its revisions, text edits and comments. Shared styles and the **Sync with code** setting stay.
+
+To keep some boards, ask the agent to remove just the ones you name.
+
 ## Compare and restore revisions
 
 Hover over a board’s title and choose **Compare revisions**, or run **Compare design revisions** in the command palette. On mobile, open the board and tap the clock. Choose any two saved revisions under **Before** and **After**. The previous and current revisions are selected initially. Drag the divider or choose **Side by side** to compare them with their original styles.

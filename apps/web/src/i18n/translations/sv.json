@@ -23857,6 +23857,27 @@
   "f574e91662aef3a8": "Avvisa",
   "60ac5cfee7d0783b": "Jag har granskat ändringarna",
   "956adcc722552806": "Borttagen",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " tavla tas bort tillsammans med alla versioner, textändringar och kommentarer."
+        ],
+        "other": [
+          "Alla ",
+          ["count"],
+          " tavlor tas bort tillsammans med alla versioner, textändringar och kommentarer."
+        ]
+      }
+    ],
+    " Delade stilar finns kvar. Det går inte att ångra."
+  ],
+  "983fdedef6ec3ace": "Det gick inte att rensa designduken",
+  "ddf2c9b2df740c65": "Rensa designduken",
+  "6887caadcb247dd7": "Rensa designduken?",
   "fe9232c784993b94": "Varje version visar de delade stilar som gällde då. Vid återställning används dagens delade stilar.",
   "bbc5db2ce1a2ef07": "Tavlan redigerades",
   "afcf90379b8e593d": "Texten redigerades",

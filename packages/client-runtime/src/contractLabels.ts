@@ -19,7 +19,7 @@ import {
   worktreeSetupStageLabel as contractsWorktreeSetupStageLabel,
 } from "@t3tools/contracts";
 import type { IdleCompactionMode } from "@t3tools/contracts/settings";
-import { mFallback, msg, type Msg } from "gt-i18n";
+import { mFallback, msg, type Msg, part, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 // Contracts decides each stage's English label; this table only makes that text translatable.
@@ -262,6 +262,15 @@ export function sourceControlInstallHintText(hint: string, resolve: M = mFallbac
   const known = INSTALL_HINTS.find((entry) => mFallback(entry) === hint);
   return known === undefined ? hint : resolve(known);
 }
+
+export const clearDesignCanvasDescription = (count: number) =>
+  msg`${plural(
+    { count },
+    {
+      one: part`${{ count }} board will be deleted, including its revisions, text edits and comments.`,
+      other: part`All ${{ count }} boards will be deleted, including their revisions, text edits and comments.`,
+    },
+  )} Shared styles stay. This can't be undone.`;
 
 export const designRevisionStylesNote = msg(
   "Each revision shows its original shared styles. Restoring uses today’s shared styles.",

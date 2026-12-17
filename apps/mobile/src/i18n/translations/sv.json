@@ -14198,6 +14198,27 @@
   "a7f7ee71f9699566": "Nuvarande regel",
   "488918dcb8fe1f16": "Föreslagen regel",
   "270870b3f133c761": "Reglerna har ändrats. Granska förslaget på webben eller i datorappen.",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " tavla tas bort tillsammans med alla versioner, textändringar och kommentarer."
+        ],
+        "other": [
+          "Alla ",
+          ["count"],
+          " tavlor tas bort tillsammans med alla versioner, textändringar och kommentarer."
+        ]
+      }
+    ],
+    " Delade stilar finns kvar. Det går inte att ångra."
+  ],
+  "ddf2c9b2df740c65": "Rensa designduken",
+  "6887caadcb247dd7": "Rensa designduken?",
+  "983fdedef6ec3ace": "Det gick inte att rensa designduken",
   "fe9232c784993b94": "Varje version visar de delade stilar som gällde då. Vid återställning används dagens delade stilar.",
   "bbc5db2ce1a2ef07": "Tavlan redigerades",
   "afcf90379b8e593d": "Texten redigerades",

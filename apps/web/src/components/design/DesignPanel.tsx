@@ -1,3 +1,4 @@
+import { clearDesignCanvasDescription } from "@t3tools/client-runtime/contract-labels";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -16,7 +17,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import {
   GripVerticalIcon,
   HistoryIcon,
@@ -27,6 +28,7 @@ import {
   PenToolIcon,
   PinIcon,
   PlusIcon,
+  Trash2Icon,
 } from "lucide-react";
 import { type CSSProperties, useEffect, useEffectEvent, useRef, useState } from "react";
 
@@ -46,6 +48,7 @@ import {
   canEditDesignStyleSetsAtom,
   canViewDesignHistoryAtom,
   canPinDesignCommentsAtom,
+  canRemoveDesignBoardsAtom,
   designBoardsAtAtom,
   useDesignBoards,
 } from "~/state/design";
@@ -231,6 +234,7 @@ export default function DesignPanel(props: {
           boards={boards}
           composerDraftTarget={props.composerDraftTarget}
           showTimeTravel={supported && canRead && !props.timeTravelOpen}
+          onCleared={props.timeTravelOpen ? undefined : () => setComparison(null)}
           onCompare={canCompare ? (boardId) => setComparison({ boardId }) : undefined}
         />
       )}
@@ -299,12 +303,17 @@ function EmptyCanvasStyles(props: {
   );
 }
 
+type DeleteTarget =
+  | { readonly kind: "board"; readonly board: DesignBoard }
+  | { readonly kind: "canvas"; readonly boardIds: ReadonlyArray<DesignBoardId> };
+
 function DesignCanvas(props: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly composerDraftTarget: ComposerThreadTarget;
   readonly snapshots?: ReadonlyMap<DesignBoardId, DesignBoardSnapshot>;
   readonly showTimeTravel?: boolean;
+  readonly onCleared?: (() => void) | undefined;
   readonly onCompare?: ((id: DesignBoardId) => void) | undefined;
 }) {
   const { threadRef, boards } = props;
@@ -337,7 +346,8 @@ function DesignCanvas(props: {
     );
   });
   const [reloads, setReloads] = useState<ReadonlyMap<DesignBoardId, number>>(new Map());
-  const [deleting, setDeleting] = useState<DesignBoard | null>(null);
+  const [deleting, setDeleting] = useState<DeleteTarget | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [showPins, setShowPins] = useState(true);
   const [openCommentId, setOpenCommentId] = useState<DesignCommentId | null>(null);
   const frames = useRef(new Map<Window, DesignFrameEntry>());
@@ -347,6 +357,9 @@ function DesignCanvas(props: {
   const editText = useAtomCommand(serverEnvironment.editDesignText, { reportFailure: false });
   const editStyle = useAtomCommand(serverEnvironment.editDesignStyle, { reportFailure: false });
   const removeBoard = useAtomCommand(serverEnvironment.removeDesignBoard, { reportFailure: false });
+  const removeBoards = useAtomCommand(serverEnvironment.removeDesignBoards, {
+    reportFailure: false,
+  });
   const canWrite =
     useAtomValue(serverEnvironment.editDesignText.permissionAtom(threadRef.environmentId)) &&
     !historical;
@@ -360,6 +373,11 @@ function DesignCanvas(props: {
 
   const isPreview = previewWidth !== null;
   const canDrag = canWrite && !isPreview;
+  const canClear =
+    useAtomValue(canRemoveDesignBoardsAtom(threadRef.environmentId)) &&
+    canWrite &&
+    !isPreview &&
+    props.onCleared !== undefined;
   const canPin = useAtomValue(canPinDesignCommentsAtom(threadRef.environmentId)) && !historical;
   const canEditStyleSets =
     useAtomValue(canEditDesignStyleSetsAtom(threadRef.environmentId)) && !historical;
@@ -746,6 +764,28 @@ function DesignCanvas(props: {
     }
   };
 
+  const clearCanvas = async (boardIds: ReadonlyArray<DesignBoardId>) => {
+    if (!canClear || clearing) return;
+    setClearing(true);
+    const result = await removeBoards({
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId, boardIds },
+    });
+    setClearing(false);
+    if (result._tag === "Success") {
+      setSelection(null);
+      setFullscreenBoardId(null);
+      setFullscreenSelection(null);
+      setFullscreenPreviewWidth(null);
+      setOpenCommentId(null);
+      setDeleting(null);
+      props.onCleared?.();
+    } else if (!isAtomCommandInterrupted(result)) {
+      const error = squashAtomCommandFailure(result);
+      reportFailure(gt`Canvas not cleared`, error instanceof Error ? error.message : String(error));
+    }
+  };
+
   const zoomBy = (factor: number) =>
     setView(zoomAt(shown, factor, { x: size.width / 2, y: size.height / 2 }));
 
@@ -1103,7 +1143,7 @@ function DesignCanvas(props: {
                     clearSurfaceSizes("fullscreen");
                     setFullscreenBoardId(board.id);
                   }}
-                  onDelete={() => setDeleting(board)}
+                  onDelete={() => setDeleting({ kind: "board", board })}
                   onCode={(target) => requestCode(board, target, null)}
                 />
               </span>
@@ -1191,7 +1231,25 @@ function DesignCanvas(props: {
             }
           />
         ) : null}
-        {canPin || canEditStyleSets || props.showTimeTravel ? (
+        {canClear ? (
+          <SharedTooltipTrigger
+            label={gt`Clear canvas`}
+            render={
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={gt`Clear canvas`}
+                disabled={clearing}
+                onClick={() =>
+                  setDeleting({ kind: "canvas", boardIds: boards.map((board) => board.id) })
+                }
+              />
+            }
+          >
+            <Trash2Icon />
+          </SharedTooltipTrigger>
+        ) : null}
+        {canPin || canEditStyleSets || props.showTimeTravel || canClear ? (
           <span className="mx-0.5 h-4 w-px bg-border" aria-hidden="true" />
         ) : null}
         <Button
@@ -1251,10 +1309,11 @@ function DesignCanvas(props: {
           </>
         )}
       </div>
-      <DeleteBoardDialog
-        board={deleting}
+      <DeleteDesignDialog
+        target={deleting}
         onClose={() => setDeleting(null)}
         onDelete={deleteBoard}
+        onClear={clearCanvas}
       />
       {fullscreenBoard !== undefined && fullscreenDisplayBoard !== undefined ? (
         <DesignBoardFullscreen
@@ -1344,25 +1403,32 @@ function DesignCanvas(props: {
   );
 }
 
-function DeleteBoardDialog(props: {
-  readonly board: DesignBoard | null;
+function DeleteDesignDialog(props: {
+  readonly target: DeleteTarget | null;
   readonly onClose: () => void;
   readonly onDelete: (board: DesignBoard) => void;
+  readonly onClear: (boardIds: ReadonlyArray<DesignBoardId>) => void;
 }) {
   const gt = useGT();
-  const { board } = props;
+  const m = useMessages();
+  const { target } = props;
+  const canvas = target?.kind === "canvas";
   return (
     <AlertDialog
-      open={board !== null}
+      open={target !== null}
       onOpenChange={(open) => {
         if (!open) props.onClose();
       }}
     >
       <AlertDialogPopup>
         <AlertDialogHeader>
-          <AlertDialogTitle>{gt`Delete this board?`}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {canvas ? gt`Clear the canvas?` : gt`Delete this board?`}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            {gt`"${{ title: board?.title ?? "" }}" and your text edits on it will be gone. The agent can draw it again if you ask.`}
+            {canvas
+              ? m(clearDesignCanvasDescription(target.boardIds.length))
+              : gt`"${{ title: target?.board.title ?? "" }}" and your text edits on it will be gone. The agent can draw it again if you ask.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -1370,11 +1436,12 @@ function DeleteBoardDialog(props: {
           <Button
             variant="destructive"
             onClick={() => {
-              if (board !== null) props.onDelete(board);
+              if (canvas) props.onClear(target.boardIds);
+              else if (target) props.onDelete(target.board);
               props.onClose();
             }}
           >
-            {gt`Delete board`}
+            {canvas ? gt`Clear canvas` : gt`Delete board`}
           </Button>
         </AlertDialogFooter>
       </AlertDialogPopup>

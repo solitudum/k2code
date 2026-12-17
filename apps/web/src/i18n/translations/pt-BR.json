@@ -24024,6 +24024,28 @@
   "f574e91662aef3a8": "Rejeitar",
   "60ac5cfee7d0783b": "Revisei as alterações",
   "956adcc722552806": "Removido",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Será excluído ",
+          ["count"],
+          " quadro com todas as suas revisões, edições de texto e comentários."
+        ],
+        "other": [
+          "Os ",
+          ["count"],
+          " quadros serão excluídos com todas as suas revisões, edições de texto e comentários."
+        ]
+      }
+    ],
+    " Os estilos compartilhados serão mantidos. Esta ação não pode ser desfeita."
+  ],
+  "983fdedef6ec3ace": "Não foi possível limpar a tela de design",
+  "ddf2c9b2df740c65": "Limpar tela de design",
+  "6887caadcb247dd7": "Limpar a tela de design?",
   "fe9232c784993b94": "Cada revisão mostra os estilos compartilhados da época. A restauração usa os estilos compartilhados atuais.",
   "bbc5db2ce1a2ef07": "Quadro editado",
   "afcf90379b8e593d": "Texto editado",

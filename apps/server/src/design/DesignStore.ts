@@ -197,9 +197,9 @@ export class DesignStore extends Context.Service<
       stored: BoardChange,
       resolveComments?: ReadonlyArray<DesignCommentId>,
     ) => Effect.Effect<void, DesignError>;
-    readonly remove: (
+    readonly removeBoards: (
       threadId: ThreadId,
-      boardId: DesignBoardId,
+      boardIds: ReadonlyArray<DesignBoardId>,
     ) => Effect.Effect<void, DesignError>;
     readonly removeThread: (threadId: ThreadId) => Effect.Effect<void, DesignError>;
   }
@@ -651,8 +651,8 @@ const make = Effect.gen(function* () {
           }),
         );
     }),
-    remove: Effect.fn("DesignStore.remove")(function* (threadId, boardId) {
-      const target = sql`thread_id = ${threadId} AND board_id = ${boardId}`;
+    removeBoards: Effect.fn("DesignStore.removeBoards")(function* (threadId, boardIds) {
+      const target = sql`thread_id = ${threadId} AND ${sql.in("board_id", boardIds)}`;
       yield* sql
         .withTransaction(
           Effect.gen(function* () {

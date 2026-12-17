@@ -14336,6 +14336,28 @@
   "a7f7ee71f9699566": "Regra atual",
   "488918dcb8fe1f16": "Regra proposta",
   "270870b3f133c761": "As regras mudaram. Revise esta proposta na web ou no aplicativo para computador.",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Será excluído ",
+          ["count"],
+          " quadro com todas as suas revisões, edições de texto e comentários."
+        ],
+        "other": [
+          "Os ",
+          ["count"],
+          " quadros serão excluídos com todas as suas revisões, edições de texto e comentários."
+        ]
+      }
+    ],
+    " Os estilos compartilhados serão mantidos. Esta ação não pode ser desfeita."
+  ],
+  "ddf2c9b2df740c65": "Limpar tela de design",
+  "6887caadcb247dd7": "Limpar a tela de design?",
+  "983fdedef6ec3ace": "Não foi possível limpar a tela de design",
   "fe9232c784993b94": "Cada revisão mostra os estilos compartilhados da época. A restauração usa os estilos compartilhados atuais.",
   "bbc5db2ce1a2ef07": "Quadro editado",
   "afcf90379b8e593d": "Texto editado",

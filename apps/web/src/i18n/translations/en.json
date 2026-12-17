@@ -23712,6 +23712,27 @@
   "f574e91662aef3a8": "Reject",
   "60ac5cfee7d0783b": "I reviewed the changes",
   "956adcc722552806": "Removed",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " board will be deleted, including its revisions, text edits and comments."
+        ],
+        "other": [
+          "All ",
+          ["count"],
+          " boards will be deleted, including their revisions, text edits and comments."
+        ]
+      }
+    ],
+    " Shared styles stay. This can't be undone."
+  ],
+  "983fdedef6ec3ace": "Canvas not cleared",
+  "ddf2c9b2df740c65": "Clear canvas",
+  "6887caadcb247dd7": "Clear the canvas?",
   "fe9232c784993b94": "Each revision shows its original shared styles. Restoring uses today’s shared styles.",
   "bbc5db2ce1a2ef07": "Edited board",
   "afcf90379b8e593d": "Edited text",

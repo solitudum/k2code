@@ -14391,6 +14391,27 @@
   "a7f7ee71f9699566": "Aktuelle Regel",
   "488918dcb8fe1f16": "Vorgeschlagene Regel",
   "270870b3f133c761": "Die Regeln haben sich geändert. Prüfe diesen Vorschlag im Web oder in der Desktop-App.",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " Board wird mit allen Versionen, Textänderungen und Kommentaren gelöscht."
+        ],
+        "other": [
+          "Alle ",
+          ["count"],
+          " Boards werden mit allen Versionen, Textänderungen und Kommentaren gelöscht."
+        ]
+      }
+    ],
+    " Gemeinsame Stile bleiben erhalten. Das lässt sich nicht rückgängig machen."
+  ],
+  "ddf2c9b2df740c65": "Leinwand leeren",
+  "6887caadcb247dd7": "Leinwand leeren?",
+  "983fdedef6ec3ace": "Leinwand konnte nicht geleert werden",
   "fe9232c784993b94": "Jede Version zeigt die damaligen gemeinsamen Stile. Beim Wiederherstellen gelten die aktuellen gemeinsamen Stile.",
   "bbc5db2ce1a2ef07": "Board bearbeitet",
   "afcf90379b8e593d": "Text bearbeitet",

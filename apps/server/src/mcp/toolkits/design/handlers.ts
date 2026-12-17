@@ -108,6 +108,13 @@ export const layer = McpToolAccess.toLayer(DesignToolkit, {
       return { board: summary(board) };
     }),
   ),
+  design_remove: McpToolAccess.actsAsCaller(({ boardIds }) =>
+    Effect.gen(function* () {
+      const threadId = yield* callerThread("design_remove");
+      const design = yield* DesignService.DesignService;
+      return yield* design.removeBoards({ threadId, boardIds }).pipe(Effect.mapError(refused));
+    }),
+  ),
   design_shared: McpToolAccess.actsAsCaller((input, context) =>
     Effect.gen(function* () {
       const threadId = yield* callerThread("design_shared");

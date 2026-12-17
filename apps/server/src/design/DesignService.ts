@@ -14,6 +14,8 @@ import {
   type DesignListStyleSetsResult,
   type DesignMoveBoardInput,
   type DesignRemoveBoardInput,
+  type DesignRemoveBoardsInput,
+  type DesignRemoveBoardsResult,
   type DesignRestoreRevisionInput,
   type DesignRevisionOrigin,
   type DesignRemoveCommentInput,
@@ -166,6 +168,9 @@ export interface DesignServiceShape {
   readonly editStyle: (input: DesignEditStyleInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly moveBoard: (input: DesignMoveBoardInput) => Effect.Effect<DesignBoard, DesignError>;
   readonly removeBoard: (input: DesignRemoveBoardInput) => Effect.Effect<void, DesignError>;
+  readonly removeBoards: (
+    input: DesignRemoveBoardsInput,
+  ) => Effect.Effect<DesignRemoveBoardsResult, DesignError>;
   /** The canvas copy with the bridge, or a standalone download. */
   readonly serve: (
     threadId: ThreadId,
@@ -566,7 +571,7 @@ const make = Effect.gen(function* () {
     styleSet ??= existing?.styleSet;
     if (!existing && boards.length >= DESIGN_BOARDS_PER_THREAD) {
       return yield* new DesignError({
-        problem: `A canvas holds at most ${DESIGN_BOARDS_PER_THREAD} boards. Replace one instead.`,
+        problem: `This canvas is full (${DESIGN_BOARDS_PER_THREAD} boards), so replace a board or use design_remove for boards the user asked to remove.`,
       });
     }
     if (
@@ -675,9 +680,29 @@ const make = Effect.gen(function* () {
 
   const removeBoard: DesignServiceShape["removeBoard"] = Effect.fn("DesignService.removeBoard")(
     function* (input) {
-      yield* writes.withPermits(1)(store.remove(input.threadId, input.boardId));
+      yield* store.removeBoards(input.threadId, [input.boardId]);
       yield* PubSub.publish(changes, { type: "remove", ...input });
     },
+    writes.withPermits(1),
+  );
+
+  const removeBoards: DesignServiceShape["removeBoards"] = Effect.fn("DesignService.removeBoards")(
+    function* ({ threadId, boardIds }) {
+      const removedBoardIds = [...new Set(boardIds)];
+      const existing = new Set((yield* store.listThread(threadId)).map((board) => board.id));
+      const missing = removedBoardIds.filter((id) => !existing.has(id));
+      if (missing.length > 0) {
+        return yield* new DesignError({
+          problem: `No boards were removed. Could not find ${missing.join(", ")} on this canvas.`,
+        });
+      }
+      yield* store.removeBoards(threadId, removedBoardIds);
+      for (const boardId of removedBoardIds) {
+        yield* PubSub.publish(changes, { type: "remove", threadId, boardId });
+      }
+      return { removedBoardIds, remainingCount: existing.size - removedBoardIds.length };
+    },
+    writes.withPermits(1),
   );
 
   const serve: DesignServiceShape["serve"] = Effect.fn("DesignService.serve")(
@@ -737,6 +762,7 @@ const make = Effect.gen(function* () {
     editStyle,
     moveBoard,
     removeBoard,
+    removeBoards,
     serve,
   });
 });

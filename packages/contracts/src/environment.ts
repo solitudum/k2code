@@ -272,6 +272,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Serves past design boards with the shared styles they used at the time. */
   designHistory: Schema.optionalKey(Schema.Boolean),
   designRevisions: Schema.optionalKey(Schema.Boolean),
+  designRemoveBoards: Schema.optionalKey(Schema.Boolean),
   /** Keeps comments pinned to design boards. Older servers can only add a comment to a message. */
   designComments: Schema.optionalKey(Schema.Boolean),
   /** Lets users read and save a thread's shared style sets. Older servers leave them to the agent. */

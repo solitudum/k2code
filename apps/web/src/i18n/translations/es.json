@@ -24015,6 +24015,28 @@
   "f574e91662aef3a8": "Rechazar",
   "60ac5cfee7d0783b": "He revisado los cambios",
   "956adcc722552806": "Eliminado",
+  "ba36e7d6c0741048": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Se eliminará ",
+          ["count"],
+          " tablero con todas sus revisiones, cambios de texto y comentarios."
+        ],
+        "other": [
+          "Se eliminarán los ",
+          ["count"],
+          " tableros con todas sus revisiones, cambios de texto y comentarios."
+        ]
+      }
+    ],
+    " Los estilos compartidos se conservarán. Esta acción no se puede deshacer."
+  ],
+  "983fdedef6ec3ace": "No se pudo vaciar el lienzo",
+  "ddf2c9b2df740c65": "Vaciar lienzo",
+  "6887caadcb247dd7": "¿Vaciar el lienzo?",
   "fe9232c784993b94": "Cada revisión muestra los estilos compartidos que tenía en ese momento. Al restaurarla, se usan los estilos compartidos actuales.",
   "bbc5db2ce1a2ef07": "Tablero editado",
   "afcf90379b8e593d": "Texto editado",

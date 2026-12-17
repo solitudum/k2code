@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { clearDesignCanvasDescription } from "@t3tools/client-runtime/contract-labels";
+import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import { type DesignBoard, EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,9 +12,12 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppBar } from "../../components/ui/AppBar";
 import type { AppBarAction } from "../../components/ui/AppBar.types";
 import { AppText as Text } from "../../components/ui/AppText";
+import * as Dialog from "../../components/ui/Dialog";
 import { useCanPinDesignComments, useDesignBoards, useDesignComments } from "../../state/design";
 import { useEnvironmentServerConfig } from "../../state/entities";
+import { formatEnvironmentQueryError } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { type DesignBoardHandle, DesignBoardView } from "./DesignBoardView";
 import { DesignRevisionSheet } from "./DesignRevisionSheet";
 import { DesignCommentSheet, type DesignCommentTarget } from "./DesignCommentSheet";
@@ -35,6 +40,17 @@ export function DesignCanvasScreen({ route }: DesignCanvasScreenProps) {
   const boardId = route.params.boardId ?? null;
   const board = boardId === null ? null : (boards?.find((entry) => entry.id === boardId) ?? null);
 
+  const m = useMessages();
+  const supportsClear =
+    useEnvironmentServerConfig(environmentId)?.environment.capabilities.designRemoveBoards === true;
+  const canRemove = useAtomValue(
+    serverEnvironment.removeDesignBoards.permissionAtom(environmentId),
+  );
+  const removeBoards = useAtomCommand(serverEnvironment.removeDesignBoards, {
+    reportFailure: false,
+  });
+  const [clearing, setClearing] = useState(false);
+
   if (board !== null) {
     return (
       <FullScreenBoard
@@ -46,9 +62,36 @@ export function DesignCanvasScreen({ route }: DesignCanvasScreenProps) {
     );
   }
 
+  const actions: AppBarAction[] = [];
+  if (boardId === null && boards?.length && supportsClear && canRemove) {
+    actions.push({
+      icon: "trash",
+      accessibilityLabel: gt`Clear canvas`,
+      destructive: true,
+      disabled: clearing,
+      onPress: () => {
+        const boardIds = boards.map((entry) => entry.id);
+        Dialog.confirm({
+          title: gt`Clear the canvas?`,
+          message: m(clearDesignCanvasDescription(boardIds.length)),
+          confirmText: gt`Clear canvas`,
+          destructive: true,
+          onConfirm: async () => {
+            setClearing(true);
+            const result = await removeBoards({ environmentId, input: { threadId, boardIds } });
+            setClearing(false);
+            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+              Dialog.alert(gt`Canvas not cleared`, formatEnvironmentQueryError(result.cause));
+            }
+          },
+        });
+      },
+    });
+  }
+
   return (
     <View className="flex-1 bg-sheet">
-      <AppBar title={gt`Design`} onBack={() => navigation.goBack()} />
+      <AppBar title={gt`Design`} onBack={() => navigation.goBack()} actions={actions} />
       {boards === null ? (
         <View className="flex-1 items-center justify-center">
           <AppActivityIndicator />
