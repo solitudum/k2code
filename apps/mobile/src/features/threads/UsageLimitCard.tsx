@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   usageLimitCopy,
   usageReportAtom,
+  usageReportBody,
   usageReportResource,
 } from "@t3tools/client-runtime/state/usage";
 import type { ChatAttachment, EnvironmentId, UsageLimitNotice } from "@t3tools/contracts";
@@ -98,7 +99,7 @@ export function UsageLimitCard(props: {
       {expanded && resource ? (
         <View className="border-t border-border-subtle pt-2">
           {AsyncResult.isSuccess(report) ? (
-            props.renderMarkdown(report.value)
+            props.renderMarkdown(usageReportBody(report.value))
           ) : (
             <Text className="text-sm text-foreground-muted">
               {failed ? copy.error : copy.loading}

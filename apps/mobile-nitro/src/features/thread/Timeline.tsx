@@ -15,6 +15,7 @@ import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRu
 import {
   usageLimitCopy,
   usageReportAtom,
+  usageReportBody,
   usageReportResource,
 } from "@t3tools/client-runtime/state/usage";
 import { notificationChildThreadId } from "@t3tools/client-runtime/state/thread-execution";
@@ -678,7 +679,7 @@ function UsageLimitCard(props: { notice: UsageLimitNotice; file: ChatAttachment 
       </View>
       {expanded && resource ? (
         AsyncResult.isSuccess(report) ? (
-          <MessageMarkdown threadRef={threadRef} text={report.value} />
+          <MessageMarkdown threadRef={threadRef} text={usageReportBody(report.value)} />
         ) : (
           <Text fontSize={13} color={theme.muted} numberOfLines={0}>
             {failed ? copy.error : copy.loading}

@@ -156,6 +156,12 @@ export function usageLimitCopy(notice: UsageLimitNotice, resolve: M, resetTime?:
   };
 }
 
+// The card already shows the report file's title and status lines.
+export function usageReportBody(report: string) {
+  const start = report.search(/^## /m);
+  return start === -1 ? report : report.slice(start);
+}
+
 export function usageReportResource(file: ChatAttachment | undefined) {
   return file?.type === "file" && file.mimeType === "text/markdown"
     ? {

@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   usageLimitCopy,
   usageReportAtom,
+  usageReportBody,
   usageReportResource,
 } from "@t3tools/client-runtime/state/usage";
 import type { UsageLimitNotice } from "@t3tools/contracts";
@@ -97,7 +98,8 @@ export function UsageLimitCard({
         <div id={reportId} className="mt-3 min-w-0 border-t border-border/60 px-1 pt-3">
           {AsyncResult.isSuccess(report) ? (
             <ChatMarkdown
-              text={report.value}
+              className="text-sm"
+              text={usageReportBody(report.value)}
               cwd={ctx.markdownCwd}
               threadRef={ctx.threadRef ?? undefined}
               headingLevelOffset={MESSAGE_HEADING_LEVEL}
