@@ -2,6 +2,7 @@ import {
   buildTraitsTriggerDisplay,
   getDescriptorStringValue,
   getTraitSelectChange,
+  localizeModelOptions,
   replaceDescriptorCurrentValue,
   selectableProviderOptionChoices,
   isReasoningSelect,
@@ -138,10 +139,13 @@ function getSelectedTraits(
           : modelOptions?.filter((option) => option.id !== "agent" || option.value !== "plan"),
         resolve,
       )
-    : getProviderOptionDescriptors({
-        caps,
-        selections: modelOptions,
-      });
+    : localizeModelOptions(
+        getProviderOptionDescriptors({
+          caps,
+          selections: modelOptions,
+        }),
+        resolve,
+      );
   const selectDescriptors = descriptors.filter(
     (descriptor): descriptor is Extract<ProviderOptionDescriptor, { type: "select" }> =>
       descriptor.type === "select",
@@ -458,7 +462,10 @@ const TraitsMenuContent = memo(function TraitsMenuContentImpl({
                   <span className="flex w-full min-w-0 flex-col">
                     <span className="flex min-w-0 items-center gap-1">
                       <span className="min-w-0 truncate">{option.label}</span>
-                      {option.isDefault ? <DefaultBadge /> : null}
+                      {option.isDefault &&
+                      !(descriptor.id === "contextWindow" && option.id === "default") ? (
+                        <DefaultBadge />
+                      ) : null}
                     </span>
                     {option.description ? (
                       <span className="max-w-56 text-pretty text-muted-foreground/80 text-xs">

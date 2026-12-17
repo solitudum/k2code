@@ -137,6 +137,7 @@ export function describeComposerEffort(
   // Agent options such as modes live in the picker; the trigger adds only the context window.
   const contextWindow =
     visibility.contextWindowDescriptor &&
+    visibility.contextWindow !== "default" &&
     getProviderOptionCurrentLabel(
       visibility.contextWindowDescriptor,
       modelSelection,
@@ -546,7 +547,8 @@ function OptionMenuRow(props: {
                       </span>
                     ) : null}
                   </span>
-                  {choice.isDefault ? (
+                  {choice.isDefault &&
+                  !(descriptor.id === "contextWindow" && choice.id === "default") ? (
                     <span className="text-muted-foreground/70 text-xs">
                       {gt({ context: "marks the default option" })`Default`}
                     </span>

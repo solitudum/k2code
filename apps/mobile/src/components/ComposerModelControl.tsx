@@ -3,6 +3,7 @@ import { useGT, useMessages } from "gt-react-native";
 import {
   buildTraitsTriggerDisplay,
   getPromptControlledTraits,
+  localizeModelOptions,
 } from "@t3tools/client-runtime/model-traits";
 import type { ModelOption } from "../lib/modelOptions";
 import { resolveProviderOptionDescriptors } from "../lib/providerOptions";
@@ -24,10 +25,13 @@ export function ComposerModelControl(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
-  const descriptors = resolveProviderOptionDescriptors({
-    capabilities: props.modelOption?.capabilities,
-    selections: props.selection?.options,
-  });
+  const descriptors = localizeModelOptions(
+    resolveProviderOptionDescriptors({
+      capabilities: props.modelOption?.capabilities,
+      selections: props.selection?.options,
+    }),
+    m,
+  );
   const promptTraits = getPromptControlledTraits(descriptors, props.prompt);
   const summary = props.provider
     ? buildTraitsTriggerDisplay(
