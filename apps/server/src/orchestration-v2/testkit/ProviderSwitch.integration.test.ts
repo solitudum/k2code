@@ -5295,6 +5295,12 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
+  const alternateCodex = ProviderInstanceId.make("codex-alternate");
+  const providerInstanceConfigs = { [alternateCodex]: { driver: CODEX_DRIVER, enabled: true } };
+  const selectedCodex = {
+    ...CODEX_MODEL_SELECTION,
+    options: [{ id: "reasoningEffort", value: "high" }],
+  };
   const leadRegistry = (
     capturedTurns: Ref.Ref<ReadonlyArray<CapturedTurn>>,
     used: number | "queued",
@@ -5311,16 +5317,19 @@ describe("orchestration v2 provider switching", () => {
       | "refuseStarts"
       | "refusalCause"
     > = {},
+    alternate?: "distinct" | "email" | "fingerprint",
   ) => {
-    const adapters = [CODEX_MODEL_SELECTION, CLAUDE_MODEL_SELECTION].map((selection) =>
+    const selections = [CODEX_MODEL_SELECTION, CLAUDE_MODEL_SELECTION];
+    if (alternate) selections.push({ ...CODEX_MODEL_SELECTION, instanceId: alternateCodex });
+    const adapters = selections.map((selection) =>
       makeTestAdapter({
         ...hold,
         instanceId: selection.instanceId,
-        driver: selection === CODEX_MODEL_SELECTION ? CODEX_DRIVER : CLAUDE_DRIVER,
+        driver: selection === CLAUDE_MODEL_SELECTION ? CLAUDE_DRIVER : CODEX_DRIVER,
         capabilities:
-          selection === CODEX_MODEL_SELECTION
-            ? CodexProviderCapabilitiesV2
-            : ClaudeProviderCapabilitiesV2,
+          selection === CLAUDE_MODEL_SELECTION
+            ? ClaudeProviderCapabilitiesV2
+            : CodexProviderCapabilitiesV2,
         modelSelection: selection,
         responseByRunOrdinal: {},
         capturedTurns,
@@ -5343,7 +5352,7 @@ describe("orchestration v2 provider switching", () => {
               const now = DateTime.formatIso(yield* DateTime.now);
               return yield* decodeProvider({
                 instanceId,
-                driver: instanceId,
+                driver: instanceId === alternateCodex ? CODEX_DRIVER : instanceId,
                 enabled: true,
                 installed: true,
                 version: null,
@@ -5370,16 +5379,25 @@ describe("orchestration v2 provider switching", () => {
             );
             return yield* decodeProvider({
               instanceId,
-              driver: instanceId,
+              driver: instanceId === alternateCodex ? CODEX_DRIVER : instanceId,
               enabled: true,
               installed: true,
               version: null,
               status: "ready",
-              auth: { status: "authenticated" },
+              auth: {
+                status: "authenticated",
+                email:
+                  codex || (instanceId === alternateCodex && alternate === "email")
+                    ? "lead@example.com"
+                    : undefined,
+              },
               checkedAt,
               models: [
                 {
-                  slug: (codex ? CODEX_MODEL_SELECTION : CLAUDE_MODEL_SELECTION).model,
+                  slug: (codex || instanceId === alternateCodex
+                    ? CODEX_MODEL_SELECTION
+                    : CLAUDE_MODEL_SELECTION
+                  ).model,
                   name: "Model",
                   isCustom: false,
                   capabilities: null,
@@ -5388,6 +5406,10 @@ describe("orchestration v2 provider switching", () => {
               usageLimits: {
                 checkedAt,
                 zeroSpendCap: !codex,
+                credentialFingerprint:
+                  codex || (instanceId === alternateCodex && alternate === "fingerprint")
+                    ? "lead-credential"
+                    : undefined,
                 windows:
                   usedPercent === null
                     ? []
@@ -5639,15 +5661,22 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
-  it.live("keeps the same delegated task open through a member usage limit", () =>
+  it.live("keeps a low-quota delegate on its target and reports its limit to the lead", () =>
     Effect.gen(function* () {
       const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
       const held = yield* Deferred.make<void>();
-      const registry = leadRegistry(turns, 42, 12, true, {
-        holdThread: threadId,
-        holdFirstTurn: held,
-        heldRunningToolCall: { id: TurnItemId.make("parent-tool"), toolName: "check" },
-      });
+      const registry = leadRegistry(
+        turns,
+        "queued",
+        12,
+        true,
+        {
+          holdThread: threadId,
+          holdFirstTurn: held,
+          heldRunningToolCall: { id: TurnItemId.make("parent-tool"), toolName: "check" },
+        },
+        "distinct",
+      );
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
         yield* orchestrator.dispatch({
@@ -5684,7 +5713,7 @@ describe("orchestration v2 provider switching", () => {
           parentRunId: parent.id,
           parentNodeId: parent.rootNodeId!,
           task: "Check the changes",
-          modelSelection: CODEX_MODEL_SELECTION,
+          modelSelection: selectedCodex,
           runtimeMode: "full-access",
           interactionMode: "default",
           completionWake: "settled_only",
@@ -5710,13 +5739,26 @@ describe("orchestration v2 provider switching", () => {
           actual.turnItems.find((item) => item.type === "user_message")!.ordinal,
         );
         assert.equal(actual.subagents.length, 1);
-        assert.equal(actual.subagents[0]!.status, "completed");
-        const child = yield* orchestrator.getThreadProjection(actual.subagents[0]!.childThreadId!);
+        const task = actual.subagents[0]!;
+        assert.equal(task.status, "failed");
+        assert.include(
+          task.result!,
+          "The member reached its usage limit. Quota resets at 2099-01-01T00:00:00.000Z.",
+        );
+        assert.include(task.result!, "codex response for run 1");
+        const child = yield* orchestrator.getThreadProjection(task.childThreadId!);
         assert.deepEqual(
           child.runs.map((run) => run.status),
-          ["failed", "completed"],
+          ["failed"],
         );
-        assert.equal(child.runs[1]!.providerInstanceId, CLAUDE_MODEL_SELECTION.instanceId);
+        assert.deepEqual(child.runs[0]!.modelSelection, selectedCodex);
+        assert.deepEqual(
+          (yield* Ref.get(turns))
+            .filter((turn) => turn.threadId === task.childThreadId)
+            .map((turn) => turn.modelSelection),
+          [selectedCodex],
+        );
+        assert.isNull(child.thread.limitRecovery ?? null);
         assert.isTrue(
           actual.messages.some(
             (message) =>
@@ -5727,6 +5769,7 @@ describe("orchestration v2 provider switching", () => {
       }).pipe(
         Effect.provide(
           ProviderReplayHarness.layerWithRegistry({ name: "member-limit" }, registry, {
+            providerInstanceConfigs,
             autoHandoffLimitedLeads: true,
           }),
         ),
@@ -6050,6 +6093,10 @@ describe("orchestration v2 provider switching", () => {
   );
 
   it.live.each([
+    ["on another account before a teammate", true, 95, 12, false, ["codex"], undefined, "distinct"],
+    ["after a limit with a spare", true, 80, 12, true, ["codex", "codex"], undefined, "distinct"],
+    ["when accounts share an email", true, 95, 12, false, ["claudeAgent"], undefined, "email"],
+    ["with a shared fingerprint", true, 95, 12, false, ["claudeAgent"], undefined, "fingerprint"],
     ["at five percent", true, 95, 12, false, ["claudeAgent"]],
     ["above five percent", true, 94, 12, false, ["codex"]],
     ["with a same-model teammate", true, 30, 12, false, ["codex"], CODEX_MODEL_SELECTION],
@@ -6059,7 +6106,7 @@ describe("orchestration v2 provider switching", () => {
     ["when the reading is stale", true, 95, "stale", false, ["codex"]],
     ["before draining the queue", true, "queued", 12, false, ["codex", "claudeAgent"]],
     ["after a hard limit", true, 80, 12, true, ["codex", "claudeAgent"]],
-  ] as const)("selects the team lead %s", ([, enabled, used, other, fail, expected, peer]) =>
+  ] as const)("selects the team lead %s", ([, enabled, used, other, fail, expected, peer, alt]) =>
     Effect.gen(function* () {
       const team = [peer ?? CLAUDE_MODEL_SELECTION];
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
@@ -6071,6 +6118,7 @@ describe("orchestration v2 provider switching", () => {
         other,
         fail,
         fail || used === "queued" ? { holdFirstTurn: started, releaseFirstTurn: release } : {},
+        alt,
       );
       yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -6083,7 +6131,7 @@ describe("orchestration v2 provider switching", () => {
           createdBy: "user",
           creationSource: "web",
           title: "Team",
-          modelSelection: CODEX_MODEL_SELECTION,
+          modelSelection: alt ? selectedCodex : CODEX_MODEL_SELECTION,
           team,
           runtimeMode: "full-access",
           interactionMode: "default",
@@ -6178,6 +6226,9 @@ describe("orchestration v2 provider switching", () => {
           [...expected],
         );
         const last = turns.at(-1)!;
+        if (alt === "distinct") {
+          assert.deepEqual(last.modelSelection, { ...selectedCodex, instanceId: alternateCodex });
+        }
         assert.include(last.text, "Review the pending changes");
         if (last.driver === CLAUDE_DRIVER) assert.notInclude(last.text, "<k2_team>");
         const projection = yield* orchestrator.getThreadProjection(threadId);
@@ -6193,6 +6244,7 @@ describe("orchestration v2 provider switching", () => {
       }).pipe(
         Effect.provide(
           ProviderReplayHarness.layerWithRegistry({ name: "lead-handoff" }, registry, {
+            providerInstanceConfigs,
             autoHandoffLimitedLeads: enabled,
           }),
         ),

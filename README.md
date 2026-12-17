@@ -20,7 +20,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Thread usage.** Click **Tokens** on the thread details card, or choose **Thread usage** in the thread menu. You see tokens, estimated cost and tool calls for the thread and its subagents, delegates, reviews and audits. Filter by role, agent or model, and use **Turns → Cache misses** to find turns where the prompt cache stopped hitting. [Thread usage](./docs/user/usage.md#one-threads-usage)
 
-**Switching at usage limits.** Turn on **Settings → Threads → Usage limits → Switch models at usage limits**. When 5% or less of a model's quota remains, K2 Code moves the thread to another model before the next turn. If a limit cuts a turn short, it continues right away. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
+**Switching at usage limits.** Turn on **Settings → Threads → Usage limits → Switch models at usage limits**. With 5% or less left before a turn or if a limit interrupts work, K2 Code tries the same model on another account with the same provider before trying other models. Delegated tasks stay with their assigned member and stop at the limit. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
 
 **Auto-compaction.** Hover over the ring beside the attach button to see how full the context is. To choose when a long conversation is summarized, open a [Codex](./docs/user/providers-codex.md#features-and-options) or [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) account in **Settings → Providers** and set **Runtime → Auto-compact after** (50,000 tokens or more; Antigravity also takes a percentage such as `80%`).
 

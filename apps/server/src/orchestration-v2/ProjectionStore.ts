@@ -6233,17 +6233,9 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
                   ${booleanInt(options.autoResume)}
                   OR (${booleanInt(options.snooze)} AND julianday(json_extract(item.payload_json, '$.failure.resetAt')) > julianday(${DateTime.formatIso(options.now)}))
                 )
-                -- A subagent of a settled, archived or deleted parent is abandoned work.
-                AND NOT EXISTS (
-                  SELECT 1 FROM orchestration_v2_projection_threads parent
-                  WHERE json_extract(t.payload_json, '$.lineage.relationshipToParent') = 'subagent'
-                    AND parent.thread_id = json_extract(t.payload_json, '$.lineage.parentThreadId')
-                    AND (
-                      json_extract(parent.payload_json, '$.settledOverride') = 'settled'
-                      OR json_extract(parent.payload_json, '$.archivedAt') IS NOT NULL
-                      OR parent.deleted_at IS NOT NULL
-                    )
-                )
+                -- Delegates report a terminal failure. Only an explicit retry may restart them.
+                AND json_extract(t.payload_json, '$.lineage.relationshipToParent') IS NOT 'subagent'
+                AND json_extract(t.payload_json, '$.delegatedFrom') IS NULL
               )
             )
             AND NOT EXISTS (

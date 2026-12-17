@@ -2018,6 +2018,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
   steering?: { readonly agentVersion: string; readonly holdsFirstPrompt: boolean },
   options?: {
     readonly profileDirectory?: string;
+    readonly thoughtLevel?: string | undefined;
     readonly initialToolCalls?: ReadonlyArray<EffectAcpSchema.SessionUpdate>;
     readonly skipInitialReply?: boolean;
     readonly skipInitialUsage?: boolean;
@@ -2098,6 +2099,7 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
           cwd: input.cwd,
           env: {
             T3_ACP_ANTIGRAVITY: "1",
+            ...(options?.thoughtLevel ? { T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL: "1" } : {}),
             ...(steering === undefined ? {} : { T3_ACP_AGENT_VERSION: steering.agentVersion }),
           },
         },
@@ -2261,7 +2263,13 @@ const openSessionWithRunningCommand = Effect.fn("openSessionWithRunningCommand")
     interactionMode: "default",
     cwd: process.cwd(),
   });
-  const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+  const modelSelection = {
+    instanceId,
+    model: "gemini-test-low",
+    ...(options?.thoughtLevel
+      ? { options: [{ id: "thought_level", value: options.thoughtLevel }] }
+      : {}),
+  };
   const session = yield* adapter.openSession({
     threadId,
     providerSessionId: ProviderSessionId.make("provider-session-antigravity-wake"),
@@ -4213,7 +4221,11 @@ describe("AntigravityAdapterV2 work after the prompt ends", () => {
 describe("AntigravityAdapterV2 executed model", () => {
   // agy names the model that answered on each PLANNER_RESPONSE step of its native transcript;
   // delegate_task's executedModel reads it from the completed provider turn.
-  it.effect("records the model agy's transcript reports on the completed provider turn", () =>
+  it.effect.each([
+    { thoughtLevel: "xhigh", reported: "gemini-test-low-xhigh", expected: "gemini-test-low" },
+    { thoughtLevel: "xhigh", reported: "gemini-test-low-high", expected: "gemini-test-low-high" },
+    { thoughtLevel: undefined, reported: "gemini-test-high", expected: "gemini-test-high" },
+  ])("records $reported as $expected", ({ thoughtLevel, reported, expected }) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -4236,7 +4248,7 @@ describe("AntigravityAdapterV2 executed model", () => {
             source: "MODEL",
             type: "PLANNER_RESPONSE",
             status: "DONE",
-            model: "gemini-test-high",
+            model: reported,
             content: "T3 READY",
           },
         ]
@@ -4247,7 +4259,7 @@ describe("AntigravityAdapterV2 executed model", () => {
         {},
         undefined,
         undefined,
-        { profileDirectory: profile, initialToolCalls: [] },
+        { profileDirectory: profile, initialToolCalls: [], thoughtLevel },
       );
       yield* startTurn(1, false);
       const run = yield* throughTerminal;
@@ -4259,7 +4271,7 @@ describe("AntigravityAdapterV2 executed model", () => {
       );
       assert.equal(
         completed?.type === "provider_turn.updated" && completed.providerTurn.model,
-        "gemini-test-high",
+        expected,
       );
     }).pipe(Effect.provide(layerSession)),
   );

@@ -14090,7 +14090,7 @@
   "34162805805d30c8": "Be agenten rita på designduken",
   "cf9a7c662d8d7a9e": "Be agenten designa något, eller börja ett meddelande med /design. Dess tavlor visas här.",
   "4543cc0fdd741548": "Byt modell vid användningsgränser",
-  "83f83b87507a17b6": "När 5 % återstår eller en gräns stoppar arbetet får en annan aktiverad modell en del av samtalet och använder sin egen kvot. Om ingen är tillgänglig återupptas arbetet vid nästa kända återställning. Vid dessa gränser publicerar även teammedlemmar och granskare lägesrapporter.",
+  "d6cf3dd80db1f0cb": "När 5 % återstår eller en gräns stoppar arbetet prövas först samma modell med ett annat konto, sedan andra aktiverade modeller. Ersättaren får en del av samtalet och använder sin egen kvot. Om ingen passar återupptas arbetet vid nästa kända återställning. Delegerade uppgifter behåller konto och modell och stoppas när gränsen nås.",
   "0b64f8043f1a8451": "Användningsgränsen har nåtts. Återuppta tråden för att fortsätta med de sparade resultaten.",
   "869650dfa5798e8f": [
     [
