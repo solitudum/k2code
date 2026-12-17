@@ -14134,7 +14134,7 @@
   "a7f7ee71f9699566": "Current rule",
   "488918dcb8fe1f16": "Proposed rule",
   "270870b3f133c761": "Rules changed. Review this proposal on the web or desktop.",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -14144,7 +14144,6 @@
           " board will be deleted, including its revisions, text edits and comments."
         ],
         "other": [
-          "All ",
           ["count"],
           " boards will be deleted, including their revisions, text edits and comments."
         ]

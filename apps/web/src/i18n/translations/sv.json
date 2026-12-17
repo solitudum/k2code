@@ -23857,7 +23857,7 @@
   "f574e91662aef3a8": "Avvisa",
   "60ac5cfee7d0783b": "Jag har granskat ändringarna",
   "956adcc722552806": "Borttagen",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -23867,7 +23867,6 @@
           " tavla tas bort tillsammans med alla versioner, textändringar och kommentarer."
         ],
         "other": [
-          "Alla ",
           ["count"],
           " tavlor tas bort tillsammans med alla versioner, textändringar och kommentarer."
         ]

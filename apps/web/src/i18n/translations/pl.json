@@ -25673,7 +25673,7 @@
   "f574e91662aef3a8": "Odrzuć",
   "60ac5cfee7d0783b": "Zmiany sprawdzone",
   "956adcc722552806": "Usunięte",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -25684,12 +25684,12 @@
           " planszę wraz ze wszystkimi jej wersjami, zmianami w tekście i komentarzami."
         ],
         "few": [
-          "Usuniesz wszystkie ",
+          "Usuniesz ",
           ["count"],
           " plansze wraz z ich wersjami, zmianami w tekście i komentarzami."
         ],
         "many": [
-          "Usuniesz wszystkie ",
+          "Usuniesz ",
           ["count"],
           " plansz wraz z ich wersjami, zmianami w tekście i komentarzami."
         ],

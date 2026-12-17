@@ -24089,7 +24089,7 @@
   "f574e91662aef3a8": "Ablehnen",
   "60ac5cfee7d0783b": "Ich habe die Änderungen geprüft",
   "956adcc722552806": "Entfernt",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -24099,7 +24099,6 @@
           " Board wird mit allen Versionen, Textänderungen und Kommentaren gelöscht."
         ],
         "other": [
-          "Alle ",
           ["count"],
           " Boards werden mit allen Versionen, Textänderungen und Kommentaren gelöscht."
         ]

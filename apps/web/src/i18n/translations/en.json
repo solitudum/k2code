@@ -23712,7 +23712,7 @@
   "f574e91662aef3a8": "Reject",
   "60ac5cfee7d0783b": "I reviewed the changes",
   "956adcc722552806": "Removed",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -23722,7 +23722,6 @@
           " board will be deleted, including its revisions, text edits and comments."
         ],
         "other": [
-          "All ",
           ["count"],
           " boards will be deleted, including their revisions, text edits and comments."
         ]

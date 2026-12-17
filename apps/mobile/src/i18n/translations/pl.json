@@ -15447,7 +15447,7 @@
   "a7f7ee71f9699566": "Obecna reguła",
   "488918dcb8fe1f16": "Proponowana reguła",
   "270870b3f133c761": "Reguły się zmieniły. Sprawdź propozycję w przeglądarce lub aplikacji komputerowej.",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -15458,12 +15458,12 @@
           " planszę wraz ze wszystkimi jej wersjami, zmianami w tekście i komentarzami."
         ],
         "few": [
-          "Usuniesz wszystkie ",
+          "Usuniesz ",
           ["count"],
           " plansze wraz z ich wersjami, zmianami w tekście i komentarzami."
         ],
         "many": [
-          "Usuniesz wszystkie ",
+          "Usuniesz ",
           ["count"],
           " plansz wraz z ich wersjami, zmianami w tekście i komentarzami."
         ],

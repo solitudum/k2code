@@ -268,7 +268,7 @@ export const clearDesignCanvasDescription = (count: number) =>
     { count },
     {
       one: part`${{ count }} board will be deleted, including its revisions, text edits and comments.`,
-      other: part`All ${{ count }} boards will be deleted, including their revisions, text edits and comments.`,
+      other: part`${{ count }} boards will be deleted, including their revisions, text edits and comments.`,
     },
   )} Shared styles stay. This can't be undone.`;
 

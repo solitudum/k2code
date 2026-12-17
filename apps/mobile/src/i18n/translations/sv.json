@@ -14198,7 +14198,7 @@
   "a7f7ee71f9699566": "Nuvarande regel",
   "488918dcb8fe1f16": "Föreslagen regel",
   "270870b3f133c761": "Reglerna har ändrats. Granska förslaget på webben eller i datorappen.",
-  "ba36e7d6c0741048": [
+  "ce44e9310dcabba9": [
     [
       "count",
       "plural",
@@ -14208,7 +14208,6 @@
           " tavla tas bort tillsammans med alla versioner, textändringar och kommentarer."
         ],
         "other": [
-          "Alla ",
           ["count"],
           " tavlor tas bort tillsammans med alla versioner, textändringar och kommentarer."
         ]
