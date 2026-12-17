@@ -41,7 +41,8 @@ export function UsageLimitCard(props: {
   const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
   const stopped = notice.kind === "limit";
 
-  const details = `${notice.model}: ${notice.task}${copy.reset ? `. ${copy.reset}` : ""}`;
+  const details = `${copy.reset ? `${copy.reset} ` : ""}${notice.model}: ${notice.task}`;
+  const clamped = Boolean(resource) && !expanded;
   const summary = (
     <>
       <SymbolView
@@ -50,10 +51,13 @@ export function UsageLimitCard(props: {
         tintColorClassName={stopped ? "accent-danger-foreground" : "accent-warning-foreground"}
       />
       <View className="min-w-0 flex-1">
-        <Text className="font-t3-medium text-xs text-foreground" numberOfLines={1}>
+        <Text
+          className="font-t3-medium text-xs text-foreground"
+          numberOfLines={clamped ? 1 : undefined}
+        >
           {copy.title}
         </Text>
-        <Text className="text-xs text-foreground-muted" numberOfLines={1}>
+        <Text className="text-xs text-foreground-muted" numberOfLines={clamped ? 1 : undefined}>
           {details}
         </Text>
       </View>

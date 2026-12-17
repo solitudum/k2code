@@ -608,7 +608,8 @@ function UsageLimitCard(props: { notice: UsageLimitNotice; file: ChatAttachment 
   const asset = useAssetUrlState(threadRef.environmentId, expanded ? resource : null);
   const report = useAtomValue(usageReportAtom(asset));
   const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
-  const details = `${notice.model}: ${notice.task}${copy.reset ? `. ${copy.reset}` : ""}`;
+  const details = `${copy.reset ? `${copy.reset} ` : ""}${notice.model}: ${notice.task}`;
+  const clamped = Boolean(resource) && !expanded;
   const summary = (
     <>
       <Icon
@@ -617,10 +618,15 @@ function UsageLimitCard(props: { notice: UsageLimitNotice; file: ChatAttachment 
         color={stopped ? theme.danger : theme.warningForeground}
       />
       <View layout={{ flex: 1, gap: 1 }}>
-        <Text fontSize={13} fontWeight="medium" color={theme.foreground} numberOfLines={1}>
+        <Text
+          fontSize={13}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={clamped ? 1 : 0}
+        >
           {copy.title}
         </Text>
-        <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+        <Text fontSize={12} color={theme.muted} numberOfLines={clamped ? 1 : 0}>
           {details}
         </Text>
       </View>

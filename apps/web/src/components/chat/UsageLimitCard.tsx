@@ -46,9 +46,10 @@ export function UsageLimitCard({
   const report = useAtomValue(usageReportAtom(asset));
   const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
 
-  const details = `${notice.model}: ${notice.task}${copy.reset ? `. ${copy.reset}` : ""}`;
+  const details = `${copy.reset ? `${copy.reset} ` : ""}${notice.model}: ${notice.task}`;
+  const clamped = Boolean(resource) && !expanded;
   const summary = (
-    <span className="min-w-0 truncate">
+    <span className={cn("min-w-0 flex-1", clamped && "truncate")}>
       <span className="font-medium text-foreground">{copy.title}</span>
       <span className="text-muted-foreground"> {details}</span>
     </span>
