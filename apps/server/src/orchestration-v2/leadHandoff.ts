@@ -130,14 +130,14 @@ export const awaitsLimitReset = (
   run: OrchestrationV2Run,
 ) =>
   run.status === "failed" &&
-  !isDelegatedAppThread(thread) &&
   !isReviewApply(run.userMessageId) &&
   thread.limitRecovery?.runId === run.id &&
   thread.limitRecovery.autoResume &&
   thread.limitRecovery.requestId?.startsWith("limit-arm:handoff:") === true &&
   thread.archivedAt == null &&
   thread.deletedAt == null &&
-  thread.settledOverride !== "settled";
+  thread.settledOverride !== "settled" &&
+  !isDelegatedAppThread(thread);
 
 export const make = Effect.fn("LeadHandoff.make")(function* <E>(
   getThreadShell: (
