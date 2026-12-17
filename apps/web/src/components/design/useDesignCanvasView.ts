@@ -12,15 +12,19 @@ import {
   type CanvasWheel,
   fitView,
   gridStep,
+  showsAnyBoard,
 } from "./designCanvas.logic";
 import { layoutDesignSelectionOverlays } from "./designExport.logic";
 
 const WHEEL_IDLE_MS = 120;
+// Where each thread's canvas was left this session; null follows fit.
+const savedViews = new Map<string, CanvasView | null>();
 
 export function useDesignCanvasView(
   boards: ReadonlyArray<DesignBoard>,
   selection: { readonly board: DesignBoard; readonly element: DesignSelectedElement } | null,
   canWrite: boolean,
+  savedViewKey: string | null,
 ) {
   const ownerWindow = useOwnerWindow();
   const canvas = useRef<HTMLDivElement | null>(null);
@@ -28,9 +32,11 @@ export function useDesignCanvasView(
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   const [panning, setPanning] = useState(false);
   // Null follows fit through resizes and board changes until the first gesture.
-  const [view, setCommittedView] = useState<CanvasView | null>(null);
+  const [view, setCommittedView] = useState<CanvasView | null>(
+    () => (savedViewKey === null ? null : savedViews.get(savedViewKey)) ?? null,
+  );
   const fitted = fitView(boards, size);
-  const live = useRef<CanvasView | null>(null);
+  const live = useRef(view);
   const frame = useRef<number | null>(null);
   const idle = useRef<number | null>(null);
 
@@ -119,6 +125,10 @@ export function useDesignCanvasView(
   const resize = useStableCallback((width: number, height: number) => {
     if (size.width === width && size.height === height) return;
     if (live.current !== view) setView(live.current);
+    // A view restored onto boards that were since removed or moved away shows nothing.
+    if (size.width === 0 && view !== null && !showsAnyBoard(view, boards, { width, height })) {
+      setView(null);
+    }
     setSize({ width, height });
   });
 
@@ -133,6 +143,7 @@ export function useDesignCanvasView(
       element.removeEventListener("wheel", onCanvasWheel);
       stopResize();
       cancelPending();
+      if (savedViewKey !== null) savedViews.set(savedViewKey, live.current);
       canvas.current = null;
     };
   };

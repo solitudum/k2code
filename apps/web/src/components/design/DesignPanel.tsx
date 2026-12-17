@@ -467,7 +467,12 @@ function DesignCanvas(props: {
       ? { board: selectedBoard, element: editableSelection.element }
       : null;
   const { shown, size, observeCanvas, zoomLabel, readView, setView, wheel, startPan, panning } =
-    useDesignCanvasView(displayBoards, activeSelection, canWrite);
+    useDesignCanvasView(
+      displayBoards,
+      activeSelection,
+      canWrite,
+      historical || isPreview ? null : scopedThreadKey(threadRef),
+    );
   const fullscreenBoard =
     fullscreenBoardId === null ? undefined : placed.find((board) => board.id === fullscreenBoardId);
   const fullscreenReportedSize =
