@@ -63,22 +63,27 @@ export function zoomAt(view: CanvasView, factor: number, at: { x: number; y: num
   return { zoom, x: at.x - (at.x - view.x) * scale, y: at.y - (at.y - view.y) * scale };
 }
 
-/** Pans for a wheel, or zooms for a pinch or a wheel with Ctrl or ⌘ held. */
+export interface CanvasWheel {
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly deltaMode: number;
+  readonly zoom: boolean;
+}
+
+/** Wheel coordinates from the bridge are local to the board's displayed frame. */
 export function applyWheel(
   view: CanvasView,
-  wheel: {
-    readonly deltaX: number;
-    readonly deltaY: number;
-    readonly deltaMode: number;
-    readonly zoom: boolean;
-  },
+  wheel: CanvasWheel,
   at: { x: number; y: number },
   size: CanvasSize,
+  frame?: Pick<DesignBoard, "x" | "y">,
 ): CanvasView {
   const unit = wheel.deltaMode === 1 ? LINE_HEIGHT_PX : wheel.deltaMode === 2 ? size.height : 1;
   const deltaX = wheel.deltaX * unit;
   const deltaY = wheel.deltaY * unit;
-  if (wheel.zoom) return zoomAt(view, Math.exp(-deltaY * 0.01), at);
+  if (wheel.zoom) {
+    return zoomAt(view, Math.exp(-deltaY * 0.01), frame ? boardPointInView(view, frame, at) : at);
+  }
   return { ...view, x: view.x - deltaX, y: view.y - deltaY };
 }
 
@@ -96,9 +101,16 @@ export function boardPointInView(
 
 type BoardBox = Pick<DesignBoard, "id" | "x" | "y" | "width" | "height">;
 
+export function canvasPosition(x: number, y: number) {
+  return {
+    left: `calc(var(--design-x) + ${x}px * var(--design-zoom))`,
+    top: `calc(var(--design-y) + ${y}px * var(--design-zoom))`,
+  };
+}
+
 export interface BoardLabel {
   readonly width: number;
-  readonly height: number;
+  readonly height: number | string;
   readonly showTitle: boolean;
   readonly showGrip: boolean;
   readonly actionsInside: boolean;
@@ -126,7 +138,9 @@ export function boardLabel(
   );
   return {
     width,
-    height,
+    height: Number.isFinite(gap)
+      ? `clamp(${LABEL_MIN_HEIGHT}px, ${gap}px * var(--design-zoom) - ${LABEL_CLEARANCE}px, ${LABEL_MAX_HEIGHT}px)`
+      : LABEL_MAX_HEIGHT,
     showTitle: height >= TITLE_MIN_HEIGHT && width >= TITLE_MIN_WIDTH,
     showGrip: height >= GRIP_MIN_HEIGHT,
     actionsInside: width >= ACTIONS_INSIDE_MIN_WIDTH,

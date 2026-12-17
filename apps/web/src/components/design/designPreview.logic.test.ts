@@ -1,6 +1,7 @@
 import type { DesignBoardId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { applyWheel, boardPointInView } from "./designCanvas.logic";
 import {
   type DesignFrameSize,
   layoutPreviewBoards,
@@ -51,6 +52,25 @@ describe("layoutPreviewBoards", () => {
       { x: (390 + PREVIEW_BOARD_GAP) * 3, y: 0, width: 390, height: 900 },
     ]);
     expect(result.every((item) => item.fixedWidth === false)).toBe(true);
+  });
+
+  it("keeps a pinch inside a preview frame anchored after a canvas pan", () => {
+    const [, second] = layoutPreviewBoards({
+      boards: [board("a", 0, 0), board("b", 0, 1200)],
+      width: 390,
+      scope: "all",
+      selectedBoardId: null,
+      reportedSizes: new Map(),
+    });
+    if (!second) throw new Error("Missing preview boards");
+    const size = { width: 320, height: 500 };
+    const at = { x: 130, y: 200 };
+    const pan = { deltaMode: 0, deltaX: 150, deltaY: 50, zoom: false };
+    const panned = applyWheel({ x: 0, y: 0, zoom: 0.5 }, pan, at, size);
+    const pinch = { ...pan, deltaX: 0, deltaY: -100, zoom: true };
+    const zoomed = applyWheel(panned, pinch, at, size, second);
+    expect(zoomed.zoom).toBeGreaterThan(panned.zoom);
+    expect(boardPointInView(zoomed, second, at)).toEqual({ x: 150, y: 50 });
   });
 
   it("uses reported heights clamped to 200-8000 and the stored height until one is measured at this width", () => {

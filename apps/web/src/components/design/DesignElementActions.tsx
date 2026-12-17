@@ -11,8 +11,8 @@ export function DesignElementActions(props: {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
   readonly element: DesignSelectedElement;
-  readonly left: number;
-  readonly top: number;
+  readonly left: number | string;
+  readonly top: number | string;
   readonly onSelectParent: () => void;
 }) {
   const gt = useGT();

@@ -9,7 +9,7 @@ import { formatRelativeTimeLabel } from "~/timestampFormat";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
-import { boardPointInView, type CanvasView } from "./designCanvas.logic";
+import { boardPointInView, canvasPosition, type CanvasView } from "./designCanvas.logic";
 
 /** A pin's size in screen px; it flips inside the board where it would cover the board's label. */
 const PIN_SIZE = 24;
@@ -25,6 +25,7 @@ export interface DesignCommentActions {
 export function DesignCommentPins(
   props: DesignCommentActions & {
     readonly view: CanvasView;
+    readonly live?: boolean;
     readonly boards: ReadonlyArray<DesignBoard>;
     readonly comments: ReadonlyArray<DesignComment>;
     readonly numbers: ReadonlyMap<string, number>;
@@ -73,7 +74,11 @@ export function DesignCommentPins(
                   : "bg-muted text-muted-foreground",
                 open && "ring-primary/40",
               )}
-              style={{ left: point.x, top: point.y }}
+              style={
+                props.live
+                  ? canvasPosition(board.x + comment.anchor.x, board.y + comment.anchor.y)
+                  : { left: point.x, top: point.y }
+              }
               onPointerDown={(event) => event.stopPropagation()}
             />
           }
