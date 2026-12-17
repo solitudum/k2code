@@ -23664,7 +23664,7 @@
   "11f824c4a7f16864": "Element-Bild kopiert",
   "c90abb38d41430c7": "Das ausgewählte Element hat keinen sichtbaren Bereich auf dem Board.",
   "4543cc0fdd741548": "Modell bei Nutzungslimits wechseln",
-  "83f83b87507a17b6": "Bei 5 % Restkontingent oder wenn ein Limit die Arbeit stoppt, zu einem anderen aktivierten Modell wechseln. Es erhält einen Teil des Gesprächs und nutzt sein eigenes Kontingent. Ist keines verfügbar, geht es beim nächsten bekannten Zurücksetzen weiter. Teammitglieder und Prüfer veröffentlichen bei diesen Grenzwerten auch Fortschrittsberichte.",
+  "d6cf3dd80db1f0cb": "Wenn nur noch 5 % übrig sind oder ein Limit die Arbeit unterbricht, zuerst dasselbe Modell mit einem anderen Konto versuchen, dann andere aktivierte Modelle. Der Ersatz erhält einen Teil des Gesprächs und nutzt sein eigenes Kontingent. Ist kein Ersatz verfügbar, geht es beim nächsten bekannten Zurücksetzen weiter. Delegierte Aufgaben behalten Konto und Modell bei und enden am Limit.",
   "0b64f8043f1a8451": "Nutzungslimit erreicht. Setze den Thread fort, um mit den gespeicherten Ergebnissen weiterzuarbeiten.",
   "7b4e7c0d099e4bee": "Team Audit Gegenprüfung Kontingent automatische Übergabe",
   "c0b2ea899fb32d11": "Ein Modell pro anderem Anbieter. Füge Prüfer hinzu oder entferne sie, um eine eigene Liste zu speichern.",

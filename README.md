@@ -20,7 +20,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Thread usage.** Click **Tokens** on the thread details card, or choose **Thread usage** in the thread menu. You see tokens, estimated cost and tool calls for the thread and its subagents, delegates, reviews and audits. Filter by role, agent or model, and use **Turns → Cache misses** to find turns where the prompt cache stopped hitting. [Thread usage](./docs/user/usage.md#one-threads-usage)
 
-**Switching at usage limits.** Turn on **Settings → K2 Code → Usage limits → Switch models at usage limits**. When 5% or less of a model's quota remains, K2 Code moves the thread before the next turn: first to the same model on another account with the same provider, then to other enabled models. If a limit cuts a turn short, it continues right away. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
+**Switching at usage limits.** Turn on **Settings → K2 Code → Usage limits → Switch models at usage limits**. With 5% or less left before a turn or if a limit interrupts work, K2 Code tries the same model on another account with the same provider before trying other models. Delegated tasks stay with their assigned member and stop at the limit. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
 
 **Context window.** For a Codex thread, click the model in the composer and set **Context window** to **500k** or **Max**, the largest window the model supports. Changing it mid-thread keeps the conversation. Default model settings take the option too. [Codex options](./docs/user/providers-codex.md#features-and-options)
 
@@ -32,7 +32,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Group instructions.** Choose **New group** in the sidebar, select threads across projects or machines, and write instructions once. New threads in the group get them from their first turn. [Thread groups](./docs/user/thread-sidebar.md#thread-groups-beta)
 
-**Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. Members keep the account, model and options you picked. If one hits a usage limit, its task stops and the thread shows a short notice with the reset time; expand it to read what the member finished. [Teams](./docs/user/subagents.md#teams)
+**Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. If a member hits a usage limit, its task stops and the thread shows a short notice with the reset time; expand it to read what the member finished. [Teams](./docs/user/subagents.md#teams)
 
 **Cross-review and audits.** In the thread menu, choose **Cross-review…** to have other models review the thread's changes, or **Full audit…** to review the whole project. Pick reviewers and rounds, or send `/cross-review` or `/audit` to reuse your saved choices (`/audit sign-in` focuses on one area). The agent fixes the findings it accepts and explains the rest. [Cross-review and audits](./docs/user/cross-review.md)
 

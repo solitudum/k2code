@@ -6,6 +6,7 @@ import type {
   ManagedPolicyDocument,
   ProviderDriverKind,
   ProviderReplayTranscript,
+  ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -299,6 +300,7 @@ export function layerWithRegistry<Error>(
     readonly continueThreadsAfterServerUpdate?: boolean;
     readonly threadGroupsEnabled?: boolean;
     readonly autoHandoffLimitedLeads?: boolean;
+    readonly providerInstanceConfigs?: ServerSettingsValue["providerInstances"];
     readonly serverConfig?: ServerConfig.ServerConfig["Service"];
     /** Lets a test hold a projection read open to order concurrent dispatches. */
     readonly wrapProjectionStore?: (
@@ -366,6 +368,9 @@ export function layerWithRegistry<Error>(
         {
           responseStreamingMode: "turn",
           autoHandoffLimitedLeads: options.autoHandoffLimitedLeads ?? false,
+          ...(options.providerInstanceConfigs === undefined
+            ? {}
+            : { providerInstances: options.providerInstanceConfigs }),
           ...(options.continueThreadsAfterServerUpdate === undefined
             ? {}
             : { continueThreadsAfterServerUpdate: options.continueThreadsAfterServerUpdate }),

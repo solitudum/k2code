@@ -5,6 +5,7 @@ import {
   type OrchestrationV2ProviderCapabilities,
   type ProviderSetupError,
 } from "@t3tools/contracts";
+import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import type { SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Deferred from "effect/Deferred";
@@ -418,8 +419,15 @@ export function makeAntigravityAcpAdapterFlavor(
               profileDirectory,
               sessionId,
             }),
-          executedModel: (sessionId: string) =>
-            readAntigravityExecutedModel({ profileDirectory, sessionId }),
+          executedModel: (sessionId, selection) =>
+            readAntigravityExecutedModel({ profileDirectory, sessionId }).pipe(
+              Effect.map((reported) => {
+                const level = getModelSelectionStringOptionValue(selection, "thought_level");
+                return level !== undefined && reported === `${selection.model}-${level}`
+                  ? selection.model
+                  : reported;
+              }),
+            ),
         }),
   };
 }

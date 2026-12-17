@@ -2424,7 +2424,7 @@ export const layer: Layer.Layer<
                             cause: Cause.squash(cause),
                             class: "unknown",
                           })
-                        : yield* startFailure(serverSettings, {
+                        : yield* startFailure(serverSettings, input.appThread, {
                             cause: Cause.squash(cause),
                             class: "provider_error",
                           }),

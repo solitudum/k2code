@@ -36,6 +36,7 @@ import {
   CommandId,
   type GuestMessageId,
   isCompactionCommandMessage,
+  isDelegatedAppThread,
   isDeliveredProviderTurn,
   isOrchestrationV2WorkActive,
   canJoinThreadGroup,
@@ -16922,11 +16923,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ]);
         return;
       }
-      if (
-        options.task.cancelledRunId === undefined &&
-        LeadHandoff.awaitsLimitReset(childControls.thread, childRun)
-      )
-        return;
       // A follow-up ends with the work it awaits, as the original task does. A cancelled task
       // does not wait for the background work its cancel is stopping.
       if (
@@ -19006,7 +19002,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now;
     const failure = latestRootProviderFailure(run, turnItems);
     if (
-      isProviderNativeSubagentThread(thread) ||
+      isDelegatedAppThread(thread) ||
       latestExecutedRun(runs)?.id !== run.id ||
       thread.archivedAt !== null ||
       thread.deletedAt !== null ||

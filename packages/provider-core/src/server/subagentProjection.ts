@@ -9,6 +9,7 @@ import type {
   OrchestrationV2ConversationMessage,
   OrchestrationV2CreationSource,
   OrchestrationV2DomainEvent,
+  OrchestrationV2ProviderFailure,
   OrchestrationV2ProviderRef,
   OrchestrationV2Run,
   OrchestrationV2ThreadProjection,
@@ -25,6 +26,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import { derive } from "./IdAllocator.ts";
 import {
+  isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
   maintenanceForThread,
@@ -305,12 +307,21 @@ export function delegatedTaskReportRuns(
   return end === -1 ? earlier : earlier.slice(0, end);
 }
 
+export function delegatedTaskFailureMessage(failure: OrchestrationV2ProviderFailure) {
+  if (failure.class !== "usage_limit") return failure.message;
+  const reset = failure.resetAt ? ` Quota resets at ${failure.resetAt}.` : "";
+  return `The member reached its usage limit.${reset} You can delegate the remaining work to another member.`;
+}
+
 /**
  * `runs` scopes where a run that completed without saying anything finds its report, see
  * `delegatedTaskReportRuns`. The projection must hold the assistant records of every run given.
  */
 export function subagentResultForRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems" | "providerTurns"> & {
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "thread" | "messages" | "turnItems" | "providerTurns"
+  > & {
     readonly runs?: ReadonlyArray<OrchestrationV2Run>;
   },
   run: OrchestrationV2Run,
@@ -334,7 +345,10 @@ export function subagentResultForRun(
 }
 
 function resultOfRun(
-  projection: Pick<OrchestrationV2ThreadProjection, "messages" | "turnItems" | "providerTurns">,
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "thread" | "messages" | "turnItems" | "providerTurns"
+  >,
   run: OrchestrationV2Run,
 ): {
   readonly text: string;
@@ -381,11 +395,17 @@ function resultOfRun(
     failure !== undefined && turnItem !== null && turnItem.ordinal < failure.ordinal
       ? report
       : undefined;
+  const failureMessage =
+    failure?.type !== "error"
+      ? undefined
+      : isDelegatedAppThread(projection.thread)
+        ? delegatedTaskFailureMessage(failure.failure)
+        : failure.failure.message;
   const text =
-    (failure?.type === "error"
+    (failureMessage !== undefined
       ? reportBeforeFailure === undefined
-        ? failure.failure.message
-        : `${failure.failure.message}\n\nLast assistant message before the run failed:\n\n${reportBeforeFailure}`
+        ? failureMessage
+        : `${failureMessage}\n\nLast assistant message before the run failed:\n\n${reportBeforeFailure}`
       : undefined) ??
     withStopNotice(
       projection,

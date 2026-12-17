@@ -23599,7 +23599,7 @@
   "11f824c4a7f16864": "Imagem do elemento copiada",
   "c90abb38d41430c7": "O elemento selecionado não tem área visível no quadro.",
   "4543cc0fdd741548": "Trocar de modelo ao atingir limites de uso",
-  "83f83b87507a17b6": "Quando restarem 5% da cota ou um limite interromper o trabalho, outro modelo ativado receberá parte da conversa e usará a própria cota. Se nenhum estiver disponível, o trabalho será retomado na próxima renovação conhecida. Ao atingir esses limites, os membros da equipe e os revisores também publicam relatórios de progresso.",
+  "d6cf3dd80db1f0cb": "Quando restarem 5% da cota ou um limite interromper o trabalho, tente primeiro o mesmo modelo em outra conta e depois outros modelos ativados. O substituto recebe parte da conversa e usa a própria cota. Se nenhum atender aos requisitos, retome o trabalho na próxima renovação conhecida. As tarefas delegadas mantêm a conta e o modelo e param ao atingir o limite.",
   "0b64f8043f1a8451": "Limite de uso atingido. Retome a conversa para continuar com os resultados salvos.",
   "7b4e7c0d099e4bee": "equipe auditoria revisão cruzada cota transferência automática",
   "c0b2ea899fb32d11": "Um modelo de cada um dos outros provedores. Adicione ou remova revisores para salvar uma lista personalizada.",
