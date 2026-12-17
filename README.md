@@ -10,7 +10,7 @@ It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, M
 
 ## What K2 Code adds
 
-Everything T3 Code does, plus the features below. Each one links to its full guide.
+Everything T3 Code does, plus the features below. Each one links to its full guide. **Settings → K2 Code**, the first section in Settings on desktop, web and mobile, gathers their settings in one searchable place.
 
 ### Accounts, quotas and usage
 
@@ -20,7 +20,9 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Thread usage.** Click **Tokens** on the thread details card, or choose **Thread usage** in the thread menu. You see tokens, estimated cost and tool calls for the thread and its subagents, delegates, reviews and audits. Filter by role, agent or model, and use **Turns → Cache misses** to find turns where the prompt cache stopped hitting. [Thread usage](./docs/user/usage.md#one-threads-usage)
 
-**Switching at usage limits.** Turn on **Settings → Threads → Usage limits → Switch models at usage limits**. When 5% or less of a model's quota remains, K2 Code moves the thread to another model before the next turn. If a limit cuts a turn short, it continues right away. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
+**Switching at usage limits.** Turn on **Settings → K2 Code → Usage limits → Switch models at usage limits**. When 5% or less of a model's quota remains, K2 Code moves the thread before the next turn: first to the same model on another account with the same provider, then to other enabled models. If a limit cuts a turn short, it continues right away. [How switching works](./docs/user/thread-sidebar.md#usage-limits-subagents-and-thread-details)
+
+**Context window.** For a Codex thread, click the model in the composer and set **Context window** to **500k** or **Max**, the largest window the model supports. Changing it mid-thread keeps the conversation. Default model settings take the option too. [Codex options](./docs/user/providers-codex.md#features-and-options)
 
 **Auto-compaction.** Hover over the ring beside the attach button to see how full the context is. To choose when a long conversation is summarized, open a [Codex](./docs/user/providers-codex.md#features-and-options) or [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) account in **Settings → Providers** and set **Runtime → Auto-compact after** (50,000 tokens or more; Antigravity also takes a percentage such as `80%`).
 
@@ -30,7 +32,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Group instructions.** Choose **New group** in the sidebar, select threads across projects or machines, and write instructions once. New threads in the group get them from their first turn. [Thread groups](./docs/user/thread-sidebar.md#thread-groups-beta)
 
-**Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. [Teams](./docs/user/subagents.md#teams)
+**Teams.** Click **Team** beside the model picker, choose **Add member**, pick each member's account, model and effort, then select **Save**. From the next turn, the thread's model splits the request into tasks, hands them to members and checks their work before it replies. Members keep the account, model and options you picked. If one hits a usage limit, its task stops and the thread shows a short notice with the reset time; expand it to read what the member finished. [Teams](./docs/user/subagents.md#teams)
 
 **Cross-review and audits.** In the thread menu, choose **Cross-review…** to have other models review the thread's changes, or **Full audit…** to review the whole project. Pick reviewers and rounds, or send `/cross-review` or `/audit` to reuse your saved choices (`/audit sign-in` focuses on one area). The agent fixes the findings it accepts and explains the rest. [Cross-review and audits](./docs/user/cross-review.md)
 
@@ -38,7 +40,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 ### Design canvas
 
-**Boards from a prompt or a screenshot.** Send `/design` with a description, or attach a screenshot and send `/recreate`, to get editable boards beside the conversation. Drag boards around, double-click text to edit it, and select an element to style it or pin a comment. **Preview size** checks other screen widths. **Open canvas** on the thread details card brings the canvas back; on mobile, tap the paintbrush in the thread header. [Design canvas](./docs/user/design-canvas.md)
+**Boards from a prompt or a screenshot.** Send `/design` with a description, or attach a screenshot and send `/recreate`, to get editable boards beside the conversation. Drag boards around, double-click text to edit it, and select an element to style it or pin a comment. **Preview size** checks other screen widths. **Open canvas** on the thread details card brings the canvas back where you left it; on mobile, tap the paintbrush in the thread header. **Clear canvas** in the bottom-right corner deletes every board, or ask the agent to remove only the boards you name. [Design canvas](./docs/user/design-canvas.md)
 
 ![Two product page boards on the design canvas, one with a numbered comment pin](docs/user/images/k2/design-canvas.webp)
 
@@ -50,7 +52,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 ### Project rules and checks
 
-**Project standards.** Give agents, reviewers and scheduled tasks the same project rules in **Settings → Projects → Project standards → Add rule**. To reuse rules across projects, select the environment instead of a project and choose **Create profile**. When an agent proposes a rule change, choose **Review** in the thread to accept or reject it. [Project standards](./docs/user/project-standards.md)
+**Project standards.** Give agents, reviewers and scheduled tasks the same project rules in **Settings → K2 Code → Project standards → Add rule**. To reuse rules across projects, select the environment instead of a project and choose **Create profile**. When an agent proposes a rule change, choose **Review** in the thread to accept or reject it. [Project standards](./docs/user/project-standards.md)
 
 **Verification checks.** Send `/standards` and choose **Use a preset**. Review the commands, decide whether they may run on their own, and choose **Approve**. In **Full access** with the default interaction mode, trusted fast checks run after every turn that changes files; slower checks run before a pull request. **Run checks** in the command palette runs them all, and **Automatic repairs** lets the agent fix failures. [Verification](./docs/user/project-standards.md)
 
@@ -58,9 +60,9 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 ### Recipes and maintenance
 
-**Recipes.** Choose **Save as recipe** in the thread menu to keep a thread's first prompt and launch settings. Replace the parts that change with inputs such as `{{area}}`. Later, choose **Run** in **Settings → Recipes**, fill in the inputs, and select **Open as draft** or **Start now**. Scheduled tasks can run recipes too. [Recipes](./docs/user/recipes.md)
+**Recipes.** Choose **Save as recipe** in the thread menu to keep a thread's first prompt and launch settings. Replace the parts that change with inputs such as `{{area}}`. Later, choose **Run** in **Settings → K2 Code → Recipes**, fill in the inputs, and select **Open as draft** or **Start now**. Scheduled tasks can run recipes too. [Recipes](./docs/user/recipes.md)
 
-**Nightly maintenance.** In **Settings → Maintenance**, pick a project and turn on a template to look for outdated dependencies, flaky tests or documentation drift. It runs daily at 03:00 host time and reports what it finds. Edit the task to change the schedule, let it fix things in a worktree, or open a draft PR. The host must stay on. [Maintenance tasks](./docs/user/maintenance.md)
+**Nightly maintenance.** In **Settings → K2 Code → Maintenance tasks**, pick a project and turn on a template to look for outdated dependencies, flaky tests or documentation drift. It runs daily at 03:00 host time and reports what it finds. Edit the task to change the schedule, let it fix things in a worktree, or open a draft PR. The host must stay on. [Maintenance tasks](./docs/user/maintenance.md)
 
 ### Voice and mobile
 
