@@ -54,6 +54,7 @@ import {
 import { GuestBubbleTint, GuestMessageName } from "./guestMessageStyle";
 import { ThreadGuestPendingMessage, useThreadGuestShare } from "./ThreadGuestShareBar";
 import { LinkRequestCard } from "./LinkRequestCard";
+import { UsageLimitCard } from "./UsageLimitCard";
 import { FeedbackRequestCard } from "./FeedbackRequestCard";
 import { HandoffRequestCard } from "./HandoffRequestCard";
 import { SecretRequestCard } from "./SecretRequestCard";
@@ -82,6 +83,7 @@ import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRunt
 import {
   AuthFilesystemReadScope,
   idleCompactionOf,
+  usageLimitNoticeOf,
   isOrchestrationV2WorkActive,
   type OrchestrationMessageContext,
   ThreadId,
@@ -2420,6 +2422,29 @@ function renderFeedEntry(
 
   if (entry.type === "message") {
     const { message } = entry;
+    const notice = usageLimitNoticeOf(message.projectedItem?.item);
+    if (notice) {
+      return (
+        <UsageLimitCard
+          key={message.id}
+          notice={notice}
+          environmentId={props.environmentId}
+          file={message.attachments[0]}
+          iconColor={iconSubtleColor}
+          renderMarkdown={(text) => (
+            <MarkdownImageAvailableWidthContext value={props.markdownContentWidth - 48}>
+              <AssistantMarkdownContent
+                markdown={text}
+                environmentId={props.environmentId}
+                markdownStyles={markdownStyles.assistant}
+                linkHandlers={props.markdownLinkHandlers}
+                renderImage={props.renderMarkdownImage}
+              />
+            </MarkdownImageAvailableWidthContext>
+          )}
+        />
+      );
+    }
     const isUser = message.role === "user";
     const presentation = resolveUserMessagePresentation(message);
     const renderedText = presentation.text;

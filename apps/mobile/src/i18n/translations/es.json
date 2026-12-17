@@ -14247,7 +14247,16 @@
   "34162805805d30c8": "Pide al agente que dibuje en el lienzo de diseño",
   "cf9a7c662d8d7a9e": "Pide al agente que diseñe algo o empieza un mensaje con /design. Sus tableros aparecen aquí.",
   "4543cc0fdd741548": "Cambiar de modelo al alcanzar el límite de uso",
-  "d6cf3dd80db1f0cb": "Cuando quede un 5 % de la cuota o un límite interrumpa el trabajo, se probará primero el mismo modelo con otra cuenta y luego otros modelos habilitados. El sustituto recibirá parte de la conversación y usará su propia cuota. Si ninguno cumple los requisitos, el trabajo se reanudará en el próximo restablecimiento conocido. Las tareas delegadas conservan su cuenta y modelo y se detienen al alcanzar el límite.",
+  "5cf52c5a372a8caf": ["El revisor ", ["name"], " alcanzó su límite de uso"],
+  "25cfaf6a2f7b280c": ["Al revisor ", ["name"], " le queda un 5 % o menos de su cuota"],
+  "897c2da0900cd0a7": [["name"], " alcanzó su límite de uso"],
+  "905f4d0f9f0ffe08": ["A ", ["name"], " le queda un 5 % o menos de su cuota"],
+  "fc72f73f495c736c": ["La cuota se restablece el ", ["resetTime"], "."],
+  "b348a393617fb057": "Abrir tarea",
+  "59b05539fe2de47f": "Informe de progreso",
+  "e2f85924cd257abb": "Cargando informe…",
+  "965870efb2e3cd52": "No se pudo cargar el informe. Vuelve a abrirlo para intentarlo de nuevo.",
+  "807428e625283033": "Cuando quede un 5 % de la cuota o un límite interrumpa el trabajo, se probará primero el mismo modelo con otra cuenta y luego otros modelos habilitados. El sustituto recibirá parte de la conversación y usará su propia cuota. Si ninguno cumple los requisitos, el trabajo se reanudará en el próximo restablecimiento conocido. Las tareas delegadas conservan su cuenta y modelo y se detienen al alcanzar el límite. Los miembros y revisores siempre informan al alcanzar el límite. Activa esta opción para recibir un informe anticipado cuando quede un 5 % de la cuota.",
   "0b64f8043f1a8451": "Se alcanzó el límite de uso. Reanuda el hilo para continuar con los hallazgos guardados.",
   "869650dfa5798e8f": [
     [

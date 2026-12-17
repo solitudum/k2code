@@ -64,7 +64,9 @@ A full audit needs no changes to start: any thread that has sent its first messa
 
 ## When the lead runs low on quota
 
-[Switch models at usage limits](thread-sidebar.md#usage-limits-subagents-and-thread-details) covers the lead and each reviewer. If a reviewer's quota drops to 5% or less during a turn, K2 Code posts a Markdown progress report in the main thread. If the reviewer hits a limit, the report shows where work stopped. A partial review never counts as a clean verdict.
+If a reviewer hits a usage limit, the main thread shows where the review stopped and when the quota resets, if known. Expand **Progress report** to read or copy the partial review, or choose **Open task** to visit the reviewer’s side chat. A partial review never counts as a clean verdict.
+
+[Switch models at usage limits](thread-sidebar.md#usage-limits-subagents-and-thread-details) lets K2 Code look for a replacement for the lead or a reviewer. It also enables an early report when a reviewer has 5% or less left. The same notice updates if the reviewer hits the limit.
 
 When replacing a reviewer, K2 Code skips the providers used by the implementer and the other reviewers. For both leads and reviewers, K2 Code tries the same model on another account with the same provider first. For the lead, it then checks team members and reviewers who finished the round. A replacement can continue the same round with your saved findings, selections and note. If no model takes over, you can choose **Resume** on the thread. **Stop** ends the review.
 

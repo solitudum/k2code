@@ -5353,6 +5353,7 @@ describe("orchestration v2 provider switching", () => {
               return yield* decodeProvider({
                 instanceId,
                 driver: instanceId === alternateCodex ? CODEX_DRIVER : instanceId,
+                displayName: "Bilge",
                 enabled: true,
                 installed: true,
                 version: null,
@@ -5380,6 +5381,7 @@ describe("orchestration v2 provider switching", () => {
             return yield* decodeProvider({
               instanceId,
               driver: instanceId === alternateCodex ? CODEX_DRIVER : instanceId,
+              displayName: "Bilge",
               enabled: true,
               installed: true,
               version: null,
@@ -5559,6 +5561,11 @@ describe("orchestration v2 provider switching", () => {
               ),
               Stream.runHead,
             );
+          const reserve = (yield* orchestrator.getThreadProjection(threadId)).turnItems.find(
+            (item) => item.type === "assistant_message",
+          );
+          assert.equal(reserve?.usageLimitNotice?.kind, "reserve");
+          assert.equal(reserve?.usageLimitNotice?.role, "reviewer");
           assert.include(yield* Deferred.await(progressRequest), "what you could not check");
           const afterSequence = yield* orchestrator.getThreadEventSequence(threadId);
           const at = yield* DateTime.now;
@@ -5640,10 +5647,14 @@ describe("orchestration v2 provider switching", () => {
         assert.equal(captured.length, mode === "reserve" || mode === "startup" ? 1 : 2);
         assert.include(captured.at(-1)!.text, "Check the changes");
         if (reviewer) {
-          const reports = (yield* orchestrator.getThreadProjection(threadId)).messages;
-          assert.equal(reports.length, 2);
-          assert.include(reports[0]!.text, "5%");
-          assert.include(reports[1]!.text, "Usage limit reached");
+          const { messages: reports, turnItems } =
+            yield* orchestrator.getThreadProjection(threadId);
+          assert.equal(reports.length, 1);
+          assert.include(reports[0]!.text, "Reviewer Bilge reached its usage limit");
+          const notices = turnItems.filter((item) => item.type === "assistant_message");
+          assert.equal(notices.length, 1);
+          assert.equal(notices[0]!.usageLimitNotice?.kind, "limit");
+          assert.equal(notices[0]!.usageLimitNotice?.childThreadId, id);
           const { attachmentsDir } = serverConfig;
           const fs = yield* FileSystem.FileSystem;
           for (const report of reports) {
@@ -5729,10 +5740,13 @@ describe("orchestration v2 provider switching", () => {
             Stream.runHead,
           );
         const actual = yield* orchestrator.getThreadProjection(threadId);
-        const report = actual.turnItems.find(
-          (item) => item.id.startsWith("limit-report:") && item.id.endsWith(":limit"),
-        );
+        const report = actual.turnItems.find((item) => item.type === "assistant_message");
         assert.equal(report?.runId, parent.id);
+        assert.equal(report?.usageLimitNotice?.kind, "limit");
+        assert.equal(report?.usageLimitNotice?.role, "member");
+        assert.equal(report?.usageLimitNotice?.name, "Bilge");
+        assert.equal(report?.usageLimitNotice?.model, "Model");
+        assert.equal(report?.usageLimitNotice?.resetAt, "2099-01-01T00:00:00.000Z");
         assert.isNull(subagentResultForRun(actual, parent).turnItemId);
         assert.isAbove(
           report!.ordinal,
@@ -5763,14 +5777,14 @@ describe("orchestration v2 provider switching", () => {
           actual.messages.some(
             (message) =>
               message.id.startsWith("limit-report:") &&
-              message.text.includes("Usage limit reached"),
+              message.text.includes("Bilge reached its usage limit"),
           ),
         );
       }).pipe(
         Effect.provide(
           ProviderReplayHarness.layerWithRegistry({ name: "member-limit" }, registry, {
             providerInstanceConfigs,
-            autoHandoffLimitedLeads: true,
+            autoHandoffLimitedLeads: false,
           }),
         ),
       );

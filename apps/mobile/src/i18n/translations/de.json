@@ -14283,7 +14283,16 @@
   "34162805805d30c8": "Den Agenten auf der Design-Leinwand zeichnen lassen",
   "cf9a7c662d8d7a9e": "Bitte den Agenten, etwas zu entwerfen, oder beginne eine Nachricht mit /design. Seine Boards erscheinen hier.",
   "4543cc0fdd741548": "Modell bei Nutzungslimits wechseln",
-  "d6cf3dd80db1f0cb": "Wenn nur noch 5 % übrig sind oder ein Limit die Arbeit unterbricht, zuerst dasselbe Modell mit einem anderen Konto versuchen, dann andere aktivierte Modelle. Der Ersatz erhält einen Teil des Gesprächs und nutzt sein eigenes Kontingent. Ist kein Ersatz verfügbar, geht es beim nächsten bekannten Zurücksetzen weiter. Delegierte Aufgaben behalten Konto und Modell bei und enden am Limit.",
+  "5cf52c5a372a8caf": ["Prüfer ", ["name"], " hat das Nutzungslimit erreicht"],
+  "25cfaf6a2f7b280c": ["Prüfer ", ["name"], " hat noch höchstens 5 % des Kontingents übrig"],
+  "897c2da0900cd0a7": [["name"], " hat das Nutzungslimit erreicht"],
+  "905f4d0f9f0ffe08": [["name"], " hat noch höchstens 5 % des Kontingents übrig"],
+  "fc72f73f495c736c": ["Das Kontingent wird um ", ["resetTime"], " zurückgesetzt."],
+  "b348a393617fb057": "Aufgabe öffnen",
+  "59b05539fe2de47f": "Fortschrittsbericht",
+  "e2f85924cd257abb": "Bericht wird geladen…",
+  "965870efb2e3cd52": "Der Bericht konnte nicht geladen werden. Öffne ihn erneut, um es noch einmal zu versuchen.",
+  "807428e625283033": "Wenn nur noch 5 % übrig sind oder ein Limit die Arbeit unterbricht, zuerst dasselbe Modell mit einem anderen Konto versuchen, dann andere aktivierte Modelle. Der Ersatz erhält einen Teil des Gesprächs und nutzt sein eigenes Kontingent. Ist kein Ersatz verfügbar, geht es beim nächsten bekannten Zurücksetzen weiter. Delegierte Aufgaben behalten Konto und Modell bei und enden am Limit. Teammitglieder und Prüfer melden immer, wenn sie das Limit erreichen. Aktiviere diese Option für einen früheren Bericht bei 5 % Restkontingent.",
   "0b64f8043f1a8451": "Nutzungslimit erreicht. Setze den Thread fort, um mit den gespeicherten Ergebnissen weiterzuarbeiten.",
   "869650dfa5798e8f": [
     [

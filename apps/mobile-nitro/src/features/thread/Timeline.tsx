@@ -12,6 +12,12 @@ import {
   summarizeSubagentStatuses,
 } from "@t3tools/client-runtime/state/subagent-display";
 import { isActiveSubagentStatus } from "@t3tools/client-runtime/state/subagentRuntime";
+import {
+  usageLimitCopy,
+  usageReportAtom,
+  usageReportBody,
+  usageReportResource,
+} from "@t3tools/client-runtime/state/usage";
 import { notificationChildThreadId } from "@t3tools/client-runtime/state/thread-execution";
 import {
   type SubagentThreadTarget,
@@ -44,6 +50,9 @@ import {
 } from "@t3tools/client-runtime/work-log/presentation";
 import {
   type AssistantCitation,
+  type ChatAttachment,
+  type UsageLimitNotice,
+  usageLimitNoticeOf,
   type EnvironmentId,
   isThreadMoveMessage,
   MessageId,
@@ -76,6 +85,7 @@ import type { View as NativeView } from "nitro-ui-renderer/hybrids";
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { copyText, openUrl } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
+import { useAssetUrlState } from "../../state/assets.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -584,6 +594,97 @@ const UserMessage = memo(function UserMessage(props: {
 });
 
 const noStreamingText = Atom.make<string | null>(null);
+
+function UsageLimitCard(props: { notice: UsageLimitNotice; file: ChatAttachment | undefined }) {
+  const { threadRef } = useActions();
+  const theme = useTheme();
+  const openThread = useOpenAgentThread();
+  const [expanded, setExpanded] = useState(false);
+  const { notice } = props;
+  const stopped = notice.kind === "limit";
+  const time = notice.resetAt ? shortDateTimeFormat().format(new Date(notice.resetAt)) : undefined;
+  const copy = usageLimitCopy(notice, useMessages(), time);
+  const resource = usageReportResource(props.file);
+  const asset = useAssetUrlState(threadRef.environmentId, expanded ? resource : null);
+  const report = useAtomValue(usageReportAtom(asset));
+  const failed = asset._tag === "Failure" || AsyncResult.isFailure(report);
+  const details = `${copy.reset ? `${copy.reset} ` : ""}${notice.model}: ${notice.task}`;
+  const clamped = Boolean(resource) && !expanded;
+  const summary = (
+    <>
+      <Icon
+        name={stopped ? "exclamationmark.circle" : "exclamationmark.triangle"}
+        size={14}
+        color={stopped ? theme.danger : theme.warningForeground}
+      />
+      <View layout={{ flex: 1, gap: 1 }}>
+        <Text
+          fontSize={13}
+          fontWeight="medium"
+          color={theme.foreground}
+          numberOfLines={clamped ? 1 : 0}
+        >
+          {copy.title}
+        </Text>
+        <Text fontSize={12} color={theme.muted} numberOfLines={clamped ? 1 : 0}>
+          {details}
+        </Text>
+      </View>
+    </>
+  );
+  return (
+    <View layout={{ gap: 6, paddingVertical: 4 }}>
+      <View layout={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        {resource ? (
+          <Pressable
+            layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}
+            onPress={() => setExpanded(!expanded)}
+          >
+            {summary}
+            <Icon
+              name={expanded ? "chevron.up" : "chevron.down"}
+              size={11}
+              color={theme.iconSubtle}
+            />
+          </Pressable>
+        ) : (
+          <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+            {summary}
+          </View>
+        )}
+        {expanded && AsyncResult.isSuccess(report) ? <CopyButton text={report.value} /> : null}
+        <Pressable
+          layout={COPY_LAYOUT_28}
+          onPress={() =>
+            openThread(
+              {
+                environmentId: threadRef.environmentId,
+                threadId: notice.childThreadId,
+              },
+              notice.task,
+            )
+          }
+        >
+          <Icon name="arrow.up.right" size={14} color={theme.iconSubtle} />
+        </Pressable>
+      </View>
+      {expanded && resource ? (
+        <View
+          layout={{ marginLeft: 22, paddingHorizontal: 12, paddingVertical: 8, borderWidth: 1 }}
+          style={{ borderColor: theme.borderSubtle, cornerRadius: 12 }}
+        >
+          {AsyncResult.isSuccess(report) ? (
+            <MessageMarkdown threadRef={threadRef} text={usageReportBody(report.value)} />
+          ) : (
+            <Text fontSize={12} color={theme.muted} numberOfLines={0}>
+              {failed ? copy.error : copy.loading}
+            </Text>
+          )}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 const AssistantMessage = memo(function AssistantMessage(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
@@ -1537,12 +1638,19 @@ export const TimelineEntry = memo(function TimelineEntry(props: { readonly row: 
 function TimelineEntryContent(props: { readonly row: TimelineRow }) {
   const { entry } = props.row;
   switch (entry.type) {
-    case "message":
+    case "message": {
+      const notice = usageLimitNoticeOf(entry.message.projectedItem?.item);
+      if (notice) {
+        return (
+          <UsageLimitCard key={entry.id} notice={notice} file={entry.message.attachments[0]} />
+        );
+      }
       return entry.message.role === "user" ? (
         <UserMessage entry={entry} />
       ) : (
         <AssistantMessage entry={entry} showMeta={props.row.showAssistantMeta} />
       );
+    }
     case "run-fold":
       return (
         <RunFold

@@ -2137,6 +2137,18 @@ const OrchestrationV2FeedbackRequestFields = {
   feedbackStatus: AgentFeedbackRequestStatus,
 } as const;
 
+export const UsageLimitNotice = Schema.Struct({
+  kind: Schema.Literals(["reserve", "limit"]),
+  role: Schema.Literals(["member", "reviewer"]),
+  childThreadId: ThreadId,
+  providerInstanceId: ProviderInstanceId,
+  name: Schema.String,
+  model: Schema.String,
+  task: Schema.String,
+  resetAt: Schema.optionalKey(IsoDateTime),
+});
+export type UsageLimitNotice = typeof UsageLimitNotice.Type;
+
 export const OrchestrationV2TurnItem = Schema.Union([
   Schema.Struct({
     ...OrchestrationV2TurnItemBaseFields,
@@ -2167,6 +2179,7 @@ export const OrchestrationV2TurnItem = Schema.Union([
     ...OrchestrationV2TurnItemBaseFields,
     type: Schema.Literal("assistant_message"),
     phase: Schema.optional(AssistantMessagePhase),
+    usageLimitNotice: Schema.optionalKey(UsageLimitNotice),
     /** The provider sent this mid-turn, apart from the turn's answer. */
     delivery: Schema.optional(Schema.Literal("async")),
     messageId: MessageId,
@@ -2383,6 +2396,10 @@ export const OrchestrationV2TurnItem = Schema.Union([
   }),
 ]);
 export type OrchestrationV2TurnItem = typeof OrchestrationV2TurnItem.Type;
+
+export function usageLimitNoticeOf(item: OrchestrationV2TurnItem | undefined) {
+  return item?.type === "assistant_message" ? item.usageLimitNotice : undefined;
+}
 
 const isUnknownTurnItem = hasUnknownUnionTag(OrchestrationV2TurnItem.members, "type");
 
@@ -3236,6 +3253,7 @@ export const OrchestrationV2TurnItemJson = Schema.Union([
     ...OrchestrationV2TurnItemJsonBaseFields,
     type: Schema.Literal("assistant_message"),
     phase: Schema.optional(AssistantMessagePhase),
+    usageLimitNotice: Schema.optionalKey(UsageLimitNotice),
     /** The provider sent this mid-turn, apart from the turn's answer. */
     delivery: Schema.optional(Schema.Literal("async")),
     messageId: MessageId,

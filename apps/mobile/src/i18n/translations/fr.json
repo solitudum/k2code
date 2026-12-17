@@ -14293,7 +14293,16 @@
   "34162805805d30c8": "Demander à l’agent de dessiner sur le canevas de design",
   "cf9a7c662d8d7a9e": "Demandez à l’agent de concevoir quelque chose ou commencez un message par /design. Ses planches apparaissent ici.",
   "4543cc0fdd741548": "Changer de modèle à l’approche des limites",
-  "d6cf3dd80db1f0cb": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, essayer d’abord le même modèle avec un autre compte, puis les autres modèles activés. Le remplaçant reçoit une partie de la conversation et utilise son propre quota. Si aucun ne convient, reprendre à la prochaine réinitialisation connue. Les tâches déléguées gardent leur compte et leur modèle et s’arrêtent à la limite.",
+  "5cf52c5a372a8caf": ["Le réviseur ", ["name"], " a atteint sa limite d’utilisation"],
+  "25cfaf6a2f7b280c": ["Il reste au plus 5 % de son quota au réviseur ", ["name"]],
+  "897c2da0900cd0a7": [["name"], " a atteint sa limite d’utilisation"],
+  "905f4d0f9f0ffe08": ["Il reste au plus 5 % de son quota à ", ["name"]],
+  "fc72f73f495c736c": ["Réinitialisation du quota le ", ["resetTime"], "."],
+  "b348a393617fb057": "Ouvrir la tâche",
+  "59b05539fe2de47f": "Rapport d’avancement",
+  "e2f85924cd257abb": "Chargement du rapport…",
+  "965870efb2e3cd52": "Impossible de charger le rapport. Rouvrez-le pour réessayer.",
+  "807428e625283033": "Quand il reste 5 % du quota ou qu’une limite interrompt le travail, essayer d’abord le même modèle avec un autre compte, puis les autres modèles activés. Le remplaçant reçoit une partie de la conversation et utilise son propre quota. Si aucun ne convient, reprendre à la prochaine réinitialisation connue. Les tâches déléguées gardent leur compte et leur modèle et s’arrêtent à la limite. Les membres et les réviseurs envoient toujours un rapport lorsqu’ils atteignent la limite. Activez cette option pour recevoir un premier rapport dès qu’il ne reste que 5 % du quota.",
   "0b64f8043f1a8451": "Limite d’utilisation atteinte. Reprenez le fil pour continuer avec les résultats enregistrés.",
   "869650dfa5798e8f": [
     [

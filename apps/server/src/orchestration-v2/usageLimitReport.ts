@@ -3,11 +3,15 @@ import {
   EventId,
   MessageId,
   TurnItemId,
-  isProviderNativeSubagentThread,
+  PROVIDER_DISPLAY_NAMES,
+  type UsageLimitNotice,
+  type ServerProvider,
   type ChatFileAttachment,
   type OrchestrationV2AppThread,
   type OrchestrationV2Run,
 } from "@t3tools/contracts";
+import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
+import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import { usageWindowAtThreshold } from "@t3tools/shared/usageLimits";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -24,19 +28,12 @@ import {
 import { ServerConfig } from "../config.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
 import { EventSinkV2 } from "./EventSink.ts";
-import { quota } from "./leadHandoff.ts";
+import { memberOf, quota, RESERVE_PERCENT } from "./leadHandoff.ts";
 import { ProjectionStoreV2, type ProjectionStoreV2Shape } from "./ProjectionStore.ts";
 import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.ts";
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import { ThreadCommandExecutor } from "./ThreadCommandExecutor.ts";
-
-const memberOf = (thread: OrchestrationV2AppThread) =>
-  !isProviderNativeSubagentThread(thread) &&
-  (thread.lineage.relationshipToParent === "subagent" ||
-    (thread.lineage.sideChat && thread.id.startsWith("crossreview:")))
-    ? thread.lineage.parentThreadId
-    : null;
 
 const line = (value: string) => value.trim().replace(/\s+/g, " ").slice(0, 500);
 const list = (values: readonly string[], empty: string) =>
@@ -117,11 +114,21 @@ export const make = Effect.gen(function* () {
     Effect.orElseSucceed(() => false),
   );
   const report = Effect.fn("UsageLimitReport.publish")(
-    function* (run: OrchestrationV2Run, exhausted: boolean, refresh = false) {
-      if (!(yield* enabled)) return;
-      const { thread, runs } = yield* store.getThreadRecords(run.threadId, ["runs"], {
-        runIds: [run.id],
-      });
+    function* (
+      run: OrchestrationV2Run,
+      input: { kind: "limit" } | { kind: "reserve"; provider: ServerProvider; refresh?: boolean },
+    ) {
+      const exhausted = input.kind === "limit";
+      if (!exhausted && !(yield* enabled)) return;
+      const { thread, runs, turnItems } = yield* store.getThreadRecords(
+        run.threadId,
+        ["runs", "turnItems"],
+        {
+          runIds: [run.id],
+          turnItemRunIds: [run.id],
+          turnItemTypes: exhausted ? ["error"] : [],
+        },
+      );
       const parent = memberOf(thread);
       if (
         !parent ||
@@ -131,15 +138,54 @@ export const make = Effect.gen(function* () {
       )
         return;
       const body = yield* progress(store, run);
-      const model = line(run.modelSelection.model);
-      const reason = exhausted
-        ? "Usage limit reached. Work stopped before the member could finish."
-        : "5% or less of the usage quota remains. Work is still in progress.";
-
-      const bytes = new TextEncoder().encode(
-        `# ${line(thread.title)}\n\n${model} · ${run.modelSelection.instanceId}\n\n${reason}\n\n${body}\n`,
+      const provider = exhausted
+        ? yield* adapters.getSnapshot?.(run.providerInstanceId) ?? Effect.undefined
+        : input.provider;
+      const slug =
+        (provider &&
+          resolveSelectableModel(provider.driver, run.modelSelection.model, provider.models)) ??
+        run.modelSelection.model;
+      const displayName = provider?.models.find((entry) => entry.slug === slug)?.name;
+      const model = line(
+        displayName && displayName !== slug ? displayName : formatModelSlugName(slug),
       );
-      const messageId = MessageId.make(`limit-report:${run.id}:${exhausted ? "limit" : "reserve"}`);
+      const name = line(
+        provider?.displayName ||
+          (yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined)))
+            ?.providerInstances[run.providerInstanceId]?.displayName ||
+          (provider && PROVIDER_DISPLAY_NAMES[provider.driver]) ||
+          run.providerInstanceId,
+      );
+      const task = line(thread.title);
+      const reviewer = thread.lineage.sideChat;
+      const resetAt =
+        (exhausted ? latestRootProviderFailure(run, turnItems)?.resetAt : null) ??
+        usageWindowAtThreshold(
+          provider,
+          yield* Clock.currentTimeMillis,
+          slug,
+          exhausted ? 100 : 100 - RESERVE_PERCENT,
+        )?.resetsAt;
+      const usageLimitNotice: UsageLimitNotice = {
+        kind: input.kind,
+        role: reviewer ? "reviewer" : "member",
+        childThreadId: thread.id,
+        providerInstanceId: run.providerInstanceId,
+        name,
+        model,
+        task,
+        ...(resetAt && Number.isFinite(Date.parse(resetAt)) ? { resetAt } : {}),
+      };
+      const who = reviewer ? `Reviewer ${name}` : name;
+      const reason = exhausted
+        ? `${who} reached its usage limit. The task stopped.`
+        : `${who} has 5% or less of its quota left. Work is still in progress.`;
+      const reset = usageLimitNotice.resetAt ? ` Quota resets at ${usageLimitNotice.resetAt}.` : "";
+      const text = `${reason}${reset}\n\n${model}: ${task}`;
+      const bytes = new TextEncoder().encode(
+        `# ${task}\n\n${name} (${model})\n\n${reason}${reset}\n\n${body}\n`,
+      );
+      const messageId = MessageId.make(`limit-report:${run.id}`);
       const id = createDeterministicAttachmentId(
         parent,
         chatAttachmentStableKey(messageId, 0, bytes),
@@ -167,11 +213,16 @@ export const make = Effect.gen(function* () {
           if (
             existing.thread.deletedAt ||
             existing.thread.archivedAt ||
-            (previous && (!refresh || previous.attachments[0]?.id === id))
+            previous?.attachments[0]?.id === id
           )
             return;
           const itemId = TurnItemId.make(messageId);
           const old = previous && (yield* store.getTurnItem({ threadId: parent, itemId }));
+          if (
+            old?.type === "assistant_message" &&
+            (old.usageLimitNotice?.kind === "limit" || (!exhausted && !input.refresh))
+          )
+            return;
           yield* fs.writeFile(path, bytes, { mode: 0o600 });
           const at = yield* DateTime.now;
           const ordinal = old?.ordinal ?? (yield* store.getNextTurnItemOrdinal(parent));
@@ -179,7 +230,7 @@ export const make = Effect.gen(function* () {
             threadId: parent,
             runId: null,
             nodeId: null,
-            text: `**${model}** · ${reason}`,
+            text,
             streaming: false,
             attachments: [file],
             updatedAt: at,
@@ -212,6 +263,8 @@ export const make = Effect.gen(function* () {
                   id: itemId,
                   type: "assistant_message",
                   phase: "commentary",
+                  delivery: "async",
+                  usageLimitNotice,
                   messageId,
                   providerThreadId: null,
                   providerTurnId: null,
@@ -230,7 +283,7 @@ export const make = Effect.gen(function* () {
         }),
       );
     },
-    (effect, run) =>
+    (effect, run, _input) =>
       effect.pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Could not publish member progress", { runId: run.id, cause }),
@@ -239,7 +292,10 @@ export const make = Effect.gen(function* () {
   );
   // This request is only useful inside the current turn. It must never restart
   // the member, interrupt tools or become a new queued task if the turn ends.
-  const askMember = Effect.fn("UsageLimitReport.askMember")(function* (run: OrchestrationV2Run) {
+  const askMember = Effect.fn("UsageLimitReport.askMember")(function* (
+    run: OrchestrationV2Run,
+    reserve: ServerProvider,
+  ) {
     const { threadId } = run;
     const current = yield* store.getRunningTurnContext(threadId);
     const { providerThread, providerTurn } = current;
@@ -289,7 +345,8 @@ export const make = Effect.gen(function* () {
         ),
         Stream.runHead,
       );
-    if (Option.isSome(reply)) yield* report(run, false, true);
+    if (Option.isSome(reply))
+      yield* report(run, { kind: "reserve", provider: reserve, refresh: true });
   });
   const watch = Effect.fn("UsageLimitReport.watch")(function* (
     thread: OrchestrationV2AppThread,
@@ -305,7 +362,8 @@ export const make = Effect.gen(function* () {
       Stream.runHead,
       Effect.flatMap((low) =>
         Effect.gen(function* () {
-          if (Option.isNone(low) || !(yield* report(run, false))) return;
+          if (Option.isNone(low) || !(yield* report(run, { kind: "reserve", provider: low.value })))
+            return;
           if (
             usageWindowAtThreshold(
               low.value,
@@ -315,7 +373,7 @@ export const make = Effect.gen(function* () {
             )
           )
             return;
-          yield* askMember(run);
+          yield* askMember(run, low.value);
         }),
       ),
       Effect.catch((cause) =>

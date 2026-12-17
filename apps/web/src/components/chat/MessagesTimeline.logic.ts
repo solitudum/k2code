@@ -59,6 +59,7 @@ import {
 import { type ChatMessage, type ProposedPlan, type TurnDiffSummary } from "../../types";
 import {
   idleCompactionOf,
+  usageLimitNoticeOf,
   isCompactionCommandMessage,
   isOrchestrationV2WorkActive,
   type MessageId,
@@ -1659,7 +1660,9 @@ export function liveAnswerPreview(entries: ReadonlyArray<TimelineEntry>): string
   for (let index = entries.length - 1; index > boundary; index -= 1) {
     const entry = entries[index]!;
     const text =
-      entry.kind === "message" && entry.message.role === "assistant"
+      entry.kind === "message" &&
+      entry.message.role === "assistant" &&
+      !usageLimitNoticeOf(entry.projectedItem?.item)
         ? entry.message.text
         : entry.kind === "work" && entry.entry.itemType === "reasoning"
           ? (entry.entry.detail ?? "")
@@ -1725,6 +1728,7 @@ function timelineRowEntries(
       return (
         message.role !== "assistant" ||
         message.id === input.revealedMessageId ||
+        usageLimitNoticeOf(entry.projectedItem?.item) !== undefined ||
         steerAnswerIds.has(message.id) ||
         retainedReplyIds.has(entry.id) ||
         ((terminalIds.has(message.id) || foldRetainedIds.has(entry.id)) &&

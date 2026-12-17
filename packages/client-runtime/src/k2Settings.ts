@@ -3,7 +3,7 @@ import { foldSearchQuery } from "@t3tools/shared/paletteSearch";
 import { maintenanceCatalog } from "./maintenance.ts";
 
 export const k2HandoffDescription = msg(
-  "At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit.",
+  "At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit. Members and reviewers always report at the limit. Turn this on for an early report at 5% remaining.",
 );
 export const k2AccountsDescription = msg(
   "Add or remove ChatGPT, Claude and Antigravity accounts in Providers.",
