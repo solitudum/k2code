@@ -14451,5 +14451,14 @@
     ["environment"],
     " está offline. Não é possível mostrar as solicitações desse ambiente."
   ],
-  "69be19bb40fcb481": "Mantém threads relacionadas de uma máquina juntas na lista de threads, com threads de outros projetos e máquinas. Os agentes dela podem ler e alterar grupos. Crie e edite grupos na web ou no desktop."
+  "69be19bb40fcb481": "Mantém threads relacionadas de uma máquina juntas na lista de threads, com threads de outros projetos e máquinas. Os agentes dela podem ler e alterar grupos. Crie e edite grupos na web ou no desktop.",
+  "5dcdbd64009395ca": "K2 Code",
+  "46f653039b14d47d": "Tarefas de manutenção",
+  "de3636beca6ae7b2": "Pesquisar nas configurações do K2 Code",
+  "db19944383f683d8": "Adicione ou remova contas do ChatGPT, Claude e Antigravity em Provedores.",
+  "da4d8df89a158846": "Escolha quanto tempo esperar depois que você parar de falar.",
+  "ce665fa7a0d62018": "Selecione um projeto para revisar as regras e propostas.",
+  "25a7120a0d2059d5": "Crie e edite grupos na web ou no aplicativo para computador.",
+  "0e41d5b23fff4d46": "Instruções",
+  "78807d2cfb173b59": "Automações"
 }

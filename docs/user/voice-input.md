@@ -31,7 +31,7 @@ If the headphones ask you to update K2 Code, update the server for this thread. 
 
 Hands-free mode is unavailable if an [HTTP MCP server](./tools.md) is enabled in K2 Code for this thread or any of its child threads, even if you’re signed in. Turn off the server for the affected threads or the project, or send messages on screen.
 
-Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Silence before sending** in Voice settings if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
+Wait for **Listening**, then speak. After 1.2 seconds of silence, K2 Code sends the message without touching your draft. Change **Settings → K2 Code → Silence before sending** if you need longer pauses. K2 Code reads the final reply, skips code, then listens again.
 
 If your provider asks you to sign in to an MCP server during a hands-free turn, K2 Code reads the reply and pauses. Sign in on screen, then select **Resume**. You can resume even if the notice stays in the thread.
 

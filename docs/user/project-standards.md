@@ -1,6 +1,6 @@
 # Project standards
 
-Open **Settings → Projects → Project standards** or search for **Project standards** in the command palette on web or desktop. Choose a project and add an instruction, such as “Use pnpm for package changes.” Projects start without rules or checks. To open the current project’s rules from chat, assign **Project standards** a shortcut in **Settings → Keybindings**.
+Open **Settings → K2 Code → Project standards** or search for **Project standards** in the command palette on web or desktop. Choose a project and add an instruction, such as “Use pnpm for package changes.” Projects start without rules or checks. To open the current project’s rules from chat, assign **Project standards** a shortcut in **Settings → Keybindings**.
 
 To reuse rules, select an environment with no project selected. Create a profile, add rules and optionally make it the environment default. In a project, pick a saved profile or **No profile**. Editing or disabling an inherited rule changes it only in that project. Disabling a saved profile pauses its rules in all projects using it. Local rules stay active. Reset one override to follow its profile again. Resetting the whole project removes local rules and restores the environment default. Each environment keeps its own approvals.
 
