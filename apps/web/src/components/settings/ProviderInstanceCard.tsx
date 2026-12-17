@@ -1538,6 +1538,7 @@ export function ProviderInstanceCard({
         </div>
       ) : !driverOption || deriveProviderSettingsFields(driverOption, undefined, m).length > 0 ? (
         <SettingsSection
+          id={`provider-instance-${instanceId}-runtime`}
           title={gt`Runtime`}
           inert={readOnly}
           aria-disabled={readOnly || undefined}

@@ -131,7 +131,6 @@ export function AutoSettleSettingsRows(props: {
 
   const writeToAll = (
     patch: Partial<AutoSettleSettings> & {
-      autoHandoffLimitedLeads?: boolean;
       autoResumeLimitedThreads?: boolean;
       snoozeLimitedThreads?: boolean;
     },
@@ -160,14 +159,6 @@ export function AutoSettleSettingsRows(props: {
     <View className="gap-6">
       {!projectSelected ? (
         <SettingsSection title={gt`Usage limits`}>
-          <SettingsSwitchRow
-            icon="arrow.triangle.branch"
-            label={gt`Switch models at usage limits`}
-            subtitle={gt`At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit.`}
-            value={uniformMobileSetting(displayTargets, "autoHandoffLimitedLeads")}
-            disabled={disabledFor("autoHandoffLimitedLeads")}
-            onValueChange={(value) => writeToAll({ autoHandoffLimitedLeads: value })}
-          />
           <SettingsSwitchRow
             icon="clock"
             label={gt`Resume after usage limits`}

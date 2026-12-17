@@ -1,4 +1,4 @@
-import { MaintenanceTasks } from "./SettingsScheduledTasksRouteScreen";
+import { K2SettingsSections } from "./K2SettingsSections";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { SettingsRow } from "./components/SettingsRow";
@@ -47,9 +47,10 @@ import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 
-type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
+type SettingsPage = "k2" | "threads" | "source-control" | "worktrees" | "maintenance";
 
 const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
+  k2: msg("K2 Code"),
   threads: msg({ context: "settings page title" })`Threads`,
   "source-control": msg("Source control & issues"),
   worktrees: msg("Worktrees"),
@@ -57,6 +58,7 @@ const PAGE_TITLES: Record<SettingsPage, string | Msg> = {
 };
 
 const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettingKey[]> = {
+  k2: [],
   threads: [
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
@@ -169,6 +171,10 @@ function planServerSettingsWrites(
   ];
 }
 
+export function SettingsK2RouteScreen() {
+  return <ServerSettingsDetail page="k2" />;
+}
+
 export function SettingsThreadsRouteScreen() {
   return <ServerSettingsDetail page="threads" />;
 }
@@ -187,6 +193,7 @@ export function SettingsEnvironmentMaintenanceRouteScreen() {
 
 function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const gt = useGT();
+  const [query, setQuery] = useState("");
   const m = useMessages();
   const environmentMenu = useSettingsEnvironmentMenu();
   const insets = useSafeAreaInsets();
@@ -296,7 +303,15 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
       ));
 
   return (
-    <SettingsScreen title={m(PAGE_TITLES[props.page])} menus={[environmentMenu]}>
+    <SettingsScreen
+      title={m(PAGE_TITLES[props.page])}
+      menus={[environmentMenu]}
+      search={
+        props.page === "k2"
+          ? { value: query, onChangeText: setQuery, placeholder: gt`Search K2 Code settings` }
+          : undefined
+      }
+    >
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -304,7 +319,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {!hasConnectedSelection || reference === null ? (
+        {props.page === "k2" ? (
+          <K2SettingsSections query={query} targets={targets} write={write} disabled={disabled} />
+        ) : !hasConnectedSelection || reference === null ? (
           <Text className="px-2 text-base text-foreground-muted">
             {projectSelected
               ? gt`Select a project with a checkout on a connected environment.`
@@ -519,17 +536,6 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
 
             {props.page === "maintenance" ? (
               <>
-                {targets.map(
-                  ({ environment, projectId }) =>
-                    environment.serverConfig.environment.capabilities.maintenance && (
-                      <MaintenanceTasks
-                        key={environment.environmentId + projectId}
-                        environmentId={environment.environmentId}
-                        projectId={projectId}
-                        label={environment.label}
-                      />
-                    ),
-                )}
                 {!projectSelected ? (
                   <DatabaseStorageNotice
                     targets={selectedTargets.filter(

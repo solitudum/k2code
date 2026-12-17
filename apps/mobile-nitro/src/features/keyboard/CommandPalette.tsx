@@ -1,3 +1,4 @@
+import { nitroK2Terms } from "@t3tools/client-runtime/k2-settings";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
@@ -399,6 +400,14 @@ function CommandPaletteContent() {
         title: m(msg("Open settings")),
         searchTerms: ["preferences", "configuration"],
         run: () => openAppLink({ kind: "settings", screen: { name: "Settings" } }),
+      },
+      {
+        key: "k2-settings",
+        kind: "action",
+        title: m(msg("K2 Code")),
+        searchTerms: ["settings", ...nitroK2Terms.map((term) => m(term))],
+        run: () =>
+          openAppLink({ kind: "settings", screen: { name: "ServerSettings", page: "k2" } }),
       },
       {
         key: "appearance",

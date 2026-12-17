@@ -20,7 +20,7 @@ A cross-review starts when the agent finishes its current turn. Reviewers run in
 
 ## Save your default reviewers
 
-On web or desktop, open **Settings → Chat** and find **Cross-review** or **Full audit**. Each has its own list. **Automatic** picks one model from each other ready provider. Choose **Custom list** to keep specific reviewers. Adding or removing a reviewer also switches to a custom list.
+On web or desktop, open **Settings → K2 Code** and find **Cross-review** or **Full audit**. Each has its own list. **Automatic** picks one model from each other ready provider. Choose **Custom list** to keep specific reviewers. Adding or removing a reviewer also switches to a custom list.
 
 Use **Add reviewer** to choose a model and account. You can combine models from one provider or use the same model on different accounts. Set each reviewer's effort and speed where available. Use **×** to remove a reviewer. Switch back to **Automatic** to clear the custom list.
 
@@ -48,7 +48,7 @@ On web or desktop, open **Details** and select **Disagreements** to compare a fi
 - **Side with reviewer** requires the agent to fix the finding on its next pass. Add an optional note before you choose a side. You can **Undo** until the findings go to the agent. If the review has ended, choose **Send rulings** to start one follow-up turn in the same thread. If the turn stops or fails to return decisions, your rulings and notes go back to the pending list so you can send them again.
 - **Side with implementer** marks a rejected finding as a false alarm. You can also choose **Mark false alarm** before sending a finding to the agent. A deferred finding is a real issue outside the current scope, so you can only side with the reviewer.
 
-Future reviews and full audits in the project tell reviewers about recent false alarms and hide matching file and title pairs even if the line moved. If a finding has no file, reviewers still see your note, but K2 Code won’t hide a finding based on its title alone. Expand the hidden count in a review to see which titles matched. To allow a finding again, open **Project false alarms** in the review dialog or the project's **Settings → Chat** and choose **Remove**. Removing an entry affects future reports.
+Future reviews and full audits in the project tell reviewers about recent false alarms and hide matching file and title pairs even if the line moved. If a finding has no file, reviewers still see your note, but K2 Code won’t hide a finding based on its title alone. Expand the hidden count in a review to see which titles matched. To allow a finding again, open **Project false alarms** in the review dialog or the project's **Settings → K2 Code** and choose **Remove**. Removing an entry affects future reports.
 
 ## Full audit
 
@@ -58,7 +58,7 @@ A full audit reads the whole project from scratch instead of what a thread chang
 - **Composer**: Type `/audit`, or `/audit` followed by a focus, and press Enter. It starts right away with your saved choices.
 - **Mobile**: Choose **Full audit** in the thread menu. It starts with your saved choices and no focus.
 
-K2 Code remembers a full audit's choices apart from a cross-review's, for the next full audit and for `/audit`. Change them any time in **Settings → Chat → Full audit**.
+K2 Code remembers a full audit's choices apart from a cross-review's, for the next full audit and for `/audit`. Change them any time in **Settings → K2 Code → Full audit**.
 
 A full audit needs no changes to start: any thread that has sent its first message can run one, and its agent makes the fixes there. Each auditor reports at most 40 findings, the most severe first, so a focus helps in a large project. Reading a whole project takes longer and uses more of each provider's usage than a cross-review.
 
@@ -70,7 +70,7 @@ When replacing a reviewer, K2 Code skips the providers used by the implementer a
 
 ## Review files
 
-**Settings → Chat → Review files → Save reviews** saves each cross-review and full audit as Markdown in the project, in **Review folder** (`docs/reviews` by default):
+**Settings → K2 Code → Review files → Save reviews** saves each cross-review and full audit as Markdown in the project, in **Review folder** (`docs/reviews` by default):
 
 - **Keep out of git** (default): Git ignores the folder on this machine.
 - **Commit with the project**: Git tracks the files like any other change.

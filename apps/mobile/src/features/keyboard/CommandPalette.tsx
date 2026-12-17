@@ -1,3 +1,4 @@
+import { mobileK2Terms } from "@t3tools/client-runtime/k2-settings";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
@@ -239,6 +240,7 @@ export function CommandPalette(props: {
 }) {
   const navigation = useNavigation();
   const gt = useGT();
+  const m = useMessages();
   const selectTab = useSelectWorkspaceTab();
   const { themeVariables } = useAppearancePreferences();
   const selectDetail = useSelectWorkspaceDetail();
@@ -344,6 +346,13 @@ export function CommandPalette(props: {
         title: gt`Open settings`,
         searchTerms: ["preferences", "configuration"],
         run: () => selectTab("settings"),
+      },
+      {
+        key: "k2-settings",
+        kind: "action",
+        title: gt`K2 Code`,
+        searchTerms: ["settings", ...mobileK2Terms.map((term) => m(term))],
+        run: () => openSettings(navigation, "SettingsK2"),
       },
       {
         key: "appearance",
@@ -592,6 +601,7 @@ export function CommandPalette(props: {
     startTriage,
     threads,
     triageEnvironmentId,
+    m,
     gt,
   ]);
   const rankedMessageKeys = useMemo(() => {

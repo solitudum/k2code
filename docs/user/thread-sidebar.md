@@ -107,7 +107,7 @@ The server automatically links open PRs matching an unsettled thread's branch. O
 
 ## Usage limits, subagents, and thread details
 
-- **Switch models at usage limits** is off by default. Turn it on in **Settings → Threads → Usage limits** for chats, queued messages, scheduled tasks, workflow steps and cross-reviews on that server. With 5% or less left, K2 Code looks for a replacement before the next turn. If a limit interrupts work, it tries to continue immediately.
+- **Switch models at usage limits** is off by default. Turn it on in **Settings → K2 Code → Usage limits** for chats, queued messages, scheduled tasks, workflow steps and cross-reviews on that server. With 5% or less left, K2 Code looks for a replacement before the next turn. If a limit interrupts work, it tries to continue immediately.
 - K2 Code first tries the same model and settings on another account with the same provider. It then checks team members, completed reviewers, your fallback model, the project default and other enabled models, in that order. A replacement needs a recent quota reading above 5%. It receives part of the conversation and uses its own quota. You can switch back in the model picker.
 - If no replacement is available, K2 Code schedules a retry at the next reset if the provider gives a time. You can cancel the retry in the thread. Without a reset time, use **Resume** when quota is available. Provider-specific commands stay with their provider.
 - [Delegated tasks](subagents.md) keep their assigned account, model and options. If a member hits a limit, the task stops without an automatic retry. The lead receives the reset time when available and can choose another member.

@@ -1,3 +1,4 @@
+import { K2_SEARCH_ITEMS } from "./k2Settings";
 import { HOSTED_APP_CHANNEL } from "~/branding";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
@@ -18,6 +19,7 @@ import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
 
 export type SettingsPath =
+  | "/settings/k2"
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
@@ -32,7 +34,6 @@ export type SettingsPath =
   | "/settings/threads"
   | "/settings/browser"
   | "/settings/devices"
-  | "/settings/recipes"
   | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/worktrees"
@@ -106,10 +107,12 @@ export interface SettingsSearchAvailability {
   readonly hasSecretProvidersEnvironment?: boolean;
   readonly hasMaintenance?: boolean;
   readonly hasRecipes?: boolean;
+  readonly hasMist?: boolean;
   readonly hasMcpGatewayEnvironment?: boolean;
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
+  "/settings/k2": msg("K2 Code"),
   "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Projects"),
   "/settings/general": msg("General"),
@@ -122,7 +125,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
-  "/settings/recipes": msg("Recipes"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/tools": msg("Tools"),
   "/settings/source-control": msg("Source control & issues"),
@@ -156,6 +158,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Preferences"),
     headingHidden: true,
     paths: [
+      "/settings/k2",
       "/settings/general",
       "/settings/appearance",
       "/settings/chat",
@@ -173,7 +176,6 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
       "/settings/threads",
       "/settings/browser",
       "/settings/devices",
-      "/settings/recipes",
       "/settings/scheduled-tasks",
     ],
   },
@@ -284,6 +286,7 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .join(" ");
 
 const SETTINGS_SEARCH_ITEMS = [
+  ...K2_SEARCH_ITEMS,
   {
     id: "storage-worktree-keep-when",
     targetId: "storage-worktrees",
@@ -547,14 +550,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("usage quota rate limit reset wake recover continue")],
   },
   {
-    id: "auto-handoff-limited-leads",
-    title: msg("Switch models at usage limits"),
-    to: "/settings/threads",
-    searchTerms: [msg("team audit cross-review quota automatic handoff")],
-    environmentOnly: true,
-    scope: "environment-defaults",
-  },
-  {
     id: "auto-resume-limited-threads",
     title: msg("Resume after usage limits"),
     to: "/settings/threads",
@@ -711,12 +706,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("mic input audio device order priority preferred")],
   },
   {
-    id: "hands-free-delay",
-    title: msg("Silence before sending"),
-    to: "/settings/voice",
-    searchTerms: [msg("Hands-free mode")],
-  },
-  {
     id: "dictation-shortcut-mode",
     title: msg("Dictation shortcut"),
     to: "/settings/voice",
@@ -824,22 +813,6 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("sidebar inactivity days no activity automatically")],
     requiresThreadAutoSettlement: true,
     scope: "project-defaults",
-  },
-  {
-    id: "auto-compact-after",
-    title: msg("Auto-compact after"),
-    to: "/settings/providers",
-    searchTerms: [
-      msg(
-        "claude codex antigravity account runtime context compaction token limit window percent summary",
-      ),
-    ],
-  },
-  {
-    id: "use-api-credits",
-    title: msg("Use API credits"),
-    to: "/settings/providers",
-    searchTerms: [msg("claude max plan api credit promotional billing console agent sdk")],
   },
   {
     id: "compact-idle-threads",
@@ -976,94 +949,6 @@ const SETTINGS_SEARCH_ITEMS = [
         "subagent side chat linked thread click right panel side panel main view command ctrl middle click",
       ),
     ],
-  },
-  {
-    id: "cross-review-reviewers",
-    title: msg("Cross-review reviewers"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    crossReviewOnly: true,
-    searchTerms: [
-      msg(
-        "cross review second opinion reviewer agents providers model effort reasoning codex claude antigravity",
-      ),
-    ],
-  },
-  {
-    id: "cross-review-include-implementer",
-    title: msg("Also review with the thread's model"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    crossReviewOnly: true,
-    searchTerms: [msg("cross review same model self review own provider")],
-  },
-  {
-    id: "cross-review-rounds",
-    title: msg("Cross-review rounds"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    crossReviewOnly: true,
-    searchTerms: [msg("cross review rounds repeat again until clean no new findings")],
-  },
-  {
-    id: "cross-review-ask-each-step",
-    title: msg("Ask before each cross-review step"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    crossReviewOnly: true,
-    searchTerms: [msg("cross review findings approve choose pause confirm automatic")],
-  },
-  {
-    id: "full-audit-reviewers",
-    title: msg("Full audit reviewers"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    fullAuditSettingsOnly: true,
-    searchTerms: [
-      msg(
-        "full audit whole project auditors agents providers model effort reasoning codex claude antigravity",
-      ),
-    ],
-  },
-  {
-    id: "full-audit-include-implementer",
-    title: msg("Also audit with the thread's model"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    fullAuditSettingsOnly: true,
-    searchTerms: [msg("full audit same model own provider self audit")],
-  },
-  {
-    id: "full-audit-rounds",
-    title: msg("Full audit rounds"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    fullAuditSettingsOnly: true,
-    searchTerms: [msg("full audit rounds repeat again until clean fixes")],
-  },
-  {
-    id: "full-audit-ask-each-step",
-    title: msg("Ask before each full audit step"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    fullAuditSettingsOnly: true,
-    searchTerms: [msg("full audit findings approve choose pause confirm automatic")],
-  },
-  {
-    id: "cross-review-files",
-    title: msg("Save reviews"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    crossReviewOnly: true,
-    searchTerms: [msg("cross review full audit markdown files git ignore commit save reviews")],
-  },
-  {
-    id: "cross-review-folder",
-    title: msg("Review folder"),
-    to: "/settings/chat",
-    scope: "environment-defaults",
-    crossReviewOnly: true,
-    searchTerms: [msg("cross review full audit folder path docs reviews markdown")],
   },
   {
     id: "provider-update-checks",
@@ -1348,8 +1233,6 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
     providerSettingsOnly: true,
   },
-  { id: "maintenance-tasks", title: msg("Maintenance tasks"), to: "/settings/maintenance" },
-  { id: "recipes", title: msg("Recipes"), to: "/settings/recipes", scope: "environment" },
   {
     id: "scheduled-tasks",
     title: msg("Scheduled tasks"),
@@ -1598,14 +1481,6 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "project-defaults",
   },
   {
-    id: "project-standards",
-    title: msg("Project standards"),
-    to: "/settings/projects",
-    scope: "project-defaults",
-    standardsOnly: true,
-    searchTerms: [msg("Instruction"), msg("Proposed rule"), msg("Saved profile")],
-  },
-  {
     id: "project-actions",
     title: msg("Actions"),
     to: "/settings/projects",
@@ -1790,6 +1665,7 @@ export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 const SEARCH_ITEMS_BY_ID = new Map(SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const));
 
 const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScope | null>> = {
+  "/settings/k2": null,
   "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
@@ -1808,7 +1684,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
-  "/settings/recipes": null,
   "/settings/scheduled-tasks": null,
   "/settings/tools": null,
   "/settings/maintenance": null,
@@ -1823,6 +1698,12 @@ const RENAMED_SETTINGS_PATHS: ReadonlyMap<string, SettingsPath> = new Map([
   ["/settings/beta", "/settings/labs"],
 ]);
 const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
+  "/settings/chat",
+  "/settings/threads",
+  "/settings/voice",
+  "/settings/projects",
+  "/settings/maintenance",
+  "/settings/providers",
   "/settings/general",
   "/settings/appearance",
   "/settings/source-control",
@@ -1834,6 +1715,10 @@ const MOVED_SECTION_ANCHORS: ReadonlyMap<string, SettingsPath> = new Map([
   ["authorized-clients", "/settings/access"],
   ["text-generation", "/settings/threads"],
   ["about", "/settings/about"],
+  ["voice-hands-free", "/settings/k2"],
+  ["cross-review", "/settings/k2"],
+  ["full-audit", "/settings/k2"],
+  ["review-files", "/settings/k2"],
 ]);
 
 /** Where an old settings link now lives. Its anchor finds the page its row moved to. */
@@ -1958,7 +1843,8 @@ export function filterAvailableSettingsSearchItems(
       (!item.textGeneratorsOnly || availability.hasTextGeneratorsEnvironment === true) &&
       (!item.secretProvidersOnly || availability.hasSecretProvidersEnvironment === true) &&
       (item.id !== "maintenance-tasks" || availability.hasMaintenance === true) &&
-      (item.to !== "/settings/recipes" || availability.hasRecipes === true) &&
+      (item.id !== "recipes" || availability.hasRecipes === true) &&
+      (item.id !== "k2-mist" || availability.hasMist === true) &&
       (!item.mcpGatewayOnly || availability.hasMcpGatewayEnvironment === true),
   );
 }

@@ -146,6 +146,18 @@ it.effect("reuses one Codex skills helper per launch until it idles out", () =>
   }).pipe(Effect.provideService(HostProcess.Platform, "linux")),
 );
 
+const contextWindowDescriptor = {
+  id: "contextWindow",
+  label: "Context window",
+  type: "select",
+  options: [
+    { id: "default", label: "Default", isDefault: true },
+    { id: "500k", label: "500k" },
+    { id: "max", label: "Max", description: "Use the largest window this model supports." },
+  ],
+  currentValue: "default",
+} as const;
+
 it("maps current Codex model capability fields", () => {
   const capabilities = mapCodexModelCapabilities({
     additionalSpeedTiers: [],
@@ -216,6 +228,7 @@ it("maps current Codex model capability fields", () => {
       ],
       currentValue: "standard",
     },
+    contextWindowDescriptor,
   ]);
 });
 
@@ -265,6 +278,7 @@ it("uses standard routing when the catalog has no default service tier", () => {
       ],
       currentValue: "default",
     },
+    contextWindowDescriptor,
   ]);
 });
 

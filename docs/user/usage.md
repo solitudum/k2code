@@ -20,7 +20,7 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 
 ## One thread's usage
 
-On web and desktop, click **Tokens** on the thread details card to open **Thread usage**. You can also open it from the thread menu or command palette. The row shows total tokens and estimated cost when available. To hide or show it, go to **Settings → Appearance → Thread details**. Drag the row on the card to move it.
+On web and desktop, click **Tokens** on the thread details card to open **Thread usage**. You can also open it from the thread menu or command palette. The row shows total tokens and estimated cost when available. To hide or show it, go to **Settings → K2 Code → Thread details → Tokens**. Drag the row on the card to move it.
 
 The totals include the thread and every delegate, subagent, cross-review, and audit it started. Open **Thread usage** to see tool calls and a turn-by-turn table. Filter by role, agent, or model to see what each part of the team spent. A turn whose provider reported no usage shows as **Not reported**.
 

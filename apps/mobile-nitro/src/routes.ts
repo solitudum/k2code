@@ -305,7 +305,7 @@ export type DetailRoutes = AddProjectRoutes & {
   };
 };
 
-export type ServerSettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
+export type ServerSettingsPage = "k2" | "threads" | "source-control" | "worktrees" | "maintenance";
 
 export type SettingsRoutes = {
   Settings: undefined;

@@ -127,7 +127,6 @@ import {
   SettingsRow,
   SettingsSection,
 } from "./settingsLayout";
-import { CrossReviewSettingsSection } from "./CrossReviewSettings";
 import { useSearchableSetting } from "./settingsSearch";
 import { nativeLanguageName, SYSTEM_LANGUAGE } from "@t3tools/client-runtime/locales";
 import { SUPPORTED_LOCALES } from "../../i18n/locales";
@@ -1510,8 +1509,6 @@ export function ChatSettingsPanel() {
         />
       </SettingsSection>
 
-      <CrossReviewSettingsSection />
-
       <SettingsSection id="activity" title={gt`Activity`}>
         <ToolCallVisibilityRow />
       </SettingsSection>
@@ -2089,22 +2086,6 @@ export function ThreadsSettingsPanel() {
       <SettingsSection id="usage-limits" title={gt`Usage limits`}>
         <SettingsRow
           serverScoped
-          {...setting("auto-handoff-limited-leads")}
-          description={gt`At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit.`}
-          settingKeys={["autoHandoffLimitedLeads"]}
-          control={
-            <ScopedSwitch
-              settingKeys={["autoHandoffLimitedLeads"]}
-              checked={settings.autoHandoffLimitedLeads}
-              onCheckedChange={(checked) =>
-                updateSettings({ autoHandoffLimitedLeads: Boolean(checked) })
-              }
-              aria-label={gt`Switch models at usage limits`}
-            />
-          }
-        />
-        <SettingsRow
-          serverScoped
           {...setting("auto-resume-limited-threads")}
           description={gt`Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.`}
           settingKeys={["autoResumeLimitedThreads"]}
@@ -2407,7 +2388,7 @@ export function ThreadsSettingsPanel() {
   );
 }
 
-export function MaintenanceSettingsPanel({ children }: { children?: import("react").ReactNode }) {
+export function MaintenanceSettingsPanel() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const settings = useScopedSettings();
@@ -2419,7 +2400,6 @@ export function MaintenanceSettingsPanel({ children }: { children?: import("reac
 
   return (
     <SettingsPageContainer>
-      {children}
       <SettingsSection id="updates" title={gt`Updates`}>
         <SettingsRow
           serverScoped

@@ -1,6 +1,6 @@
 # Maintenance tasks
 
-In **Settings → Maintenance**, choose a project and turn on a check. You can also search for **Set up maintenance** in the command palette. K2 Code creates a [scheduled task](./project-settings.md#scheduled-tasks-and-webhooks) that runs daily at 03:00 in the environment’s local time. Leave the host running overnight.
+In **Settings → K2 Code → Maintenance tasks**, choose a project and turn on a check. You can also search for **Set up maintenance** in the command palette. K2 Code creates a [scheduled task](./project-settings.md#scheduled-tasks-and-webhooks) that runs daily at 03:00 in the environment’s local time. Leave the host running overnight.
 
 To use your own [recipe](./recipes.md), select it in **Scheduled tasks**, fill in its inputs and turn on **Maintenance**. Each run uses the current recipe text. The task has its own model, permissions and workspace settings.
 

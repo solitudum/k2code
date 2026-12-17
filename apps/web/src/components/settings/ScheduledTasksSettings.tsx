@@ -398,13 +398,19 @@ function statusVariant(status: ScheduledTask["lastRunStatus"]) {
   return "outline";
 }
 
-export function MaintenanceSettings() {
+export function MaintenanceSettings({ hidden }: { hidden?: boolean }) {
+  const gt = useGT();
   const setting = useSearchableSetting();
   const { connectedEnvironments } = useSettingsScope();
   if (!connectedEnvironments.some((e) => e.serverConfig?.environment.capabilities.maintenance))
     return null;
   return (
-    <SettingsSection {...setting("maintenance-tasks")} variant="plain">
+    <SettingsSection
+      hidden={hidden}
+      {...setting("maintenance-tasks")}
+      variant="plain"
+      description={gt`New tasks run daily at 03:00 and report findings. To use a recipe, select it in Scheduled tasks and turn on Maintenance.`}
+    >
       {connectedEnvironments
         .filter((e) => e.serverConfig?.environment.capabilities.maintenance)
         .map((e) => (
@@ -510,10 +516,6 @@ function MaintenanceEnvironment({
                 onChange={setSelected}
               />
             }
-          />
-          <SettingsRow
-            title={gt`Maintenance`}
-            description={gt`New tasks run daily at 03:00 and report findings. To use a recipe, select it in Scheduled tasks and turn on Maintenance.`}
           />
           {!selection && (
             <SettingsRow title={gt`Provider or model unavailable. Choose another model.`} />

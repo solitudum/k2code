@@ -1,4 +1,9 @@
 {
+  "da9c1b56c3795cc9": "Standard",
+  "19ada09ed292cacf": "500 000",
+  "d13be1ae7deb4cf8": "Max",
+  "f70dcd91536eb023": "Kontextfönster",
+  "d0d80b1c30f333a9": "Använd det största kontextfönstret som modellen stöder.",
   "20bcb51b72f81d18": "Läs in ändå",
   "ff043b6f11a3c75e": "Filen är för stor för att förhandsgranska.",
   "1cddd78588e82fc5": "Chattar",
@@ -14311,5 +14316,14 @@
     ["environment"],
     " är offline. Förfrågningar från den miljön kan inte visas."
   ],
-  "69be19bb40fcb481": "Håll en dators relaterade trådar samlade i trådlistan, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Skapa och redigera grupper på webben eller datorn."
+  "69be19bb40fcb481": "Håll en dators relaterade trådar samlade i trådlistan, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Skapa och redigera grupper på webben eller datorn.",
+  "5dcdbd64009395ca": "K2 Code",
+  "46f653039b14d47d": "Underhållsuppgifter",
+  "de3636beca6ae7b2": "Sök i inställningarna för K2 Code",
+  "db19944383f683d8": "Lägg till eller ta bort konton för ChatGPT, Claude och Antigravity under Leverantörer.",
+  "da4d8df89a158846": "Välj hur länge appen ska vänta när du slutat prata.",
+  "ce665fa7a0d62018": "Välj ett projekt för att granska dess regler och förslag.",
+  "25a7120a0d2059d5": "Skapa och redigera grupper på webben eller i datorappen.",
+  "0e41d5b23fff4d46": "Instruktioner",
+  "78807d2cfb173b59": "Automatiseringar"
 }
