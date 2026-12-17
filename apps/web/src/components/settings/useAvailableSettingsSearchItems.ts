@@ -11,6 +11,7 @@ import { useEnvironments, usePrimaryEnvironmentId } from "~/state/environments";
 import { usePeerLinkHosts } from "~/state/peerLinks";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
+import { useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
 import { isWslSettingsRowVisible } from "./ConnectionsSettings.logic";
 import { isProviderSettingsEnvironmentAvailable } from "./ProviderSettingsPanel.logic";
 import {
@@ -96,6 +97,7 @@ export function useAvailableSettingsSearchItems() {
     useMessages(),
   );
   const cloudPublicConfig = hasCloudPublicConfig() === true;
+  const hasMist = useSidebarStageBackdropVariant("artwork") === "mist";
   const wslSettingsRowVisible =
     isWslSettingsRowVisible({ state: desktopWsl.data, error: desktopWsl.error }) === true;
 
@@ -103,6 +105,7 @@ export function useAvailableSettingsSearchItems() {
     localEnvironmentDisabled,
     hasCloudPublicConfig: cloudPublicConfig,
     hasEnvironment,
+    hasMist,
     hasProviderSettingsEnvironment,
     canManageLocalBackend,
     isWslSettingsRowVisible: wslSettingsRowVisible,

@@ -2038,7 +2038,8 @@ function OpenCommandPaletteDialog(props: {
       icon: <Clock3Icon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({
-          to: "/settings/maintenance",
+          to: "/settings/k2",
+          hash: "maintenance-tasks",
           search: {
             machine: maintenanceEnvironment.environmentId,
             project: undefined,

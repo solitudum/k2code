@@ -14475,5 +14475,14 @@
     ["environment"],
     " no tiene conexión. No se pueden mostrar las solicitudes de ese entorno."
   ],
-  "69be19bb40fcb481": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Crea y edita los grupos en la web o en el escritorio."
+  "69be19bb40fcb481": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Crea y edita los grupos en la web o en el escritorio.",
+  "5dcdbd64009395ca": "K2 Code",
+  "46f653039b14d47d": "Tareas de mantenimiento",
+  "de3636beca6ae7b2": "Buscar en los ajustes de K2 Code",
+  "db19944383f683d8": "Añade o elimina cuentas de ChatGPT, Claude y Antigravity en Proveedores.",
+  "da4d8df89a158846": "Elige cuánto esperar después de que dejes de hablar.",
+  "ce665fa7a0d62018": "Selecciona un proyecto para revisar sus reglas y propuestas.",
+  "25a7120a0d2059d5": "Crea y edita grupos en la web o en la aplicación de escritorio.",
+  "0e41d5b23fff4d46": "Instrucciones",
+  "78807d2cfb173b59": "Automatizaciones"
 }

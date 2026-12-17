@@ -15578,5 +15578,14 @@
     ["environment"],
     " jest offline. Nie można wyświetlić próśb z tego środowiska."
   ],
-  "69be19bb40fcb481": "Trzymaj powiązane wątki komputera razem na liście wątków, z wątkami z innych projektów i komputerów. Jego agenci mogą odczytywać i zmieniać grupy. Grupy twórz i edytuj w wersji internetowej lub na komputerze."
+  "69be19bb40fcb481": "Trzymaj powiązane wątki komputera razem na liście wątków, z wątkami z innych projektów i komputerów. Jego agenci mogą odczytywać i zmieniać grupy. Grupy twórz i edytuj w wersji internetowej lub na komputerze.",
+  "5dcdbd64009395ca": "K2 Code",
+  "46f653039b14d47d": "Zadania konserwacyjne",
+  "de3636beca6ae7b2": "Szukaj w ustawieniach K2 Code",
+  "db19944383f683d8": "W sekcji Dostawcy możesz dodawać i usuwać konta ChatGPT, Claude i Antigravity.",
+  "da4d8df89a158846": "Wybierz, jak długo czekać po zakończeniu wypowiedzi.",
+  "ce665fa7a0d62018": "Wybierz projekt, aby przejrzeć jego reguły i propozycje.",
+  "25a7120a0d2059d5": "Twórz i edytuj grupy w przeglądarce lub aplikacji komputerowej.",
+  "0e41d5b23fff4d46": "Instrukcje",
+  "78807d2cfb173b59": "Automatyzacje"
 }

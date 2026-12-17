@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./k2-settings": "./src/k2Settings.ts",
     "./maintenance": "./src/maintenance.ts",
     "./recipes": "./src/recipes.ts",
     "./read-aloud": "./src/readAloud.ts",

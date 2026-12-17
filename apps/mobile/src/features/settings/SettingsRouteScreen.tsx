@@ -180,8 +180,17 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
   const overflowRows = useOverflowRows();
   const indexSections = useSettingsIndexSections();
-  const sections = filterSettingsSections(
-    [{ rows: overflowRows }, { title: gt`Connections`, rows: props.connections }, ...indexSections],
+  const sections = filterSettingsSections<SettingsListRow, SettingsListSection>(
+    [
+      {
+        rows: [
+          { id: "SettingsK2", target: "SettingsK2", icon: "square.grid.2x2", label: gt`K2 Code` },
+        ],
+      },
+      { rows: overflowRows },
+      { title: gt`Connections`, rows: props.connections },
+      ...indexSections,
+    ],
     query,
     m,
   );
@@ -268,9 +277,6 @@ function useSettingsIndexSections(): SettingsListSection[] {
       rows: [
         serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
         serverPage("SettingsThreads", "text.bubble", gt`Threads`),
-        ...(selectedTargets.some((target) => target.serverConfig.environment.capabilities.recipes)
-          ? [page("SettingsRecipes", "text.bubble", gt`Recipes`)]
-          : []),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
       ],
     },

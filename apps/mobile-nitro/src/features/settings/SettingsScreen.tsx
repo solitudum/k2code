@@ -1,3 +1,4 @@
+import { nitroK2Terms } from "@t3tools/client-runtime/k2-settings";
 import { useAtomValue } from "@effect/atom-react";
 import { msg, type Msg } from "gt-i18n";
 import { useState } from "react";
@@ -173,6 +174,18 @@ function settingsSections(input: {
           },
         ];
   return [
+    {
+      rows: [
+        {
+          id: "k2",
+          title: m(msg("K2 Code")),
+          icon: "square.grid.2x2",
+          terms: nitroK2Terms,
+          disabled: noServer,
+          open: serverPage("k2"),
+        },
+      ],
+    },
     ...overflowSection,
     {
       title: m(msg("Connections")),
