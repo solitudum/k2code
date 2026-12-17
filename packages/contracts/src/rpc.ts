@@ -558,6 +558,8 @@ import {
   DesignListStyleSetsResult,
   DesignMoveBoardInput,
   DesignRemoveBoardInput,
+  DesignRemoveBoardsInput,
+  DesignRemoveBoardsResult,
   DesignRemoveCommentInput,
   DesignSaveStyleSetInput,
   DesignSaveStyleSetResult,
@@ -810,6 +812,7 @@ export const WS_METHODS = {
   designRemoveComment: "design.removeComment",
   designMoveBoard: "design.moveBoard",
   designRemoveBoard: "design.removeBoard",
+  designRemoveBoards: "design.removeBoards",
 
   recipesSubscribe: "recipes.subscribe",
   recipesGet: "recipes.get",
@@ -2955,6 +2958,12 @@ const WsDesignRemoveBoardRpc = Rpc.make(WS_METHODS.designRemoveBoard, {
   error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
 });
 
+const WsDesignRemoveBoardsRpc = Rpc.make(WS_METHODS.designRemoveBoards, {
+  payload: DesignRemoveBoardsInput,
+  success: DesignRemoveBoardsResult,
+  error: Schema.Union([DesignError, EnvironmentAuthorizationError]),
+});
+
 const WsRecipesSubscribeRpc = Rpc.make(WS_METHODS.recipesSubscribe, {
   payload: Schema.Struct({}),
   success: Schema.Array(RecipeSummary),
@@ -3208,6 +3217,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsDesignRemoveCommentRpc,
   WsDesignMoveBoardRpc,
   WsDesignRemoveBoardRpc,
+  WsDesignRemoveBoardsRpc,
   WsRecipesSubscribeRpc,
   WsRecipesGetRpc,
   WsRecipesCaptureRpc,

@@ -21,6 +21,47 @@ import { DesignToolkit } from "./tools.ts";
 const threadId = ThreadId.make("thread:design");
 const providerInstanceId = ProviderInstanceId.make("codex");
 
+const testLayer = Layer.mergeAll(
+  Layer.succeed(McpInvocationContext.McpInvocationContext, {
+    environmentId: EnvironmentId.make("environment"),
+    requestNamespace: "session",
+    thread: { threadId, providerSessionId: "session", providerInstanceId },
+    client: undefined,
+    capabilities: new Set<McpInvocationContext.McpCapability>(),
+    issuedAt: 1,
+  }),
+  McpToolAccessTestkit.liveThreadsLayer,
+  McpProviderSessions.layer,
+  DesignService.layer,
+).pipe(
+  Layer.provide([
+    SqlitePersistence.layerMemory,
+    Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.empty }),
+    SecureRandom.layerWebCrypto,
+  ]),
+);
+
+it.effect("removes only the requested boards in the calling thread", () =>
+  Effect.gen(function* () {
+    const design = yield* DesignService.DesignService;
+    const toolkit = yield* DesignToolkit.pipe(
+      Effect.provide(McpToolAccess.HandlersLayer.layer(DesignHandlers.layer)),
+    );
+    const input = { threadId, title: "Inbox", width: 390, height: 844, html: "<p>Inbox</p>" };
+    const inbox = yield* design.write(input);
+    const draft = yield* design.write({ ...input, title: "Draft" });
+    const keep = yield* design.write({ ...input, title: "Approved" });
+    const other = yield* design.write({ ...input, threadId: ThreadId.make("other") });
+    const boardIds = [inbox.id, draft.id];
+    const results = yield* toolkit
+      .handle("design_remove", { boardIds })
+      .pipe(Stream.unwrap, Stream.runCollect);
+    expect(results.at(-1)?.result).toEqual({ removedBoardIds: boardIds, remainingCount: 1 });
+    expect(yield* design.listThread(threadId)).toEqual([keep]);
+    expect(yield* design.listThread(other.threadId)).toEqual([other]);
+  }).pipe(Effect.provide(testLayer)),
+);
+
 it.effect("keeps two pending restores of revision 1 separate when a board slug is reused", () =>
   Effect.gen(function* () {
     const design = yield* DesignService.DesignService;
@@ -70,23 +111,6 @@ it.effect("keeps two pending restores of revision 1 separate when a board slug i
       protocolVersion: "2026-07-28",
       clientCapabilities: new McpSchema.ClientCapabilities({ elicitation: {} }),
     }),
-    Effect.provideService(McpInvocationContext.McpInvocationContext, {
-      environmentId: EnvironmentId.make("environment"),
-      requestNamespace: "session",
-      thread: { threadId, providerSessionId: "session", providerInstanceId },
-      client: undefined,
-      capabilities: new Set<McpInvocationContext.McpCapability>(),
-      issuedAt: 1,
-    }),
-    Effect.provide([
-      McpToolAccessTestkit.liveThreadsLayer,
-      McpProviderSessions.layer,
-      DesignService.layer,
-    ]),
-    Effect.provide([
-      SqlitePersistence.layerMemory,
-      Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.empty }),
-      SecureRandom.layerWebCrypto,
-    ]),
+    Effect.provide(testLayer),
   ),
 );

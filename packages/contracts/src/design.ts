@@ -261,6 +261,21 @@ export type DesignMoveBoardInput = typeof DesignMoveBoardInput.Type;
 export const DesignRemoveBoardInput = Schema.Struct(boardTarget);
 export type DesignRemoveBoardInput = typeof DesignRemoveBoardInput.Type;
 
+export const DesignRemoveBoardsInput = Schema.Struct({
+  threadId: ThreadId,
+  boardIds: Schema.Array(DesignBoardId).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(DESIGN_BOARDS_PER_THREAD),
+  ),
+});
+export type DesignRemoveBoardsInput = typeof DesignRemoveBoardsInput.Type;
+
+export const DesignRemoveBoardsResult = Schema.Struct({
+  removedBoardIds: Schema.Array(DesignBoardId),
+  remainingCount: NonNegativeInt,
+});
+export type DesignRemoveBoardsResult = typeof DesignRemoveBoardsResult.Type;
+
 export class DesignError extends Schema.TaggedError<DesignError>()("DesignError", {
   problem: Schema.String,
   reason: Schema.optional(Schema.Literal("snapshot-unavailable")),

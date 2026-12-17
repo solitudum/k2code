@@ -14134,6 +14134,26 @@
   "a7f7ee71f9699566": "Current rule",
   "488918dcb8fe1f16": "Proposed rule",
   "270870b3f133c761": "Rules changed. Review this proposal on the web or desktop.",
+  "ce44e9310dcabba9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " board will be deleted, including its revisions, text edits and comments."
+        ],
+        "other": [
+          ["count"],
+          " boards will be deleted, including their revisions, text edits and comments."
+        ]
+      }
+    ],
+    " Shared styles stay. This can't be undone."
+  ],
+  "ddf2c9b2df740c65": "Clear canvas",
+  "6887caadcb247dd7": "Clear the canvas?",
+  "983fdedef6ec3ace": "Canvas not cleared",
   "fe9232c784993b94": "Each revision shows its original shared styles. Restoring uses today’s shared styles.",
   "bbc5db2ce1a2ef07": "Edited board",
   "afcf90379b8e593d": "Edited text",

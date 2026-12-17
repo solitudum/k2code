@@ -25673,6 +25673,38 @@
   "f574e91662aef3a8": "Odrzuć",
   "60ac5cfee7d0783b": "Zmiany sprawdzone",
   "956adcc722552806": "Usunięte",
+  "ce44e9310dcabba9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Usuniesz ",
+          ["count"],
+          " planszę wraz ze wszystkimi jej wersjami, zmianami w tekście i komentarzami."
+        ],
+        "few": [
+          "Usuniesz ",
+          ["count"],
+          " plansze wraz z ich wersjami, zmianami w tekście i komentarzami."
+        ],
+        "many": [
+          "Usuniesz ",
+          ["count"],
+          " plansz wraz z ich wersjami, zmianami w tekście i komentarzami."
+        ],
+        "other": [
+          "Usuniesz ",
+          ["count"],
+          " planszy wraz z wersjami, zmianami w tekście i komentarzami."
+        ]
+      }
+    ],
+    " Wspólne style pozostaną bez zmian. Tej operacji nie można cofnąć."
+  ],
+  "983fdedef6ec3ace": "Nie udało się wyczyścić płótna",
+  "ddf2c9b2df740c65": "Wyczyść płótno",
+  "6887caadcb247dd7": "Wyczyścić płótno?",
   "fe9232c784993b94": "Każda wersja pokazuje style współdzielone z chwili jej zapisu. Po przywróceniu obowiązują aktualne style współdzielone.",
   "bbc5db2ce1a2ef07": "Zmieniono tablicę",
   "afcf90379b8e593d": "Zmieniono tekst",

@@ -24123,6 +24123,27 @@
   "f574e91662aef3a8": "Refuser",
   "60ac5cfee7d0783b": "J’ai vérifié les modifications",
   "956adcc722552806": "Supprimé",
+  "ce44e9310dcabba9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " planche sera supprimée avec toutes ses versions, modifications de texte et commentaires."
+        ],
+        "other": [
+          "Les ",
+          ["count"],
+          " planches seront supprimées avec toutes leurs versions, modifications de texte et commentaires."
+        ]
+      }
+    ],
+    " Les styles partagés seront conservés. Cette action est irréversible."
+  ],
+  "983fdedef6ec3ace": "Impossible de vider le canevas",
+  "ddf2c9b2df740c65": "Vider le canevas",
+  "6887caadcb247dd7": "Vider le canevas ?",
   "fe9232c784993b94": "Chaque révision affiche les styles partagés de l’époque. La restauration utilise les styles partagés actuels.",
   "bbc5db2ce1a2ef07": "Tableau modifié",
   "afcf90379b8e593d": "Texte modifié",

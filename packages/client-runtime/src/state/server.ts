@@ -2826,6 +2826,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:design:remove-board",
       tag: WS_METHODS.designRemoveBoard,
     }),
+    removeDesignBoards: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:design:remove-boards",
+      tag: WS_METHODS.designRemoveBoards,
+    }),
     cancelWorkflowRun: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:cancel",
       tag: WS_METHODS.workflowsCancel,

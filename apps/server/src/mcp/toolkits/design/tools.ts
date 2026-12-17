@@ -7,6 +7,8 @@ import {
   DesignCanvasCoordinate,
   DesignComment,
   DesignCommentId,
+  DesignRemoveBoardsInput,
+  DesignRemoveBoardsResult,
   DesignStyleSetName,
   OrchestratorMcpFailure,
   PositiveInt,
@@ -109,6 +111,22 @@ const DesignEditTool = Tool.make("design_edit", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
+const DesignRemoveTool = Tool.make("design_remove", {
+  description:
+    "Permanently remove boards and their revisions, text edits and comments from this thread's canvas. Use only for boards the user asked to remove or clean up. Find IDs with design_read. To change a board, use design_write or design_edit.",
+  parameters: DesignRemoveBoardsInput.mapFields(Struct.pick(["boardIds"])),
+  success: DesignRemoveBoardsResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Remove design boards")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
 const DesignReadTool = Tool.make("design_read", {
   description:
     "List this thread's boards, open comments and style sets. Pass styleSet for CSS, SVG and revision, boardId for current HTML (users can edit it), or boardId and history:true for saved revisions newest first.",
@@ -176,6 +194,7 @@ const DesignSharedTool = Tool.make("design_shared", {
 export const DesignToolkit = Toolkit.make(
   DesignWriteTool,
   DesignEditTool,
+  DesignRemoveTool,
   DesignReadTool,
   DesignSharedTool,
 );

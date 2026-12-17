@@ -17,6 +17,7 @@ type DesignCapability =
   | "design"
   | "designHistory"
   | "designRevisions"
+  | "designRemoveBoards"
   | "designComments"
   | "designStyleSetEditing"
   | "designCodeSync";
@@ -49,6 +50,7 @@ export const designComparisonAtom = Atom.family((threadKey: string) =>
   ),
 );
 
+export const canRemoveDesignBoardsAtom = servesAtom("designRemoveBoards");
 export const canPinDesignCommentsAtom = servesAtom("designComments");
 export const canEditDesignStyleSetsAtom = servesAtom("designStyleSetEditing");
 export const canDesignCodeSyncAtom = servesAtom("designCodeSync");

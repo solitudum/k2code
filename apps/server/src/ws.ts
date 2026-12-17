@@ -3276,6 +3276,7 @@ export const layerWsRpc = (
         [WS_METHODS.designRemoveComment]: (input) => design.removeComment(input),
         [WS_METHODS.designMoveBoard]: (input) => design.moveBoard(input),
         [WS_METHODS.designRemoveBoard]: (input) => design.removeBoard(input),
+        [WS_METHODS.designRemoveBoards]: (input) => design.removeBoards(input),
         [WS_METHODS.recipesSubscribe]: (_input) => recipes.subscribe(),
         [WS_METHODS.recipesGet]: (input) => recipes.get(input),
         [WS_METHODS.recipesCapture]: (input) => recipes.capture(input.threadId),

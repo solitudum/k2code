@@ -434,6 +434,57 @@ describe("DesignService comments", () => {
       }).pipe(Effect.provide(makeTestLayer())),
   );
 
+  it.effect("clears boards, history and pins together but keeps styles and code sync", () =>
+    Effect.gen(function* () {
+      const design = yield* DesignService.DesignService;
+      const sql = yield* SqlClient.SqlClient;
+      const style = { threadId, name: "mail", css: "p{color:red}", svg: "" };
+      yield* design.saveStyleSet(style);
+      yield* design.setCodeSync({ threadId, enabled: true });
+      const a = yield* design.write({ ...input, styleSet: style.name });
+      const b = yield* design.write({ threadId, title: "Sent", copyOf: a.id });
+      const comment = yield* design.addComment({ ...pin, boardId: a.id });
+      yield* design.addComment({ ...pin, boardId: b.id });
+      const events = yield* design
+        .subscribeThread({ threadId })
+        .pipe(Stream.toQueue({ capacity: "unbounded" }));
+      expect((yield* Queue.take(events)).type).toBe("snapshot");
+
+      const missing = [DesignBoardId.make("old"), DesignBoardId.make("gone")];
+      const refused = yield* Effect.flip(
+        design.removeBoards({ threadId, boardIds: [a.id, ...missing] }),
+      );
+      for (const id of missing) expect(refused.problem).toContain(id);
+      expect(yield* design.listThread(threadId)).toEqual([a, b]);
+      expect((yield* design.listComments({ threadId })).comments).toContainEqual(comment);
+
+      yield* sql`CREATE TRIGGER refuse_delete BEFORE DELETE ON k2_design_boards
+        BEGIN SELECT RAISE(ABORT, 'blocked'); END`;
+      yield* Effect.flip(design.removeBoards({ threadId, boardIds: [a.id, b.id] }));
+      yield* sql`DROP TRIGGER refuse_delete`;
+      expect(yield* design.listRevisions({ threadId, boardId: a.id })).toHaveLength(1);
+      expect(yield* design.listRevisions({ threadId, boardId: b.id })).toHaveLength(1);
+
+      const result = yield* design.removeBoards({ threadId, boardIds: [a.id, a.id, b.id] });
+      expect(result).toEqual({ removedBoardIds: [a.id, b.id], remainingCount: 0 });
+      for (const boardId of [a.id, b.id]) {
+        expect(yield* Queue.take(events)).toEqual({ type: "remove", boardId });
+      }
+      expect(yield* design.listThread(threadId)).toEqual([]);
+      expect(yield* sql`SELECT 1 FROM k2_design_board_revisions`).toEqual([]);
+      expect(yield* sql`SELECT 1 FROM k2_design_board_sources`).toEqual([]);
+      expect(yield* sql`SELECT 1 FROM k2_design_comments`).toEqual([]);
+      expect((yield* design.listStyleSets({ threadId })).sets).toMatchObject([
+        { name: style.name, css: style.css, boardIds: [] },
+      ]);
+      expect(yield* design.getCodeSync(threadId)).toBe(true);
+      const replacement = yield* design.write(input);
+      expect(replacement.id).toBe(a.id);
+      expect(yield* Queue.take(events)).toEqual({ type: "upsert", board: replacement });
+      expect((yield* design.listComments({ threadId })).comments).toEqual([]);
+    }).pipe(Effect.provide(makeTestLayer())),
+  );
+
   it.effect("limits pins per board and deletes them with their board or thread", () =>
     Effect.gen(function* () {
       const design = yield* DesignService.DesignService;

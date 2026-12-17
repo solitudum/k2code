@@ -24089,6 +24089,26 @@
   "f574e91662aef3a8": "Ablehnen",
   "60ac5cfee7d0783b": "Ich habe die Änderungen geprüft",
   "956adcc722552806": "Entfernt",
+  "ce44e9310dcabba9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " Board wird mit allen Versionen, Textänderungen und Kommentaren gelöscht."
+        ],
+        "other": [
+          ["count"],
+          " Boards werden mit allen Versionen, Textänderungen und Kommentaren gelöscht."
+        ]
+      }
+    ],
+    " Gemeinsame Stile bleiben erhalten. Das lässt sich nicht rückgängig machen."
+  ],
+  "983fdedef6ec3ace": "Leinwand konnte nicht geleert werden",
+  "ddf2c9b2df740c65": "Leinwand leeren",
+  "6887caadcb247dd7": "Leinwand leeren?",
   "fe9232c784993b94": "Jede Version zeigt die damaligen gemeinsamen Stile. Beim Wiederherstellen gelten die aktuellen gemeinsamen Stile.",
   "bbc5db2ce1a2ef07": "Board bearbeitet",
   "afcf90379b8e593d": "Text bearbeitet",
