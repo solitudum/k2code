@@ -55,8 +55,11 @@ async function request(url, { body, signal } = {}) {
   } catch {
     // Only log structured API errors, never an untrusted response body.
   }
-  throw new Error(
-    `App Store Connect HTTP ${response.status}: ${message.replaceAll(token, "[redacted]")}`,
+  throw Object.assign(
+    new Error(
+      `App Store Connect HTTP ${response.status}: ${message.replaceAll(token, "[redacted]")}`,
+    ),
+    { status: response.status },
   );
 }
 
@@ -111,6 +114,28 @@ async function internalGroups(app, name) {
   return groups;
 }
 
+// App Store Connect can list a build as VALID while beta groups still answer 404 for it.
+async function addBuild(group, buildId, label) {
+  const name = group.attributes.name;
+  if (group.attributes.hasAccessToAllBuilds) {
+    console.log(`${name}: receives every build automatically, skipped ${label}.`);
+    return;
+  }
+  const url = new URL(`/v1/betaGroups/${group.id}/relationships/builds`, base);
+  const deadline = Date.now() + 15 * 60_000;
+  while (true) {
+    try {
+      const result = await request(url, { body: { data: [{ type: "builds", id: buildId }] } });
+      console.log(`${name}: ${result} ${label}.`);
+      return;
+    } catch (error) {
+      if (error.status !== 404 || Date.now() > deadline) throw error;
+      console.log(`${name}: ${label} not accepted yet, retrying in 30 seconds.`);
+      await NodeTimersPromises.setTimeout(30_000);
+    }
+  }
+}
+
 async function main() {
   const bundleId = required("ASC_BUNDLE_ID");
   const version = required("T3CODE_MOBILE_VERSION");
@@ -122,11 +147,14 @@ async function main() {
 
   const buildId = await waitForBuild(app.id, version, buildNumber);
   const groups = await internalGroups(app.id, process.env.TESTFLIGHT_GROUP?.trim());
+  let failed = false;
   for (const group of groups) {
-    const url = new URL(`/v1/betaGroups/${group.id}/relationships/builds`, base);
-    const result = await request(url, { body: { data: [{ type: "builds", id: buildId }] } });
-    console.log(`${group.attributes.name}: ${result} ${version} (${buildNumber}).`);
+    await addBuild(group, buildId, `${version} (${buildNumber})`).catch((error) => {
+      console.error(`${group.attributes.name}: ${error.message}`);
+      failed = true;
+    });
   }
+  if (failed) process.exitCode = 1;
 }
 
 main().catch((error) => {
