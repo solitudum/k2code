@@ -723,7 +723,7 @@ export function ServerSettingsScreen() {
                   m(msg("Switch models at usage limits")),
                   m(
                     msg(
-                      "At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit.",
+                      "At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit. Members and reviewers always report at the limit. Turn this on for an early report at 5% remaining.",
                     ),
                   ),
                 )}

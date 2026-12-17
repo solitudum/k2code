@@ -1,5 +1,6 @@
 import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
 import { isFileAttachment } from "../../types";
+import { UsageLimitCard } from "./UsageLimitCard";
 import { UserFileCard } from "./TimelineUserMessageRow";
 import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
 import {
@@ -9,7 +10,7 @@ import {
   readAloudHighlightRoot,
 } from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts";
+import { MessageId, type TurnItemId, usageLimitNoticeOf } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import { agentWorkingDirectories } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -43,6 +44,12 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.message.streaming ? ctx.threadRef : null,
     row.projectedItem?.item.id,
   );
+  const notice = usageLimitNoticeOf(row.projectedItem?.item);
+  if (notice) {
+    return (
+      <UsageLimitCard notice={notice} file={row.message.attachments?.find(isFileAttachment)} />
+    );
+  }
   const text = liveText ?? row.message.text;
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const messageText =

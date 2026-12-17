@@ -601,6 +601,7 @@ export const layer: Layer.Layer<
 
     const settleRunBeforeStart = Effect.fn("orchestrationV2.providerTurnStart.settleBeforeStart")(
       function* (input: {
+        readonly thread: OrchestrationV2ThreadProjection["thread"];
         readonly run: OrchestrationV2Run;
         readonly rootNode: OrchestrationV2ExecutionNode;
         readonly attempt: OrchestrationV2RunAttempt;
@@ -689,7 +690,7 @@ export const layer: Layer.Layer<
             status === "failed" &&
             input.item.type === "error" &&
             input.item.failure.class === "usage_limit"
-              ? yield* recoveryEffects(serverSettings, run)
+              ? yield* recoveryEffects(serverSettings, run, input.thread)
               : [],
         });
         // A steering restart that cannot start still ends a run whose earlier turns counted.
@@ -929,6 +930,7 @@ export const layer: Layer.Layer<
           readonly code?: string;
         }) {
           yield* settleRunBeforeStart({
+            thread: projection.thread,
             run,
             rootNode,
             attempt,
@@ -956,6 +958,7 @@ export const layer: Layer.Layer<
         PROVIDER_SEND_TURN_MAX_INPUT_CHARS
       ) {
         yield* settleRunBeforeStart({
+          thread: projection.thread,
           run,
           rootNode,
           attempt,
@@ -1037,6 +1040,7 @@ export const layer: Layer.Layer<
               : undefined;
           const status = failure === undefined ? "completed" : "failed";
           yield* settleRunBeforeStart({
+            thread: projection.thread,
             run,
             rootNode,
             attempt,
@@ -1338,6 +1342,7 @@ export const layer: Layer.Layer<
       ) {
         const now = yield* DateTime.now;
         yield* settleRunBeforeStart({
+          thread: projection.thread,
           run,
           rootNode,
           attempt,
@@ -3169,6 +3174,7 @@ export const layer: Layer.Layer<
             return yield* new ProviderTurnStartRunStateMissingError({ runId });
           }
           yield* settleRunBeforeStart({
+            thread: projection.thread,
             run,
             rootNode,
             attempt,

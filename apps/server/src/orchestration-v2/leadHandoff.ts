@@ -4,6 +4,7 @@ import {
   isCrossReviewProviderReady,
   parseCrossReviewMessageId,
   isDelegatedAppThread,
+  isProviderNativeSubagentThread,
   isProviderAvailable,
   resolveProjectProviderInstanceEnabled,
   type ModelSelection,
@@ -25,8 +26,15 @@ import { delegatedCompletionWakeDetail } from "./threadTeam.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 
-const RESERVE_PERCENT = 5;
+export const RESERVE_PERCENT = 5;
 const MAX_QUOTA_AGE_MS = 15 * 60_000;
+
+export const memberOf = (thread: OrchestrationV2AppThread) =>
+  !isProviderNativeSubagentThread(thread) &&
+  (thread.lineage.relationshipToParent === "subagent" ||
+    (thread.lineage.sideChat && CrossReviewStore.reviewerRef(thread.id)))
+    ? thread.lineage.parentThreadId
+    : null;
 
 export function failedLeadTurns(run: OrchestrationV2Run, runs: ReadonlyArray<OrchestrationV2Run>) {
   const chain: OrchestrationV2Run[] = [];
@@ -83,7 +91,12 @@ export const startFailure = Effect.fn("LeadHandoff.startFailure")(function* (
         ))
     ) {
       const preferences = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined));
-      if (!preferences?.autoHandoffLimitedLeads && !isDelegatedAppThread(thread)) break;
+      if (
+        !preferences?.autoHandoffLimitedLeads &&
+        !isDelegatedAppThread(thread) &&
+        !memberOf(thread)
+      )
+        break;
       return makeProviderFailure({
         ...input,
         class: "usage_limit",
@@ -101,11 +114,13 @@ export const startFailure = Effect.fn("LeadHandoff.startFailure")(function* (
 export const recoveryEffects = Effect.fn("LeadHandoff.recoveryEffects")(function* (
   settings: ServerSettings.ServerSettingsService["Service"],
   run: OrchestrationV2Run,
+  thread: OrchestrationV2AppThread,
 ) {
   if (
     isReviewApply(run.userMessageId) ||
-    !(yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined)))
-      ?.autoHandoffLimitedLeads
+    (!memberOf(thread) &&
+      !(yield* settings.getSettings.pipe(Effect.orElseSucceed(() => undefined)))
+        ?.autoHandoffLimitedLeads)
   )
     return [];
   return [

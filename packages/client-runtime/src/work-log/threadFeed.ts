@@ -61,7 +61,13 @@ import type {
   ScheduledTaskId,
   TurnItemId,
 } from "@t3tools/contracts";
-import { idleCompactionOf, isCompactionCommandMessage, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  idleCompactionOf,
+  isCompactionCommandMessage,
+  RunId,
+  ThreadId,
+  usageLimitNoticeOf,
+} from "@t3tools/contracts";
 import {
   classifyToolActivity,
   collectToolFilePaths,
@@ -2015,7 +2021,8 @@ function liveAnswerPreview(feed: ReadonlyArray<ThreadFeedEntry>): string | null 
     if (startsResponse(entry)) return null;
     const texts =
       entry.type === "message"
-        ? entry.message.role === "assistant"
+        ? entry.message.role === "assistant" &&
+          !usageLimitNoticeOf(entry.message.projectedItem?.item)
           ? [entry.message.text]
           : []
         : entry.type === "activity-group"
@@ -2152,6 +2159,7 @@ export function deriveThreadFeedPresentation(
       entry.type === "message" &&
       entry.message.role === "assistant" &&
       entry.message.id !== revealedMessageId &&
+      !usageLimitNoticeOf(entry.message.projectedItem?.item) &&
       !zenAnswerIds.has(entry.message.id)
     ) {
       continue;

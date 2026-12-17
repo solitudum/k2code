@@ -19630,7 +19630,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       },
     ),
     handoffLimitedLead: Effect.fn("OrchestratorV2.handoffLimitedLead")(function (run, reviewers) {
-      return (run.output === undefined ? memberReports.report(run, true) : Effect.void).pipe(
+      return (
+        run.output === undefined ? memberReports.report(run, { kind: "limit" }) : Effect.void
+      ).pipe(
         Effect.andThen(
           threadDispatch.withLock(
             run.threadId,

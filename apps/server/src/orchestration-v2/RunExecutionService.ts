@@ -740,6 +740,7 @@ export const layer: Layer.Layer<
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
       function* (input: {
+        readonly appThread: OrchestrationV2AppThread;
         readonly run: OrchestrationV2Run;
         readonly rootNode: OrchestrationV2ExecutionNode;
         readonly checkpointScope: OrchestrationV2CheckpointScope;
@@ -902,7 +903,7 @@ export const layer: Layer.Layer<
                   },
                 ]
               : input.terminal.status === "failed" && input.terminal.failure.class === "usage_limit"
-                ? yield* recoveryEffects(serverSettings, input.run)
+                ? yield* recoveryEffects(serverSettings, input.run, input.appThread)
                 : [],
           events: [
             ...cascadedSubagentEvents,
@@ -1194,6 +1195,7 @@ export const layer: Layer.Layer<
                 cause,
               });
               yield* writeFinalRunEvents({
+                appThread: input.appThread,
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
@@ -1335,6 +1337,7 @@ export const layer: Layer.Layer<
                   ? yield* input.loadDroppedInlineHandoffs()
                   : undefined;
               return yield* writeFinalRunEvents({
+                appThread: input.appThread,
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
@@ -2214,6 +2217,7 @@ export const layer: Layer.Layer<
                     : [];
                   let nextRetryWarningAt = completedAt;
                   yield* writeFinalRunEvents({
+                    appThread: input.appThread,
                     run: input.run,
                     rootNode: input.rootNode,
                     checkpointScope: input.checkpointScope,
@@ -2408,6 +2412,7 @@ export const layer: Layer.Layer<
                   const latestItemOrdinal = yield* Ref.get(latestTurnItemOrdinal);
                   const openSubagents = yield* Ref.get(openRunOwnedSubagents);
                   return yield* writeFinalRunEvents({
+                    appThread: input.appThread,
                     run: input.run,
                     rootNode: input.rootNode,
                     checkpointScope: input.checkpointScope,

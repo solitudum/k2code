@@ -248,11 +248,8 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     readonly cause?: BackgroundWorkLossCause | "usage_limit";
   }) {
     const settings = yield* ServerSettings.ServerSettingsService;
-    const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
-    if (!enabled) return;
     const threads = yield* ThreadManagementService.ThreadManagementService;
     if (input.cause === "usage_limit") {
-      if (!enabled.autoHandoffLimitedLeads) return;
       const { runs } = yield* threads.getThreadRecords(input.threadId, ["runs"], {
         runIds: [input.sourceRunId],
       });
@@ -260,6 +257,8 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       if (source) yield* threads.handoffLimitedLead(source);
       return;
     }
+    const enabled = yield* settings.getSettings.pipe(Effect.orElseSucceed(() => null));
+    if (!enabled) return;
     const messageId = MessageId.make(`message:restart-continuation:${input.sourceRunId}`);
     const projection = yield* threads.getThreadRecords(
       input.threadId,

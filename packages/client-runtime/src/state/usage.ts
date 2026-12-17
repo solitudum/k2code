@@ -1,7 +1,15 @@
-import type { EnvironmentId, UsageModelFilter, UsageSummaryInput } from "@t3tools/contracts";
+import type {
+  ChatAttachment,
+  EnvironmentId,
+  UsageLimitNotice,
+  UsageModelFilter,
+  UsageSummaryInput,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
-import type { AtomRegistry } from "effect/reactivity";
+import * as Effect from "effect/Effect";
+import { FetchHttpClient, HttpClient, HttpClientResponse } from "effect/http";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -123,4 +131,59 @@ export async function refreshUsage({
       }
     }),
   );
+}
+
+export function usageLimitCopy(notice: UsageLimitNotice, resolve: M, resetTime?: string) {
+  const { name, role, kind } = notice;
+  const stopped = kind === "limit";
+  const title =
+    role === "reviewer"
+      ? stopped
+        ? resolve(msg`Reviewer ${{ name }} reached its usage limit`)
+        : resolve(msg`Reviewer ${{ name }} has 5% or less of its quota left`)
+      : stopped
+        ? resolve(msg`${{ name }} reached its usage limit`)
+        : resolve(msg`${{ name }} has 5% or less of its quota left`);
+  return {
+    title,
+    status: stopped ? resolve(msg("Task stopped.")) : resolve(msg("Still working.")),
+    reset: resetTime ? resolve(msg`Quota resets at ${{ resetTime }}.`) : null,
+    open: resolve(msg("Open task")),
+    report: resolve(msg("Progress report")),
+    copy: resolve(msg("Copy report")),
+    loading: resolve(msg("Loading report…")),
+    error: resolve(msg("Could not load the report. Reopen it to try again.")),
+  };
+}
+
+export function usageReportResource(file: ChatAttachment | undefined) {
+  return file?.type === "file" && file.mimeType === "text/markdown"
+    ? {
+        _tag: "attachment" as const,
+        attachmentId: file.id,
+        fileName: file.name,
+        mimeType: file.mimeType,
+        disposition: "inline" as const,
+      }
+    : null;
+}
+
+const idle = Atom.make(AsyncResult.initial<string, "unavailable">());
+const reportText = Atom.family((url: string) =>
+  Atom.make(
+    HttpClient.get(url).pipe(
+      Effect.flatMap(HttpClientResponse.filterStatusOk),
+      Effect.flatMap((response) => response.text),
+      Effect.mapError(() => "unavailable" as const),
+      Effect.provide(FetchHttpClient.layer),
+    ),
+  ).pipe(Atom.withLabel("usage-limit-report"), Atom.setIdleTTL(0)),
+);
+
+export function usageReportAtom(
+  asset:
+    | { readonly _tag: "Success"; readonly url: string }
+    | { readonly _tag: "Loading" | "Failure" },
+) {
+  return asset._tag === "Success" ? reportText(asset.url) : idle;
 }
