@@ -5,7 +5,7 @@ import { canvasPosition } from "./designCanvas.logic";
 export function DesignSnapGuides(props: { readonly guides: ReadonlyArray<SnapGuide> }) {
   if (props.guides.length === 0) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+    <div className="pointer-events-none absolute top-0 left-0" aria-hidden="true">
       {props.guides.map((guide) =>
         guide.orientation === "vertical" ? (
           <div

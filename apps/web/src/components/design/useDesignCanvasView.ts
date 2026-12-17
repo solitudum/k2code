@@ -17,6 +17,11 @@ import {
 import { layoutDesignSelectionOverlays } from "./designExport.logic";
 
 const WHEEL_IDLE_MS = 120;
+
+function gridOffset(origin: number, step: number) {
+  return (((origin % step) + step) % step) - step;
+}
+
 // Where each thread's canvas was left this session; null follows fit.
 const savedViews = new Map<string, CanvasView | null>();
 
@@ -28,6 +33,10 @@ export function useDesignCanvasView(
 ) {
   const ownerWindow = useOwnerWindow();
   const canvas = useRef<HTMLDivElement | null>(null);
+  const gridLayer = useRef<HTMLDivElement | null>(null);
+  const boardLayer = useRef<HTMLDivElement | null>(null);
+  const overlayLayer = useRef<HTMLDivElement | null>(null);
+  const selectionLayer = useRef<HTMLDivElement | null>(null);
   const zoomLabel = useRef<HTMLSpanElement | null>(null);
   const [size, setSize] = useState<CanvasSize>({ width: 0, height: 0 });
   const [panning, setPanning] = useState(false);
@@ -42,22 +51,34 @@ export function useDesignCanvasView(
 
   const readView = useStableCallback(() => live.current ?? fitted);
 
+  // Gestures move each layer by transform alone: a custom property on the canvas would restyle
+  // every board and label each frame, and a moving background would repaint the whole grid.
   const paint = useStableCallback(() => {
     const style = canvas.current?.style;
     if (!style) return;
     const current = readView();
-    style.setProperty("--design-x", `${current.x}px`);
-    style.setProperty("--design-y", `${current.y}px`);
+    const pan = `translate(${current.x}px, ${current.y}px)`;
+    const step = gridStep(current.zoom);
+    const grid = gridLayer.current?.style;
+    if (boardLayer.current) boardLayer.current.style.transform = `${pan} scale(${current.zoom})`;
+    if (overlayLayer.current) overlayLayer.current.style.transform = pan;
+    if (grid) {
+      grid.transform = `translate(${gridOffset(current.x, step)}px, ${gridOffset(current.y, step)}px)`;
+    }
     if (style.getPropertyValue("--design-zoom") !== String(current.zoom)) {
       style.setProperty("--design-zoom", String(current.zoom));
-      const step = gridStep(current.zoom);
-      style.backgroundSize = `${step}px ${step}px`;
+      if (grid) {
+        grid.backgroundSize = `${step}px ${step}px`;
+        grid.width = `calc(100% + ${step}px)`;
+        grid.height = `calc(100% + ${step}px)`;
+      }
       const percent = `${Math.round(current.zoom * 100)}%`;
       if (zoomLabel.current && zoomLabel.current.textContent !== percent) {
         zoomLabel.current.textContent = percent;
       }
     }
-    if (selection === null) return;
+    const selectionStyle = selectionLayer.current?.style;
+    if (selection === null || !selectionStyle) return;
     const { rect } = selection.element;
     const point = boardPointInView(current, selection.board, rect);
     const { actions, comment } = layoutDesignSelectionOverlays({
@@ -70,11 +91,11 @@ export function useDesignCanvasView(
       viewport: size,
       hasCommentBox: canWrite,
     });
-    style.setProperty("--design-actions-left", `${actions.left}px`);
-    style.setProperty("--design-actions-top", `${actions.top}px`);
+    selectionStyle.setProperty("--design-actions-left", `${actions.left}px`);
+    selectionStyle.setProperty("--design-actions-top", `${actions.top}px`);
     if (comment) {
-      style.setProperty("--design-comment-left", `${comment.left}px`);
-      style.setProperty("--design-comment-top", `${comment.top}px`);
+      selectionStyle.setProperty("--design-comment-left", `${comment.left}px`);
+      selectionStyle.setProperty("--design-comment-top", `${comment.top}px`);
     }
   });
 
@@ -183,6 +204,10 @@ export function useDesignCanvasView(
     shown: view ?? fitted,
     size,
     observeCanvas,
+    gridLayer,
+    boardLayer,
+    overlayLayer,
+    selectionLayer,
     zoomLabel,
     readView,
     setView,
