@@ -1,6 +1,7 @@
 import type { DesignBoardId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import { applyWheel, boardInViewport, boardPointInView } from "./designCanvas.logic";
 import {
   type DesignFrameSize,
   layoutPreviewBoards,
@@ -51,6 +52,41 @@ describe("layoutPreviewBoards", () => {
       { x: (390 + PREVIEW_BOARD_GAP) * 3, y: 0, width: 390, height: 900 },
     ]);
     expect(result.every((item) => item.fixedWidth === false)).toBe(true);
+  });
+
+  it("keeps a pinch inside a preview frame anchored after a canvas pan", () => {
+    const [, second] = layoutPreviewBoards({
+      boards: [board("a", 0, 0), board("b", 0, 1200)],
+      width: 390,
+      scope: "all",
+      selectedBoardId: null,
+      reportedSizes: new Map(),
+    });
+    if (!second) throw new Error("Missing preview boards");
+    const size = { width: 320, height: 500 };
+    const at = { x: 130, y: 200 };
+    const pan = { deltaMode: 0, deltaX: 150, deltaY: 50, zoom: false };
+    const panned = applyWheel({ x: 0, y: 0, zoom: 0.5 }, pan, at, size);
+    const pinch = { ...pan, deltaX: 0, deltaY: -100, zoom: true };
+    const zoomed = applyWheel(panned, pinch, at, size, second);
+    expect(zoomed.zoom).toBeGreaterThan(panned.zoom);
+    expect(boardPointInView(zoomed, second, at)).toEqual({ x: 150, y: 50 });
+  });
+
+  it("keeps partial and nearby overlays but drops distant boards at the displayed scale", () => {
+    const size = { width: 320, height: 500 };
+    const view = { x: -900, y: -700, zoom: 0.5 };
+    const boards = [
+      board("partial", 500, 600),
+      board("near", 2400, 1500),
+      board("left", -1200, 1500),
+      board("above", 1800, -40000),
+      board("right", 4000, 1500),
+      board("below", 1800, 4000),
+    ];
+    expect(
+      boards.filter((frame) => boardInViewport(frame, view, size)).map(({ id }) => id),
+    ).toEqual(["partial", "near"]);
   });
 
   it("uses reported heights clamped to 200-8000 and the stored height until one is measured at this width", () => {

@@ -14,6 +14,7 @@ import { useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { m } from "~/i18n/messages";
+import { cn } from "~/lib/utils";
 import { focusedClipboard } from "~/threadPopoutStore";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuItemDetail, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
@@ -29,6 +30,7 @@ import {
 } from "./designExport.logic";
 
 type ExportTask = "save-png" | "copy-png" | "save-html" | null;
+type ExportState = readonly [ExportTask, (task: ExportTask) => void];
 
 function canCopyBoardImage(): boolean {
   if (typeof window === "undefined") return false;
@@ -72,8 +74,13 @@ async function writeBoardPngToClipboard(renderPng: () => Promise<Blob>): Promise
 const loadDesignExport = () => import("./designExport");
 
 export function useDesignBoardExport(environmentId: EnvironmentId, board: DesignBoard) {
+  const task = useState<ExportTask>(null);
+  return useExportActions(environmentId, board, task);
+}
+
+function useExportActions(environmentId: EnvironmentId, board: DesignBoard, task: ExportState) {
   const gt = useGT();
-  const [busy, setBusy] = useState<ExportTask>(null);
+  const [busy, setBusy] = task;
   const refreshAssetUrl = useAssetUrlRefresh(environmentId, {
     _tag: "design-board",
     threadId: board.threadId,
@@ -186,7 +193,7 @@ export function useDesignBoardExport(environmentId: EnvironmentId, board: Design
   };
 }
 
-export function DesignBoardHoverActions(props: {
+interface BoardActions {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
   readonly canWrite: boolean;
@@ -194,10 +201,63 @@ export function DesignBoardHoverActions(props: {
   readonly onFullscreen: () => void;
   readonly onDelete: () => void;
   readonly onCode: (target: DesignCodeTarget) => void;
+}
+
+export function DesignBoardLabel(props: {
+  readonly actions: BoardActions | null;
+  readonly actionsInside: boolean;
+  readonly className: string;
+  readonly style: React.CSSProperties;
+  readonly onPointerDown: React.PointerEventHandler<HTMLDivElement> | undefined;
+  readonly children: React.ReactNode;
 }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(false);
+  // Leaving the label unmounts the buttons while an export may still be running.
+  const task = useState<ExportTask>(null);
+  const { actions } = props;
+  return (
+    <div
+      className={props.className}
+      style={props.style}
+      onPointerDown={props.onPointerDown}
+      onPointerEnter={actions ? () => setHovered(true) : undefined}
+      onPointerLeave={actions ? () => setHovered(false) : undefined}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      role="group"
+      aria-label={actions?.board.title}
+      tabIndex={actions ? 0 : undefined}
+    >
+      {props.children}
+      {actions && (hovered || focused || popupOpen) ? (
+        <span
+          className={cn(
+            "absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5",
+            !hovered &&
+              !popupOpen &&
+              "pointer-events-none opacity-0 group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100",
+            props.actionsInside ? "bottom-0.5" : "bottom-full",
+          )}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <DesignBoardHoverActions {...actions} task={task} onPopupChange={setPopupOpen} />
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function DesignBoardHoverActions(
+  props: BoardActions & {
+    readonly task: ExportState;
+    readonly onPopupChange: (open: boolean) => void;
+  },
+) {
   const gt = useGT();
   const { busy, copySupported, copyUnavailableBadge, savePng, copyPng, saveHtml } =
-    useDesignBoardExport(props.environmentId, props.board);
+    useExportActions(props.environmentId, props.board, props.task);
   const imageBusy = busy === "save-png" || busy === "copy-png";
   const fullscreenLabel = gt({ context: "verb, opens board in full screen" })`Full screen`;
   const compareLabel = gt`Compare revisions`;
@@ -237,8 +297,8 @@ export function DesignBoardHoverActions(props: {
           <HistoryIcon />
         </SharedTooltipTrigger>
       ) : null}
-      <DesignCodeMenu compact onChoose={props.onCode} />
-      <Menu>
+      <DesignCodeMenu compact onChoose={props.onCode} onOpenChange={props.onPopupChange} />
+      <Menu onOpenChange={props.onPopupChange}>
         <SharedTooltipTrigger
           render={
             <MenuTrigger

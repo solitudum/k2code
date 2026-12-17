@@ -25,6 +25,7 @@ const STACK_NAMES: Record<Exclude<DesignCodeTarget, "project">, string> = {
 /** Asks the agent for code from a board or element; the request waits in the composer. */
 export function DesignCodeMenu(props: {
   readonly compact: boolean;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
   readonly onChoose: (target: DesignCodeTarget) => void;
 }) {
   const gt = useGT();
@@ -41,7 +42,7 @@ export function DesignCodeMenu(props: {
   );
 
   return (
-    <Menu>
+    <Menu onOpenChange={props.onOpenChange}>
       <SharedTooltipTrigger render={<MenuTrigger render={trigger} />} label={label}>
         <CodeXmlIcon />
         {props.compact ? null : (

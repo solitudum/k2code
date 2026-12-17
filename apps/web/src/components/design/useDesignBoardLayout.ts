@@ -78,9 +78,8 @@ export function useDesignBoardLayout(input: {
   readonly threadRef: ScopedThreadRef;
   readonly boards: ReadonlyArray<DesignBoard>;
   readonly canWrite: boolean;
-  readonly onDragStart: (view: CanvasView) => void;
 }) {
-  const { threadRef, boards, canWrite, onDragStart } = input;
+  const { threadRef, boards, canWrite } = input;
   const gt = useGT();
   const moveBoard = useAtomCommand(serverEnvironment.moveDesignBoard, { reportFailure: false });
   const [drag, setDrag] = useState<DragPreview | null>(null);
@@ -135,6 +134,7 @@ export function useDesignBoardLayout(input: {
     board: DesignBoard,
     event: ReactPointerEvent<HTMLDivElement>,
     view: CanvasView,
+    onDragStart: (view: CanvasView) => void,
   ) => {
     if (!canWrite || !event.isPrimary || tidying) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
