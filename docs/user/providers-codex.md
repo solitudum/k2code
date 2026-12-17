@@ -49,6 +49,7 @@ K2 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 
 ## Features and options
 
+- **Context window**: Click the model in the composer and choose **Context window**. **Default** keeps the model's own window, **500k** asks for 500,000 tokens and **Max** uses the largest window the model supports. If you change it in a running thread, the next turn continues the same conversation with the new window. Default model settings, global or per project, carry the option too.
 - **Auto-compact**: Codex summarizes a long thread on its own. To choose when, set **Auto-compact after** in the Codex account's **Runtime** settings to a token count of 50,000 or more.
 - **Image generation**: Supported when your Codex version, model, and account allow it. If disabled in Codex config, add `-c features.image_generation=true` to the instance's **Launch arguments** (applies to new sessions).
 - **Async questions**: Codex can ask a question while continuing to work; answer in the question panel (steers the active turn or starts a new one) or dismiss it without sending.
