@@ -118,10 +118,11 @@ export function showsAnyBoard(
   });
 }
 
+/** Places an overlay item at a canvas point; the overlay layer itself follows the pan. */
 export function canvasPosition(x: number, y: number) {
   return {
-    left: `calc(var(--design-x) + ${x}px * var(--design-zoom))`,
-    top: `calc(var(--design-y) + ${y}px * var(--design-zoom))`,
+    left: `calc(${x}px * var(--design-zoom))`,
+    top: `calc(${y}px * var(--design-zoom))`,
   };
 }
 

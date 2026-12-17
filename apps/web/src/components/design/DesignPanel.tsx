@@ -466,13 +466,26 @@ function DesignCanvas(props: {
     selectedBoard !== undefined
       ? { board: selectedBoard, element: editableSelection.element }
       : null;
-  const { shown, size, observeCanvas, zoomLabel, readView, setView, wheel, startPan, panning } =
-    useDesignCanvasView(
-      displayBoards,
-      activeSelection,
-      canWrite,
-      historical || isPreview ? null : scopedThreadKey(threadRef),
-    );
+  const {
+    shown,
+    size,
+    observeCanvas,
+    gridLayer,
+    boardLayer,
+    overlayLayer,
+    selectionLayer,
+    zoomLabel,
+    readView,
+    setView,
+    wheel,
+    startPan,
+    panning,
+  } = useDesignCanvasView(
+    displayBoards,
+    activeSelection,
+    canWrite,
+    historical || isPreview ? null : scopedThreadKey(threadRef),
+  );
   const fullscreenBoard =
     fullscreenBoardId === null ? undefined : placed.find((board) => board.id === fullscreenBoardId);
   const fullscreenReportedSize =
@@ -939,159 +952,165 @@ function DesignCanvas(props: {
         "relative size-full touch-none overflow-hidden bg-muted/40 select-none",
         panning || draggingBoardId !== null ? "cursor-grabbing" : "cursor-grab",
       )}
-      style={{
-        backgroundImage:
-          "radial-gradient(circle, color-mix(in srgb, var(--color-muted-foreground) 28%, transparent) 1px, transparent 1px)",
-        backgroundPosition: "var(--design-x) var(--design-y)",
-      }}
       onPointerDown={onCanvasPointerDown}
       onKeyDown={forwardHistoryKey}
     >
       <div
+        ref={gridLayer}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 will-change-transform"
+        style={{
+          backgroundImage:
+            "radial-gradient(circle, color-mix(in srgb, var(--color-muted-foreground) 28%, transparent) 1px, transparent 1px)",
+        }}
+      />
+      <div
+        ref={boardLayer}
         className={cn(
           "absolute top-0 left-0 origin-top-left",
           (historical || panning || draggingBoardId !== null) && "pointer-events-none",
         )}
-        style={{
-          transform: "translate(var(--design-x), var(--design-y)) scale(var(--design-zoom))",
-        }}
       >
         {boardFrames}
       </div>
-      <DesignSnapGuides guides={isPreview ? [] : guides} />
-      {canvasItems.map(({ board, frame, fixedWidth }) => {
-        const label = boardLabel(frame, displayBoards, shown.zoom);
-        const trimmed = props.snapshots?.get(board.id)?.historyTrimmed;
-        const notice = trimmed ? trimmedLabel : fixedWidth ? fixedWidthLabel : null;
-        return (
-          <DesignBoardLabel
-            key={board.id}
-            actionsInside={label.actionsInside}
-            actions={
-              historical
-                ? null
-                : {
-                    environmentId: threadRef.environmentId,
-                    board,
-                    canWrite: canWrite && !isPreview,
-                    onCompare: props.onCompare ? () => props.onCompare?.(board.id) : undefined,
-                    onFullscreen: () => {
-                      setFullscreenSelection(null);
-                      setFullscreenPreviewWidth(previewWidth);
-                      clearSurfaceSizes("fullscreen");
-                      setFullscreenBoardId(board.id);
-                    },
-                    onDelete: () => setDeleting({ kind: "board", board }),
-                    onCode: (target) => requestCode(board, target, null),
+      <div ref={overlayLayer} className="absolute top-0 left-0">
+        <DesignSnapGuides guides={isPreview ? [] : guides} />
+        {canvasItems.map(({ board, frame, fixedWidth }) => {
+          const label = boardLabel(frame, displayBoards, shown.zoom);
+          const trimmed = props.snapshots?.get(board.id)?.historyTrimmed;
+          const notice = trimmed ? trimmedLabel : fixedWidth ? fixedWidthLabel : null;
+          return (
+            <DesignBoardLabel
+              key={board.id}
+              actionsInside={label.actionsInside}
+              actions={
+                historical
+                  ? null
+                  : {
+                      environmentId: threadRef.environmentId,
+                      board,
+                      canWrite: canWrite && !isPreview,
+                      onCompare: props.onCompare ? () => props.onCompare?.(board.id) : undefined,
+                      onFullscreen: () => {
+                        setFullscreenSelection(null);
+                        setFullscreenPreviewWidth(previewWidth);
+                        clearSurfaceSizes("fullscreen");
+                        setFullscreenBoardId(board.id);
+                      },
+                      onDelete: () => setDeleting({ kind: "board", board }),
+                      onCode: (target) => requestCode(board, target, null),
+                    }
+              }
+              className={cn(
+                "group absolute flex -translate-y-full touch-none items-center gap-1 px-0.5 text-muted-foreground text-xs",
+                label.showTitle && "pb-0.5",
+                canDrag &&
+                  (draggingBoardId === board.id
+                    ? "cursor-grabbing text-foreground"
+                    : "cursor-grab hover:text-foreground"),
+                selectedBoard === board && "text-foreground",
+              )}
+              style={{
+                ...canvasPosition(frame.x, frame.y),
+                height: label.height,
+                width: `calc(${frame.width}px * var(--design-zoom))`,
+              }}
+              onPointerDown={
+                canDrag ? (event) => startMove(board, event, readView(), setView) : undefined
+              }
+            >
+              {canDrag && label.showGrip ? (
+                <GripVerticalIcon
+                  className={cn(
+                    "size-3 shrink-0 transition-opacity",
+                    draggingBoardId === board.id
+                      ? "opacity-100"
+                      : "opacity-45 group-hover:opacity-90",
+                  )}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+                {/* Too small for its title, the strip still names its board on hover. */}
+                <SharedTooltipTrigger
+                  render={
+                    <span
+                      className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
+                    />
                   }
-            }
-            className={cn(
-              "group absolute flex -translate-y-full touch-none items-center gap-1 px-0.5 text-muted-foreground text-xs",
-              label.showTitle && "pb-0.5",
-              canDrag &&
-                (draggingBoardId === board.id
-                  ? "cursor-grabbing text-foreground"
-                  : "cursor-grab hover:text-foreground"),
-              selectedBoard === board && "text-foreground",
-            )}
-            style={{
-              ...canvasPosition(frame.x, frame.y),
-              height: label.height,
-              width: `calc(${frame.width}px * var(--design-zoom))`,
+                  label={trimmed ? `${board.title} (${trimmedLabel})` : board.title}
+                >
+                  {label.showTitle ? board.title : null}
+                </SharedTooltipTrigger>
+                {label.showTitle && previewWidthLabel !== null ? (
+                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                    {previewWidthLabel}
+                  </span>
+                ) : null}
+                {label.showTitle && notice ? (
+                  label.width >= BOARD_BADGE_MIN_WIDTH ? (
+                    <Badge size="sm" variant="secondary">
+                      {notice}
+                    </Badge>
+                  ) : (
+                    <SharedTooltipTrigger
+                      render={<span role="img" aria-label={notice} className="flex shrink-0" />}
+                      label={notice}
+                    >
+                      {trimmed ? (
+                        <HistoryIcon className="size-3.5" />
+                      ) : (
+                        <MoveHorizontalIcon className="size-3.5" />
+                      )}
+                    </SharedTooltipTrigger>
+                  )
+                ) : null}
+              </div>
+            </DesignBoardLabel>
+          );
+        })}
+        {canPin && showPins && !isPreview && fullscreenBoard === undefined ? (
+          <DesignCommentPins
+            live
+            view={shown}
+            boards={canvasItems.map(({ board }) => board)}
+            comments={designComments.comments}
+            numbers={commentNumbersById}
+            showResolved={false}
+            openId={openCommentId}
+            onOpenChange={setOpenCommentId}
+            {...commentActions}
+          />
+        ) : null}
+      </div>
+      <div ref={selectionLayer} className="absolute top-0 left-0">
+        {showSelection ? (
+          <DesignElementActions
+            environmentId={threadRef.environmentId}
+            board={activeSelection.board}
+            element={activeSelection.element}
+            left="var(--design-actions-left)"
+            top="var(--design-actions-top)"
+            onSelectParent={() => postToSelection("canvas", { type: "parent" })}
+          />
+        ) : null}
+        {showSelection && canWrite ? (
+          <DesignCommentBox
+            key={`${activeSelection.board.id}:${activeSelection.element.id}`}
+            element={activeSelection.element}
+            left="var(--design-comment-left)"
+            top="var(--design-comment-top)"
+            onSubmit={addComment}
+            onPin={canPin ? (comment) => pinComment(comment, "canvas") : undefined}
+            onStyle={(changes) => applyStyle("canvas", changes)}
+            onCode={(target) => {
+              requestCode(activeSelection.board, target, activeSelection.element);
+              clearCanvasSelection(activeSelection.board.id);
             }}
-            onPointerDown={
-              canDrag ? (event) => startMove(board, event, readView(), setView) : undefined
-            }
-          >
-            {canDrag && label.showGrip ? (
-              <GripVerticalIcon
-                className={cn(
-                  "size-3 shrink-0 transition-opacity",
-                  draggingBoardId === board.id
-                    ? "opacity-100"
-                    : "opacity-45 group-hover:opacity-90",
-                )}
-                aria-hidden="true"
-              />
-            ) : null}
-            <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-              {/* Too small for its title, the strip still names its board on hover. */}
-              <SharedTooltipTrigger
-                render={
-                  <span
-                    className={cn("min-w-0 truncate", !label.showTitle && "flex-1 self-stretch")}
-                  />
-                }
-                label={trimmed ? `${board.title} (${trimmedLabel})` : board.title}
-              >
-                {label.showTitle ? board.title : null}
-              </SharedTooltipTrigger>
-              {label.showTitle && previewWidthLabel !== null ? (
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {previewWidthLabel}
-                </span>
-              ) : null}
-              {label.showTitle && notice ? (
-                label.width >= BOARD_BADGE_MIN_WIDTH ? (
-                  <Badge size="sm" variant="secondary">
-                    {notice}
-                  </Badge>
-                ) : (
-                  <SharedTooltipTrigger
-                    render={<span role="img" aria-label={notice} className="flex shrink-0" />}
-                    label={notice}
-                  >
-                    {trimmed ? (
-                      <HistoryIcon className="size-3.5" />
-                    ) : (
-                      <MoveHorizontalIcon className="size-3.5" />
-                    )}
-                  </SharedTooltipTrigger>
-                )
-              ) : null}
-            </div>
-          </DesignBoardLabel>
-        );
-      })}
-      {canPin && showPins && !isPreview && fullscreenBoard === undefined ? (
-        <DesignCommentPins
-          live
-          view={shown}
-          boards={canvasItems.map(({ board }) => board)}
-          comments={designComments.comments}
-          numbers={commentNumbersById}
-          showResolved={false}
-          openId={openCommentId}
-          onOpenChange={setOpenCommentId}
-          {...commentActions}
-        />
-      ) : null}
-      {showSelection ? (
-        <DesignElementActions
-          environmentId={threadRef.environmentId}
-          board={activeSelection.board}
-          element={activeSelection.element}
-          left="var(--design-actions-left)"
-          top="var(--design-actions-top)"
-          onSelectParent={() => postToSelection("canvas", { type: "parent" })}
-        />
-      ) : null}
-      {showSelection && canWrite ? (
-        <DesignCommentBox
-          key={`${activeSelection.board.id}:${activeSelection.element.id}`}
-          element={activeSelection.element}
-          left="var(--design-comment-left)"
-          top="var(--design-comment-top)"
-          onSubmit={addComment}
-          onPin={canPin ? (comment) => pinComment(comment, "canvas") : undefined}
-          onStyle={(changes) => applyStyle("canvas", changes)}
-          onCode={(target) => {
-            requestCode(activeSelection.board, target, activeSelection.element);
-            clearCanvasSelection(activeSelection.board.id);
-          }}
-          onCancel={() => clearCanvasSelection(activeSelection.board.id)}
-        />
-      ) : null}
+            onCancel={() => clearCanvasSelection(activeSelection.board.id)}
+          />
+        ) : null}
+      </div>
       <div
         className="absolute end-3 bottom-3 flex items-center gap-0.5 rounded-lg border bg-popover p-0.5 shadow-sm"
         onPointerDown={(event) => event.stopPropagation()}
