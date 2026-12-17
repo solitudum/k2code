@@ -339,6 +339,17 @@ export function mapCodexModelCapabilities(
       ...(defaultProgram === undefined ? {} : { currentValue: defaultProgram }),
     });
   }
+  optionDescriptors.push({
+    id: "contextWindow",
+    label: "Context window",
+    type: "select",
+    options: [
+      { id: "default", label: "Default", isDefault: true },
+      { id: "500k", label: "500k" },
+      { id: "max", label: "Max", description: "Use the largest window this model supports." },
+    ],
+    currentValue: "default",
+  });
 
   return createModelCapabilities({
     optionDescriptors,

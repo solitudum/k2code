@@ -1,5 +1,6 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { localizeModelOptions } from "@t3tools/client-runtime/model-traits";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
   CommandId,
@@ -313,10 +314,13 @@ function RecipeForm({
   const selected = models.find(
     (o) => o.selection.instanceId === modelSelection.instanceId && o.slug === resolved?.slug,
   );
-  const descriptors = resolveProviderOptionDescriptors({
-    capabilities: selected?.capabilities,
-    selections: modelSelection.options,
-  });
+  const descriptors = localizeModelOptions(
+    resolveProviderOptionDescriptors({
+      capabilities: selected?.capabilities,
+      selections: modelSelection.options,
+    }),
+    m,
+  );
   const selectDetail = useSelectWorkspaceDetail();
   const save = useAtomCommand(serverEnvironment.saveRecipe);
   const run = useAtomCommand(serverEnvironment.runRecipe);

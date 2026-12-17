@@ -42,7 +42,7 @@ interface Editor {
   readonly editable: boolean;
 }
 
-export function ProjectStandardsSettings() {
+export function ProjectStandardsSettings({ hidden }: { hidden?: boolean }) {
   const gt = useGT();
   const { targets, connectedEnvironments, scope } = useSettingsScope();
   const supported = targets.filter((target) =>
@@ -56,6 +56,7 @@ export function ProjectStandardsSettings() {
   return (
     <SettingsSection
       id="project-standards"
+      hidden={hidden}
       title={gt`Project standards`}
       description={gt`K2 Code sends enabled rules to agents as instructions. Models can miss them. Native commands and provider subagents may not receive updates.`}
     >

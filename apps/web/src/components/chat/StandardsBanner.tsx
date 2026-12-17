@@ -29,7 +29,7 @@ export function useProjectStandards(
   if (!project || !projectKey || !thread || !read) return { open: null, banner: null };
   const open = () =>
     void navigate({
-      to: "/settings/projects",
+      to: "/settings/k2",
       hash: "project-standards",
       search: {
         project: projectKey,

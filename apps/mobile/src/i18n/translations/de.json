@@ -1,4 +1,9 @@
 {
+  "da9c1b56c3795cc9": "Standard",
+  "19ada09ed292cacf": "500k",
+  "d13be1ae7deb4cf8": "Max.",
+  "f70dcd91536eb023": "Kontextfenster",
+  "d0d80b1c30f333a9": "Das größte vom Modell unterstützte Kontextfenster verwenden.",
   "20bcb51b72f81d18": "Trotzdem laden",
   "ff043b6f11a3c75e": "Diese Datei ist zu groß für die Vorschau.",
   "1cddd78588e82fc5": "Chats",
@@ -14513,5 +14518,14 @@
     ["environment"],
     " ist offline. Anfragen aus dieser Umgebung können nicht angezeigt werden."
   ],
-  "69be19bb40fcb481": "Hält zusammengehörige Threads eines Rechners in der Thread-Liste zusammen, auch mit Threads aus anderen Projekten und von anderen Rechnern. Seine Agenten können Gruppen lesen und ändern. Gruppen erstellst und bearbeitest du im Web oder auf dem Desktop."
+  "69be19bb40fcb481": "Hält zusammengehörige Threads eines Rechners in der Thread-Liste zusammen, auch mit Threads aus anderen Projekten und von anderen Rechnern. Seine Agenten können Gruppen lesen und ändern. Gruppen erstellst und bearbeitest du im Web oder auf dem Desktop.",
+  "5dcdbd64009395ca": "K2 Code",
+  "46f653039b14d47d": "Wartungsaufgaben",
+  "de3636beca6ae7b2": "K2 Code-Einstellungen durchsuchen",
+  "db19944383f683d8": "Unter „Anbieter“ kannst du Konten für ChatGPT, Claude und Antigravity hinzufügen oder entfernen.",
+  "da4d8df89a158846": "Lege fest, wie lange nach einer Sprechpause gewartet wird.",
+  "ce665fa7a0d62018": "Wähle ein Projekt aus, um seine Regeln und Vorschläge zu prüfen.",
+  "25a7120a0d2059d5": "Erstelle und bearbeite Gruppen im Web oder in der Desktop-App.",
+  "0e41d5b23fff4d46": "Anweisungen",
+  "78807d2cfb173b59": "Automatisierungen"
 }

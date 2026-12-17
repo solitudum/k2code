@@ -1,4 +1,9 @@
 {
+  "da9c1b56c3795cc9": "Par défaut",
+  "19ada09ed292cacf": "500 k",
+  "d13be1ae7deb4cf8": "Max.",
+  "f70dcd91536eb023": "Fenêtre de contexte",
+  "d0d80b1c30f333a9": "Utiliser la plus grande fenêtre prise en charge par ce modèle.",
   "20bcb51b72f81d18": "Charger quand même",
   "ff043b6f11a3c75e": "Ce fichier est trop volumineux pour être prévisualisé.",
   "1cddd78588e82fc5": "Discussions",
@@ -14524,5 +14529,14 @@
     ["environment"],
     " est hors ligne. Impossible d’afficher les demandes de cet environnement."
   ],
-  "69be19bb40fcb481": "Garde ensemble dans la liste des fils les fils liés d'une machine, avec des fils d'autres projets et machines. Ses agents peuvent lire et modifier les groupes. Créez et modifiez les groupes sur le Web ou sur ordinateur."
+  "69be19bb40fcb481": "Garde ensemble dans la liste des fils les fils liés d'une machine, avec des fils d'autres projets et machines. Ses agents peuvent lire et modifier les groupes. Créez et modifiez les groupes sur le Web ou sur ordinateur.",
+  "5dcdbd64009395ca": "K2 Code",
+  "46f653039b14d47d": "Tâches de maintenance",
+  "de3636beca6ae7b2": "Rechercher dans les paramètres de K2 Code",
+  "db19944383f683d8": "Ajoutez ou supprimez des comptes ChatGPT, Claude et Antigravity dans Fournisseurs.",
+  "da4d8df89a158846": "Choisissez le délai d’attente après la fin de votre prise de parole.",
+  "ce665fa7a0d62018": "Sélectionnez un projet pour examiner ses règles et propositions.",
+  "25a7120a0d2059d5": "Créez et modifiez les groupes sur le Web ou dans l’application de bureau.",
+  "0e41d5b23fff4d46": "Instructions",
+  "78807d2cfb173b59": "Automatisations"
 }

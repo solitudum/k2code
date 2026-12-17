@@ -1,3 +1,4 @@
+import { mobileK2Terms } from "@t3tools/client-runtime/k2-settings";
 import { foldSearchQuery, rankSearchItems, scoreSearchTerms } from "@t3tools/shared/paletteSearch";
 import { msg, type Msg } from "gt-react-native";
 
@@ -104,6 +105,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`text to speech`,
     msg({ context: "settings search keyword" })`speech provider`,
   ],
+  SettingsK2: mobileK2Terms,
   SettingsRecipes: [msg("Run recipe…"), msg("Save as recipe")],
   SettingsScheduledTasks: [
     msg({ context: "settings search keyword" })`automations`,

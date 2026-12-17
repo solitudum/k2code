@@ -1,4 +1,5 @@
-import { MaintenanceTasks } from "./ScheduledTasksScreen.tsx";
+import { K2SettingsSections } from "./K2SettingsSections.tsx";
+import { k2HandoffDescription } from "@t3tools/client-runtime/k2-settings";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -53,6 +54,7 @@ import {
 import { SourceControlSections } from "./SourceControlScreens.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
+  k2: msg("K2 Code"),
   threads: msg({ context: "settings page title" })`Threads`,
   "source-control": msg("Source control & issues"),
   worktrees: msg("Worktrees"),
@@ -60,6 +62,7 @@ export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = 
 };
 
 const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServerSettingKey[]> = {
+  k2: [],
   threads: [
     "defaultThreadEnvMode",
     "defaultRuntimeMode",
@@ -433,6 +436,7 @@ export function ServerSettingsScreen() {
   const theme = useTheme();
   const m = useMessages();
   const environmentMenu = useSettingsEnvironmentMenu();
+  const [query, setQuery] = useState("");
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsScopeFilter();
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const projectSelected = selectedProjectKey !== null;
@@ -537,6 +541,9 @@ export function ServerSettingsScreen() {
     <NavigationBar
       itemStyle="standard"
       title={{ text: m(SERVER_SETTINGS_TITLES[page]) }}
+      {...(page === "k2"
+        ? { search: { placeholder: m(msg("Search K2 Code settings")), onChange: setQuery } }
+        : {})}
       {...(environmentMenu.filters === null ? {} : { filters: environmentMenu.filters })}
     />
   );
@@ -704,6 +711,21 @@ export function ServerSettingsScreen() {
           </GroupedSection>
         ) : null}
 
+        {page === "k2" ? (
+          <K2SettingsSections
+            query={query}
+            targets={targets}
+            handoff={
+              !projectSelected && autoSettleRef !== null
+                ? toggle(
+                    "autoHandoffLimitedLeads",
+                    m(msg("Switch models at usage limits")),
+                    m(k2HandoffDescription),
+                  )
+                : null
+            }
+          />
+        ) : null}
         {page === "threads" ? (
           <>
             {choices("defaultThreadEnvMode", m(msg("Default workspace")), WORKSPACE_CHOICES, true)}
@@ -718,15 +740,6 @@ export function ServerSettingsScreen() {
             </GroupedSection>
             {!projectSelected && autoSettleRef !== null ? (
               <GroupedSection title={m(msg("Usage limits"))}>
-                {toggle(
-                  "autoHandoffLimitedLeads",
-                  m(msg("Switch models at usage limits")),
-                  m(
-                    msg(
-                      "At 5% left or when a limit stops work, try the same model on another account first, then other enabled models. The replacement receives part of the conversation and uses its own quota. If none qualify, resume at the next known reset. Delegated tasks keep their account and model and stop at the limit. Members and reviewers always report at the limit. Turn this on for an early report at 5% remaining.",
-                    ),
-                  ),
-                )}
                 {toggle(
                   "autoResumeLimitedThreads",
                   m(msg("Resume after usage limits")),
@@ -880,27 +893,12 @@ export function ServerSettingsScreen() {
         ) : null}
 
         {page === "maintenance" ? (
-          <>
-            {targets.map(
-              ({ environment, projectId }) =>
-                environment.serverConfig.environment.capabilities.maintenance && (
-                  <MaintenanceTasks
-                    key={environment.environmentId + projectId}
-                    environmentId={environment.environmentId}
-                    projectId={projectId}
-                    label={environment.label}
-                  />
-                ),
-            )}
-            <MaintenanceSections
-              projectSelected={projectSelected}
-              toggle={toggle}
-              onOpenEnvironment={(environmentId) =>
-                navigation.push("Environment", { environmentId })
-              }
-              targets={selectedTargets}
-            />
-          </>
+          <MaintenanceSections
+            projectSelected={projectSelected}
+            toggle={toggle}
+            onOpenEnvironment={(environmentId) => navigation.push("Environment", { environmentId })}
+            targets={selectedTargets}
+          />
         ) : null}
 
         {error === null ? null : <Note tone="danger">{error}</Note>}

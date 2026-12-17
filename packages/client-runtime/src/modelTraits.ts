@@ -7,7 +7,38 @@ import {
 } from "@t3tools/shared/model";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
 import { mFallback, msg } from "gt-i18n";
-import type { M } from "gt-i18n";
+import type { M, Msg } from "gt-i18n";
+
+const CONTEXT_WINDOW_LABELS = new Map<string, string | Msg>([
+  ["Default", msg({ context: "model context window" })`Default`],
+  ["500k", msg("500k")],
+  ["Max", msg({ context: "model context window" })`Max`],
+]);
+
+export function localizeModelOptions(
+  descriptors: ReadonlyArray<ProviderOptionDescriptor>,
+  resolve: M,
+) {
+  return descriptors.map((descriptor) => {
+    if (
+      descriptor.type !== "select" ||
+      descriptor.id !== "contextWindow" ||
+      descriptor.label !== "Context window"
+    )
+      return descriptor;
+    return {
+      ...descriptor,
+      label: resolve(msg("Context window")),
+      options: descriptor.options.map((option) => ({
+        ...option,
+        label: resolve(CONTEXT_WINDOW_LABELS.get(option.label) ?? option.label),
+        ...(option.description === "Use the largest window this model supports."
+          ? { description: resolve(msg("Use the largest window this model supports.")) }
+          : {}),
+      })),
+    };
+  });
+}
 
 const REASONING_DESCRIPTOR_IDS: ReadonlySet<string> = new Set([
   ...REASONING_EFFORT_OPTION_IDS,
@@ -128,6 +159,12 @@ export function buildTraitsTriggerDisplay(
   let ultracodeLabelIndex = -1;
   const labels: Array<string> = [];
   for (const descriptor of input.descriptors) {
+    if (
+      descriptor.id === "contextWindow" &&
+      descriptor.currentValue === "default" &&
+      input.descriptors.length > 1
+    )
+      continue;
     if (descriptor.id === "fastMode" && descriptor.type === "boolean") {
       speedLabel = descriptor.currentValue === true ? "Fast" : null;
       fastModeFallbackLabel = speedLabel ?? resolve(msg({ context: "model speed tier" })`Normal`);
