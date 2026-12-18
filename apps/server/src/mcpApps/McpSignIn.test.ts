@@ -313,6 +313,8 @@ const withHarness = <A, E>(
         }),
       status: () => Effect.succeed("signedOut"),
       accessToken: () => Effect.undefined,
+      withGrantSnapshot: (servers, use) =>
+        use(servers.every((server) => server.name === "logs" && holdsToken) ? Infinity : 0),
       holdsToken: (server) => Effect.succeed(server.name === "logs" && holdsToken),
       signOut: () => Effect.void,
     }),
@@ -603,6 +605,8 @@ const withToolsHarness = <A, E, R = never>(
               : ("signedOut" as const),
         ),
       accessToken: () => Effect.undefined,
+      withGrantSnapshot: (servers, use) =>
+        use(servers.every((server) => signedIn.has(grantOf(server))) ? Infinity : 0),
       holdsToken: (server) => Effect.succeed(signedIn.has(grantOf(server))),
       start: () => Effect.succeed({ authorizationUrl: "https://logs.example/authorize" }),
       complete: (server) => Effect.sync(() => void signedIn.add(grantOf(server))),

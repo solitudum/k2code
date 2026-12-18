@@ -6,9 +6,8 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 import { toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readThreadShells } from "./entities";
 import { environmentPresentations, environmentSummaries } from "./presentation";
@@ -68,7 +67,8 @@ export async function saveGroupInstructions(
   const failed = await Promise.all(
     [...targets].map(async (environmentId) => {
       const machine = machines.find((entry) => entry.environmentId === environmentId);
-      if (!machine?.online) return m(msg`${{ name: machine?.label ?? environmentId }} (offline)`);
+      if (!machine?.online)
+        return (await getMessages())(msg`${{ name: machine?.label ?? environmentId }} (offline)`);
       if (!machine.canWrite) return machine.label;
       const result = await runAtomCommand(
         appAtomRegistry,
@@ -82,7 +82,7 @@ export async function saveGroupInstructions(
   if (failed.some(Boolean)) {
     toastManager.add({
       type: "error",
-      title: m(msg("Could not save group instructions")),
+      title: (await getMessages())(msg("Could not save group instructions")),
       description: failed.filter(Boolean).join(", "),
     });
     return failed.includes(null);

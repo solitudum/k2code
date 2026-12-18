@@ -104,7 +104,8 @@ const delegatedTask = (
 interface SendOptions {
   readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
-  readonly createdBy?: "user" | "agent";
+  readonly outputSchema?: Record<string, unknown>;
+  readonly createdBy?: "user" | "agent" | "system";
   readonly creationSource?: "web" | "mcp" | "provider" | "server";
   readonly senderThreadId?: ThreadId;
   readonly linkedSender?: OrchestrationV2LinkedSender;
@@ -133,6 +134,7 @@ const dispatchMessage = (
   text,
   attachments: [...(options.attachments ?? [])],
   ...(options.modelSelection === undefined ? {} : { modelSelection: options.modelSelection }),
+  ...(options.outputSchema === undefined ? {} : { outputSchema: options.outputSchema }),
   ...(options.senderThreadId === undefined ? {} : { senderThreadId: options.senderThreadId }),
   ...(options.linkedSender === undefined ? {} : { linkedSender: options.linkedSender }),
   ...(options.deliveryIntent === undefined ? {} : { deliveryIntent: options.deliveryIntent }),
@@ -156,6 +158,7 @@ export const Thread = {
     options: {
       readonly title?: string;
       readonly modelSelection?: ModelSelection;
+      readonly team?: ReadonlyArray<ModelSelection>;
       readonly runtimeMode?: RuntimeMode;
       readonly interactionMode?: ProviderInteractionMode;
       readonly branch?: string;
@@ -173,6 +176,7 @@ export const Thread = {
         projectId: ctx.defaultProjectId,
         title: options.title ?? tid,
         modelSelection: options.modelSelection ?? ctx.defaultModel,
+        ...(options.team === undefined ? {} : { team: [...options.team] }),
         runtimeMode: options.runtimeMode ?? "full-access",
         interactionMode: options.interactionMode ?? "default",
         branch: options.branch ?? null,
@@ -192,18 +196,21 @@ export const Thread = {
       ),
   }),
 
-  continue: (threadId: ThreadId): CommandBuilder => ({
+  continue: (
+    threadId: ThreadId,
+    options: { readonly modelSelection?: ModelSelection } = {},
+  ): CommandBuilder => ({
     _tag: "CommandBuilder",
-    label: "resume last interrupted run",
+    label: "resume last interrupted or failed run",
     threadId,
     build: Effect.fn("Story.Thread.continue")(function* (ctx, tid) {
       const { runs } = yield* projectionOf(ctx.orchestrator, tid);
       const source = yield* orFail(
-        runs.findLast((run) => run.status === "interrupted"),
-        `Thread.continue: ${tid} has no interrupted run`,
+        runs.findLast((run) => run.status === "interrupted" || run.status === "failed"),
+        `Thread.continue: ${tid} has no interrupted or failed run`,
       );
       return {
-        ...dispatchMessage(ctx, tid, "continue", "", { type: "start_immediately" }, {}),
+        ...dispatchMessage(ctx, tid, "continue", "", { type: "start_immediately" }, options),
         manualContinuationOfRunId: source.id,
       };
     }),
@@ -488,6 +495,7 @@ export const Thread = {
     task: string,
     options: {
       readonly as?: ThreadId;
+      readonly modelSelection?: ModelSelection;
       readonly completionWake?: "always" | "settled_only";
     } = {},
   ): CommandBuilder => {
@@ -510,7 +518,7 @@ export const Thread = {
           parentRunId: parentRun.id,
           parentNodeId: parentRun.rootNodeId,
           task,
-          modelSelection: ctx.defaultModel,
+          modelSelection: options.modelSelection ?? ctx.defaultModel,
           runtimeMode: "full-access" as const,
           interactionMode: "default" as const,
           completionWake: options.completionWake ?? "always",

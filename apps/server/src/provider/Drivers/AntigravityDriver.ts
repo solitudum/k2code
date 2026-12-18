@@ -2,14 +2,12 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   AntigravitySettings,
-  defaultInstanceIdForDriver,
   ProviderDriverKind,
   type ProviderInstallState,
   ProviderSetupError,
   RuntimeMode,
   type ServerProvider,
   settingsSecretLiteral,
-  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import {
   createProviderVersionAdvisory,
@@ -121,10 +119,6 @@ const RememberedRuntimeModes = Schema.fromJsonString(
 );
 const decodeRememberedRuntimeModes = Schema.decodeUnknownOption(RememberedRuntimeModes);
 const encodeRememberedRuntimeModes = Schema.encodeSync(RememberedRuntimeModes);
-const AntigravityOAuthToken = Schema.fromJsonString(
-  Schema.Struct({ id_token_email: Schema.optional(TrimmedNonEmptyString) }),
-);
-const decodeAntigravityOAuthToken = Schema.decodeUnknownOption(AntigravityOAuthToken);
 const REFRESH_FAILED =
   "Could not refresh Antigravity models. The previous model list is unchanged.";
 const PYTHON_SOCKS_REQUIRED = "python-socks is required to use a SOCKS proxy";
@@ -1120,29 +1114,12 @@ export const AntigravityDriver: ProviderDriver<
       profileDirectory,
       authMethod: auth.authMethod,
       environment: processEnvironment,
-      // The system keyring is shared, so extra accounts must use their own profile token.
-      keyringHome:
-        instanceId === defaultInstanceIdForDriver(DRIVER) && auth.authMethod === "oauth-personal"
-          ? userHome
-          : undefined,
       executable: installation.acquire(settings.binaryPath, processEnvironment),
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fileSystem),
       Effect.provideService(Path.Path, path),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
     );
-    const tokenPath = path.join(profileDirectory, "antigravity-acp", "antigravity-oauth-token");
-    const readAccountEmail = antigravityAuthUsesBrowser(auth.authMethod)
-      ? fileSystem.readFileString(tokenPath).pipe(
-          Effect.map((contents) =>
-            decodeAntigravityOAuthToken(contents).pipe(
-              Option.map((token) => token.id_token_email),
-              Option.getOrUndefined,
-            ),
-          ),
-          Effect.orElseSucceed(() => undefined),
-        )
-      : undefined;
     const provider = yield* makeAntigravityProvider(settings, {
       environment: processEnvironment,
       stampIdentity: classifyModels,
@@ -1183,7 +1160,6 @@ export const AntigravityDriver: ProviderDriver<
       clearUsage: usage.clear,
       readAccountEmail: usage.accountEmail,
       auth: { type: auth.authMethod, label: antigravityAuthLabel(auth.authMethod) },
-      ...(readAccountEmail ? { readAccountEmail } : {}),
       ...(rememberedRuntimeModes ? { rememberedRuntimeModes } : {}),
       rememberRuntimeModes: (modes) =>
         writeFileStringAtomically({

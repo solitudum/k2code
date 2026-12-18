@@ -785,25 +785,23 @@ function makeManager(input?: {
     : Layer.empty;
   const defaultBranchRead = input?.defaultBranchRead;
   const gitVcsDriver =
-    input?.gitConfigReads || input?.oldGit || defaultBranchRead
+    input?.oldGit || defaultBranchRead
       ? Layer.effect(
           GitVcsDriver.GitVcsDriver,
           GitVcsDriver.make.pipe(
             Effect.map((service) =>
               GitVcsDriver.GitVcsDriver.of({
                 ...service,
-                execute: (command) =>
-                  service.execute(
-                    input?.oldGit &&
-                      command.args.includes("worktree") &&
-                      command.args.includes("-z")
-                      ? { ...command, args: [...command.args, "--unsupported"] }
-                      : command,
-                  ),
-                readConfigValue: (cwd, key) =>
-                  Effect.sync(() => input?.gitConfigReads?.push(key)).pipe(
-                    Effect.andThen(service.readConfigValue(cwd, key)),
-                  ),
+                ...(input?.oldGit
+                  ? {
+                      execute: (command) =>
+                        service.execute(
+                          command.args.includes("worktree") && command.args.includes("-z")
+                            ? { ...command, args: [...command.args, "--unsupported"] }
+                            : command,
+                        ),
+                    }
+                  : {}),
                 ...(defaultBranchRead
                   ? {
                       resolveDefaultBranchName: (cwd, remote) =>
@@ -873,14 +871,30 @@ function makeManager(input?: {
     ),
   ).pipe(Layer.provide(ProviderRegistry.layerEmpty));
 
+  const beforePr = input?.beforePr;
   const layerManager = Layer.mergeAll(
-    input?.beforePr
-      ? Layer.mock(Verification.VerificationService)({
-          beforePr: input.beforePr,
-          requiresChecks: (id) => Effect.succeed(input.strictProjects?.includes(id) ?? false),
-          prEvidence: () => Effect.undefined,
-          active: () => false,
-        })
+    beforePr
+      ? Layer.effect(
+          Verification.VerificationService,
+          Effect.map(Verification.VerificationService, (real) =>
+            Verification.VerificationService.of({
+              ...real,
+              beforePr,
+              requiresChecks: (id) => Effect.succeed(input.strictProjects?.includes(id) ?? false),
+              prEvidence: () => Effect.undefined,
+              active: () => false,
+            }),
+          ),
+        ).pipe(
+          Layer.provide(Verification.layer),
+          Layer.provide(
+            Layer.mergeAll(Checkpoints.layer, Events.layer, Policy.layerTest(), Processes.layer),
+          ),
+          Layer.provide(VcsDriverRegistry.layer),
+          Layer.provide(EventStore.layer),
+          Layer.provide(Layer.merge(ProjectionStore.layer, ProjectStore.layer)),
+          Layer.provide(SqlitePersistence.layerMemory),
+        )
       : Layer.empty,
     Layer.succeed(TextGeneration.TextGeneration, textGeneration),
     pullRequestServiceTestLayer(input?.pullRequests),

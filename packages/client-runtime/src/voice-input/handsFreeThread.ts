@@ -367,7 +367,7 @@ export function handsFreeThread({
     },
     reconcile: async (messageId) => {
       const lookup = new AbortController();
-      // @effect-diagnostics-next-line globalTimers:off - The controller also runs outside an Effect runtime.
+      // oxlint-disable-next-line effecttsgo/global-timers -- The controller also runs outside an Effect runtime.
       const deadline = setTimeout(() => lookup.abort(), 12_000);
       const result = await runAtomCommand(
         registry,

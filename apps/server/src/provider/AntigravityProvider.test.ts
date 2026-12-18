@@ -152,7 +152,6 @@ type ProbeError = EffectAcpErrors.AcpError | ProviderSetupError;
 const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
   options: {
     readonly auth?: { readonly type: string; readonly label: string };
-    readonly readAccountEmail?: Effect.Effect<string | undefined>;
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
@@ -174,7 +173,6 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     {
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
-      ...(options.readAccountEmail ? { readAccountEmail: options.readAccountEmail } : {}),
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
       ...(options.readAccountEmail ? { readAccountEmail: options.readAccountEmail } : {}),
       usageAccess: options.usageAccess ?? Effect.succeed(true),

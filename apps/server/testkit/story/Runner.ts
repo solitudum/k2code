@@ -49,6 +49,7 @@ const QUIET_TURNS = 16;
 
 export interface StoryOptions extends Pick<
   ProviderReplayHarness.ProviderReplayLayerOptions,
+  | "autoHandoffLimitedLeads"
   | "threadGroupsEnabled"
   | "continueThreadsAfterServerUpdate"
   | "responseStreamingMode"
@@ -57,6 +58,8 @@ export interface StoryOptions extends Pick<
   readonly name?: string;
   readonly defaultModel?: ModelSelection;
   readonly settings?: { readonly backgroundCompactionEnabled?: boolean };
+  readonly getSnapshot?: ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]["getSnapshot"];
+  readonly snapshots?: ProviderAdapterRegistry.ProviderAdapterRegistryV2["Service"]["snapshots"];
 }
 
 export interface StoryRunner<Key extends string> {
@@ -80,6 +83,8 @@ const run = Effect.fn("Story.run")(function* (
     defaultModel,
     providers,
     settings,
+    getSnapshot,
+    snapshots,
     ...harnessOptions
   }: StoryOptions & {
     readonly providers: ReadonlyArray<readonly [string, StubAdapter.StoryProviderConfig]>;
@@ -101,30 +106,37 @@ const run = Effect.fn("Story.run")(function* (
         ),
       )
     : undefined;
+  const baseRegistry = ProviderAdapterRegistry.layerFromAdapters(
+    adapters,
+    continuationKeys === undefined ? undefined : { continuationKeys },
+  );
+  const layerRegistry =
+    getSnapshot === undefined && snapshots === undefined
+      ? baseRegistry
+      : Layer.effect(
+          ProviderAdapterRegistry.ProviderAdapterRegistryV2,
+          Effect.map(ProviderAdapterRegistry.ProviderAdapterRegistryV2, (original) => ({
+            ...original,
+            ...(getSnapshot === undefined ? {} : { getSnapshot }),
+            ...(snapshots === undefined ? {} : { snapshots }),
+          })),
+        ).pipe(Layer.provide(baseRegistry));
 
   const layerDatabase = SqlitePersistence.layerMemory;
   const runtime = yield* Layer.build(
     Layer.merge(
       layerDatabase,
-      ProviderReplayHarness.layerWithRegistry(
-        { name: storyName },
-        ProviderAdapterRegistry.layerFromAdapters(
-          adapters,
-          continuationKeys === undefined ? undefined : { continuationKeys },
-        ),
-        // Stories drive the effect worker one claim at a time instead of running its daemon.
-        {
-          ...harnessOptions,
-          databaseLayer: layerDatabase,
-          runEffectWorker: false,
-          settings: {
-            ...settings,
-            providerInstances: Object.fromEntries(
-              adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
-            ),
-          },
+      ProviderReplayHarness.layerWithRegistry({ name: storyName }, layerRegistry, {
+        ...harnessOptions,
+        databaseLayer: layerDatabase,
+        runEffectWorker: false,
+        settings: {
+          ...settings,
+          providerInstances: Object.fromEntries(
+            adapters.map(({ instanceId, driver }) => [instanceId, { driver, enabled: true }]),
+          ),
         },
-      ),
+      }),
     ).pipe(Layer.provide(Layer.succeed(Quiescence.Quiescence, quiescence.tracker))),
   ).pipe(Effect.orDie);
   const orchestrator = Context.get(runtime, Orchestrator.OrchestratorV2);

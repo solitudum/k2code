@@ -97,9 +97,12 @@ import * as VcsProcess from "../vcs/VcsProcess.ts";
 import * as VcsProjectConfig from "../vcs/VcsProjectConfig.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowForge from "../workflows/WorkflowForge.ts";
+import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import * as LayoutCommandApprovals from "../workspace/LayoutCommandApprovals.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as TaskFolderStore from "../workspace/TaskFolderStore.ts";
+import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
+import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
@@ -182,9 +185,6 @@ const layerRoot = Layer.mergeAll(
   NativeTelemetryClient.layerTest(),
   layerCloudManagedEndpointRuntime,
   Layer.succeed(WorkflowForge.WorkflowForge, WorkflowForge.unavailable),
-  Layer.mock(Standards.ProjectStandardsService)({}),
-  Layer.mock(Verification.VerificationService)({ active: () => false }),
-  Layer.mock(Detector.StandardsDetector)({}),
 );
 
 const layerBase = Layer.mergeAll(
@@ -229,9 +229,12 @@ const layerIdentityAndStores = Layer.mergeAll(
   IssueTrackerBindings.layer,
   ProjectFaviconResolver.layer,
   RepositoryIdentityResolver.layer,
+  Standards.layer,
+  WorkspaceEntries.layer,
 ).pipe(Layer.provideMerge(layerSecrets));
 
 const layerVcs = Layer.mergeAll(
+  Detector.layer,
   ServerBrowser.layer,
   GitVcsDriver.layer,
   VcsDriverRegistry.layer,
@@ -251,6 +254,7 @@ const layerSourceControlDrivers = Layer.mergeAll(
   SourceControlBuiltInDrivers.layer,
   ServerSourceControlHost.layer,
   CheckpointStore.layer,
+  KnownWorkspaces.layer,
   WorkspaceFolders.layer,
 ).pipe(Layer.provideMerge(layerVcs));
 
@@ -259,6 +263,8 @@ const layerSourceControl = Layer.mergeAll(
   PullRequestProviderRegistry.layer,
   IssueTrackerRegistry.layer,
   ProjectEnrichmentService.layer,
+  WorkspaceFileSystem.layer,
+  Verification.layer.pipe(Layer.provide(RuntimeLayer.layerEventSink)),
 ).pipe(Layer.provideMerge(layerSourceControlDrivers));
 
 const layerRepos = Layer.mergeAll(

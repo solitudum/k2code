@@ -46,6 +46,7 @@ import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityRe
 import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as ProviderRegistry from "../src/provider/ProviderRegistry.ts";
+import * as Recipes from "../src/recipes/RecipeService.ts";
 import * as ScheduledTaskService from "../src/scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../src/scheduling/Scheduler.ts";
 import * as SecretRequests from "../src/secrets/SecretRequests.ts";
@@ -377,6 +378,18 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
           ),
         ).pipe(Layer.provide(layerBaseThreadLaunch));
 
+  const layerRecipes = Recipes.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        layerDatabase,
+        layerThreadLaunch,
+        layerProjectService,
+        ProviderRegistry.layerEmpty,
+        NodeCrypto.layer,
+      ),
+    ),
+  );
+
   const layerScheduler =
     options.scheduler === undefined
       ? Scheduler.layer
@@ -391,6 +404,8 @@ function makeScheduledTaskDepsLayer(options: ScheduledTaskDepsOptions = {}) {
     layerSecretRequests,
     layerSecretStore,
     layerProjectService,
+    layerGit,
+    layerRecipes,
   ).pipe(
     Layer.provideMerge(layerOrchestrator),
     Layer.provideMerge(layerManagedPolicy),

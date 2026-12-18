@@ -25,7 +25,6 @@ import { useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Pressable, View } from "react-native";
 import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
@@ -60,6 +59,7 @@ export function useHandsFree(
   session: VoiceInputSession,
   enabled: boolean,
 ) {
+  const m = useMessages();
   const ref = scopeThreadRef(environmentId, threadId);
   const ownerKey = `${scopedThreadKey(ref)}:${useId()}`;
   const focused = useIsFocused();
@@ -157,7 +157,14 @@ export function useHandsFree(
         mcpSignInAtom,
         creationSource: "mobile",
       }),
-      capture: (target) => session.start({ ...target, handsFree: target }),
+      capture: (target) =>
+        session.start({
+          ownerKey: target.ownerKey,
+          readDraft: target.readDraft,
+          commitDraft: (text, selection, _rebase, locale) =>
+            target.commitDraft(text, selection, locale),
+          handsFree: target,
+        }),
       finish: () => (session.ownerKey === key ? session.controller.stop() : Promise.resolve()),
       cancel: () => session.cancel(key),
     });

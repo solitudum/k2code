@@ -14,7 +14,6 @@ import { HeadphonesIcon, MicIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide
 import { useEffect, useId, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import { getClientSettings, useClientSettings } from "../../hooks/useSettings";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m } from "../../i18n/messages";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { randomUUID } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -56,6 +55,7 @@ export function useHandsFree(input: {
   speechInput: ReturnType<typeof useEnvironmentSpeechInput>;
 }) {
   const view = useOwnerWindow();
+  const m = useMessages();
   const { formRef } = input;
   const { session, createTarget } = input.speechInput;
   const readAloud = useClientSettings((settings) => settings.readAloud);

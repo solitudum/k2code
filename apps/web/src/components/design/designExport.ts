@@ -1,7 +1,6 @@
 import { imageMimeTypeFromBytes } from "@t3tools/shared/image";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
-import { m } from "~/i18n/messages";
 import { createCanvas } from "~/lib/imageCanvas";
 import { encodeCanvas, readFileAsDataUrl } from "~/lib/imageCompression";
 import {
@@ -54,11 +53,13 @@ export async function fetchBoardSourceHtml(
   refreshAssetUrl: () => Promise<string | null>,
 ): Promise<string> {
   const assetUrl = await refreshAssetUrl();
-  if (!assetUrl) throw new Error(m(msg("Reconnect to the environment and try again.")));
+  if (!assetUrl)
+    throw new Error((await getMessages())(msg("Reconnect to the environment and try again.")));
   const url = new URL(assetUrl);
   url.searchParams.set("download", "1");
   const response = await fetch(url);
-  if (!response.ok) throw new Error(m(msg("The board could not be loaded. Try again.")));
+  if (!response.ok)
+    throw new Error((await getMessages())(msg("The board could not be loaded. Try again.")));
   return response.text();
 }
 
@@ -367,7 +368,9 @@ async function decodeSvgImage(svg: string): Promise<HTMLImageElement> {
     await image.decode();
     return image;
   } catch (cause) {
-    throw new Error(m(msg("The board image could not be rendered.")), { cause });
+    throw new Error((await getMessages())(msg("The board image could not be rendered.")), {
+      cause,
+    });
   }
 }
 
@@ -379,7 +382,9 @@ export async function renderBoardHtmlToPng(
   const dims = computeExportDimensions(size.width, size.height);
   const crop = options?.crop === undefined ? null : computeExportCropRect(options.crop, dims);
   if (options?.crop !== undefined && crop === null) {
-    throw new Error(m(msg("The selected element has no visible area on the board.")));
+    throw new Error(
+      (await getMessages())(msg("The selected element has no visible area on the board.")),
+    );
   }
 
   const doc = new DOMParser().parseFromString(stripInvalidXmlChars(html), "text/html");
@@ -395,7 +400,8 @@ export async function renderBoardHtmlToPng(
   const image = await decodeSvgImage(svg);
 
   const surface = createCanvas(dims.canvasWidth, dims.canvasHeight, "srgb");
-  if (!surface) throw new Error(m(msg("A canvas is unavailable to export this board.")));
+  if (!surface)
+    throw new Error((await getMessages())(msg("A canvas is unavailable to export this board.")));
   const { canvas, context } = surface;
   context.fillStyle = "#ffffff";
   context.fillRect(0, 0, dims.canvasWidth, dims.canvasHeight);
@@ -410,7 +416,8 @@ export async function renderBoardHtmlToPng(
       crop.height !== dims.canvasHeight)
   ) {
     const cropped = createCanvas(crop.width, crop.height, "srgb");
-    if (!cropped) throw new Error(m(msg("A canvas is unavailable to export this board.")));
+    if (!cropped)
+      throw new Error((await getMessages())(msg("A canvas is unavailable to export this board.")));
     cropped.context.drawImage(
       canvas,
       crop.x,
@@ -426,7 +433,7 @@ export async function renderBoardHtmlToPng(
   }
 
   const blob = await encodeCanvas(outputCanvas, "srgb", 1, "image/png");
-  if (!blob) throw new Error(m(msg("The board image could not be encoded.")));
+  if (!blob) throw new Error((await getMessages())(msg("The board image could not be encoded.")));
   return blob;
 }
 
@@ -439,7 +446,9 @@ export async function exportBoardPng(input: {
   if (input.crop !== undefined) {
     const dims = computeExportDimensions(input.width, input.height);
     if (computeExportCropRect(input.crop, dims) === null) {
-      throw new Error(m(msg("The selected element has no visible area on the board.")));
+      throw new Error(
+        (await getMessages())(msg("The selected element has no visible area on the board.")),
+      );
     }
   }
   const html = await fetchBoardSourceHtml(input.refreshAssetUrl);

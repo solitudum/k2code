@@ -54,12 +54,16 @@ import * as ProjectEnrichmentService from "../src/project/ProjectEnrichmentServi
 import * as ProjectFaviconResolver from "../src/project/ProjectFaviconResolver.ts";
 import * as ProjectService from "../src/project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../src/project/ProjectSetupScriptRunner.ts";
+import * as Standards from "../src/project/ProjectStandardsService.ts";
 import * as RepositoryIdentityResolver from "../src/project/RepositoryIdentityResolver.ts";
+import * as Detector from "../src/project/StandardsDetection.ts";
 import * as T3ProjectFileLoader from "../src/project/T3ProjectFileLoader.ts";
+import * as Verification from "../src/project/VerificationService.ts";
 import * as WorktreeSetupTracker from "../src/project/WorktreeSetupTracker.ts";
 import * as ProviderInstallationGate from "../src/provider/ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "../src/provider/ProviderInstanceRegistry.ts";
 import * as ProviderRegistry from "../src/provider/ProviderRegistry.ts";
+import * as Recipes from "../src/recipes/RecipeService.ts";
 import * as ScheduledTaskService from "../src/scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../src/scheduling/Scheduler.ts";
 import * as SecretRequests from "../src/secrets/SecretRequests.ts";
@@ -112,6 +116,7 @@ const layerFoundation = Layer.mergeAll(
   ThreadImportService.layer,
   SecretResolver.layer,
   Scheduler.layer,
+  Standards.layer.pipe(Layer.provide(NodeCrypto.layer)),
 );
 
 const layerVcsBase = Layer.mergeAll(GitVcsDriver.layer, VcsDriverRegistry.layer).pipe(
@@ -145,6 +150,8 @@ const layerWorkspaceServices = Layer.mergeAll(
   ProjectService.layer,
   SourceControlRepositoryService.layer,
   TextGeneration.layer,
+  Detector.layer,
+  Verification.layer.pipe(Layer.provide(NodeCrypto.layer)),
   Layer.fresh(TaskFolders.layer),
 ).pipe(Layer.provideMerge(layerProjectAndGit));
 
@@ -158,6 +165,7 @@ const layerProjectOrchestration = Layer.mergeAll(
 );
 
 const layerLaunch = ThreadLaunch.layer.pipe(Layer.provideMerge(layerProjectOrchestration));
+const layerRecipes = Recipes.layer.pipe(Layer.provideMerge(layerLaunch));
 
 /**
  * Real supporting service graph for MCP orchestrator / project / thread toolkits over an
@@ -165,7 +173,7 @@ const layerLaunch = ThreadLaunch.layer.pipe(Layer.provideMerge(layerProjectOrche
  * Tests that customize a service can provide their override before providing this layer.
  */
 export const layerMcpToolkitSupport = ScheduledTaskService.layer.pipe(
-  Layer.provideMerge(layerLaunch),
+  Layer.provideMerge(layerRecipes),
 );
 
 const defaultEnvironmentDescriptor: ExecutionEnvironmentDescriptor = {

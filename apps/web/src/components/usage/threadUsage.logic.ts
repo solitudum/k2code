@@ -111,7 +111,7 @@ export function metricValue(
 }
 
 /** The input split into its parts; undefined cache counts mean the input was not split. */
-export function tokenTypes(totals: ThreadUsageTotals): Omit<UsageTokenTotals, "reasoningTokens"> {
+export function tokenTypes(totals: ThreadUsageTotals): UsageTokenTotals {
   const cachedInputTokens = totals.cachedInputTokens ?? 0;
   const cacheCreationTokens = totals.cacheCreationTokens ?? 0;
   return {
@@ -122,6 +122,7 @@ export function tokenTypes(totals: ThreadUsageTotals): Omit<UsageTokenTotals, "r
     cachedInputTokens,
     cacheCreationTokens,
     outputTokens: totals.outputTokens ?? 0,
+    reasoningTokens: totals.reasoningTokens ?? 0,
   };
 }
 

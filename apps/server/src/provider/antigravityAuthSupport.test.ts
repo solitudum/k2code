@@ -93,7 +93,6 @@ describe("Antigravity process environment", () => {
         TMPDIR: "/var/folders/xy/T/",
         CUSTOM_SETTING: "keep-this",
         SSH_CONNECTION: "127.0.0.1 0 127.0.0.1 0",
-        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
         GEMINI_HOME: profile.geminiHome,
         AGY_ACP_FORCE_FILE_STORAGE: "1",
         AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
@@ -147,8 +146,11 @@ describe("Antigravity process environment", () => {
     // Only the Google account method has the `--login` sign-in that works without the keyring.
     for (const env of [geminiKey, vertexKey, business]) {
       expect(env.SSH_CONNECTION).toBeUndefined();
+    }
+    for (const env of [geminiKey, vertexKey]) {
       expect(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBeUndefined();
     }
+    expect(business.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
     const personal = spawnFor({
       authMethod: "oauth-personal",
       apiKey: "",

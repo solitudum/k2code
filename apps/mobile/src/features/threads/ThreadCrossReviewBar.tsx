@@ -6,7 +6,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { isCrossReviewLoopActive, type ScopedThreadRef } from "@t3tools/contracts";
-import { msg, useGT, useLocale } from "gt-react-native";
+import { msg, useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";
 
@@ -14,12 +14,16 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 
-function alertOnFailure(failureTitle: string, result: AtomCommandResult<unknown, unknown>) {
+function alertOnFailure(
+  failureTitle: string,
+  result: AtomCommandResult<unknown, unknown>,
+  m: MessageResolver,
+) {
   if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
     const error = squashAtomCommandFailure(result);
     Dialog.alert(failureTitle, errorDisplayMessage(error, m) ?? m(msg("Try again.")));
@@ -51,6 +55,7 @@ export function ThreadCrossReviewBar(props: {
 }) {
   const { threadRef } = props;
   const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
   const loop = useActiveCrossReviewLoop(threadRef, props.available);
   const respond = useAtomCommand(serverEnvironment.respondToCrossReview, "answer cross-review");
@@ -68,7 +73,7 @@ export function ThreadCrossReviewBar(props: {
       input: { loopId: loop.id, round, action },
     }).then((result) => {
       setBusy(false);
-      alertOnFailure(gt`Could not update the cross-review`, result);
+      alertOnFailure(gt`Could not update the cross-review`, result, m);
     });
   };
   const stopLoop = () => {
@@ -76,7 +81,7 @@ export function ThreadCrossReviewBar(props: {
     void stop({ environmentId: threadRef.environmentId, input: { loopId: loop.id } }).then(
       (result) => {
         setBusy(false);
-        alertOnFailure(gt`Could not stop the cross-review`, result);
+        alertOnFailure(gt`Could not stop the cross-review`, result, m);
       },
     );
   };

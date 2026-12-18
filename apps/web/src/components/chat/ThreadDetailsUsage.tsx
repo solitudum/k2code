@@ -22,7 +22,7 @@ import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { Link } from "@tanstack/react-router";
 import { groupBy } from "effect/Array";
 import * as Schema from "effect/Schema";
-import { msg, part, plural, useGT, useMessages } from "gt-react";
+import { msg, part, plural, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronDownIcon, TrendingUpIcon } from "lucide-react";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
 

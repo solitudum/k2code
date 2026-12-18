@@ -467,6 +467,9 @@ const make = Effect.gen(function* () {
   const addComment: DesignServiceShape["addComment"] = Effect.fn("DesignService.addComment")(
     function* (input) {
       const fields = yield* decodeCommentInput(input).pipe(
+        Effect.tapError((cause) =>
+          Effect.logDebug("Rejected invalid design comment input", { cause }),
+        ),
         Effect.mapError(
           () =>
             new DesignError({

@@ -9,7 +9,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { TextInput, View } from "react-native";
 
@@ -17,7 +17,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ControlPill } from "../../components/ui/ControlPill";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
-import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -30,6 +29,7 @@ export const canAddProviderAccounts = (environment: SettingsTarget) =>
 /** Adds another account, which then signs in from its own row like any provider. */
 export function AddProviderAccount({ environment }: { readonly environment: SettingsTarget }) {
   const gt = useGT();
+  const m = useMessages();
   const accounts = ACCOUNT_DRIVERS.filter((account) =>
     canAddAccount(environment.serverConfig, account.driver),
   );

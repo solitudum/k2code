@@ -63,6 +63,7 @@ function WaitingApproval({ row }: { readonly row: WaitingRequest }) {
   return (
     <>
       <PendingApprovalCard
+        environmentId={environmentId}
         canOperateThread={canOperate}
         approval={{ ...approval, options }}
         respondingApprovalId={response === "sending" ? approval.requestId : null}

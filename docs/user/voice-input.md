@@ -64,7 +64,7 @@ Check the screen for the reason. Handle approvals, questions, and sign-ins there
 
 If a send goes unconfirmed, K2 Code checks with the server. If the screen still says delivery is uncertain, select **Resume** to check again. This checks the original message without resending it. If the connection drops, hands-free mode can stop before K2 Code confirms delivery. After reconnecting, check the thread before repeating your message.
 
-If a recording reaches five minutes, K2 Code discards it and stops hands-free mode. Start again with a shorter message. If the turn ends without a readable reply or someone restarts it, hands-free mode pauses.
+If the turn ends without a readable reply or someone restarts it, hands-free mode pauses.
 
 Keep the thread visible and the app in the foreground. Hiding the composer or switching away stops the session. Talking over a reply and the Nitro mobile client are not supported yet.
 

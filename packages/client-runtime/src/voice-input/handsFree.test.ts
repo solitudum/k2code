@@ -27,7 +27,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { initializeGT, mFallback } from "gt-i18n";
+import { initializeGT, mSource } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { errorDisplayMessage } from "../errors/translatable.ts";
@@ -117,7 +117,7 @@ function request(): OrchestrationV2ThreadProjection {
 function setup({
   settings = DEFAULT_HANDS_FREE_SETTINGS,
   projection = v2Projection,
-  resolve = mFallback,
+  resolve = mSource,
   locale = "en",
   shell = v2ThreadShell,
   synchronized = true,
@@ -214,8 +214,7 @@ function setup({
     deleteRecording: () => {},
     requestPermission: async () => ({ granted: true, canAskAgain: true }),
     readDraft: () => target.readDraft(),
-    commitDraft: (...args) => target.commitDraft(...args),
-    discardAtLimit: () => true,
+    commitDraft: (text, selection, _rebase, locale) => target.commitDraft(text, selection, locale),
     onStateChange: (state) => target.onState(state),
   });
   const controller = new HandsFreeController();
@@ -1016,7 +1015,7 @@ it("recognizes reserved phrases in English, the UI language and the transcriptio
       b0637a6fb37bb4d2: "Freisprechmodus pausieren",
     }),
   });
-  const resolve = await getMessages({ locale: "de", enableI18n: true });
+  const resolve = await getMessages({ locale: "de" });
   const h = setup({ resolve });
   await h.say("Pause hands-free mode!");
   expect(h.phase()).toBe("paused");
@@ -1034,7 +1033,7 @@ it("recognizes reserved phrases in English, the UI language and the transcriptio
   other.controller.stop();
 });
 
-it("reports the duration limit and discards the truncated recording before transcription", async () => {
+it("stops and discards an unexpectedly finished recording before transcription", async () => {
   const h = setup();
   await vi.advanceTimersByTimeAsync(0);
   await h.input.handleRecorderStatus({
@@ -1044,9 +1043,7 @@ it("reports the duration limit and discards the truncated recording before trans
     url: "audio",
   });
   expect(h.phase()).toBeUndefined();
-  expect(h.error).toHaveBeenCalledWith(
-    "Recording reached the five-minute limit. Your message was not sent.",
-  );
+  expect(h.error).not.toHaveBeenCalled();
   expect(h.release).toHaveBeenCalledOnce();
   expect(h.transcribe).not.toHaveBeenCalled();
   expect(h.send).not.toHaveBeenCalled();

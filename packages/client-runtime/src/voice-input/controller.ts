@@ -128,7 +128,6 @@ export type VoiceInputControllerDependencies = {
   readonly deleteRecording: (uri: string) => void;
   /** Keep a recording whose transcription failed so the next start retries it without recording again. */
   readonly retryFailedRecording?: boolean;
-  readonly discardAtLimit?: () => boolean;
   /**
    * Optional cleanup of the transcript before insertion. Returning null skips it for this
    * recording; a failure falls back to the raw transcript.
@@ -618,20 +617,8 @@ export class VoiceInputController {
       if (!status.url) {
         return this.interruptRecording();
       }
-      return this.handleDurationLimit(status.url);
+      return this.finishRecording(true, status.url);
     }
-  }
-
-  handleDurationLimit(completedUri: string | null = null) {
-    if (this.state.phase !== "recording") return;
-    if (this.dependencies.discardAtLimit?.()) {
-      return this.interruptRecording(
-        this.text(msg("Recording reached the five-minute limit. Your message was not sent.")),
-        completedUri,
-        "interrupted",
-      );
-    }
-    return this.finishRecording(completedUri !== null, completedUri);
   }
 
   ownerChanged(): void {

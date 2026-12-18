@@ -1,6 +1,6 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { thrownErrorMessage, translatableError } from "@t3tools/client-runtime/errors";
 import type { DesignBoard, DesignSelectedElement, EnvironmentId } from "@t3tools/contracts";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import {
   CopyIcon,
   HistoryIcon,
@@ -13,7 +13,6 @@ import {
 import { useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
-import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { focusedClipboard } from "~/threadPopoutStore";
 import { Button } from "../ui/button";
@@ -51,8 +50,8 @@ async function writeBoardPngToClipboard(renderPng: () => Promise<Blob>): Promise
   }
   const clipboard = focusedClipboard();
   if (!clipboard?.write || typeof ClipboardItem === "undefined") {
-    throw new Error(
-      m(msg("Image copying requires a secure browser connection or the desktop app.")),
+    throw translatableError(
+      msg("Image copying requires a secure browser connection or the desktop app."),
     );
   }
   // Start the clipboard write inside the click gesture; Safari rejects writes after an await.
@@ -80,6 +79,7 @@ export function useDesignBoardExport(environmentId: EnvironmentId, board: Design
 
 function useExportActions(environmentId: EnvironmentId, board: DesignBoard, task: ExportState) {
   const gt = useGT();
+  const m = useMessages();
   const [busy, setBusy] = task;
   const refreshAssetUrl = useAssetUrlRefresh(environmentId, {
     _tag: "design-board",

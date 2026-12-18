@@ -79,14 +79,21 @@ describe("Spec: Selection Restart & Account Switches", () => {
     );
   });
 
-  const accountSwitchModes = ["active", "pooled", "separate-home"] as const;
+  const accountSwitchModes = [
+    "active",
+    "pooled",
+    "pooled-active",
+    "pooled-selection-command",
+    "separate-home",
+  ] as const;
 
   it.effect.each(accountSwitchModes)(
     "preserves native history only for compatible account switches (%s)",
     (mode) => {
-      const active = mode === "active";
+      const active = mode === "active" || mode === "pooled-active";
       const separateHome = mode === "separate-home";
-      const pooled = mode === "pooled";
+      const pooled = mode.startsWith("pooled");
+      const selectionCommand = mode === "pooled-selection-command";
       const capabilities = pooled
         ? {}
         : {
@@ -132,13 +139,20 @@ describe("Spec: Selection Restart & Account Switches", () => {
           originalSessionId = current.providerSessionId ?? "";
         }),
 
+        ...(selectionCommand
+          ? [
+              Story.when(Thread.switchProvider(t1, shadowSelection)),
+              Story.call(primary.unloadThread, { threadId: t1 }),
+              Story.succeed(primary.unloadThread),
+            ]
+          : []),
         Story.when(
           active
             ? Thread.restart(t1, "second", { modelSelection: shadowSelection })
             : Thread.send(t1, "second", { modelSelection: shadowSelection }),
         ),
         ...(active ? [Story.turnInterrupts(t1, { provider: primary })] : []),
-        ...(pooled
+        ...(pooled && !selectionCommand
           ? [
               Story.call(primary.unloadThread, { threadId: t1 }),
               Story.succeed(primary.unloadThread),
@@ -181,6 +195,11 @@ describe("Spec: Selection Restart & Account Switches", () => {
                 assert.equal(target.id, originalProviderThreadId);
                 assert.equal(target.providerInstanceId, shadowId);
                 assert.notEqual(target.providerSessionId, originalSessionId);
+                if (pooled && !active) {
+                  assert.isFalse(
+                    p.providerSessions.some((session) => session.id === originalSessionId),
+                  );
+                }
                 assert.isEmpty(p.contextHandoffs);
                 assert.isEmpty(p.contextTransfers);
               }),

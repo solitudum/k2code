@@ -489,7 +489,7 @@ describe("Antigravity usage limits", () => {
         const usage = yield* makeAntigravityUsageProbe({
           profileDirectory,
           authMethod: authMethod ?? "oauth-personal",
-          environment: { PATH: "/usr/bin:/bin", HOME: USER_HOME },
+          environment: { PATH: "/usr/bin:/bin" },
           executable: Effect.die("not spawned"),
         });
         expect(yield* usage.accountEmail).toBe(expected);

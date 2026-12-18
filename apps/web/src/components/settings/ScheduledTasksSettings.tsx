@@ -489,8 +489,7 @@ function MaintenanceEnvironment({
   const project = projects.find((p) => p.id === selected) ?? projects[0];
   const [editor, setEditor] = useState<ScheduledTask | null>(null);
   const settings = useEnvironmentSettings(environmentId);
-  const providers =
-    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   const selection = scheduledTaskDefaultModel(
     settings,
     project ?? null,

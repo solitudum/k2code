@@ -1,5 +1,4 @@
 import {
-  VOICE_RECORDING_LIMIT_SECONDS,
   VoiceInputController,
   type HandsFreeCapture,
   voiceInputBlocksSubmission,
@@ -140,7 +139,6 @@ export class VoiceInputSession {
         const revision = this.target?.readResetGeneration?.() ?? draft?.text;
         return revision === this.startRevision ? draft : null;
       },
-      discardAtLimit: () => !!this.target?.handsFree,
       commitDraft: (text, selection, rebase, locale) => {
         if (this.target?.handsFree) {
           this.target.handsFree.commitDraft(text, selection, locale);
@@ -353,10 +351,6 @@ export class VoiceInputSession {
     if (this.target?.handsFree) {
       if (!sample) {
         if (this.receivedAudio) void this.controller.interruptRecording();
-        return;
-      }
-      if (sample.durationMillis >= VOICE_RECORDING_LIMIT_SECONDS * 1_000) {
-        void this.controller.handleDurationLimit();
         return;
       }
       this.receivedAudio = true;

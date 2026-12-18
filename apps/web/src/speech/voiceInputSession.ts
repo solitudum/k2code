@@ -258,7 +258,6 @@ export class VoiceInputSession {
     };
     this.controller = new VoiceInputController({
       retryFailedRecording: true,
-      discardAtLimit: () => !!this.target?.handsFree,
       recorder: platform.recorder,
       canStart: () => !this.target?.attachRecording || readRawAudioChoice() === true,
       getRecordingHandler: () => {

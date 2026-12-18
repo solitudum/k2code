@@ -706,7 +706,7 @@ export function NewTaskDraftScreen(props: {
     }
 
     const canDesign = selectedEnvironmentServerConfig?.environment.capabilities.design === true;
-    const designCommand = canDesign ? designCommandPrompt(initialMessageText) : null;
+    const designCommand = canDesign ? designCommandPrompt(initialMessageText, m) : null;
     if (designCommand?.brief === "") {
       fillDesignPrompt(draftKey, designCommand.prompt);
       return null;

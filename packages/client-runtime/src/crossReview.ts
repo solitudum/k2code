@@ -1,4 +1,4 @@
-import { mFallback, msg, part as gtPart, plural } from "gt-i18n";
+import { mSource, msg, part as gtPart, plural } from "gt-i18n";
 import type { M } from "gt-i18n";
 import type {
   CrossReviewDecision,
@@ -214,7 +214,7 @@ const roundTitle = (loop: CrossReviewLoop, round: number, resolve: M) => {
 export function crossReviewStatus(
   loop: CrossReviewLoop,
   locale = "en",
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): CrossReviewStatus {
   const round = loop.rounds.at(-1);
   const names = (labels: ReadonlyArray<string>) => formatConjunctionList(labels, locale, resolve);

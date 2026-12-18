@@ -231,11 +231,13 @@ function antigravityEnvironment(
     ...(auth.authMethod === "oauth-personal"
       ? { SSH_CONNECTION: baseEnv.SSH_CONNECTION || "127.0.0.1 0 127.0.0.1 0" }
       : {}),
+    // K2: Workspace sign-ins share the one Keychain entry too, and the usage probe reads the
+    // profile token file for both browser methods.
+    ...(antigravityAuthUsesBrowser(auth.authMethod)
+      ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" }
+      : {}),
     GEMINI_HOME: profile.geminiHome,
     AGY_ACP_FORCE_FILE_STORAGE: "1",
-    // Since 1.5.16 the CLI reuses an unlocked macOS Keychain even over SSH, so without this every
-    // profile's Google sign-in replaces the one shared entry.
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1",
     // agy's troubleshooting docs specify "true"; the interactive CLI keeps self-updating with "1".
     AGY_CLI_DISABLE_AUTO_UPDATE: "true",
     BROWSER: profile.browserCommand,

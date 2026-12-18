@@ -1313,53 +1313,52 @@ export const layer = Layer.effect(
             AND last_run_queued != ${queued ? 1 : 0}
           RETURNING task_id
         `.pipe(Effect.map((rows) => rows.length > 0));
-      const recordTerminal = (
+      const recordTerminal = Effect.fn("ScheduledTaskService.recordTerminal")(function* (
         run: OrchestrationV2Run,
         status: "completed" | keyof typeof UNSUCCESSFUL_RUN_ERRORS,
         undelivered: boolean,
-      ) =>
-        Effect.gen(function* () {
-          if (status === "completed" && !undelivered) {
-            const cleared = yield* clearHeldWarning;
-            const unqueued = yield* markQueued(false);
-            const removed = yield* sql`
-              DELETE FROM scheduled_tasks
-              WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
-                AND pending_outcome_message_id = ${messageId}
-                AND last_run_status = 'succeeded' AND next_run_at IS NULL
-                AND json_extract(schedule_json, '$.type') = 'once'
-                AND julianday(last_run_at) >= julianday(json_extract(schedule_json, '$.runAt'))
-              RETURNING task_id
-            `;
-            if (cleared || unqueued || removed.length > 0) yield* notifyChanged;
-            return yield* finished;
-          }
-          // A cancelled queued run never delivered its message, so it fails like any other end.
-          // Only the run's failed errors feed latestRootProviderFailure; a long-lived task
-          // thread holds tens of thousands of items.
-          const { turnItems } = yield* threadManagement.getProjectThreadRecords(
-            thread,
-            ["turnItems"],
-            { turnItemRunId: run.id, turnItemTypes: ["error"], turnItemStatuses: ["failed"] },
-          );
-          const error =
-            latestRootProviderFailure(run, turnItems)?.message ??
-            (status === "completed"
-              ? "The turn ended without reading this prompt."
-              : UNSUCCESSFUL_RUN_ERRORS[status]);
-          // Clears Queued in the same write, so no read sees the run as succeeded meanwhile.
-          const updated = yield* sql`
-            UPDATE scheduled_tasks
-            SET last_run_status = 'failed', last_run_error = ${error}, last_run_queued = 0
+      ) {
+        if (status === "completed" && !undelivered) {
+          const cleared = yield* clearHeldWarning;
+          const unqueued = yield* markQueued(false);
+          const removed = yield* sql`
+            DELETE FROM scheduled_tasks
             WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
               AND pending_outcome_message_id = ${messageId}
-              AND (last_run_status = 'succeeded'
-                OR (last_run_status = 'failed' AND last_run_error = ${HELD_OCCURRENCE_ERROR}))
+              AND last_run_status = 'succeeded' AND next_run_at IS NULL
+              AND json_extract(schedule_json, '$.type') = 'once'
+              AND julianday(last_run_at) >= julianday(json_extract(schedule_json, '$.runAt'))
             RETURNING task_id
           `;
-          if (updated.length > 0 || (yield* markQueued(false))) yield* notifyChanged;
+          if (cleared || unqueued || removed.length > 0) yield* notifyChanged;
           return yield* finished;
-        });
+        }
+        // A cancelled queued run never delivered its message, so it fails like any other end.
+        // Only the run's failed errors feed latestRootProviderFailure; a long-lived task
+        // thread holds tens of thousands of items.
+        const { turnItems } = yield* threadManagement.getProjectThreadRecords(
+          thread,
+          ["turnItems"],
+          { turnItemRunId: run.id, turnItemTypes: ["error"], turnItemStatuses: ["failed"] },
+        );
+        const error =
+          latestRootProviderFailure(run, turnItems)?.message ??
+          (status === "completed"
+            ? "The turn ended without reading this prompt."
+            : UNSUCCESSFUL_RUN_ERRORS[status]);
+        // Clears Queued in the same write, so no read sees the run as succeeded meanwhile.
+        const updated = yield* sql`
+          UPDATE scheduled_tasks
+          SET last_run_status = 'failed', last_run_error = ${error}, last_run_queued = 0
+          WHERE task_id = ${taskId} AND last_run_at = ${startedAtIso}
+            AND pending_outcome_message_id = ${messageId}
+            AND (last_run_status = 'succeeded'
+              OR (last_run_status = 'failed' AND last_run_error = ${HELD_OCCURRENCE_ERROR}))
+          RETURNING task_id
+        `;
+        if (updated.length > 0 || (yield* markQueued(false))) yield* notifyChanged;
+        return yield* finished;
+      });
       if (deadline !== undefined) {
         const {
           runs: [dispatched],
@@ -1566,6 +1565,7 @@ export const layer = Layer.effect(
       recordRunOutcome(taskId, startedAtIso, threadId, messageId, deadline).pipe(
         Effect.retry({
           while: () => deadline !== undefined,
+          times: 20,
           schedule: Schedule.exponential("1 second").pipe(
             Schedule.modifyDelay(({ duration }) =>
               Effect.succeed(Duration.min(duration, Duration.seconds(30))),

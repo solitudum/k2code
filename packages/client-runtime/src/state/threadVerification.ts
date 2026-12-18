@@ -6,13 +6,13 @@ import type {
   VerificationPolicy,
   VerificationCheck,
 } from "@t3tools/contracts";
-import { msg, mFallback, type M } from "gt-i18n";
+import { msg, mSource, type M } from "gt-i18n";
 
 export const standardsPrompt = msg(
   "Help me set up project standards. Inspect this repository’s manifests, scripts and CI without running checks. Use t3_standards detect and get. Ask me about conventions, restrictions, fast checks, acceptable runtime and exceptions. Then propose an instruction with the agreed checks using t3_standards. Wait for my approval in Project standards.",
 );
 
-export function presetLabel(preset: VerificationPreset, m: M = mFallback) {
+export function presetLabel(preset: VerificationPreset, m: M = mSource) {
   switch (preset) {
     case "TypeScript web":
       return m(msg("TypeScript web"));
@@ -38,7 +38,7 @@ export const blankCheck: VerificationCheck = {
   required: true,
   timeoutSeconds: 300,
 };
-export function checkStatus(status: VerificationStatus, m: M = mFallback) {
+export function checkStatus(status: VerificationStatus, m: M = mSource) {
   switch (status) {
     case "queued":
       return m(msg("Queued"));
@@ -66,7 +66,7 @@ export function checkStatus(status: VerificationStatus, m: M = mFallback) {
 }
 export function verificationReason(
   reason: NonNullable<VerificationDetails["reason"]>,
-  m: M = mFallback,
+  m: M = mSource,
 ) {
   switch (reason) {
     case "checkpoint":
@@ -82,7 +82,7 @@ export function verificationReason(
   }
 }
 
-export function verificationLabel(job: VerificationSummary, m: M = mFallback) {
+export function verificationLabel(job: VerificationSummary, m: M = mSource) {
   const status = checkStatus(job.status, m);
   const progress = job.completed + "/" + job.total;
   if (job.status === "checking") return status + " " + progress;

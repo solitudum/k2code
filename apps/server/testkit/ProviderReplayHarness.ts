@@ -8,6 +8,7 @@ import type {
   ProviderInstanceId,
   ProviderReplayTranscript,
   ResponseStreamingMode,
+  ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -202,6 +203,9 @@ export interface ProviderReplayLayerOptions {
   readonly recoverOnStartup?: boolean;
   readonly continueThreadsAfterServerUpdate?: boolean;
   readonly threadGroupsEnabled?: boolean;
+  readonly autoHandoffLimitedLeads?: boolean;
+  readonly providerInstanceConfigs?: ServerSettingsValue["providerInstances"];
+  readonly serverConfig?: ServerConfig.ServerConfig["Service"];
   readonly responseStreamingMode?: ResponseStreamingMode;
   /** Server settings over the harness defaults, such as to enable a provider instance. */
   readonly settings?: Parameters<typeof ServerSettings.layerTest>[0];
@@ -291,10 +295,13 @@ export function layerWithRegistry<Error>(
   >,
   options: ProviderReplayLayerOptions = {},
 ) {
-  const layerServerConfig = Layer.effect(
-    ServerConfig.ServerConfig,
-    makeReplayServerConfig(scenario.name).pipe(Effect.orDie),
-  ).pipe(Layer.provide(NodeServices.layer));
+  const layerServerConfig =
+    options.serverConfig === undefined
+      ? Layer.effect(
+          ServerConfig.ServerConfig,
+          makeReplayServerConfig(scenario.name).pipe(Effect.orDie),
+        ).pipe(Layer.provide(NodeServices.layer))
+      : Layer.succeed(ServerConfig.ServerConfig, options.serverConfig);
   // A thread without a worktree would otherwise fall back to process.cwd(), so checkpoints
   // would run git against the checkout running the tests and race its other users.
   const layerScenarioWorkspacePolicy = Layer.effect(
@@ -304,6 +311,8 @@ export function layerWithRegistry<Error>(
         scenario.name.replace(/[^a-z0-9_-]+/gi, "-"),
       ).pipe(Effect.orDie);
       return {
+        resolveGroupInstructions: () => Effect.undefined,
+        resolveStandards: () => Effect.undefined,
         resolve: (input) =>
           Effect.succeed({
             runtimeMode: input.thread.runtimeMode,
@@ -320,6 +329,10 @@ export function layerWithRegistry<Error>(
           // Replays were recorded without prompt suggestions, which ask the provider for more.
           promptSuggestionsEnabled: false,
           responseStreamingMode: options.responseStreamingMode ?? "turn",
+          autoHandoffLimitedLeads: options.autoHandoffLimitedLeads ?? false,
+          ...(options.providerInstanceConfigs === undefined
+            ? {}
+            : { providerInstances: options.providerInstanceConfigs }),
           ...(options.continueThreadsAfterServerUpdate === undefined
             ? {}
             : { continueThreadsAfterServerUpdate: options.continueThreadsAfterServerUpdate }),

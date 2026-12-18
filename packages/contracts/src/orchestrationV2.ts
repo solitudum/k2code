@@ -2782,7 +2782,6 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   latestRunCompletedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   maintenanceAction: OrchestrationV2AppThread.fields.maintenanceAction,
   latestMaintenanceOutcome: OrchestrationV2Run.fields.maintenanceOutcome,
-  latestRunQuiet: Schema.optional(Schema.Boolean),
   latestRunStopRequested: Schema.optional(Schema.Boolean),
   /** The latest run answers a background-work progress wake, like a Monitor line, not a terminal one. Absent from older servers. */
   latestRunBackgroundWake: Schema.optional(Schema.Boolean),
@@ -2887,7 +2886,6 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   latestRunCompletedAt: OrchestrationV2ThreadShell.fields.latestRunCompletedAt,
   maintenanceAction: OrchestrationV2ThreadShell.fields.maintenanceAction,
   latestMaintenanceOutcome: OrchestrationV2ThreadShell.fields.latestMaintenanceOutcome,
-  latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,
   latestRunStopRequested: OrchestrationV2ThreadShell.fields.latestRunStopRequested,
   latestRunBackgroundWake: OrchestrationV2ThreadShell.fields.latestRunBackgroundWake,
   latestRunQuiet: OrchestrationV2ThreadShell.fields.latestRunQuiet,

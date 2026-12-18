@@ -386,6 +386,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     "question-respond",
   ),
   t3_workflow: tool(["Use", "Using", "Used", "workflow runs"], "thread-send"),
+  t3_cross_review: tool(["Run", "Running", "Ran", "a cross-review"], "thread-update"),
   t3_submit_output: tool(["Submit", "Submitting", "Submitted", "the result"], "thread-send"),
   t3_queue_list: tool(["List", "Listing", "Listed", "queued messages"], "queue-list"),
   t3_queue_read: tool(["Read", "Reading", "Read", "a queued message"], "queue-read"),
@@ -475,6 +476,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
   t3_project_update: tool(["Update", "Updating", "Updated", "a project"], "project-update"),
   t3_project_delete: tool(["Delete", "Deleting", "Deleted", "a project"], "project-delete"),
   t3_project_clone: tool(["Clone", "Cloning", "Cloned", "a repository"], "project-clone"),
+  t3_standards: tool(["Manage", "Managing", "Managed", "project standards"], "project-update"),
   t3_attachment_prepare_upload: tool(
     ["Prepare", "Preparing", "Prepared", "an attachment upload"],
     "attachment-prepare",

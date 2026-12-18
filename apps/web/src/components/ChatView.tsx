@@ -3426,7 +3426,9 @@ export default function ChatView(props: ChatViewProps) {
     getShortcutContext,
     threadFindActive: isThreadFindActive,
     reviewThreadKey:
-      rightPanelOpen && (diffOpen || activeRightPanelKind === "design") ? activeThreadKey : null,
+      rightPanelOpen && (diffOpen || activeRightPanelSurface?.kind === "design")
+        ? activeThreadKey
+        : null,
     threadFindKey: threadFindEnabled ? activeThreadKey : null,
     composerRef,
     branchToolbarRef,

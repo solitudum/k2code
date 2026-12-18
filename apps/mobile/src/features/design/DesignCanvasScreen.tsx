@@ -81,7 +81,7 @@ export function DesignCanvasScreen({ route }: DesignCanvasScreenProps) {
             const result = await removeBoards({ environmentId, input: { threadId, boardIds } });
             setClearing(false);
             if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-              Dialog.alert(gt`Canvas not cleared`, formatEnvironmentQueryError(result.cause));
+              Dialog.alert(gt`Canvas not cleared`, formatEnvironmentQueryError(result.cause, m));
             }
           },
         });

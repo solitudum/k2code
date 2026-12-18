@@ -639,4 +639,74 @@ describe("Regressions: Provider Switch & Fork Recovery", () => {
       );
     },
   );
+
+  it.effect(
+    "[#21314] delivers a queued PR update on the separate Codex account that manually continued a usage-limited run",
+    () => {
+      const alternateId = ProviderInstanceId.make("codex-alternate");
+      const altSelection = {
+        instanceId: alternateId,
+        model: codexModel.model,
+        options: [{ id: "reasoningEffort", value: "low" }],
+      };
+      const altStory = Story.make({
+        name: "pr-wake-manual-continuation",
+        defaultModel: codexModel,
+        providers: {
+          codex: { driver: "codex", continuationKey: "codex:home:/primary" },
+          "codex-alternate": { driver: "codex", continuationKey: "codex:home:/alternate" },
+        },
+      });
+      const { codex: primary, "codex-alternate": alternate } = altStory.providers;
+      const t1 = Thread.ref("pr-wake-manual-continuation");
+      return altStory(
+        Story.runningTurn(t1, "Original work"),
+        Story.when(
+          Thread.queue(t1, "Review the new PR comments", {
+            createdBy: "agent",
+            creationSource: "server",
+            notification: {
+              source: { kind: "monitor" },
+              outcome: "updated",
+              summary: "New PR comments",
+            },
+          }),
+        ),
+        Story.runs(t1, ["running", "queued"]),
+        Story.emit(
+          Provider.turnFailed(t1, {
+            message: "Usage limit reached",
+            class: "usage_limit",
+            code: "usage_limit",
+          }),
+        ),
+        Story.runs(t1, ["failed", "queued:held"]),
+        Story.when(Thread.continue(t1, { modelSelection: altSelection })),
+        Story.call(primary.unloadThread, { threadId: t1 }),
+        Story.succeed(primary.unloadThread),
+        Story.turnStarts(t1, /Original work/, { provider: alternate, model: altSelection.model }),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, /Review the new PR comments/, {
+          provider: alternate,
+          model: altSelection.model,
+        }),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.projection(t1, (p) => {
+          const runs = p.runs.toSorted((left, right) => left.ordinal - right.ordinal);
+          assert.lengthOf(runs, 3);
+          const [active, continuation, delivered] = runs;
+          assert.equal(active?.status, "failed");
+          assert.equal(continuation?.status, "completed");
+          assert.equal(continuation?.manualContinuationOfRunId, active?.id);
+          assert.notEqual(continuation?.providerThreadId, active?.providerThreadId);
+          assert.equal(delivered?.status, "completed");
+          assert.deepEqual(delivered?.modelSelection, altSelection);
+          assert.equal(delivered?.providerInstanceId, altSelection.instanceId);
+          assert.equal(delivered?.providerThreadId, continuation?.providerThreadId);
+          assert.deepEqual(p.thread.modelSelection, altSelection);
+          assert.equal(p.thread.activeProviderThreadId, delivered?.providerThreadId);
+        }),
+      );
+    },
+  );
 });

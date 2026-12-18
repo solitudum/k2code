@@ -12,6 +12,7 @@ import {
   ThreadGroup,
   canJoinThreadGroup,
 } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import { useGT } from "gt-react";
 import { ListTreeIcon } from "lucide-react";
@@ -19,8 +20,9 @@ import { useState } from "react";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { randomUUID } from "../../lib/utils";
-import { useProjects, useThreadShells } from "../../state/entities";
+import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "../../state/entities";
 import { groupMachinesAtom, saveGroupInstructions } from "../../state/groupInstructions";
+import { environmentThreadShells } from "../../state/threads";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
@@ -34,6 +36,7 @@ import {
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 
+const EMPTY_THREAD_GROUPS_ATOM = Atom.make<ReadonlyArray<ThreadGroup>>(Object.freeze([]));
 const keyOf = (t: Thread) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id));
 const validText = Schema.is(GroupInstructionsText);
 const validName = Schema.is(ThreadGroup.fields.name);
@@ -51,7 +54,11 @@ export function GroupEditor({
 }) {
   const gt = useGT();
   const machines = useAtomValue(groupMachinesAtom);
-  const shells = useThreadShells();
+  const listedGroups = useAtomValue(
+    group ? EMPTY_THREAD_GROUPS_ATOM : environmentThreadShells.listedThreadGroupsAtom,
+  );
+  const shells = useQuietThreadShells();
+  const delegatedUnderParent = useDelegatedUnderParent();
   const projects = useProjects();
   const { activeThread, activeDraftThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
@@ -76,10 +83,11 @@ export function GroupEditor({
       ?.environmentId;
   // Preserve Add to group's existing join-by-name behavior.
   const existing =
-    group ?? shells.find((t) => t.group?.name.toLowerCase() === name.trim().toLowerCase())?.group;
+    group ??
+    listedGroups.find((candidate) => candidate.name.toLowerCase() === name.trim().toLowerCase());
   const joining = !!existing && !group;
   const members = existing ? shells.filter((t) => t.group?.id === existing.id) : [];
-  const choices = filterVisibleThreadListThreads(shells).filter(
+  const choices = filterVisibleThreadListThreads(shells, { delegatedUnderParent }).filter(
     (t) =>
       available.has(t.environmentId) &&
       canJoinThreadGroup(t) &&

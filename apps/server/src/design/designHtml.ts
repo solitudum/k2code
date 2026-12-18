@@ -289,7 +289,7 @@ export const serveBoard = (
   }
   if (body && frame) appendScript(body, frame.nonce, bridgeScript(frame.revision));
   const served = serialize(document);
-  return document.mode === "no-quirks" ? served : `<!DOCTYPE html>${served}`;
+  return document.mode === htmlSpec.DOCUMENT_MODE.NO_QUIRKS ? served : `<!DOCTYPE html>${served}`;
 };
 
 /** Only the nonce'd bridge runs, if any; the page's own scripts and handlers do not. */

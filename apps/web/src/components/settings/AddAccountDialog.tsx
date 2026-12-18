@@ -20,12 +20,11 @@ import {
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
-import { m } from "../../i18n/messages";
 import { randomUUID } from "../../lib/utils";
 import { setUpInstance, welcomeSetupStep } from "../../onboarding/welcomeSetup.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -54,6 +53,7 @@ const FORM_ID = "add-account";
 export function AddAccountDialog({ request }: { readonly request: AddAccountRequest }) {
   const { environmentId } = request;
   const gt = useGT();
+  const m = useMessages();
   const environmentLabel = useEnvironment(environmentId)?.label ?? "";
   const accountServer = useAccountServer(environmentId);
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);

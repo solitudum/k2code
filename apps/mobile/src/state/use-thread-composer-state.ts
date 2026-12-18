@@ -571,7 +571,7 @@ export function useThreadComposerState(input: {
         ? recreateCommandPrompt(text, [...keptAttachments, ...draft.attachments])
         : null;
     if (recreateCommand !== null && !recreateCommand.ok) {
-      Dialog.alert(m(msg("Attach a screenshot to recreate")));
+      Dialog.alert(resolve(msg("Attach a screenshot to recreate")));
       return;
     }
     const editedText = recreateCommand?.ok ? recreateCommand.prompt : text;
@@ -700,7 +700,7 @@ export function useThreadComposerState(input: {
     const canDesign =
       !answeringPendingRequest && serverConfig?.environment.capabilities.design === true;
     const trimmedDraft = trimMessageText(draft.text);
-    const designCommand = canDesign ? designCommandPrompt(trimmedDraft) : null;
+    const designCommand = canDesign ? designCommandPrompt(trimmedDraft, resolve) : null;
     const recreateCommand =
       canDesign && designCommand === null
         ? recreateCommandPrompt(trimmedDraft, draft.attachments)
@@ -731,7 +731,7 @@ export function useThreadComposerState(input: {
       return null;
     }
     if (recreateCommand !== null && !recreateCommand.ok) {
-      Dialog.alert(m(msg("Attach a screenshot to recreate")));
+      Dialog.alert(resolve(msg("Attach a screenshot to recreate")));
       return null;
     }
     const modelSelection =

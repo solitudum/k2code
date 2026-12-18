@@ -28,8 +28,9 @@ vi.mock("../../hooks/useHandleNewThread", () => ({ useHandleNewThread: () => ({}
 vi.mock("../../state/entities", async () => {
   const { makeThreadFixture } = await import("../../test-fixtures");
   return {
+    useDelegatedUnderParent: () => new Set(),
     useProjects: () => [{ environmentId: "local", id: "project", title: "Workspace" }],
-    useThreadShells: () =>
+    useQuietThreadShells: () =>
       ["local", "remote"].map((name) =>
         makeThreadFixture({
           title: name,

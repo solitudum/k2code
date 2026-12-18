@@ -9,9 +9,11 @@ import {
   ThreadId,
   WS_METHODS,
   type OrchestrationV2ThreadLaunchInput,
+  type OrchestrationV2ThreadLaunchResult,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -1151,7 +1153,7 @@ it("a new draft offers /audit and launches a thread to run a full audit", async 
     .getState()
     .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, { threadId });
 
-  const launchCalls: Array<Record<string, unknown>> = [];
+  const launchCalls: Array<OrchestrationV2ThreadLaunchInput> = [];
   const auditCalls: Array<Record<string, unknown>> = [];
   using _vcs = answerRpc(WS_METHODS.vcsRefreshStatus, () =>
     Effect.succeed({
@@ -1172,9 +1174,9 @@ it("a new draft offers /audit and launches a thread to run a full audit", async 
   );
   using _launch = answerRpc(
     ORCHESTRATION_V2_WS_METHODS.launchThread,
-    (input: Record<string, unknown>) => {
+    (input: OrchestrationV2ThreadLaunchInput) => {
       launchCalls.push(input);
-      const now = "2026-03-17T19:12:28.000Z";
+      const now = DateTime.makeUnsafe("2026-03-17T19:12:28.000Z");
       return Effect.succeed({
         threadId,
         resumed: false,
@@ -1183,42 +1185,28 @@ it("a new draft offers /audit and launches a thread to run a full audit", async 
             id: threadId,
             projectId: PROJECT_ID,
             title: input.title,
+            providerInstanceId: input.modelSelection.instanceId,
             modelSelection: input.modelSelection,
             runtimeMode: input.runtimeMode,
             interactionMode: input.interactionMode,
             branch: null,
             worktreePath: null,
-            lineage: { kind: "root" },
-            source: { kind: "user", creationSource: "web" },
+            activeProviderThreadId: null,
+            lineage: {
+              rootThreadId: threadId,
+              parentThreadId: null,
+              relationshipToParent: null,
+            },
+            forkedFrom: null,
             createdBy: "user",
+            creationSource: "web",
             createdAt: now,
             updatedAt: now,
-            deletedAt: null,
             archivedAt: null,
-            pinnedAt: null,
-            pinOrderKey: null,
-            activeOrderKey: null,
-            activeOrderAt: null,
-            settledAt: null,
-            unsettledAt: null,
             settledOverride: null,
-            autoSettleDisabledAt: null,
-            snoozedUntil: null,
-            snoozedAt: null,
+            settledAt: null,
             lastVisitedAt: null,
-            latestUserMessageAt: null,
-            latestRunId: null,
-            lastError: null,
-            lastErrorCode: null,
-            usageLimitResetAt: null,
-            limitRecovery: null,
-            activeProviderThreadId: null,
-            guestShare: null,
-            group: null,
-            team: null,
-            toolOverrides: null,
-            linkedPullRequest: null,
-            linkedIssue: null,
+            deletedAt: null,
           },
           runs: [],
           attempts: [],
@@ -1234,8 +1222,11 @@ it("a new draft offers /audit and launches a thread to run a full audit", async 
           checkpointScopes: [],
           checkpoints: [],
           contextHandoffs: [],
+          contextTransfers: [],
+          visibleTurnItems: [],
+          updatedAt: now,
         },
-      });
+      } satisfies OrchestrationV2ThreadLaunchResult);
     },
   );
   using _audit = answerRpc(WS_METHODS.crossReviewStart, (input: Record<string, unknown>) => {
