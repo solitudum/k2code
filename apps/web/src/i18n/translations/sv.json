@@ -18014,7 +18014,7 @@
   "bd07ccc79ad985fc": "Begränsat stöd",
   "99bf362c59c64097": [["status"], ", visa detaljer"],
   "2e8d6bb7d3ab294e": ["Välj ", ["provider"]],
-  "18e3d04a9ccf0009": ["Uppdaterar · ", ["progress"]],
+  "c4450b731a897192": ["Uppdaterar: ", ["progress"]],
   "c8dd07c646952679": ["Återställ aktivering av ", ["provider"], " till standard"],
   "0cd107bb75be1dc8": "Återställ till enhetens inställning",
   "46d65943e4f39c17": ["Aktivera ", ["provider"]],

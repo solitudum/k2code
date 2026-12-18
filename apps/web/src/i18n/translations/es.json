@@ -18110,7 +18110,7 @@
   "bd07ccc79ad985fc": "Compatibilidad limitada",
   "99bf362c59c64097": [["status"], ", ver detalles"],
   "2e8d6bb7d3ab294e": ["Seleccionar ", ["provider"]],
-  "18e3d04a9ccf0009": ["Actualizando · ", ["progress"]],
+  "c4450b731a897192": ["Actualizando: ", ["progress"]],
   "c8dd07c646952679": ["Restablecer la activación de ", ["provider"], " al valor predeterminado"],
   "0cd107bb75be1dc8": "Restablecer al ajuste del dispositivo",
   "46d65943e4f39c17": ["Activar ", ["provider"]],

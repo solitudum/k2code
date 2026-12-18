@@ -17898,7 +17898,7 @@
   "bd07ccc79ad985fc": "Limited support",
   "99bf362c59c64097": [["status"], ", view details"],
   "2e8d6bb7d3ab294e": ["Select ", ["provider"]],
-  "18e3d04a9ccf0009": ["Updating · ", ["progress"]],
+  "c4450b731a897192": ["Updating: ", ["progress"]],
   "c8dd07c646952679": ["Reset ", ["provider"], " enablement to default"],
   "0cd107bb75be1dc8": "Reset to the device setting",
   "46d65943e4f39c17": ["Enable ", ["provider"]],

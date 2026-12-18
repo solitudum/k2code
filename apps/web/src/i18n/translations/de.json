@@ -18197,7 +18197,7 @@
   "bd07ccc79ad985fc": "Eingeschränkt unterstützt",
   "99bf362c59c64097": [["status"], ", Details anzeigen"],
   "2e8d6bb7d3ab294e": [["provider"], " auswählen"],
-  "18e3d04a9ccf0009": ["Wird aktualisiert · ", ["progress"]],
+  "c4450b731a897192": ["Wird aktualisiert: ", ["progress"]],
   "c8dd07c646952679": ["Aktivierung von ", ["provider"], " auf Standard zurücksetzen"],
   "0cd107bb75be1dc8": "Auf die Geräteeinstellung zurücksetzen",
   "46d65943e4f39c17": [["provider"], " aktivieren"],

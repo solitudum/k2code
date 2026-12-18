@@ -1108,30 +1108,35 @@ export function ProviderInstanceCard({
         ? gt`Unsupported`
         : gt`Limited support`
     : summary.detail;
-  const editorStatusNode =
+  const authenticatedStatusHeadline =
     isAuthenticated && authEmail ? (
       <>
-        {needsAttention ? statusDotNode : null}
-        <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">
-          <T>
-            Authenticated as{" "}
-            <Var>
-              <ProviderAuthEmail email={authEmail} />
-            </Var>
-          </T>
-          {authLabel ? ` (${authLabel})` : null}
-          {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
-        </span>
+        <T>
+          Authenticated as{" "}
+          <Var>
+            <ProviderAuthEmail email={authEmail} />
+          </Var>
+        </T>
+        {authLabel ? ` (${authLabel})` : null}
       </>
-    ) : (
-      <>
-        {statusDotNode}
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          {summary.headline}
-          {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
-        </span>
-      </>
-    );
+    ) : null;
+  const editorStatusNode = authenticatedStatusHeadline ? (
+    <>
+      {needsAttention ? statusDotNode : null}
+      <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">
+        {authenticatedStatusHeadline}
+        {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+      </span>
+    </>
+  ) : (
+    <>
+      {statusDotNode}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {summary.headline}
+        {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+      </span>
+    </>
+  );
   const versionAdvisoryNode = versionAdvisory ? (
     <Popover>
       <SharedTooltipTrigger
@@ -1272,11 +1277,11 @@ export function ProviderInstanceCard({
                   className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
                 >
                   {updateProgress ? (
-                    gt`Updating · ${{ progress: updateProgress }}`
+                    gt`Updating: ${{ progress: updateProgress }}`
                   ) : (
                     <>
-                      {summary.headline}
-                      {needsAttention && inlineStatusDetail ? ` · ${inlineStatusDetail}` : null}
+                      {authenticatedStatusHeadline ?? summary.headline}
+                      {needsAttention && inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
                     </>
                   )}
                 </span>

@@ -18148,7 +18148,7 @@
   "bd07ccc79ad985fc": "Suporte limitado",
   "99bf362c59c64097": [["status"], ", ver detalhes"],
   "2e8d6bb7d3ab294e": ["Selecionar ", ["provider"]],
-  "18e3d04a9ccf0009": ["Atualizando · ", ["progress"]],
+  "c4450b731a897192": ["Atualizando: ", ["progress"]],
   "c8dd07c646952679": ["Redefinir a ativação do ", ["provider"], " para o padrão"],
   "0cd107bb75be1dc8": "Redefinir para a configuração do dispositivo",
   "46d65943e4f39c17": ["Ativar ", ["provider"]],

@@ -19538,7 +19538,7 @@
   "bd07ccc79ad985fc": "Ograniczona obsługa",
   "99bf362c59c64097": [["status"], ", zobacz szczegóły"],
   "2e8d6bb7d3ab294e": ["Wybierz ", ["provider"]],
-  "18e3d04a9ccf0009": ["Aktualizowanie · ", ["progress"]],
+  "c4450b731a897192": ["Aktualizowanie: ", ["progress"]],
   "c8dd07c646952679": ["Przywróć domyślny stan włączenia ", ["provider"]],
   "0cd107bb75be1dc8": "Przywróć ustawienie urządzenia",
   "46d65943e4f39c17": ["Włącz ", ["provider"]],
