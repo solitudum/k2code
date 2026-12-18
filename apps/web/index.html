@@ -792,7 +792,7 @@
           // Only the step count is live; announcing the clock would interrupt every second.
           const countText = `Step ${progress.current} of ${progress.total}`;
           if (count.textContent !== countText) count.textContent = countText;
-          elapsedLabel.textContent = elapsed >= 3000 ? ` · ${formatElapsed(elapsed)}` : "";
+          elapsedLabel.textContent = elapsed >= 3000 ? ` (${formatElapsed(elapsed)})` : "";
           hint.hidden = !progress.long && elapsed < 15000;
         };
         const updateMigrationProgress = async () => {

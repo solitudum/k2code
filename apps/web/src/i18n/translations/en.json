@@ -142,19 +142,19 @@
   "4f7ce0311aa2eebb": "Expected",
   "1e2bc318e2c6a87e": "Happened",
   "5c8950f0d328c8dd": "Did instead",
-  "e8dda92caec01b81": [
+  "c93f9a77421f08ff": [
     [
       "count",
       "plural",
       {
-        "one": [["speaker"], " · ", ["count"], " character"],
-        "other": [["speaker"], " · ", ["count"], " characters"]
+        "one": [["speaker"], " (", ["count"], " character)"],
+        "other": [["speaker"], " (", ["count"], " characters)"]
       }
     ]
   ],
   "aafff7419638bdb2": "You",
+  "de5ac655ed87d755": ["Turn ", ["turn"], ": ", ["what"]],
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Turn ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Outline of ",
     [
@@ -251,8 +251,8 @@
   "3286abe604774ebb": "Waiting for an answer in the original thread",
   "c2214771bde36125": "Linked a machine",
   "2cf067643b7be5e5": ["Linked ", ["target"]],
-  "19b00cde38765136": ["Linked a machine · ", ["access"]],
-  "e6555a3c44282e13": ["Linked ", ["target"], " · ", ["access"]],
+  "4bc0be7d3509d267": ["Linked a machine (", ["access"], ")"],
+  "2c73f77c37201125": ["Linked ", ["target"], " (", ["access"], ")"],
   "20f581223726cde5": "Could not link: the other environment refused",
   "d68415f421614d0b": ["Could not link: ", ["failure"]],
   "008aed57fa05dfe6": "Request ended",
@@ -452,9 +452,9 @@
   "5b9acf8a434c232e": "Saved securely and kept private",
   "383ec0d25615ca90": ["Use a 1Password reference like ", ["example"], "."],
   "6e0ac92f285866e9": ["Not available on this server: ", ["hint"]],
-  "a033a865a7861bfe": ["Authenticated as ", ["account"], " · ", ["detail"]],
+  "e4597ca7d2460e07": ["Authenticated as ", ["account"], " (", ["detail"], ")"],
   "c0012a8eed24d513": ["Authenticated as ", ["account"]],
-  "2dd1b3ac133792fd": ["Authenticated · ", ["detail"]],
+  "af94fabf4bd11cc6": ["Authenticated (", ["detail"], ")"],
   "ba513bd51a61d626": "Authenticated",
   "c00323370f90cbca": ["Available. ", ["hint"]],
   "42ea98e35c9634c1": ["Every ", ["provider"], " host is turned off."],
@@ -3252,23 +3252,23 @@
   "bee6095ec0820dd2": "Not connected. Add your personal API key to list its issues.",
   "6c9e9697e0097edd": "Not connected. Add your API token to list its issues.",
   "15054a99a0bf2e22": "The saved credential was rejected.",
-  "d1b3f4aa69283c36": [
+  "94603a2444b1c538": [
     "Connected as ",
     ["account"],
-    " · no projects linked yet. Link one to a Linear team to list its issues."
+    ". No projects linked yet. Link one to a Linear team to list its issues."
   ],
-  "020ad88a80ac8aa5": [
+  "830c274765f1f174": [
     "Connected as ",
     ["account"],
-    " · no projects linked yet. Link one to a Jira project to list its issues."
+    ". No projects linked yet. Link one to a Jira project to list its issues."
   ],
-  "38eeb45ad3f80152": [
+  "49450000e99943f1": [
     [
       "count",
       "plural",
       {
-        "one": ["Connected as ", ["account"], " · ", ["count"], " project linked"],
-        "other": ["Connected as ", ["account"], " · ", ["count"], " projects linked"]
+        "one": ["Connected as ", ["account"], " (", ["count"], " project linked)"],
+        "other": ["Connected as ", ["account"], " (", ["count"], " projects linked)"]
       }
     ]
   ],
@@ -3491,13 +3491,11 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " and ", ["last"]],
-  "6c9cb181dee397d3": ["Waiting · ", ["label"]],
-  "d6e16bc660376879": ["Running · ", ["label"]],
   "82aeb2358dc16045": ["Waiting on ", ["groups"]],
   "1bd9dfcadea4c554": ["Running ", ["groups"]],
+  "05b8b547e1f5c033": ["Waiting on you: ", ["tasks"]],
   "4b4347a583a51a97": "Needs you",
   "2b33fbdee40824e8": "Needs you",
-  "94d9357656f20c22": ["Waiting on you · ", ["tasks"]],
   "d0a56145cb89b208": "Waiting on a subagent",
   "b20c254fc4f4c948": "Running a subagent",
   "70e182db5b885c48": "Waiting on a command",
@@ -3789,16 +3787,16 @@
   "9993eae2878cea04": "Compacting context",
   "652d49a870f94e28": ["Context compacted ", ["before"], " → ", ["after"], " tokens"],
   "16c02d4e869171fd": "Context compacted",
-  "5ef0f0c490befdec": ["Declined · ", ["label"]],
-  "dd7a0e610bf902ea": ["Stopped · ", ["label"]],
-  "9853fc48123a72bc": ["Failed · ", ["label"]],
+  "c0438895e6ec3b2a": ["Declined: ", ["label"]],
+  "1b17aeda401b7b0f": ["Stopped: ", ["label"]],
+  "b2e2d396e7807ddc": ["Failed: ", ["label"]],
   "72161971be7a78f6": "Running command",
   "0ab0a23e9ef2d537": "Failed command",
   "f1a5c9265c6696b0": "Declined command",
   "0e2fac3a29f00795": "Stopped command",
   "88a050751d858e0e": "Ran command",
-  "07376fb60aafbb40": ["Declined · ", ["path"]],
-  "fab434b13ad60559": ["Stopped · ", ["path"]],
+  "0c42a0765f7886c3": ["Declined: ", ["path"]],
+  "ef54518bacd3b469": ["Stopped: ", ["path"]],
   "ab679a5ba95bf9b2": ["Failed to create ", ["label"]],
   "ff98175d9ea0ed3b": ["Failed to edit ", ["label"]],
   "2c35be7a859941f0": ["Creating ", ["label"]],
@@ -5815,20 +5813,20 @@
   ],
   "ae26cde57e70ff51": [["source"], ": No accounts reported."],
   "b8b564f4038a8c82": [["days"], "d ", ["hours"], "h"],
-  "f721d8b0131c9d36": [["label"], " · ", ["count"], " left · expires in ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · ", ["count"], " left"],
+  "a7a1f49dc6e224bc": [["label"], ": ", ["count"], " left, expires in ", ["expires"]],
+  "3519a2f9ea94d31b": [["label"], ": ", ["count"], " left"],
   "f9caec72d5132aad": "Use",
   "ba8e8fdf3b1af88d": [["label"], ": ", ["description"], " This cannot be undone."],
   "749971a0806cfceb": "No reset credits banked",
-  "aabca63ff16b7016": [["count"], " banked · expires in ", ["expires"]],
+  "3bd56bc2aa5e6d29": [["count"], " banked, expires in ", ["expires"]],
   "3ad4d91af683023d": [["count"], " banked"],
-  "b0c838db2850912e": [
+  "50027cf5eef3e014": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " reset credit banked · next expires in ", ["expires"]],
-        "other": [["count"], " reset credits banked · next expires in ", ["expires"]]
+        "one": [["count"], " reset credit banked, next expires in ", ["expires"]],
+        "other": [["count"], " reset credits banked, next expires in ", ["expires"]]
       }
     ]
   ],
@@ -6011,7 +6009,7 @@
   "c88c197f21703ff3": "Web search",
   "35856b73c20c09cc": "Tool call",
   "2f0365a92862cf13": "Tool",
-  "9d13b8d79d337e93": ["Tasks ", ["done"], "/", ["total"], " · ", ["current"]],
+  "90b87c156fb88661": ["Tasks ", ["done"], "/", ["total"], ": ", ["current"]],
   "3eea9d71e49b0c3f": ["Tasks ", ["done"], "/", ["total"]],
   "2f4fd2c1c3dd6a80": "Answered questions",
   "e3da1d6d6694b748": "Group by repository",
@@ -7495,14 +7493,13 @@
   "409d4e3b30b7277b": "Local",
   "114edde9e2c5b90c": "Preparing worktree...",
   "c9f1f42e42062d68": "Worktree",
-  "342fce3f0f370020": [
+  "92a3b182e2c73ad5": [
     "#",
     {
       "i": 1,
       "v": "v"
     },
-    " ·",
-    " ",
+    " (",
     {
       "i": 2,
       "v": "v"
@@ -7512,7 +7509,8 @@
     {
       "i": 3,
       "v": "v"
-    }
+    },
+    ")"
   ],
   "cdf3e0b86fa4f6c9": ["Hold ", ["shortcut"], " or press twice to quit"],
   "d71dae2d1974f886": ["Press ", ["shortcut"], " again to quit"],
@@ -7728,7 +7726,7 @@
   "58be89b53188dea6": "This permanently clears conversation history for this thread.",
   "2713f967f437f01d": "Failed to delete thread",
   "2a75a0477e58f02c": ["Projects: ", ["projects"]],
-  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
+  "3b68129cacff3d84": [["projects"], " (", ["environments"], ")"],
   "985e9f1dac7c604e": "Search projects",
   "c5411f9b4e5753a8": "Search projects...",
   "a39800db88f2d5c6": ["Project settings for ", ["project"]],
@@ -9049,7 +9047,7 @@
     "."
   ],
   "06c894eff8be1d35": "App",
-  "121e7b3031ae44fc": [
+  "5bf6c5861c57ab4a": [
     {
       "i": 1,
       "v": "v"
@@ -9058,7 +9056,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": "· name set by the app"
+      "c": "(name set by the app)"
     }
   ],
   "47d3ba1a39016131": "Access goes to",
@@ -9073,7 +9071,7 @@
       "c": [" ", "on the computer that opened this page"]
     }
   ],
-  "d45fa27e38818ed1": [
+  "5511923e3a74f7b2": [
     {
       "i": 1,
       "v": "v"
@@ -9081,7 +9079,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [" ", "(whoever runs it gets this access)"]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -9552,7 +9550,7 @@
   "053874d81eaeaa89": "Usage limits",
   "3cf5edff32d8b019": "Dismiss usage limits",
   "08f979c38ed4282d": ["Using ", ["model"]],
-  "895bec2dd692227a": [["provider"], " is out of usage · resets ", ["time"]],
+  "ddbb07ed74c0b535": [["provider"], " is out of usage, resets ", ["time"]],
   "617eacd73691e907": [["provider"], " is out of usage"],
   "8e06c110d8bdbf7b": ["Use ", ["model"]],
   "2609a5de095121e5": "Dismiss fallback model notice",
@@ -9734,7 +9732,7 @@
   ],
   "000b0df227182d39": "Another address…",
   "02a9a9ff42e37247": "a linked environment",
-  "4004d4b5a854dac4": ["On ", ["label"], " via ", ["via"], " · Working"],
+  "5bb01c356e593c9b": ["On ", ["label"], " via ", ["via"], ", working"],
   "bff148052d4f9ff3": ["On ", ["label"], " via ", ["via"]],
   "6e7b13e85e075f50": ["Connected to ", ["label"]],
   "1c2c38af6c109fe0": "This device is paired with it and can use its threads.",
@@ -10191,15 +10189,15 @@
   "e9d48e7c2bae2f68": "Force stopping...",
   "b9a547b1936fb658": "Force stop",
   "b1ce6149856a7fd3": "Waiting on you",
-  "3ec95125ff90f5aa": [
-    "Waiting · ",
+  "2f42fc328395b153": [
+    "Waiting: ",
     {
       "i": 1,
       "v": "v"
     }
   ],
-  "9c5f184018ed82ab": [
-    "Running · ",
+  "3ad5c9011ea2ccf4": [
+    "Running: ",
     {
       "i": 1,
       "v": "v"
@@ -10586,10 +10584,9 @@
   "3e43ba38dc317506": ["Merge this conversation back into ", ["parentTitle"]],
   "74a75caba8d196d3": "Merge this conversation back into its source",
   "70072b424c800470": ["Stop subagent ", ["threadTitle"]],
-  "010274c4de338057": ["Lineage · ", ["runningCount"], " running"],
   "205aebd39280171b": "Lineage",
   "e9cc11706d0f04d4": "More thread actions",
-  "e570baebc968676c": ["Side chats · ", ["runningSideChats"], " running"],
+  "8f64ca8da73ff76f": ["Side chats (", ["runningSideChats"], " running)"],
   "f3867dc4375508d8": "Side chats",
   "89dbdb4e59a009c0": [
     {
@@ -10697,7 +10694,7 @@
   "2f61fd8d7d7dc60d": "Waiting for the agent to read this. It reads steers between steps, after a running command finishes.",
   "90005ecaf617a07c": "Originally queued, then promoted to steer the active turn",
   "ad7ed8b0d622f0f2": "Steered the active turn",
-  "5661986afecc9e5e": "Steer · waiting to be read",
+  "a5547ff6b9235703": "Steer, waiting to be read",
   "7aed2deab99c1f43": "Steer",
   "6e597eeb80483dda": "Edit from here",
   "5b30ae788fdc4fd0": "Sending…",
@@ -10914,7 +10911,7 @@
   "61ec59d311a6d89f": "Queued",
   "faafe7a671300409": "Running",
   "38d6f9a6c39ef905": "Waiting",
-  "e4e61dce3e545e64": "Idle · resumable",
+  "dd71ad767202a685": "Idle (resumable)",
   "3dd89098d00a2a94": "Completed",
   "af243337a4545a6c": "Failed",
   "857c2e071f7d14c7": "Stopped",
@@ -10930,8 +10927,8 @@
   "173bb3a942561a0e": "New session",
   "e068ab7312d3a55a": "Context handoff pending",
   "50f167ba2a9765f4": "Context handoff",
-  "37c5c772522019f5": [
-    "Created thread · ",
+  "78d6fb199d249aa5": [
+    "Created thread: ",
     {
       "i": 1,
       "v": "v"
@@ -11186,7 +11183,7 @@
   ],
   "d4e09351930b6f94": ["'", ["name"], "' is empty or could not be read."],
   "c6ccb0295c76cfbb": ["Large paste attached as ", ["name"]],
-  "e21de5544877528d": [["size"], " · Use ", ["shortcut"], " to keep a large paste inline."],
+  "dd81b1a1a1603d69": [["size"], ". Use ", ["shortcut"], " to keep a large paste inline."],
   "019717b4c58809c6": ["'", ["name"], "' is too large to attach, even after compression."],
   "0fcedfe017ea763a": [
     ["names"],
@@ -11497,16 +11494,16 @@
   "924e0352121dc0b3": "Unlink",
   "e544353b2d8a5979": "Opening…",
   "7a4db055ee56bc24": "Link T3 Chat",
-  "047c980f665d118c": [
-    "Premier · up to ",
+  "defbf7a2203e270e": [
+    "Premier: up to ",
     {
       "i": 1,
       "v": "v"
     },
     " tunnels"
   ],
-  "4b8588ed7561704f": [
-    "Pro · up to ",
+  "42c584635e8dec95": [
+    "Pro: up to ",
     {
       "i": 1,
       "v": "v"
@@ -12633,7 +12630,7 @@
   "0a4bbc41d13b74eb": "Get code",
   "376ea36e2bc8b32e": "New code",
   "1b458234866646f0": "Code",
-  "dc6557ee6c13281b": ["Expires ", ["time"], " · one use"],
+  "7a79514c0c8c176d": ["Expires ", ["time"], " (one use)"],
   "a25aa3b0fd78e5ae": ["Copy ", ["label"]],
   "af036929f69c9eca": ["Linked: ", ["environments"]],
   "9ec433045537acfc": "Check again",
@@ -12730,18 +12727,18 @@
   "148cf2b3cf1dc68a": "Clipboard API is unavailable while copying the sign-in code.",
   "462408c0af7ee994": "Failed to copy the sign-in code to the clipboard.",
   "9b69b797e414b981": ["Could not start sign-in to ", ["agent"], "."],
-  "4591b4cd227d043e": "Installed · up next",
   "0275eb1124b6ad4a": "Up next",
   "8eacea665a81477b": "Not set up",
   "2fd5c6bab62300f4": "Update",
   "c1e424b1544bf550": "Details",
   "5104a3fd52b9baa2": ["Set up ", ["agent"]],
-  "263bbf1f89b24081": ["Installing · ", ["downloaded"], " of ", ["total"], " MB"],
+  "4e16a6be59fb5277": ["Installing: ", ["downloaded"], " of ", ["total"], " MB"],
   "dda722035074c27b": ["Step ", ["step"], " of ", ["total"]],
   "b7a51955fca275ca": ["Cancel setup: ", ["agent"]],
   "c870f332717d2183": "Could not sign in. Try again.",
+  "87b9a460d4b86815": "Installed, up next",
   "8301f8ff80b05204": "Could not open the sign-in page. Copy the link and open it in your browser.",
-  "fca4fee455eb9f83": ["Installed · ", ["version"]],
+  "ffdd7ebdb8daeab7": ["Installed (", ["version"], ")"],
   "621605b2a21e3ef5": "Installed",
   "f05e14274ba999ff": ["Install ", ["agent"]],
   "b9c52595a28114dd": "Could not install.",
@@ -12800,8 +12797,8 @@
   ],
   "b56e9401514cd4dd": "Could not finish setup",
   "33d42c9d59f5feb3": "Your settings could not be saved. Try again.",
+  "5fb302eec1c9e8ed": "Projects (after your first agent is ready)",
   "271368293f28803c": "Welcome",
-  "6736fa884520a914": "Projects · after your first agent is ready",
   "20ef7845b99603bb": "Importing…",
   "e15b25bd53fb80a4": [
     [
@@ -13033,7 +13030,7 @@
   "98c9f3d1f5e50064": "Annotate elements, regions, and drawings",
   "aff8be65739d9246": "Stop recording",
   "19cf537d0519677f": "Capture screenshot",
-  "65e5249652a40535": "Screenshot · Shift-click to record",
+  "789200d6c2cf30f7": "Screenshot (Shift-click to record)",
   "bdfd50409fc94532": "Close floating preview",
   "fcb0c27fdfa168c2": "Float preview over chat",
   "7ad96f31631500a0": "Back",
@@ -15541,19 +15538,6 @@
   "f0e943bdf993c7da": "From its menu in the sidebar.",
   "96e36e0333af5535": "Settled threads",
   "ce399c8daf2eb57c": "Cleared from Settled.",
-  "5792186af998d39a": [
-    "Archived",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · Created ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
   "71b051cc106b540c": [
     [
       "count",
@@ -15993,7 +15977,7 @@
   "370ab0d10ab2b0a8": ["Downloading ", ["downloaded"], " of ", ["total"], " MB."],
   "73e395d4cb08ad28": "Installing Codex.",
   "2d911c334e9f2a0d": "Checking Codex.",
-  "cbbe7293960a5d6f": ["Using your installed Codex · v", ["version"], "."],
+  "5c7dd34224482c8c": ["Using your installed Codex (v", ["version"], ")."],
   "ce84e0c74d921247": "Using your installed Codex.",
   "66f98835467ce801": "Finishing sign-in...",
   "222f13f4adfb81ed": ["Continue as ", ["email"], " on OpenAI."],
@@ -16047,8 +16031,8 @@
   "a7c971fa72a5be93": "T3 Connect devices",
   "9cadf972da80c2d7": ["Revoke ", ["name"], "?"],
   "495adccdce09ec07": "Could not revoke the device",
-  "485d8d60c22f0aaa": [
-    "Waiting for approval ·",
+  "28629ebe60d38639": [
+    "Waiting for approval:",
     " ",
     {
       "t": "span",
@@ -17265,6 +17249,11 @@
     " ends too if it answers."
   ],
   "0c2beb684fd0c722": [["label"], " did not answer"],
+  "c5510db923afd69f": [
+    "Revoke this machine's K2 Code session in ",
+    ["label"],
+    "'s Sharing & access to end the session there too."
+  ],
   "135dc50eb50cd920": "Could not forget the link",
   "130e51beb6cf5aad": "Link an environment",
   "122c3e355699e69d": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that environment's Sharing & access, where it can be revoked.",
@@ -17401,7 +17390,7 @@
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "No actions configured.",
   "b6153d9339da71e2": "on settle",
-  "bb6cd3da051f9de8": "preview · desktop only",
+  "61b9531666fe0fcf": "preview (desktop only)",
   "53504c3ce6a2d7d3": "Default actions",
   "863dde9b86f04626": "Inherited by every project on this environment unless overridden.",
   "eafd7a8385a152ce": "Runs in each project's checkout or worktree, with an optional shortcut.",
@@ -17997,7 +17986,7 @@
   "b2e781a16a10fab0": "Resident memory",
   "ff097ebd905d7fb3": [["bytes"], " combined process peaks"],
   "89029e4359b769eb": "Process count",
-  "ecdd00d990af612d": [
+  "688a1ed96b6dabb0": [
     [
       "processStarts",
       "plural",
@@ -18006,7 +17995,7 @@
         "other": [["processStarts"], " starts"]
       }
     ],
-    " · ",
+    ", ",
     [
       "processExits",
       "plural",
@@ -18378,8 +18367,8 @@
   ],
   "f2a687289f3b3c81": "Deliveries",
   "fdf273ca647a967f": "Delete",
-  "bb8f728be563f991": [
-    "Deliveries · ",
+  "fe3f354f86812209": [
+    "Deliveries: ",
     {
       "i": 1,
       "v": "v"
@@ -18447,7 +18436,7 @@
   "da2f9537da3bbaf5": [["label"], " resolved"],
   "efb19324bb4104ae": [["label"], " reference"],
   "7b4a7b001b62dc5e": ["Check ", ["label"]],
-  "5207923ffaa3ba45": ["Voice · ", ["provider"]],
+  "9b392767799d21ed": ["Voice: ", ["provider"]],
   "f4c41486b4a774b1": "No secret providers configured.",
   "64f4418aeb64d5dc": "Add a 1Password account, then pick it as the source of a provider variable.",
   "89f807b5e63060fe": "Toggle account visibility",
@@ -18515,9 +18504,9 @@
   "d75009ff8e9d41d5": "Custom",
   "636bd8a40cf879c5": "Inherits",
   "3c99f6570374198e": "Default",
-  "4a83e6aa0f812ca9": [
+  "93fa33c058d62aa0": [
     ["summary"],
-    " · ",
+    ", ",
     [
       "count",
       "plural",
@@ -19035,7 +19024,7 @@
   "d09966287c279086": "Sidebar thread rows",
   "7d30d1a52baa9b9e": "Choose what each thread row shows, and where.",
   "6d49999f19231b80": "Reset",
-  "5a0b65cefe9ba43f": "Layout · drag items to move them",
+  "4c53260c3e8183a9": "Layout: drag items to move them",
   "7a867ef413c4517b": "Spacer",
   "0f7bd4a3bc5eb8e5": "A thread's status, such as Working or Done, shows in place of its time. With the time hidden, the status stays at the end of the top line.",
   "53943fffe1a49f5a": "Drop an item here to hide it.",
@@ -19047,7 +19036,7 @@
   "7e36fa960692e061": "Edit Simlock host",
   "f605747d4ffbc063": "Each selected environment's server leases devices from your Simlock gateway with its own agent token, and releases them when they close.",
   "7f192f48583b5dd5": "The environment's server leases devices from your Simlock gateway and releases them when they close.",
-  "911b93b1f5237e0a": ["Agent token · ", ["label"]],
+  "570a9960ece28d82": ["Agent token (", ["label"], ")"],
   "497919553714c876": "Agent token",
   "884e8ccb9b7453fb": "Devices at once",
   "39c1d8fd019489ba": "Lease minutes",
@@ -19430,8 +19419,8 @@
     }
   ],
   "a9d6996c73500a5c": "Copy code & open GitHub",
-  "31afa371004d5c12": [
-    "Waiting for approval · code expires at ",
+  "5325ef5f0d916a4e": [
+    "Waiting for approval, code expires at ",
     {
       "i": 1,
       "v": "v"
@@ -19769,8 +19758,8 @@
   "a6fb4a7a5e002875": "Set by environment",
   "f0381bc9a7b934d9": "Set by desktop",
   "af08214326726066": "Off",
-  "c27287920a7628e6": ["Connected · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Rejected · HTTP ", ["status"]],
+  "a375c83cb2af3f1c": ["Connected (", ["ms"], " ms)"],
+  "349e5b37400d0533": ["Rejected (HTTP ", ["status"], ")"],
   "1471c1a627424816": "Timed out",
   "ae8232a856c7a755": "OpenTelemetry export",
   "56658a30ce5e5c0a": "Choose one environment to configure its telemetry exports.",
@@ -19822,7 +19811,7 @@
   "59380ed34b3c571f": "Voice transcript cleanup",
   "6cb5f2443c1202cc": "No text generators yet",
   "797a847b60405422": "Add a model API to write thread titles, commit messages, and other short text without starting a coding agent.",
-  "6cd8b646b9e46f4f": "Off · ",
+  "9a2049eef341d07f": "Off, ",
   "9f06f839d33cb550": ["More actions for ", ["name"]],
   "0faf99576edf98ea": "Add a text generator",
   "cb48e98d00817f82": "Writes thread titles, commit messages, and other short text without starting a coding agent. Your API key is stored on this environment.",
@@ -19991,10 +19980,10 @@
   "bf893040e7e8c981": "Use advanced theme colors",
   "018b87ec73c21f0c": "Edit theme",
   "3fb59c16c7df258b": "Create theme",
-  "aa7d39bce794d76c": "Select an element · Esc to cancel",
-  "4bc9bf76738fd405": [
+  "3886444448bc088d": "Select an element (Esc to cancel)",
+  "7264f229a9588cf4": [
     ["label"],
-    " · ",
+    " (",
     [
       "count",
       "plural",
@@ -20002,7 +19991,8 @@
         "one": [["count"], " use"],
         "other": [["count"], " uses"]
       }
-    ]
+    ],
+    ")"
   ],
   "19c7ec61f092f059": "Select a color below",
   "f370c46f73ef391a": "Cancel inspecting app colors",
@@ -20284,7 +20274,7 @@
   ],
   "72c93eccca3a0af2": "No usage sources configured.",
   "2a942f0bc16dcc63": "HTTP quota source",
-  "d0c48c036ea14b08": [["name"], " · Disabled"],
+  "ab2cdb4a3c5ba96e": [["name"], " (Disabled)"],
   "c792e744936dbe1b": "Add HTTP source",
   "4032a03ee5301037": "The saved connection and its credentials are removed from this environment.",
   "d4d5c3f7ad6081dc": "Auto",
@@ -21540,9 +21530,10 @@
     ["timeLeft"],
     "% of the window left"
   ],
-  "6977df3fb154ad9c": [["remaining"], "% left · ", ["timeLeft"], "% of the window left"],
+  "89bf5de66bc543db": [["used"], "% used, ", ["timeLeft"], "% of the window left"],
+  "222149e7e6962bd5": [["remaining"], "% left, ", ["timeLeft"], "% of the window left"],
   "b7d2b3e87fd73e81": [["remaining"], "% left"],
-  "8916271b7399914a": ["Resets ", ["resetsAt"], " · ", ["resetsIn"]],
+  "e6e1d2904e941e90": ["Resets ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Resets ", ["resetsAt"]],
   "c517732cc9303a51": "Using…",
   "59e6cdf357f52c19": "The line is where even spending would be.",
@@ -21731,7 +21722,7 @@
   "c5eeb70175e6c20a": "Reset to automatic",
   "8f20500901849848": "Blank cache rates use the input price. Enter 0 for free tokens. A mapped model’s usage counts as the model it maps to.",
   "e3b21669ee91d865": "Mixed cells keep each environment’s rate until you edit them.",
-  "c85fc464592e4a64": ["Not saved · ", ["error"]],
+  "963a30f2d6d247a1": ["Not saved: ", ["error"]],
   "a88a5f313dac798f": "Saved",
   "842d1da3568f931c": ["Changes apply to ", ["destination"]],
   "e9c2ea712df2dc1c": "Discard pending changes",
@@ -22183,15 +22174,14 @@
   "8cebd63fc4c967d5": "Only the failed step runs again; what finished before it is kept.",
   "bc1e0a2a0f1e9552": "Needs you",
   "baafd874834e2074": "Go to decision",
-  "5ff658b6115e1070": [
+  "6f1948683e725229": [
     "asked",
     " ",
     {
       "i": 1,
       "v": "v"
     },
-    " ",
-    "· the run waits for you"
+    ", the run waits for you"
   ],
   "02dfe6c63fd0b8a1": "Add a reason",
   "19abd94828a3bdbc": "Ask the agent first",
@@ -22514,10 +22504,8 @@
     ],
     " activity"
   ],
-  "6e3c8364346c2462": ["Almost out of disk space · ", ["free"], " free"],
   "dc7dde9e5aa8c55e": "Agents fail once the disk is full. Free space or remove unused worktrees.",
-  "58a95270c996a4c9": ["Running low on disk space · ", ["free"], " free"],
-  "db135655b9ec1f23": [["percent"], "% used · 1 disk · ", ["name"]],
+  "66e2c2d8f670a6a7": ["Running low on disk space (", ["free"], " free)"],
   "378baf0052fef265": [
     ["free"],
     " free across ",
@@ -22532,7 +22520,9 @@
   ],
   "0ac46648469c172c": [["used"], " / ", ["total"], " used (", ["percent"], "%)"],
   "dad537d19fd2b20d": [["free"], " free of ", ["total"]],
+  "3df4e5fd3e8fa724": [["percent"], "% used, 1 disk (", ["name"], ")"],
   "5e392fe6184a9cfd": [["percent"], "% used"],
+  "a0794edae6476fde": ["Almost out of disk space (", ["free"], " free)"],
   "41301931ddd142c7": [["used"], " of ", ["total"], " used, ", ["free"], " free"],
   "1e8399e4f616e26d": "Disk I/O",
   "e8b1eff0331c7115": "High wait time",
@@ -22683,6 +22673,8 @@
   "b04d07a7e53f477b": "The OpenRouter model that transcribes your dictation.",
   "e7099a2abf7a2773": "tts text to speech speak read aloud Grok OpenRouter ElevenLabs voice playback",
   "9cbfb8fc9be6b579": ["Watching pull requests ", ["references"]],
+  "1f8cebf79d2fe42e": ["Waiting: ", ["label"]],
+  "b15e9b48e5736aef": ["Running: ", ["label"]],
   "8aa9ad39cfb09049": "Relay is limiting agent activity updates from this environment.",
   "a00650204a67f954": "Only an address T3 Connect found can be paired directly.",
   "3706b4712aa54731": "Connect to this environment before pairing directly.",
@@ -22720,6 +22712,7 @@
   "e7f34f4a3a1ad8ad": "Stop subagent",
   "dff03ea9a1e7f90c": "Close right panel",
   "06dea1c0b1c820eb": "Open subagents in panel",
+  "48b728c0b43c7b7c": ["Lineage (", ["runningCount"], " running)"],
   "ab3eb29c2afd79f9": "Needs input",
   "bb587c71ad619254": "Could not load subagents",
   "56a3cb02e961194c": "No subagents yet",
@@ -22742,7 +22735,6 @@
     ["resetsIn"]
   ],
   "10751469b037b920": [["label"], ": ", ["used"], "% used, ", ["timeLeft"], "% of the window left"],
-  "1ce8ed8a85af072d": [["used"], "% used · ", ["timeLeft"], "% of the window left"],
   "aaece382549a115a": [["name"], ": ", ["used"], "% used"],
   "ca834f7ebabb9f37": [["label"], ": ", ["used"], "% used across ", ["accounts"], " accounts"],
   "39b83a62239554fc": "Reset usage limit bar direction to default",
@@ -22874,6 +22866,20 @@
   "7396d44bd1e6a2d7": "Clear search",
   "17465962a6b31078": "No matching archived threads",
   "bf48d23c0e9359d6": "Try another title, project, or environment.",
+  "6dfe4e11919a5cad": [
+    "Archived",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", created",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
   "c38ec1ad5100c82e": "Manual update required",
   "bfd4ecb7c3b3287e": "Open downloads",
@@ -23060,7 +23066,6 @@
   "0a29678f5952bd2d": "right side panel diff changes browser resize size every all threads",
   "ecc1823f3b7b99dc": [["label"], " account for ", ["owner"], " on ", ["host"]],
   "371d90deafc56de4": [["label"], " account for ", ["repository"], " on ", ["host"]],
-  "54603e12d94d2b7d": [["label"], " account · ", ["environment"]],
   "d9d03bb9f1e156ab": [["label"], " account"],
   "639231705b9eebf8": "The chosen login is no longer signed in, so the default account is used.",
   "cdea84304882e4b6": [
@@ -23071,6 +23076,7 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
+  "a6cfb65c007a1121": [["label"], " account (", ["environment"], ")"],
   "ee6b90e6f14ca6b5": [
     "Default (",
     {
@@ -23462,11 +23468,6 @@
     ". An alpha that may change or break. K2 Code never installs Simlock."
   ],
   "3190fd23d9f2e43b": "Link another machine running K2 Code, such as a VPS, so agents here can launch and drive threads there.",
-  "dd98204f58ec1560": [
-    "Revoke \"K2 Code · …\" in ",
-    ["label"],
-    "'s Sharing & access to end the session there too."
-  ],
   "07f5beed937b28d4": "Run agents on this computer. Turn off to use K2 Code only with remote environments.",
   "31ef47499a88012e": "K2 Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
   "68fcb287ee1f3242": "K2 Code will restart and start running a server on this computer again.",
