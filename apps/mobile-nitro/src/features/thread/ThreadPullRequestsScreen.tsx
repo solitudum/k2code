@@ -126,7 +126,7 @@ function LinkedPullRequestRow(props: {
   );
   return (
     <ContextMenu
-      title={`#${link.number} · ${link.repository}`}
+      title={`${link.repository}#${link.number}`}
       items={props.menu}
       onSelect={(id) => props.onMenu(link, id)}
     >
@@ -352,7 +352,7 @@ export function ThreadPullRequestsScreen() {
               color={theme.muted}
               layout={{ paddingLeft: 16, paddingTop: 8, paddingBottom: 4 }}
             >
-              {m(msg`${{ open: openCount }} open · ${{ linked: lines.length }} linked`)}
+              {m(msg`${{ open: openCount }} open, ${{ linked: lines.length }} linked`)}
             </Text>
             {lines.map((line) => (
               <LinkedPullRequestRow

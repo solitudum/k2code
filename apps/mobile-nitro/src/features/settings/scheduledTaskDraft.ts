@@ -131,7 +131,7 @@ export function resolveWorktreeBranchLabel(
 ): string {
   const branch = input.branchName?.trim() ?? "";
   if (!branch) return resolve(msg("Loading…"));
-  return input.startFromOrigin ? resolve(msg`${{ branch }} · from origin`) : branch;
+  return input.startFromOrigin ? resolve(msg`${{ branch }} (from origin)`) : branch;
 }
 
 function draftSignature(draft: ScheduledTaskDraft): string {

@@ -261,7 +261,7 @@ export function PullRequestDiffScreen() {
               title: {
                 text: m(msg`#${{ number: params.number }} changes`),
                 subtitle: staleDiff
-                  ? m(msg("Branch changed · Reload to comment"))
+                  ? m(msg("Branch changed. Reload to comment"))
                   : m(msg("Tap a line to move the draft")),
               },
             }

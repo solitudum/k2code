@@ -168,9 +168,9 @@ export function ConnectionDiagnosisDetails(props: {
               <Icon name={mark[hop.result]} size={14} color={color} />
               <Text fontSize={14} color={color} layout={{ flexShrink: 1 }}>
                 {hop.result === "failed"
-                  ? m(msg`${{ hop: hop.label }} · Failed`)
+                  ? m(msg`${{ hop: hop.label }}: Failed`)
                   : hop.result === "unchecked"
-                    ? m(msg`${{ hop: hop.label }} · Not checked`)
+                    ? m(msg`${{ hop: hop.label }}: Not checked`)
                     : hop.label}
               </Text>
             </View>
@@ -405,7 +405,7 @@ export function ConnectionEnvironmentRow(props: {
               </Text>
               {status.diagnosis.retryAttempt !== null ? (
                 <Text fontSize={12} color={theme.secondary}>
-                  {m(msg`Retrying · attempt ${{ attempt: status.diagnosis.retryAttempt }}`)}
+                  {m(msg`Retrying (attempt ${{ attempt: status.diagnosis.retryAttempt }})`)}
                 </Text>
               ) : null}
             </>
@@ -682,7 +682,7 @@ function availablePresentation(
   if (status?.status === "online") {
     return {
       phase: "available",
-      statusText: resolve(msg("Available · Relay online")),
+      statusText: resolve(msg("Available (relay online)")),
       error: null,
       traceId: null,
     };
@@ -703,8 +703,8 @@ function availablePresentation(
     phase: "available",
     statusText:
       entry.availability === "checking"
-        ? resolve(msg("Available · Checking relay status..."))
-        : resolve(msg("Available · Relay status unknown")),
+        ? resolve(msg("Available (checking relay status...)"))
+        : resolve(msg("Available (relay status unknown)")),
     error: null,
     traceId: null,
   };

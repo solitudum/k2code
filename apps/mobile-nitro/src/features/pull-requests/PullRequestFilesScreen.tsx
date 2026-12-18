@@ -269,7 +269,7 @@ export function PullRequestFilesScreen(props?: { readonly inspector?: PullReques
       hideTests ? m(msg("test files hidden")) : null,
     ]
       .filter(Boolean)
-      .join(" · ");
+      .join(", ");
     const items: Array<ListItem<Rows>> = [
       { type: "summary", key: "summary", data: { text: viewed.error ?? summary } },
     ];

@@ -70,7 +70,7 @@ const MARK_LAYOUT = {
   justifyContent: "center",
 } as const;
 const TEXT_LAYOUT = { flex: 1, gap: 2 } as const;
-const META_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 6 } as const;
+const META_LAYOUT = { flexDirection: "row", alignItems: "center", gap: 10 } as const;
 const FOOTER_LAYOUT = { marginTop: 4, paddingLeft: MARK + MARK_GAP } as const;
 const DISCLOSURE_HIT_LAYOUT = { alignSelf: "stretch", justifyContent: "center" } as const;
 // The negative margin keeps the 44pt hit box from growing the title and meta band.

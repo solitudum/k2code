@@ -26,7 +26,7 @@ describe("threadDevicePreviews", () => {
     expect(previews).toHaveLength(2);
     expect(previews[0]?.name).toBe("iPhone 16 Pro");
     expect(previews[0]?.serveSimOnly).toBe(true);
-    expect(previews[0]?.description).toBe("iOS 18.2 · Mac mini");
+    expect(previews[0]?.description).toBe("iOS 18.2, Mac mini");
     expect(selectedThreadDevicePreview(previews, previews[1]!.key)?.name).toBe("Pixel 9");
     expect(selectedThreadDevicePreview(previews, "missing")?.name).toBe("iPhone 16 Pro");
     expect(selectedThreadDevicePreview([], null)).toBeNull();

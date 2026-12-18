@@ -156,7 +156,7 @@ function SecretRequestCard(props: {
             ? "checkmark"
             : "minus"
       }
-      label={`${item.label} · ${display.label}`}
+      label={`${item.label}: ${display.label}`}
     />
   );
 }
@@ -380,7 +380,7 @@ function FeedbackRequestCard(props: {
               ? "checkmark"
               : "minus"
         }
-        label={`${m(FEEDBACK_TITLE)} · ${display.label}`}
+        label={`${m(FEEDBACK_TITLE)}: ${display.label}`}
         onPress={() => setOpen((value) => !value)}
       />
       {open ? (
@@ -509,9 +509,14 @@ function FeedbackPreview(props: { readonly preview: AgentFeedbackPreview }) {
       {preview.trace !== null ? (
         <View layout={{ gap: 4 }}>
           <Pressable onPress={() => setOutlineOpen((value) => !value)}>
-            <Text fontSize={12} color={theme.muted}>
-              {`${feedbackTraceSummary(preview.trace, m)} · ${outlineOpen ? m(msg("Hide")) : m(msg("Show"))}`}
-            </Text>
+            <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Text fontSize={12} color={theme.muted}>
+                {feedbackTraceSummary(preview.trace, m)}
+              </Text>
+              <Text fontSize={12} color={theme.secondary}>
+                {outlineOpen ? m(msg("Hide")) : m(msg("Show"))}
+              </Text>
+            </View>
           </Pressable>
           {outlineOpen
             ? feedbackTraceLines(preview.trace, m).map((entry) => (

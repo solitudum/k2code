@@ -228,7 +228,7 @@ function ArchivedThreadRow(props: {
       icon="archivebox.fill"
       iconColor={theme.iconMuted}
       title={thread.title}
-      {...(subtitle.length === 0 ? {} : { subtitle: subtitle.join(" · ") })}
+      {...(subtitle.length === 0 ? {} : { subtitle: subtitle.join(", ") })}
       detail={relativeTime(thread.archivedAt ?? thread.updatedAt, props.nowMs)}
       onPress={() => void openThreadActions(thread)}
     />
@@ -391,7 +391,7 @@ export function ArchiveScreen() {
                 >
                   {environmentLabel === undefined
                     ? group.project.title
-                    : `${group.project.title} · ${environmentLabel}`}
+                    : `${group.project.title} (${environmentLabel})`}
                 </Text>
                 {group.threads.map((thread, index) => (
                   <ArchivedThreadRow

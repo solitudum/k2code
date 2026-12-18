@@ -117,7 +117,7 @@ export function compactStatus(status: VcsStatusResult | null, resolve: MessageRe
     ).changeRequest;
     parts.push(`${shortLabel} #${status.pr.number}`);
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 /** apps/mobile's GitOverview status line: changes, ahead/behind and the open PR. */
@@ -151,7 +151,7 @@ export function statusSummary(status: VcsStatusResult | null, resolve: MessageRe
       ),
     );
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export function quickActionIcon(kind: string, action: string | undefined): string {
@@ -298,7 +298,7 @@ export function useThreadGitMenu(input: {
           link.snapshot === null
             ? m(msg("Waiting for host state"))
             : truncateEnd(
-                `${m(pullRequestStatus(link.snapshot).label)} · ${link.snapshot.title}`,
+                `${m(pullRequestStatus(link.snapshot).label)}: ${link.snapshot.title}`,
                 MAX_LINKED_PR_SUBTITLE_LENGTH,
               ),
         onPress: () => {
@@ -330,7 +330,7 @@ export function useThreadGitMenu(input: {
             ),
             icon: "square.3.layers.3d",
             subtitle: m(
-              msg`${{ open: linkedPrPlan.openCount }} open · ${{ linked: linkedPrPlan.totalCount }} linked`,
+              msg`${{ open: linkedPrPlan.openCount }} open, ${{ linked: linkedPrPlan.totalCount }} linked`,
             ),
             onPress: () => navigation.push("ThreadPullRequests", threadRef),
           },

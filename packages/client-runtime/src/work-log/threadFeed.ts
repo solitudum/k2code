@@ -835,7 +835,16 @@ function itemPreview(item: OrchestrationV2TurnItem, resolve: M): string | null {
     case "approval_request":
       return item.prompt ?? null;
     case "user_input_request":
-      return item.questions.map((question) => question.question).join(" · ") || null;
+      return (
+        item.questions
+          .map((question) => question.question)
+          .filter(Boolean)
+          .reduce(
+            (preview, text) =>
+              preview ? `${preview}${/[.?!]$/.test(preview) ? " " : ", "}${text}` : text,
+            "",
+          ) || null
+      );
     case "checkpoint": {
       const count = item.filesTotal?.count ?? item.files.length;
       return item.files.length === 1 && count === 1

@@ -305,7 +305,7 @@ export function AttachmentFileCard(props: {
   const typeLabel = extension ?? m(msg({ context: "generic file type label" })`File`);
   const detail =
     attachment.sizeBytes > 0
-      ? `${typeLabel} · ${formatAttachmentSize(attachment.sizeBytes, m, locale)}`
+      ? `${typeLabel} (${formatAttachmentSize(attachment.sizeBytes, m, locale)})`
       : typeLabel;
   const share = () => {
     if (url._tag !== "Success") return;

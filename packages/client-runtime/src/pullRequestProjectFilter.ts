@@ -8,18 +8,23 @@ interface FilterProject {
   readonly workspaceRoot: string;
 }
 
+function formatDistinguishedTitle(title: string, suffixes: ReadonlyArray<string>): string {
+  return suffixes.length === 0 ? title : `${title} (${suffixes.join(", ")})`;
+}
+
 function distinguishTitles<Project extends FilterProject>(
-  projects: ReadonlyArray<Project>,
+  entries: ReadonlyArray<{ readonly project: Project; readonly suffixes: ReadonlyArray<string> }>,
   suffix: (project: Project) => string,
 ) {
   const counts = new Map<string, number>();
-  for (const project of projects) {
-    counts.set(project.title, (counts.get(project.title) ?? 0) + 1);
+  for (const entry of entries) {
+    const title = formatDistinguishedTitle(entry.project.title, entry.suffixes);
+    counts.set(title, (counts.get(title) ?? 0) + 1);
   }
-  return projects.map((project) =>
-    (counts.get(project.title) ?? 0) > 1
-      ? { ...project, title: `${project.title} · ${suffix(project)}` }
-      : project,
+  return entries.map((entry) =>
+    (counts.get(formatDistinguishedTitle(entry.project.title, entry.suffixes)) ?? 0) > 1
+      ? { ...entry, suffixes: [...entry.suffixes, suffix(entry.project)] }
+      : entry,
   );
 }
 
@@ -40,13 +45,21 @@ export function pullRequestFilterProjects<Project extends FilterProject>(
     if (!byRepository.has(key) || selected) byRepository.set(key, project);
   }
 
+  const initial = [...byRepository.values()].map((project) => ({
+    project,
+    suffixes: [] as ReadonlyArray<string>,
+  }));
   const byServer = distinguishTitles(
-    [...byRepository.values()],
+    initial,
     (project) => environmentLabels.get(project.environmentId) ?? project.environmentId,
   );
   const byPath = distinguishTitles(byServer, (project) => project.workspaceRoot);
   const byEnvironment = distinguishTitles(byPath, (project) => project.environmentId);
-  return distinguishTitles(byEnvironment, (project) => project.id).sort((left, right) =>
-    left.title.localeCompare(right.title),
-  );
+  return distinguishTitles(byEnvironment, (project) => project.id)
+    .map(({ project, suffixes }) =>
+      suffixes.length === 0
+        ? project
+        : { ...project, title: formatDistinguishedTitle(project.title, suffixes) },
+    )
+    .sort((left, right) => left.title.localeCompare(right.title));
 }

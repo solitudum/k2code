@@ -345,7 +345,7 @@ function BranchNamingSettings(props: {
     <GroupedSection
       title={
         props.mode === null
-          ? `${m(msg("Worktree branch naming"))} · ${m(msg("Mixed"))}`
+          ? `${m(msg("Worktree branch naming"))} (${m(msg("Mixed"))})`
           : m(msg("Worktree branch naming"))
       }
       {...(props.footer === undefined ? {} : { footer: props.footer })}
@@ -635,7 +635,7 @@ export function ServerSettingsScreen() {
       nullable && projectSelected ? options.filter((o) => o.value !== null) : options;
     return (
       <GroupedSection
-        title={mixed ? `${title} · ${m(msg("Mixed"))}` : title}
+        title={mixed ? `${title} (${m(msg("Mixed"))})` : title}
         {...footerOf(managed(key))}
       >
         {filtered.map((option) => (

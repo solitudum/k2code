@@ -217,9 +217,9 @@ export function usePullRequestAgent(params: PullRequestParams, pr: PullRequestDe
           return {
             id: thread.id as string,
             title: thread.archivedAt
-              ? mNow(msg`${{ title }} · Archived`)
+              ? mNow(msg`${{ title }} (archived)`)
               : thread.settled
-                ? mNow(msg`${{ title }} · Settled`)
+                ? mNow(msg`${{ title }} (settled)`)
                 : title,
           };
         }),

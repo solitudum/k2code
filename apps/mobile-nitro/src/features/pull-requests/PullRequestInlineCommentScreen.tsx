@@ -106,7 +106,7 @@ export function PullRequestInlineCommentScreen() {
       <NavigationBar
         title={{
           text: saved ? m(msg("Edit review comment")) : m(msg("Review comment")),
-          subtitle: `#${params.number} · ${reviewPositionLabel(params.position, m)}`,
+          subtitle: `#${params.number} (${reviewPositionLabel(params.position, m)})`,
         }}
       />
       <ScrollPage

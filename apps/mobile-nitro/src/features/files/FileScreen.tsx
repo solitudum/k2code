@@ -137,7 +137,7 @@ export function ThreadFileScreen() {
     : "";
   const subtitle = isAbsolutePath(params.path)
     ? parent
-    : [projectName, parent].filter(Boolean).join(" · ");
+    : [projectName, parent].filter(Boolean).join(": ");
 
   const inspectorConfig = useMemo<SplitInspectorConfig | null>(
     () =>

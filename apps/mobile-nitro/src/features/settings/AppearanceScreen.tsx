@@ -482,7 +482,7 @@ function FontMenuRow<Id extends string>(props: {
           title:
             choice.detail === undefined
               ? m(choice.label)
-              : `${m(choice.label)} · ${typeof choice.detail === "string" ? choice.detail : m(choice.detail)}`,
+              : `${m(choice.label)} (${typeof choice.detail === "string" ? choice.detail : m(choice.detail)})`,
           group: "",
           on: choice.id === props.selected,
         }))}

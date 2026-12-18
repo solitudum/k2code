@@ -76,7 +76,7 @@ export function latestCrossReviewLoop(
 const location = (finding: CrossReviewFinding) =>
   finding.file === undefined
     ? ""
-    : ` · \`${finding.line === undefined ? finding.file : `${finding.file}:${finding.line}`}\``;
+    : `, \`${finding.line === undefined ? finding.file : `${finding.file}:${finding.line}`}\``;
 
 const isAudit = (loop: CrossReviewLoop) => loop.config.scope === "project";
 
@@ -94,7 +94,7 @@ export function crossReviewLoopMarkdown(loop: CrossReviewLoop, threadTitle?: str
     lines.push(`## Round ${round.number}`, "");
     for (const review of round.reviews) {
       lines.push(
-        `### ${review.label}${review.verdict === undefined ? "" : ` · ${review.verdict.replaceAll("_", " ")}`}`,
+        `### ${review.label}${review.verdict === undefined ? "" : ` (${review.verdict.replaceAll("_", " ")})`}`,
       );
       if (review.hiddenFalseAlarms)
         lines.push("", `Known false alarms hidden: ${review.hiddenFalseAlarms}`);
@@ -106,7 +106,7 @@ export function crossReviewLoopMarkdown(loop: CrossReviewLoop, threadTitle?: str
       for (const finding of review.findings) {
         const decision = crossReviewDecision(round, finding.id);
         lines.push(
-          `- **${finding.id}** · ${finding.severity}${location(finding)} · ${finding.title}`,
+          `- **${finding.id}** (${finding.severity}${location(finding)}): ${finding.title}`,
           ...finding.detail
             .trim()
             .split("\n")
@@ -123,7 +123,11 @@ export function crossReviewLoopMarkdown(loop: CrossReviewLoop, threadTitle?: str
     }
     for (const ruling of round.apply?.rulings ?? []) {
       const answer = crossReviewDecision(round, ruling.findingId);
-      lines.push(`**Required fix: ${ruling.findingId}**${ruling.note ? ` · ${ruling.note}` : ""}`);
+      lines.push(
+        ruling.note
+          ? `**Required fix (${ruling.findingId}):** ${ruling.note}`
+          : `**Required fix: ${ruling.findingId}**`,
+      );
       if (
         answer &&
         !round.reviews.some((review) =>
@@ -139,7 +143,11 @@ export function crossReviewLoopMarkdown(loop: CrossReviewLoop, threadTitle?: str
     }
   }
   for (const ruling of loop.pendingRulings ?? []) {
-    lines.push(`**Pending fix: ${ruling.findingId}**${ruling.note ? ` · ${ruling.note}` : ""}`);
+    lines.push(
+      ruling.note
+        ? `**Pending fix (${ruling.findingId}):** ${ruling.note}`
+        : `**Pending fix: ${ruling.findingId}**`,
+    );
   }
   return `${lines.join("\n").trimEnd()}\n`;
 }

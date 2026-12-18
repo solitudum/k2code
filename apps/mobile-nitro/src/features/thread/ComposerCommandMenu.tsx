@@ -811,11 +811,11 @@ function MenuPopover(props: {
                 isDraft: entry.isDraft,
               },
               label: `#${entry.number}`,
-              description: `${entry.isDraft ? m(msg({ context: "pull request state" })`Draft`) : m(PULL_REQUEST_STATE_LABELS[entry.state])} · ${
+              description: `${entry.isDraft ? m(msg({ context: "pull request state" })`Draft`) : m(PULL_REQUEST_STATE_LABELS[entry.state])}${
                 entry.repository.toLowerCase() === props.repository?.toLowerCase()
                   ? ""
-                  : `${entry.repository} · `
-              }${entry.title}`,
+                  : ` (${entry.repository})`
+              }: ${entry.title}`,
             }))
           : [
               ...matchComposerThreadItems(

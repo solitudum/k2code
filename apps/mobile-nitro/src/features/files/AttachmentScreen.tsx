@@ -188,7 +188,7 @@ function AttachmentContent(props: {
   const textual = kind === "text" || kind === "markdown" || isSvg;
   const subtitle =
     attachment.sizeBytes > 0
-      ? m(msg`Attachment · ${{ size: formatAttachmentSize(attachment.sizeBytes, m, locale) }}`)
+      ? m(msg`Attachment (${{ size: formatAttachmentSize(attachment.sizeBytes, m, locale) }})`)
       : m(msg("Attachment"));
 
   return (

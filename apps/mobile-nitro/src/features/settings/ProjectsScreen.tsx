@@ -270,7 +270,7 @@ function ProjectOverview(props: { readonly group: ProjectGroup<EnvironmentProjec
           title={
             members.length === 1
               ? m(msg("Repositories"))
-              : m(msg`Repositories · ${{ environment: labelOf(member) ?? m(msg("Environment")) }}`)
+              : m(msg`Repositories (${{ environment: labelOf(member) ?? m(msg("Environment")) }})`)
           }
         />
       ))}

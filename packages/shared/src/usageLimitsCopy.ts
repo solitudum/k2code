@@ -186,7 +186,7 @@ export function collectLimitNotices(
   resolve: M = mSource,
 ): readonly LimitNotice[] {
   const label = (environmentLabel: string, subject: string) =>
-    presentations.size > 1 ? `${environmentLabel} · ${subject}` : subject;
+    presentations.size > 1 ? `${subject} (${environmentLabel})` : subject;
   const notices = new Map<string, LimitNotice>();
   const addNotice = (text: string, action?: LimitNotice["action"]) => {
     const existing = notices.get(text);
@@ -235,10 +235,11 @@ export function collectLimitNotices(
         if (name === undefined) continue;
         const notice = limitsNotice(account.usageLimits, resolve);
         if (notice) {
-          addNotice(
-            `${label(environmentLabel, source.label)} (${name}): ${notice}`,
-            account.usageLimits.unavailable?.action,
-          );
+          const target =
+            presentations.size > 1
+              ? `${source.label} (${environmentLabel}, ${name})`
+              : `${source.label} (${name})`;
+          addNotice(`${target}: ${notice}`, account.usageLimits.unavailable?.action);
         }
       }
     }
@@ -276,9 +277,9 @@ export function resetCreditChoices(
         key: option.creditId,
         summary: expires
           ? resolve(
-              msg`${{ label: values.label }} · ${{ count: values.count }} left · expires in ${{ expires }}`,
+              msg`${{ label: values.label }}: ${{ count: values.count }} left, expires in ${{ expires }}`,
             )
-          : resolve(msg`${{ label: values.label }} · ${{ count: values.count }} left`),
+          : resolve(msg`${{ label: values.label }}: ${{ count: values.count }} left`),
         actionLabel: resolve(msg({ context: "button that redeems a reset credit" })`Use`),
         confirmDescription: resolve(
           msg`${{ label: option.label }}: ${{ description: option.description }} This cannot be undone.`,
@@ -298,15 +299,15 @@ export function resetCreditChoices(
           ? resolve(msg("No reset credits banked"))
           : compact
             ? expires
-              ? resolve(msg`${{ count }} banked · expires in ${{ expires }}`)
+              ? resolve(msg`${{ count }} banked, expires in ${{ expires }}`)
               : resolve(msg`${{ count }} banked`)
             : expires
               ? resolve(
                   msg`${plural(
                     { count },
                     {
-                      one: part`${{ count }} reset credit banked · next expires in ${{ expires }}`,
-                      other: part`${{ count }} reset credits banked · next expires in ${{ expires }}`,
+                      one: part`${{ count }} reset credit banked, next expires in ${{ expires }}`,
+                      other: part`${{ count }} reset credits banked, next expires in ${{ expires }}`,
                     },
                   )}`,
                 )

@@ -290,7 +290,7 @@ function ProviderAccount(props: {
         status={
           name === providerName || provider.driver === "acpRegistry"
             ? status
-            : [providerName, status].filter(Boolean).join(" · ")
+            : [providerName, status].filter(Boolean).join(", ")
         }
         email={email}
       />
@@ -488,7 +488,11 @@ function ProviderAccountSummary(props: {
         </Text>
         <Text fontSize={14} color={theme.secondary} numberOfLines={0} lineHeight={19}>
           {props.email
-            ? `${props.status} · ${revealed ? props.email : "••••••@••••••"}`
+            ? props.status
+              ? `${props.status} (${revealed ? props.email : "••••••@••••••"})`
+              : revealed
+                ? props.email
+                : "••••••@••••••"
             : (props.status ?? "")}
         </Text>
       </View>

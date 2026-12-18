@@ -492,7 +492,7 @@ const QuotaSourceCard = memo(function QuotaSourceCard(props: {
                       showUsed
                         ? m(msg`${{ used: usageLimitDisplayPercent(remaining, true) }}% used`)
                         : m(msg`${{ remaining }}% left`)
-                    }${reset ? ` · ${reset.compact}` : ""}`}
+                    }${reset ? ` (${reset.compact})` : ""}`}
                   </Text>
                 </View>
               );

@@ -149,9 +149,7 @@ export function RoutesSection(props: { readonly environmentId: EnvironmentId }) 
           : isPairedOverConnect(route)
             ? m(msg("paired directly"))
             : undefined;
-        const subtitle = [connectionRouteAddress(route), origin, status]
-          .filter(Boolean)
-          .join(" · ");
+        const subtitle = [connectionRouteAddress(route), origin, status].filter(Boolean).join(", ");
         return (
           <GroupedRow
             key={id}
@@ -460,7 +458,7 @@ export function ProvidersSection(props: { readonly environmentId: EnvironmentId 
                 lines={[
                   latest == null
                     ? installed
-                    : m(msg`${{ version: installed }} · Latest ${{ latest }}`),
+                    : m(msg`${{ version: installed }} (latest ${{ latest }})`),
                   update === undefined || update.status === "idle"
                     ? undefined
                     : (update.message ?? m(PROVIDER_UPDATE_LABELS[update.status])),

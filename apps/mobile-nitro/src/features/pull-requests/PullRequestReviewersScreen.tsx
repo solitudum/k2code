@@ -168,7 +168,7 @@ export function PullRequestReviewersScreen() {
       <NavigationBar
         title={{
           text: m(msg("Request review")),
-          subtitle: `#${params.number} · ${params.repository}`,
+          subtitle: `${params.repository}#${params.number}`,
         }}
         {...(listCandidates
           ? {
@@ -209,7 +209,7 @@ export function PullRequestReviewersScreen() {
                     title={person.name || person.login}
                     subtitle={`${person.login}${
                       person.kind === "team"
-                        ? ` · ${m(msg({ context: "reviewer kind" })`Team`)}`
+                        ? ` (${m(msg({ context: "reviewer kind" })`Team`)})`
                         : ""
                     }`}
                     selected={requested}

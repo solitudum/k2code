@@ -22,7 +22,6 @@ import { useTheme } from "../../ui/theme.ts";
 import { TREE_TEXT_INSET, TreeCard, TreeRow, type TreeRowProps } from "../../ui/TreeRow.tsx";
 import {
   MetaElapsed,
-  MetaSeparator,
   MetaText,
   SubagentProviderSegment,
   SubagentStatusDot,
@@ -241,26 +240,17 @@ function WorkflowMemberRow(props: {
             {presentation.statusLabel}
           </MetaText>
           {member.cached ? (
-            <>
-              <MetaSeparator />
-              <MetaText>{workflowMemberCachedLabel(m)}</MetaText>
-            </>
+            <MetaText>{workflowMemberCachedLabel(m)}</MetaText>
           ) : (
             <MetaElapsed timing={member} />
           )}
           {providerName !== null || labels.length > 0 ? (
-            <>
-              <MetaSeparator />
-              <SubagentProviderSegment provider={props.provider} labels={labels} />
-            </>
+            <SubagentProviderSegment provider={props.provider} labels={labels} />
           ) : null}
           {metadata.speed === null ? null : (
-            <>
-              <MetaSeparator />
-              <MetaText color={metadata.fast ? theme.warning : theme.muted}>
-                {metadata.speed}
-              </MetaText>
-            </>
+            <MetaText color={metadata.fast ? theme.warning : theme.muted}>
+              {metadata.speed}
+            </MetaText>
           )}
         </>
       }

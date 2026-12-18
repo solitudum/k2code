@@ -417,7 +417,7 @@ export function ThreadReviewScreen(props?: { readonly inspector?: ThreadReviewIn
       : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const selectionTitle = rangeTarget
     ? m(msg`Comment on ${{ range: formatReviewSelectedRangeLabel(rangeTarget) }}`)
     : selection.pending

@@ -346,7 +346,7 @@ function WorkRow(props: {
           >
             {item.needsUserAction
               ? m(
-                  msg`Waiting on you · ${{ kind: title ?? m(msg({ context: "noun, a running shell command" })`Command`) }}`,
+                  msg`Waiting on you: ${{ kind: title ?? m(msg({ context: "noun, a running shell command" })`Command`) }}`,
                 )
               : (title ?? "")}
           </Text>

@@ -535,8 +535,8 @@ function UsageSummary(props: { readonly merged: MergedUsage; readonly metric: Us
       </Text>
       <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
         {metric === "cost"
-          ? `${sessions} · ${m(msg("API estimate"))}`
-          : `${m(msg("Processed tokens"))} · ${sessions}`}
+          ? `${sessions} (${m(msg("API estimate"))})`
+          : `${m(msg("Processed tokens"))} (${sessions})`}
       </Text>
     </View>
   );
@@ -599,7 +599,7 @@ function ChartCard(props: {
                               : formatTokens(entry.value, locale)
                           }`,
                       )
-                      .join(" · ")
+                      .join(", ")
                   : m(msg("No activity in this window."))}
               </Text>
             </View>
@@ -695,7 +695,7 @@ function UsageRows(props: {
                     model ? PROVIDER_LABEL[provider] : sessionLabel(entry.sessions, locale, m),
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(", ")}
                 </Text>
               </View>
             </View>

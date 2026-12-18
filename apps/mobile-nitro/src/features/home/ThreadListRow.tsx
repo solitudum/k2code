@@ -1409,7 +1409,7 @@ function ThreadListRowView(props: ThreadRowData) {
         void chooseOption(
           m(msg("Snooze until")),
           menu.entries.map((entry) => ({
-            title: [entry.title, entry.subtitle].filter(Boolean).join(" · "),
+            title: entry.subtitle ? `${entry.title} (${entry.subtitle})` : entry.title,
             selected: false,
           })),
         ).then((index) => {

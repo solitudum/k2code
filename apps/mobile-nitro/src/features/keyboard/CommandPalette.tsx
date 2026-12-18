@@ -603,7 +603,7 @@ function OpenCommandPaletteContent() {
           project,
           title: project.title,
           detail: m(
-            msg`New thread · ${{ environment: labelByEnvironmentId.get(project.environmentId) ?? project.environmentId }}`,
+            msg`New thread on ${{ environment: labelByEnvironmentId.get(project.environmentId) ?? project.environmentId }}`,
           ),
           searchTerms: [...(pathTerm ? [pathTerm] : []), "new thread", "project"],
           run: () => {
@@ -622,11 +622,11 @@ function OpenCommandPaletteContent() {
         key: scopedKey(thread.environmentId, thread.id),
         kind: "thread",
         title: thread.title || m(msg("Untitled thread")),
-        // First-strong isolates keep right-to-left names from reordering across the dot.
+        // First-strong isolates keep right-to-left names from reordering across the comma.
         detail: [project?.title, environment]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
-          .join(" · "),
+          .join(", "),
         searchTerms: [],
         threadSearch: threadSearchSubject(
           thread,

@@ -60,7 +60,6 @@ import { QueuedPill } from "./QueueSheet.tsx";
 import {
   buildSubagentProviderLookup,
   MetaElapsed,
-  MetaSeparator,
   MetaText,
   SubagentMetadataSegments,
   type SubagentProviderLookup,
@@ -364,12 +363,8 @@ function AgentRowBody(props: {
             }}
           />
           {presentation.runsOn === null ? null : (
-            <>
-              <MetaSeparator />
-              <MetaText shrink>{m(msg`on ${{ label: presentation.runsOn }}`)}</MetaText>
-            </>
+            <MetaText shrink>{m(msg`on ${{ label: presentation.runsOn }}`)}</MetaText>
           )}
-          <MetaSeparator />
           <SubagentMetadataSegments
             environmentId={environmentId}
             subagent={displaySubagent}

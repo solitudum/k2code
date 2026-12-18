@@ -383,7 +383,7 @@ function EnvironmentTrackers(props: { readonly target: SettingsTarget }) {
           icon={<Mark mark={`tracker-${tracker.tracker}`} fallback="circle.dashed" />}
           label={
             tracker.workspace
-              ? `${tracker.displayName} · ${tracker.workspace}`
+              ? `${tracker.displayName} (${tracker.workspace})`
               : tracker.displayName
           }
           description={issueTrackerSummary(tracker, issueTrackerBindings(query.data), m)}
@@ -442,7 +442,7 @@ export function SourceControlProviderScreen() {
         <Note>
           {[Option.getOrNull(item.version), sourceControlProviderSummary(item, m)]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
         </Note>
       ) : null}
       {appSignIn ? (

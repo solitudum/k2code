@@ -157,11 +157,10 @@ export function PullRequestReviewScreen() {
       <NavigationBar
         title={{
           text: reviewing ? m(msg("Submit review")) : m(msg("Add comment")),
-          subtitle: `#${params.number} · ${
+          subtitle:
             reviewing && reviewedHeadSha
-              ? m(msg`reviewing ${{ sha: reviewedHeadSha.slice(0, 7) }}`)
-              : params.repository
-          }`,
+              ? `#${params.number} (${m(msg`reviewing ${{ sha: reviewedHeadSha.slice(0, 7) }}`)})`
+              : `${params.repository}#${params.number}`,
         }}
       />
       <ScrollPage
@@ -239,14 +238,14 @@ export function PullRequestReviewScreen() {
                   style={{ background: theme.groupedCard, cornerRadius: 20 }}
                 >
                   <Text fontSize={12} color={theme.secondary} numberOfLines={1} iosRenderer="label">
-                    {`${draft.path} · ${reviewPositionLabel(draft.position, m)}`}
+                    {`${draft.path} (${reviewPositionLabel(draft.position, m)})`}
                   </Text>
                   <Text fontSize={15} color={theme.foreground} numberOfLines={3}>
                     {draft.body}
                   </Text>
                   <Text fontSize={11} color={theme.secondary}>
                     {outdated
-                      ? m(msg("Branch changed · Tap to choose a new line"))
+                      ? m(msg("Branch changed. Tap to choose a new line"))
                       : m(msg("Tap to edit"))}
                   </Text>
                 </Pressable>

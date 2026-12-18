@@ -601,7 +601,7 @@ function ThreadTerminal(props: {
             basename(session.cwd),
           ]
             .filter(Boolean)
-            .join(" · "),
+            .join(", "),
           selected: session.terminalId === terminalId,
           onPress: () => replaceTerminal(session.terminalId),
         })),
@@ -766,7 +766,7 @@ function ThreadTerminal(props: {
             ? `${getTerminalStatusLabel(
                 { status: terminal.status, hasRunningSubprocess: terminal.hasRunningSubprocess },
                 m,
-              )} · ${project?.title ?? terminalLabel}`
+              )}, ${project?.title ?? terminalLabel}`
             : (project?.title ?? ""),
         }}
         {...((showsSurface && canOperate) || props.inspector !== undefined

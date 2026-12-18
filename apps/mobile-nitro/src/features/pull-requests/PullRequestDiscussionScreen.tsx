@@ -159,7 +159,7 @@ export function PullRequestDiscussionScreen() {
               thread.isResolved
                 ? m(msg({ context: "review thread state" })`Resolved`)
                 : m(msg({ context: "review thread state" })`Unresolved`)
-            }${thread.isOutdated ? ` · ${m(msg({ context: "review thread state" })`Outdated`)}` : ""}`}
+            }${thread.isOutdated ? `, ${m(msg({ context: "review thread state" })`Outdated`)}` : ""}`}
           </Text>
           {thread.path === null ? null : (
             <PrimaryButton

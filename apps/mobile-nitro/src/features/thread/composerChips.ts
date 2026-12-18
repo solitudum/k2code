@@ -245,7 +245,7 @@ export function composerChips(input: ComposerChipInputs): {
           ? resolve(
               msg({
                 context: "composer chip whose attached context is missing",
-              })`${{ label: reference.label }} · unavailable`,
+              })`${{ label: reference.label }} (unavailable)`,
             )
           : reference.label,
         presentation(reference.kind, known),

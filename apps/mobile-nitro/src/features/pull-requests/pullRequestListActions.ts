@@ -199,7 +199,7 @@ export function selectPullRequestRowAction(
       const label = pullRequestActionLabel(id, changeRequestTerm(entry.provider), mNow);
       void confirmAlert({
         title: mNow(msg`${{ action: label }}?`),
-        message: `#${entry.number} · ${entry.title}`,
+        message: `#${entry.number}: ${entry.title}`,
         confirmTitle: label,
         destructive: id === "close",
       }).then((confirmed) => {

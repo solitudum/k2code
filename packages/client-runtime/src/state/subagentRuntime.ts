@@ -523,23 +523,24 @@ export function workflowOpeningHeadline(
       : "working";
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
+  const total = resolve(
+    msg`${plural(
+      { count: members.length },
+      {
+        one: part`${{ count: members.length }} agent`,
+        other: part`${{ count: members.length }} agents`,
+      },
+    )}`,
+  );
+  const breakdown = (["working", "done", "failed", "stopped"] as const)
+    .filter((key) => counts.has(key))
+    .map((key) => resolve(WORKFLOW_AGENT_COUNTS[key]({ count: counts.get(key)! })));
   const agents =
     members.length === 0
       ? null
-      : [
-          resolve(
-            msg`${plural(
-              { count: members.length },
-              {
-                one: part`${{ count: members.length }} agent`,
-                other: part`${{ count: members.length }} agents`,
-              },
-            )}`,
-          ),
-          ...(["working", "done", "failed", "stopped"] as const)
-            .filter((key) => counts.has(key))
-            .map((key) => resolve(WORKFLOW_AGENT_COUNTS[key]({ count: counts.get(key)! }))),
-        ].join(" · ");
+      : breakdown.length === 0
+        ? total
+        : `${total} (${breakdown.join(", ")})`;
   return {
     title,
     description:
