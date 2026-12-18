@@ -186,6 +186,136 @@ it.effect(
     ),
 );
 
+it.effect(
+  "connection and gateway errors slow subsequent launches while non-pressure provider errors do not",
+  () =>
+    Effect.gen(function* () {
+      const launches = yield* DelegateLaunches.DelegateLaunches;
+      const instance = ProviderInstanceId.make("antigravity");
+      const slot = { capacity: 4, release: Effect.void };
+      const now = yield* DateTime.now;
+      for (const nonPressure of [
+        {
+          id: TurnItemId.make("invalid-request"),
+          failure: {
+            class: "provider_error",
+            code: "INVALID_ARGUMENT",
+            message: "Request contains an invalid argument.",
+            retryable: false,
+          },
+        },
+        {
+          id: TurnItemId.make("auth-error"),
+          failure: {
+            class: "permission_error",
+            code: "VALIDATION_REQUIRED",
+            message: "Verify your Google account, then retry this turn.",
+            retryable: false,
+          },
+        },
+      ] as const) {
+        yield* launches.observe(instance, {
+          ...nonPressure,
+          providerThreadId,
+          startedAt: now,
+          status: "failed",
+          updatedAt: now,
+        });
+      }
+      const unthrottled = RunAttemptId.make("unthrottled");
+      const immediate = yield* launches.acquire(instance, threadId, unthrottled, slot).pipe(
+        Effect.flatMap((admission) => admission.valid),
+        Effect.scoped,
+      );
+      assert.isTrue(immediate);
+      yield* launches.finish(unthrottled, true);
+
+      yield* launches.observe(instance, {
+        id: TurnItemId.make("transport-drop"),
+        providerThreadId,
+        startedAt: now,
+        status: "failed",
+        updatedAt: now,
+        failure: {
+          class: "transport_error",
+          code: "NETWORK_ERROR",
+          message: "There was a network issue connecting to Antigravity. Retry this turn.",
+          retryable: true,
+        },
+      });
+      const started: number[] = [];
+      const first = yield* Deferred.make<void>();
+      const batch = yield* Effect.forEach(
+        [0, 1],
+        (index) =>
+          Effect.gen(function* () {
+            const attempt = RunAttemptId.make(`conn-${index}`);
+            const { valid } = yield* launches.acquire(instance, threadId, attempt, slot);
+            assert.isTrue(yield* valid);
+            started.push(index);
+            if (index === 0) yield* Deferred.await(first);
+            yield* launches.finish(attempt, true);
+          }).pipe(Effect.scoped),
+        { concurrency: "unbounded" },
+      ).pipe(Effect.forkScoped);
+      yield* TestClock.adjust(1_999);
+      const independent = yield* launches
+        .acquire(ProviderInstanceId.make("other"), threadId, RunAttemptId.make("other"), slot)
+        .pipe(
+          Effect.flatMap((admission) => admission.valid),
+          Effect.scoped,
+        );
+      assert.isTrue(independent);
+      assert.deepEqual(started, []);
+      yield* TestClock.adjust(1);
+      assert.deepEqual(started, [0]);
+      yield* TestClock.adjust(2_000);
+      assert.deepEqual(started, [0]);
+      yield* Deferred.succeed(first, undefined);
+      yield* TestClock.adjust(1);
+      yield* Fiber.join(batch);
+      assert.deepEqual(started, [0, 1]);
+
+      const gateway = ProviderInstanceId.make("antigravity-gateway");
+      const gatewayAt = yield* DateTime.now;
+      yield* launches.observe(gateway, {
+        id: TurnItemId.make("bad-gateway"),
+        providerThreadId,
+        startedAt: gatewayAt,
+        status: "failed",
+        updatedAt: gatewayAt,
+        failure: {
+          class: "provider_error",
+          code: "502 Bad Gateway",
+          message: "Bad Gateway: Failed to connect to backend API",
+          retryable: true,
+        },
+      });
+      let gatewayStarted = false;
+      const gatewayLaunch = yield* launches
+        .acquire(gateway, threadId, RunAttemptId.make("gw-0"), slot)
+        .pipe(
+          Effect.flatMap((admission) => admission.valid),
+          Effect.tap((ok) =>
+            Effect.sync(() => {
+              gatewayStarted = ok;
+            }),
+          ),
+          Effect.scoped,
+          Effect.forkScoped,
+        );
+      yield* TestClock.adjust(1_999);
+      assert.isFalse(gatewayStarted);
+      yield* TestClock.adjust(1);
+      yield* Fiber.join(gatewayLaunch);
+      assert.isTrue(gatewayStarted);
+    }).pipe(
+      Effect.provide(
+        DelegateLaunches.layer.pipe(Layer.provide(ProviderInstanceRegistry.layerEmpty)),
+      ),
+    ),
+);
+
 const lockedIndexMessage =
   "Git's index is locked. Wait for other Git operations to finish, then try again.";
 const rollbackCheckpointId = CheckpointId.make("checkpoint:effect-worker-rollback");

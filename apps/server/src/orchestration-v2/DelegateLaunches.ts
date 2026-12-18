@@ -52,10 +52,22 @@ type FailureItem = Pick<
 const pressureCodes = new Set([
   "serverOverloaded",
   "429",
+  "api_error_502",
+  "api_error_503",
+  "api_error_504",
   "api_error_529",
   "overloaded",
   "rate_limit",
+  "UNAVAILABLE",
+  "DEADLINE_EXCEEDED",
 ]);
+
+const pressureMessage =
+  /\b(?:HTTP(?: status)?[: ]+(?:429|50[234])|429 Too Many Requests|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|rate limit exceeded)\b/i;
+
+function isPressureCode(code: string | null) {
+  return code !== null && (pressureCodes.has(code) || /^50[234]\b/.test(code));
+}
 
 type LimitSignal =
   | FailureItem
@@ -78,10 +90,9 @@ function retryAt(item: LimitSignal, rateLimited: boolean, timedRetries?: Map<str
   if (
     !rateLimited &&
     failure.class !== "usage_limit" &&
-    !pressureCodes.has(failure.code ?? "") &&
-    !/\b(?:HTTP(?: status)?[: ]+429|429 Too Many Requests|rate limit exceeded)\b/i.test(
-      failure.message,
-    )
+    failure.class !== "transport_error" &&
+    !isPressureCode(failure.code) &&
+    !pressureMessage.test(failure.message)
   )
     return;
   const at = DateTime.toEpochMillis(item.updatedAt);
