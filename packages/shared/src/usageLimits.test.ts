@@ -1134,8 +1134,8 @@ describe("pooled account columns", () => {
     ]);
     if (!unnamed && pool) {
       expect(displayLimitWindows(pool).map((row) => row.id)).toEqual([
-        "gemini-5h",
-        "gemini-weekly",
+        `${firstId}-5h`,
+        `${firstId}-weekly`,
       ]);
     }
   });

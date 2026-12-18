@@ -23,8 +23,9 @@ it("decodes scheduled tasks from linked peers that omit the modes", () => {
     nextRunAt: null,
     lastRunStatus: "never",
   };
-  expect(decodeTaskResult(task)).toEqual(task);
-  expect(decodeTaskList({ tasks: [task] })).toEqual({ tasks: [task] });
+  const decoded = { ...task, sendMode: "queue" };
+  expect(decodeTaskResult(task)).toEqual(decoded);
+  expect(decodeTaskList({ tasks: [task] })).toEqual({ tasks: [decoded] });
 });
 
 describe("ScheduledTaskSchedule", () => {
