@@ -350,6 +350,7 @@ it("notifies each maintenance result when preparation retries reuse the run id",
   finish("failed", 2);
   state.shells.set("one", shell());
   finish("completed", 3);
+  await vi.waitFor(() => expect(TestNotification.sent).toHaveLength(3));
   expect(TestNotification.sent.map(({ title }) => title)).toEqual([
     "Thread failed",
     "Thread failed",
