@@ -27,6 +27,7 @@ import {
 import {
   antigravityUsageEnvironment,
   resolveAntigravityCaBundle,
+  type AntigravityAccountKind,
 } from "./antigravityAuthSupport.ts";
 import type { AntigravityInstallationError } from "./AntigravityInstallation.ts";
 
@@ -38,8 +39,15 @@ const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
 const VERIFY_ACCOUNT_MESSAGE =
   "Verify your Google account to see Antigravity limits, then refresh.";
 const INELIGIBLE_MESSAGE = "This Google account is not eligible for Antigravity limits.";
+const WORKSPACE_MANAGED_MESSAGE =
+  "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 const MAX_VERIFICATION_URL_LENGTH = 16_384;
+
+export interface AntigravityUsageProbeResult {
+  readonly limits: ServerProviderUsageLimits;
+  readonly accountKind?: AntigravityAccountKind;
+}
 
 function extractVerificationUrl(stderr: string): string | undefined {
   for (const match of stderr.matchAll(/https:\/\/accounts\.google\.com\/\S+/g)) {
@@ -106,17 +114,30 @@ function isThirdPartyBucket(groupName: string | undefined, bucketId: string): bo
 function antigravityUsageOutputToLimits(
   stdout: string,
   checkedAt: string,
-): ServerProviderUsageLimits {
+): AntigravityUsageProbeResult {
   const decoded = decodeUsageOutput(stdout.trim());
   if (Option.isNone(decoded) || decoded.value.status !== "SUCCESS") {
-    return makeUnavailableUsageLimits({
-      checkedAt,
-      reason: "probeFailed",
-      message: FAILED_MESSAGE,
-    });
+    return {
+      limits: makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "probeFailed",
+        message: FAILED_MESSAGE,
+      }),
+    };
+  }
+  const { groups } = decoded.value.command.data;
+  if (groups.length > 0 && groups.every((group) => (group.buckets?.length ?? 0) === 0)) {
+    return {
+      limits: makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "unsupported",
+        message: WORKSPACE_MANAGED_MESSAGE,
+      }),
+      accountKind: "workspace",
+    };
   }
   const windows: ServerProviderUsageWindow[] = [];
-  for (const group of decoded.value.command.data.groups) {
+  for (const group of groups) {
     for (const bucket of group.buckets ?? []) {
       if (isThirdPartyBucket(group.name, bucket.id)) continue;
       const fraction = bucket.remaining_fraction;
@@ -139,12 +160,20 @@ function antigravityUsageOutputToLimits(
     }
   }
   return windows.length > 0
-    ? { checkedAt, windows: sortUsageWindows(ProviderDriverKind.make("antigravity"), windows) }
-    : makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        message: "Antigravity did not return usable quota information.",
-      });
+    ? {
+        limits: {
+          checkedAt,
+          windows: sortUsageWindows(ProviderDriverKind.make("antigravity"), windows),
+        },
+        accountKind: "personal",
+      }
+    : {
+        limits: makeUnavailableUsageLimits({
+          checkedAt,
+          reason: "probeFailed",
+          message: "Antigravity did not return usable quota information.",
+        }),
+      };
 }
 
 export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(function* (input: {
@@ -177,20 +206,28 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
 
   const read = Effect.gen(function* () {
     const checkedAt = DateTime.formatIso(yield* DateTime.now);
+    const unavailable = (
+      reason: "unsupported" | "probeFailed",
+      message?: string,
+      action?: { readonly label: string; readonly url: string },
+    ): AntigravityUsageProbeResult => ({
+      limits: makeUnavailableUsageLimits({
+        checkedAt,
+        reason,
+        ...(message ? { message } : {}),
+        ...(action ? { action } : {}),
+      }),
+    });
     // API-key and Agent Platform sign-ins have no account quota.
     if (input.authMethod !== "oauth-personal" && input.authMethod !== "oauth-business") {
-      return makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" });
+      return unavailable("unsupported");
     }
     const hasProfileToken = yield* fs.exists(tokenPath);
     const keyringHome = hasProfileToken ? undefined : input.keyringHome;
     if (!hasProfileToken) {
       yield* fs.remove(usageTokenPath, { force: true });
       if (keyringHome === undefined) {
-        return makeUnavailableUsageLimits({
-          checkedAt,
-          reason: "unsupported",
-          message: SIGN_IN_MESSAGE,
-        });
+        return unavailable("unsupported", SIGN_IN_MESSAGE);
       }
     }
     const executable = yield* input.executable;
@@ -198,11 +235,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       executable.version !== null &&
       compareSemverVersions(executable.version, ANTIGRAVITY_USAGE_MIN_VERSION) < 0
     ) {
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: UPDATE_MESSAGE,
-      });
+      return unavailable("unsupported", UPDATE_MESSAGE);
     }
     if (hasProfileToken) {
       // Copy each time so the read follows the instance's current sign-in, not an older account.
@@ -240,43 +273,26 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     );
     if (Number(exitCode) === 0) return antigravityUsageOutputToLimits(stdout.text, checkedAt);
     if (/please sign in/i.test(stderr.text)) {
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: SIGN_IN_MESSAGE,
-      });
+      return unavailable("unsupported", SIGN_IN_MESSAGE);
     }
     // An unversioned custom or PATH executable has no known version until it rejects the subcommand.
     if (/unexpected argument "usage"/.test(stderr.text)) {
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "unsupported",
-        message: UPDATE_MESSAGE,
-      });
+      return unavailable("unsupported", UPDATE_MESSAGE);
     }
     if (/verify your account/i.test(stderr.text)) {
       const verificationUrl = extractVerificationUrl(stderr.text);
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        message: VERIFY_ACCOUNT_MESSAGE,
-        ...(verificationUrl ? { action: { label: "Verify account", url: verificationUrl } } : {}),
-      });
+      return unavailable(
+        "probeFailed",
+        VERIFY_ACCOUNT_MESSAGE,
+        verificationUrl ? { label: "Verify account", url: verificationUrl } : undefined,
+      );
     }
     if (/eligibility check failed|account is not eligible/i.test(stderr.text)) {
-      return makeUnavailableUsageLimits({
-        checkedAt,
-        reason: "probeFailed",
-        message: INELIGIBLE_MESSAGE,
-      });
+      return unavailable("probeFailed", INELIGIBLE_MESSAGE);
     }
     return yield* Effect.logWarning("Antigravity usage read failed.", {
       exitCode: Number(exitCode),
-    }).pipe(
-      Effect.as(
-        makeUnavailableUsageLimits({ checkedAt, reason: "probeFailed", message: FAILED_MESSAGE }),
-      ),
-    );
+    }).pipe(Effect.as(unavailable("probeFailed", FAILED_MESSAGE)));
   });
 
   return {
@@ -284,13 +300,13 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
       Effect.scoped,
       Effect.timeout("30 seconds"),
       Effect.catch(() =>
-        Effect.map(DateTime.now, (now) =>
-          makeUnavailableUsageLimits({
+        Effect.map(DateTime.now, (now): AntigravityUsageProbeResult => ({
+          limits: makeUnavailableUsageLimits({
             checkedAt: DateTime.formatIso(now),
             reason: "probeFailed",
             message: FAILED_MESSAGE,
           }),
-        ),
+        })),
       ),
     ),
     // Sign-out removes the copied credential with the instance's own.

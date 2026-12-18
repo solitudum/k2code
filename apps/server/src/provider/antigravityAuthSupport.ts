@@ -109,10 +109,15 @@ export function antigravityAuthUsesBrowser(authMethod: AntigravityAuthMethod): b
   return authMethod === "oauth-personal" || authMethod === "oauth-business";
 }
 
-export function antigravityAuthLabel(authMethod: AntigravityAuthMethod): string {
+export type AntigravityAccountKind = "personal" | "workspace";
+
+export function antigravityAuthLabel(
+  authMethod: AntigravityAuthMethod,
+  accountKind?: AntigravityAccountKind,
+): string {
   switch (authMethod) {
     case "oauth-personal":
-      return "Google account";
+      return accountKind === "workspace" ? "Google Workspace" : "Google account";
     case "oauth-business":
       return "Gemini Enterprise";
     case "gemini-api-key":

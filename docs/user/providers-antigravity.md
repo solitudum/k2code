@@ -22,7 +22,7 @@ Choose **Sign-in method** in the Antigravity instance settings:
 
 | Method                         | Credentials                                                             |
 | ------------------------------ | ----------------------------------------------------------------------- |
-| **Google account**             | Personal Google browser sign-in                                         |
+| **Google account**             | Personal Google or Google Workspace browser sign-in                     |
 | **Gemini Enterprise**          | Browser sign-in, GCP project, and GCP location                          |
 | **Gemini API key**             | API key (no browser required)                                           |
 | **Agent Platform / Vertex AI** | API key, or GCP project + location with Application Default Credentials |
@@ -58,6 +58,6 @@ Choose **Add account** in **Settings → Providers**, pick **Antigravity**, name
 
 ## Usage and troubleshooting
 
-- With a Google sign-in, Antigravity 1.5.22+, and [usage access](./usage.md) allowed, **Usage → Limits** shows your Gemini and Claude/GPT allowances. For the default Google account instance, `agy usage` can also read the sign-in Antigravity stores in your system keyring. **Usage** shows tokens and cost from Antigravity's local history.
+- With a Google sign-in, Antigravity 1.5.22+, and [usage access](./usage.md) allowed, **Usage → Limits** shows your Gemini and Claude/GPT allowances. Google Workspace (Gemini for business) accounts have no 5-hour or weekly limits: their quota is managed by the Workspace administrator, so **Limits** shows a note instead of bars. For the default Google account instance, `agy usage` can also read the sign-in Antigravity stores in your system keyring. **Usage** shows tokens and cost from Antigravity's local history.
 - Use **Refresh provider status** (web/desktop) or **Refresh models** (mobile) to reload models and access.
 - For `SUBSCRIPTION_REQUIRED` or account restriction errors, see [Google's account plans](https://antigravity.google/docs/plans).

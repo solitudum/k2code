@@ -52,6 +52,42 @@ const USAGE_OUTPUT = {
   },
 };
 
+// Recorded from `agy usage --json` 1.6.0 on a Google Workspace Team account.
+const WORKSPACE_USAGE_OUTPUT = {
+  conversation_id: "",
+  status: "SUCCESS",
+  response:
+    "Gemini Models\t\tYour Gemini usage draws from your quota, with optional pay-as-you-go overages managed by your administrator. Contact your administrator for usage details.\t\nThird-Party Models\t\tNot included in base quota. Usage is billed pay-as-you-go. Contact your administrator for access.\t\n",
+  duration_seconds: 0,
+  num_turns: 0,
+  usage: {
+    input_tokens: 0,
+    output_tokens: 0,
+    thinking_tokens: 0,
+    cache_read_tokens: 0,
+    total_tokens: 0,
+  },
+  command: {
+    name: "usage",
+    data: {
+      groups: [
+        {
+          name: "Gemini Models",
+          description:
+            "Your Gemini usage draws from your quota, with optional pay-as-you-go overages managed by your administrator. Contact your administrator for usage details.",
+          buckets: [],
+        },
+        {
+          name: "Third-Party Models",
+          description:
+            "Not included in base quota. Usage is billed pay-as-you-go. Contact your administrator for access.",
+          buckets: [],
+        },
+      ],
+    },
+  },
+};
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 const probeWith = Effect.fn("probeWith")(function* (input: {
@@ -94,7 +130,7 @@ describe("Antigravity usage limits", () => {
     it.effect("reads `agy usage --json` with the instance's sign-in", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({
+        const result = yield* probeWith({
           useSystemKeyring: true,
           script: [
             `[ "$1 $2" = "usage --json" ] || exit 9`,
@@ -103,8 +139,9 @@ describe("Antigravity usage limits", () => {
             `printf '%s' ${shellQuote(JSON.stringify(USAGE_OUTPUT))}`,
           ].join("\n"),
         });
-        expect(limits.unavailable).toBeUndefined();
-        expect(limits.windows).toEqual([
+        expect(result.accountKind).toBe("personal");
+        expect(result.limits.unavailable).toBeUndefined();
+        expect(result.limits.windows).toEqual([
           {
             id: "gemini-5h",
             kind: "session",
@@ -136,9 +173,11 @@ describe("Antigravity usage limits", () => {
         const keyring = yield* probeWith({ script, signedIn: false, useSystemKeyring: true });
         const isolated = yield* probeWith({ script, signedIn: false });
 
-        expect(keyring.unavailable).toBeUndefined();
-        expect(keyring.windows).toHaveLength(2);
-        expect(isolated.unavailable).toMatchObject({
+        expect(keyring.accountKind).toBe("personal");
+        expect(keyring.limits.unavailable).toBeUndefined();
+        expect(keyring.limits.windows).toHaveLength(2);
+        expect(isolated.accountKind).toBeUndefined();
+        expect(isolated.limits.unavailable).toMatchObject({
           reason: "unsupported",
           message: expect.stringContaining("Sign in"),
         });
@@ -178,13 +217,52 @@ describe("Antigravity usage limits", () => {
             },
           },
         };
-        const limits = yield* probeWith({
+        const result = yield* probeWith({
           script: `printf '%s' ${shellQuote(JSON.stringify(payload))}`,
         });
-        expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
+        expect(result.accountKind).toBe("personal");
+        expect(result.limits.windows.map((window) => [window.id, window.label])).toEqual([
           ["gemini-5h", "Gemini Models · 5-hour"],
           ["gemini-weekly", "Gemini Models · Weekly"],
         ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("identifies Google Workspace accounts whose groups report no buckets", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const workspace = yield* probeWith({
+          version: "1.6.0",
+          script: `printf '%s' ${shellQuote(JSON.stringify(WORKSPACE_USAGE_OUTPUT))}`,
+        });
+        expect(workspace.accountKind).toBe("workspace");
+        expect(workspace.limits.windows).toEqual([]);
+        expect(workspace.limits.unavailable).toEqual({
+          reason: "unsupported",
+          message:
+            "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.",
+        });
+
+        const structural = yield* probeWith({
+          version: "1.6.0",
+          script: `printf '%s' ${shellQuote(
+            JSON.stringify({
+              status: "SUCCESS",
+              command: { name: "usage", data: { groups: [{ name: "Models", buckets: [] }] } },
+            }),
+          )}`,
+        });
+        expect(structural.accountKind).toBe("workspace");
+        expect(structural.limits.unavailable?.reason).toBe("unsupported");
+
+        const emptyGroups = yield* probeWith({
+          version: "1.6.0",
+          script: `printf '%s' ${shellQuote(
+            JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups: [] } } }),
+          )}`,
+        });
+        expect(emptyGroups.accountKind).toBeUndefined();
+        expect(emptyGroups.limits.unavailable?.reason).toBe("probeFailed");
       }).pipe(Effect.scoped),
     );
 
@@ -261,10 +339,11 @@ describe("Antigravity usage limits", () => {
     ])("reports $name as unavailable", ({ script, version, expected, expectNoAction }) =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const limits = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
-        expect(limits.windows).toEqual([]);
-        expect(limits.unavailable).toMatchObject(expected);
-        if (expectNoAction) expect(limits.unavailable?.action).toBeUndefined();
+        const result = yield* probeWith({ script, ...(version === undefined ? {} : { version }) });
+        expect(result.accountKind).toBeUndefined();
+        expect(result.limits.windows).toEqual([]);
+        expect(result.limits.unavailable).toMatchObject(expected);
+        if (expectNoAction) expect(result.limits.unavailable?.action).toBeUndefined();
       }).pipe(Effect.scoped),
     );
   });

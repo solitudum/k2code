@@ -1112,26 +1112,24 @@ export function ProviderInstanceCard({
     isAuthenticated && authEmail ? (
       <>
         {needsAttention ? statusDotNode : null}
-        <span className="min-w-0 max-w-full">
+        <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">
           <T>
             Authenticated as{" "}
             <Var>
               <ProviderAuthEmail email={authEmail} />
             </Var>
           </T>
+          {authLabel ? ` (${authLabel})` : null}
+          {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
         </span>
-        {authLabel ? <span>· {authLabel}</span> : null}
-        {inlineStatusDetail ? (
-          <span className="min-w-0 [overflow-wrap:anywhere]">· {inlineStatusDetail}</span>
-        ) : null}
       </>
     ) : (
       <>
         {statusDotNode}
-        <span>{summary.headline}</span>
-        {inlineStatusDetail ? (
-          <span className="min-w-0 [overflow-wrap:anywhere]">· {inlineStatusDetail}</span>
-        ) : null}
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          {summary.headline}
+          {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+        </span>
       </>
     );
   const versionAdvisoryNode = versionAdvisory ? (

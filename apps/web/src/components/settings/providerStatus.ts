@@ -86,14 +86,14 @@ export function getProviderSummary(
     const authLabel = providerAuthLabel(provider.auth, resolve);
     return {
       headline: authLabel
-        ? resolve(msg`Not authenticated · ${{ method: authLabel }}`)
+        ? resolve(msg`Not authenticated (${{ method: authLabel }})`)
         : resolve(msg("Not authenticated")),
       detail: provider.message ?? null,
     };
   }
   if (isAntigravitySignInUnchecked(provider)) {
     return {
-      headline: resolve(msg("Installed · Sign-in not checked")),
+      headline: resolve(msg("Installed, sign-in not checked")),
       detail: provider.message ?? null,
     };
   }
@@ -115,7 +115,7 @@ export function getProviderSummary(
     const authLabel = providerAuthLabel(provider.auth, resolve);
     return {
       headline: authLabel
-        ? resolve(msg`Authenticated · ${{ method: authLabel }}`)
+        ? resolve(msg`Authenticated (${{ method: authLabel }})`)
         : resolve(msg("Authenticated")),
       detail: provider.message ?? null,
     };

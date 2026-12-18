@@ -1940,6 +1940,22 @@ it.layer(
           ProviderRegistry.mergeProviderSnapshot(merged, restartProbe),
           merged,
         );
+
+        const workspaceLabeled = ProviderRegistry.mergeProviderSnapshot(signedIn, {
+          ...restartProbe,
+          auth: { status: "unknown", type: "oauth-personal", label: "Google Workspace" },
+        });
+        assert.deepStrictEqual(workspaceLabeled.auth, {
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Google Workspace",
+        });
+
+        const resetLabeled = ProviderRegistry.mergeProviderSnapshot(workspaceLabeled, {
+          ...restartProbe,
+          auth: { status: "unknown", type: "oauth-personal", label: "Google account" },
+        });
+        assert.deepStrictEqual(resetLabeled.auth, signedIn.auth);
       });
     });
 
