@@ -341,3 +341,12 @@ it.each(["chatgpt", "openai"])(
     expect(settings.speechCorrectionWord).toBe("correct");
   },
 );
+
+describe("ClientSettings blurAccountEmails", () => {
+  it("defaults to true when omitted and preserves false", () => {
+    expect(decodeClientSettings({}).blurAccountEmails).toBe(true);
+    const revealed = decodeClientSettings({ blurAccountEmails: false });
+    expect(revealed.blurAccountEmails).toBe(false);
+    expect(encodeClientSettings(revealed).blurAccountEmails).toBe(false);
+  });
+});

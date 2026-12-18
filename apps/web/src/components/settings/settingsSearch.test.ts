@@ -80,6 +80,10 @@ describe("searchSettings", () => {
         scope: "environment-defaults",
       });
     }
+    expect(searchSettings("blur account emails")[0]).toMatchObject({
+      id: "blur-account-emails",
+      to: "/settings/k2",
+    });
   });
 
   it("shows the Tools page in nav and search only when an environment has the Labs MCP gateway on", () => {

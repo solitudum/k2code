@@ -81,6 +81,9 @@ export const k2Descriptions = {
   mist: msg("Choose the artwork in the sidebar header."),
   fallback: msg("Used for new threads when the default model's provider is out of usage."),
   accounts: k2AccountsDescription,
+  blurEmails: msg(
+    "Hide account emails and names until you click them. Turn off to always show them.",
+  ),
   compact: msg("Set the context limit for each Codex or Antigravity account in Runtime."),
   credits: msg("Choose whether a Claude account uses API credits in Runtime."),
   recipes: msg("Save a prompt, model and inputs to use again."),
@@ -161,6 +164,16 @@ export const K2_SEARCH_ITEMS = [
     to: "/settings/k2",
     providerSettingsOnly: true,
     searchTerms: [...groupTerms(providers), k2Descriptions.accounts, "Codex"],
+  },
+  {
+    id: "blur-account-emails",
+    title: msg("Blur account emails"),
+    to: "/settings/k2",
+    searchTerms: [
+      ...groupTerms(providers),
+      k2Descriptions.blurEmails,
+      msg("redact privacy reveal hide show account email name"),
+    ],
   },
   {
     id: "auto-compact-after",

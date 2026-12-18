@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
 
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -25,19 +26,16 @@ export function redactedPlaceholder(value: string): string {
   }).join("");
 }
 
-export function RedactedSensitiveText(props: {
-  readonly value: string | null | undefined;
+function BlurredSensitiveText(props: {
+  readonly value: string;
   readonly ariaLabel: string;
   readonly revealTooltip: string;
   readonly hideTooltip: string;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }) {
   const [visibility, setVisibility] = useState<"hidden" | "hiding" | "revealed">("hidden");
   const revealed = visibility === "revealed";
-  const value = props.value?.trim();
-  const redacted = value ? redactedPlaceholder(value) : "";
-
-  if (!value) return null;
+  const redacted = redactedPlaceholder(props.value);
 
   return (
     <SharedTooltipTrigger
@@ -67,10 +65,46 @@ export function RedactedSensitiveText(props: {
           }}
           aria-label={props.ariaLabel}
         >
-          {visibility === "hidden" ? redacted : value}
+          {visibility === "hidden" ? redacted : props.value}
         </button>
       }
       label={revealed ? props.hideTooltip : props.revealTooltip}
+    />
+  );
+}
+
+export function RedactedSensitiveText(props: {
+  readonly value: string | null | undefined;
+  readonly ariaLabel: string;
+  readonly revealTooltip: string;
+  readonly hideTooltip: string;
+  readonly className?: string;
+}) {
+  const blurAccountEmails = useClientSettings((settings) => settings.blurAccountEmails);
+  const value = props.value?.trim();
+
+  if (!value) return null;
+
+  if (!blurAccountEmails) {
+    return (
+      <span
+        className={cn(
+          "inline-block min-w-0 font-mono text-2xs leading-normal text-muted-foreground",
+          props.className,
+        )}
+      >
+        {value}
+      </span>
+    );
+  }
+
+  return (
+    <BlurredSensitiveText
+      value={value}
+      ariaLabel={props.ariaLabel}
+      revealTooltip={props.revealTooltip}
+      hideTooltip={props.hideTooltip}
+      className={props.className}
     />
   );
 }
