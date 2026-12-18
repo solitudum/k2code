@@ -603,7 +603,7 @@ function OpenCommandPaletteContent() {
           project,
           title: project.title,
           detail: m(
-            msg`New thread on ${{ environment: labelByEnvironmentId.get(project.environmentId) ?? project.environmentId }}`,
+            msg`New thread (${{ environment: labelByEnvironmentId.get(project.environmentId) ?? project.environmentId }})`,
           ),
           searchTerms: [...(pathTerm ? [pathTerm] : []), "new thread", "project"],
           run: () => {
