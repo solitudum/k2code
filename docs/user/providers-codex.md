@@ -51,10 +51,11 @@ K2 Code can also run its own Codex runtime on a ChatGPT account connection. Open
 
 - **Context window**: Click the model in the composer and choose **Context window**. **Default** keeps the model's own window, **500k** asks for 500,000 tokens and **Max** uses the largest window the model supports. If you change it in a running thread, the next turn continues the same conversation with the new window. Default model settings, global or per project, carry the option too.
 - **Auto-compact**: Codex summarizes a long thread on its own. To choose when, set **Auto-compact after** in the Codex account's **Runtime** settings to a token count of 50,000 or more.
+- Choose **Persistent** under **Reasoning** in the model picker to let Codex work longer on a task. This can use up your limits faster. Choose another level to turn it off. Only models and accounts that offer Persistent show it.
 - **Image generation**: Supported when your Codex version, model, and account allow it. If disabled in Codex config, add `-c features.image_generation=true` to the instance's **Launch arguments** (applies to new sessions).
 - **Async questions**: Codex can ask a question while continuing to work; answer in the question panel (steers the active turn or starts a new one) or dismiss it without sending.
 - **App access approvals**: Respond to external app access requests directly in chat (one-time, session, or permanent depending on the tool).
-- **MCP OAuth sign-in**: Click **Sign in** on the thread notice, approve in your browser, and paste the final redirect URL into **Finish sign-in** (requires provider management permission).
+- **MCP OAuth sign-in**: Open **Settings → Tools**, select **Sign in** next to the server, approve in your browser, and paste the final redirect URL into **Finish sign-in** (requires provider management permission).
 - **Daybreak**: Models with cyber access programs show a **Cyber Access** option (`Standard` or `Daybreak`, initialized from `daybreak = true` in `config.toml`).
 - **Usage limits**: Limit stops display the exhausted window, reset time, and (on workspace plans) whether credits or spend limits need adjustment.
 - **Feedback to OpenAI**: Send `/feedback <description>` in an existing Codex thread to upload conversation and Codex logs to OpenAI.

@@ -1,6 +1,6 @@
 import type { AgentFeedbackMode } from "@t3tools/contracts";
 
-import type { ProviderAdapterV2RuntimePolicy } from "./ProviderAdapter.ts";
+import type { ProviderAdapterRuntimePolicy } from "./ProviderAdapter.ts";
 
 /** None while agent feedback is off, so users who never opt in pay no context for it. */
 const AGENT_FEEDBACK_INSTRUCTIONS = {
@@ -26,7 +26,7 @@ export function buildRuntimeInstructions(runtime: {
   readonly pullRequestLinking?: boolean;
   /** Adds the folder list of a multi-folder thread. */
   readonly runtimePolicy?:
-    | Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace" | "standards" | "groupInstructions">
+    | Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace" | "standards" | "groupInstructions">
     | undefined;
 }): string {
   const harness = toSingleLine(runtime.harness);
@@ -60,7 +60,7 @@ export function buildRuntimeInstructions(runtime: {
 export function sessionInstructions({
   standards,
   groupInstructions,
-}: Pick<ProviderAdapterV2RuntimePolicy, "standards" | "groupInstructions">) {
+}: Pick<ProviderAdapterRuntimePolicy, "standards" | "groupInstructions">) {
   if (!groupInstructions) return standards;
   return {
     block: [standards?.block, groupInstructions.block].filter(Boolean).join("\n\n"),
@@ -123,7 +123,7 @@ const folderPath = (value: string) =>
 
 /** Lists a multi-folder thread's folders. Empty for single-folder threads, so their text is unchanged. */
 export function buildWorkspaceInstructions(
-  runtimePolicy: Pick<ProviderAdapterV2RuntimePolicy, "cwd" | "workspace">,
+  runtimePolicy: Pick<ProviderAdapterRuntimePolicy, "cwd" | "workspace">,
 ): string {
   const workspace = runtimePolicy.workspace;
   if (workspace === undefined || workspace.folders.length === 0) return "";

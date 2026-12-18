@@ -85,6 +85,8 @@ export function RightPanelSurfaceContent(props: {
   readonly surface: RightPanelSurface | null;
   readonly activeSurfaceId: string | null;
   readonly threadRef: ScopedThreadRef;
+  /** Null for a new thread that has no server thread yet. */
+  readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId;
   readonly visible: boolean;
   readonly composerDraftTarget: ScopedThreadRef | DraftId;
@@ -153,6 +155,7 @@ export function RightPanelSurfaceContent(props: {
             <DiffPanel
               key={threadKey}
               mode="embedded"
+              threadRef={props.serverThreadRef}
               composerDraftTarget={props.composerDraftTarget}
               workspaceMutationId={props.workspaceRevision}
               visible={visible}
@@ -260,6 +263,7 @@ export function RightPanelSurfaceContent(props: {
               scope: surface.scope,
               key: surface.key,
             }}
+            url={surface.url}
             threadRef={threadRef}
             onSelectPullRequest={(reference) => {
               useRightPanelStore.getState().openPullRequest(threadRef, {

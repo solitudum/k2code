@@ -1,4 +1,3 @@
-import * as ScheduledTasksTest from "../scheduledTasks/ScheduledTaskService.testkit.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -11,17 +10,19 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Recipes from "../recipes/RecipeService.ts";
 
+import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
 import * as ProviderAdapters from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
 import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
+import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Projects from "../project/ProjectService.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
+import * as Recipes from "../recipes/RecipeService.ts";
 import * as Schedules from "../scheduledTasks/ScheduledTaskService.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as Secrets from "../secrets/SecretRequests.ts";
@@ -29,6 +30,14 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as Git from "../vcs/GitVcsDriver.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import * as Mcp from "./OrchestratorMcpService.ts";
+
+const environment = descriptorOf("schedule-test", "Schedule test");
+
+const layerCore = McpToolkitSupport.makeMcpTestBaseLayer({
+  prefix: "t3-mcp-schedules-test-",
+  name: "mcp-schedules-test",
+  environmentDescriptor: environment,
+});
 
 const dependencies = Layer.mergeAll(
   NodeCrypto.layer,
@@ -76,15 +85,13 @@ const fixture = Effect.gen(function* () {
   return { schedules, id: task.id };
 });
 
-const layer = ScheduledTasksTest.layer.pipe(Layer.provideMerge(dependencies));
-
 it.effect("an MCP edit cannot recreate a concurrently deleted schedule", () =>
   Effect.gen(function* () {
     const { schedules, id } = yield* fixture;
-    const editing = {
+    const editing = Schedules.ScheduledTaskService.of({
       ...schedules,
       list: () => schedules.list().pipe(Effect.tap(() => schedules.delete({ id }))),
-    };
+    });
     const result = yield* Mcp.OrchestratorMcpService.pipe(
       Effect.flatMap((mcp) =>
         mcp.updateScheduledTask(client, { scheduledTaskId: id, enabled: false }),
@@ -95,7 +102,7 @@ it.effect("an MCP edit cannot recreate a concurrently deleted schedule", () =>
     );
     expect((yield* schedules.list()).tasks).toEqual([]);
     expect(result._tag).toBe("Failure");
-  }).pipe(Effect.provide(layer)),
+  }).pipe(Effect.provide(layerCore)),
 );
 
 it.effect(
