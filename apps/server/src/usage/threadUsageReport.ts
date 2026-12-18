@@ -30,6 +30,10 @@ const PAGE_SIZE = 500;
 const MAX_NODES = 1_024;
 const MAX_TURNS = 20_000;
 const MAX_TOOL_GROUPS = 131_072;
+const TOOL_TYPES =
+  "('dynamic_tool', 'command_execution', 'file_change', 'file_search', 'web_search')";
+const TOOL_NAME = `CASE WHEN type = 'dynamic_tool' AND json_valid(payload_json)
+  THEN COALESCE(substr(json_extract(payload_json, '$.toolName'), 1, 256), type) ELSE type END`;
 
 const encodeIds = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)));
 const decodeUsage = Schema.decodeUnknownOption(Schema.fromJsonString(TurnTokenUsage));
@@ -191,6 +195,18 @@ function makeTurnResolver(settings: ServerSettings, rates: RateTable) {
 export const makeThreadUsageReader = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const reviews = yield* CrossReviewStore.CrossReviewStore;
+  const toolName = sql.literal(TOOL_NAME);
+  const toolTypes = sql.literal(TOOL_TYPES);
+
+  // Naming a dynamic tool reads its whole payload; this index keeps the name, so the tool query
+  // must use the same expression. Built here because fork migration ids would collide upstream.
+  yield* sql`CREATE INDEX IF NOT EXISTS k2_turn_items_tool_names
+    ON orchestration_v2_projection_turn_items (thread_id, provider_turn_id, (${toolName}), type)
+    WHERE type IN ${toolTypes}`.pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Thread usage reads tool names without their index", { cause }),
+    ),
+  );
 
   // Match the root expression index, then walk down from the requested member only.
   // UNION visits a thread once even if a lineage cycle reaches the starting member.
@@ -282,7 +298,6 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         nodes.push({ ...node, parentThreadId: main ? null : node.parentThreadId, role, label });
       }
 
-      // One pass: reading dynamic tool names loads whole payloads, which dominates the report.
       const tools = yield* sql<{
         threadId: ThreadId;
         providerTurnId: ProviderTurnId | null;
@@ -290,12 +305,10 @@ export const makeThreadUsageReader = Effect.gen(function* () {
         count: number;
       }>`
         SELECT thread_id AS threadId, provider_turn_id AS providerTurnId,
-          CASE WHEN type = 'dynamic_tool'
-            THEN COALESCE(substr(json_extract(payload_json, '$.toolName'), 1, 256), type)
-            ELSE type END AS name, COUNT(*) AS count
+          ${toolName} AS name, COUNT(*) AS count
         FROM orchestration_v2_projection_turn_items
         WHERE thread_id IN (SELECT value FROM json_each(${encodeIds(threads.map((t) => t.threadId))}))
-          AND type IN ('dynamic_tool', 'command_execution', 'file_change', 'file_search', 'web_search')
+          AND type IN ${toolTypes}
         GROUP BY thread_id, provider_turn_id, name
         LIMIT ${MAX_TOOL_GROUPS + 1}
       `;
