@@ -2,15 +2,13 @@ import { expect, it } from "@effect/vitest";
 import { EnvironmentId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { McpSchema } from "effect/ai";
-import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
+import * as McpToolkitSupport from "../../../../testkit/McpToolkitSupport.ts";
 import * as DesignService from "../../../design/DesignService.ts";
-import * as Orchestrator from "../../../orchestration-v2/Orchestrator.ts";
-import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -32,13 +30,14 @@ const testLayer = Layer.mergeAll(
   }),
   McpToolAccessTestkit.liveThreadsLayer,
   McpProviderSessions.layer,
-  DesignService.layer,
-).pipe(
-  Layer.provide([
-    SqlitePersistence.layerMemory,
-    Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.empty }),
-    SecureRandom.layerWebCrypto,
-  ]),
+  DesignService.layer.pipe(
+    Layer.provide(
+      McpToolkitSupport.makeMcpTestBaseLayer({
+        prefix: "t3-design-handlers-test-",
+        name: "design-handlers-test",
+      }),
+    ),
+  ),
 );
 
 it.effect("removes only the requested boards in the calling thread", () =>

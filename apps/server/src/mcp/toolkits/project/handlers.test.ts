@@ -28,6 +28,7 @@ import * as ProjectStore from "../../../orchestration-v2/ProjectStore.ts";
 import * as ThreadImportService from "../../../orchestration-v2/ThreadImportService.ts";
 import * as ThreadLaunch from "../../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as Verification from "../../../project/VerificationService.ts";
 import * as Detector from "../../../project/StandardsDetection.ts";
 import * as Standards from "../../../project/ProjectStandardsService.ts";
@@ -65,11 +66,21 @@ const clientLaunchHarness = (input: {
   readonly isScratchProject?: (projectId: ProjectId) => boolean;
   readonly onDeleteProject?: (projectId: ProjectId) => void;
   readonly importThread?: ThreadImportService.ThreadImportService["Service"]["importThread"];
-  readonly standardsLayer?: Layer.Layer<
-    | Standards.ProjectStandardsService
-    | Verification.VerificationService
-    | Detector.StandardsDetector
-  >;
+  readonly wrapRecipes?: (
+    real: Recipes.RecipeService["Service"],
+  ) => Recipes.RecipeService["Service"];
+  readonly wrapStandards?: (
+    real: Standards.ProjectStandardsService["Service"],
+  ) => Standards.ProjectStandardsService["Service"];
+  readonly wrapVerification?: (
+    real: Verification.VerificationService["Service"],
+  ) => Verification.VerificationService["Service"];
+  readonly wrapDetector?: (
+    real: Detector.StandardsDetector["Service"],
+  ) => Detector.StandardsDetector["Service"];
+  readonly wrapPeerForwarding?: (
+    real: PeerForwarding.PeerForwarding["Service"],
+  ) => PeerForwarding.PeerForwarding["Service"];
 }) => {
   const projectId = ProjectId.make("project:client-target");
   const modelSelection = {
@@ -249,6 +260,67 @@ const clientLaunchHarness = (input: {
           ),
         ).pipe(Layer.provide(layerSupport));
 
+  const layerWrappedRecipes = Layer.effect(
+    Recipes.RecipeService,
+    Effect.map(Recipes.RecipeService, (real) => {
+      const withDefault = Recipes.RecipeService.of({
+        ...real,
+        resolve: ({ id }) =>
+          Effect.succeed({
+            recipe: {
+              id,
+              revision: 1,
+              name: "Review",
+              description: "",
+              template: "Review changes",
+              variables: [],
+              projectId,
+              modelSelection,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              workspaceStrategy: { type: "root" },
+            },
+            projectId,
+            modelSelection,
+            prompt: "Review changes",
+          }),
+      });
+      return input.wrapRecipes === undefined ? withDefault : input.wrapRecipes(withDefault);
+    }),
+  ).pipe(Layer.provide(layerSupport));
+
+  const layerWrappedStandards =
+    input.wrapStandards === undefined
+      ? Layer.empty
+      : Layer.effect(
+          Standards.ProjectStandardsService,
+          Effect.map(Standards.ProjectStandardsService, input.wrapStandards),
+        ).pipe(Layer.provide(layerSupport));
+
+  const layerWrappedVerification =
+    input.wrapVerification === undefined
+      ? Layer.empty
+      : Layer.effect(
+          Verification.VerificationService,
+          Effect.map(Verification.VerificationService, input.wrapVerification),
+        ).pipe(Layer.provide(layerSupport));
+
+  const layerWrappedDetector =
+    input.wrapDetector === undefined
+      ? Layer.empty
+      : Layer.effect(
+          Detector.StandardsDetector,
+          Effect.map(Detector.StandardsDetector, input.wrapDetector),
+        ).pipe(Layer.provide(layerSupport));
+
+  const layerWrappedPeerForwarding =
+    input.wrapPeerForwarding === undefined
+      ? Layer.empty
+      : Layer.effect(
+          PeerForwarding.PeerForwarding,
+          Effect.map(PeerForwarding.PeerForwarding, input.wrapPeerForwarding),
+        ).pipe(Layer.provide(layerSupport));
+
   const layerDependencies = Layer.mergeAll(
     layerSupport,
     ProviderRegistryMock.layer(input.providers ?? []),
@@ -257,6 +329,11 @@ const clientLaunchHarness = (input: {
     layerWrappedProjects,
     layerWrappedManagedFolders,
     layerWrappedImport,
+    layerWrappedRecipes,
+    layerWrappedStandards,
+    layerWrappedVerification,
+    layerWrappedDetector,
+    layerWrappedPeerForwarding,
     Layer.succeed(McpInvocationContext.McpInvocationContext, {
       environmentId,
       requestNamespace: "client:session-1",
@@ -281,33 +358,6 @@ const clientLaunchHarness = (input: {
       issuedAt: 0,
       capabilities: new Set(["orchestration" as const]),
     }),
-    Layer.mock(Recipes.RecipeService)({
-      resolve: ({ id }) =>
-        Effect.succeed({
-          recipe: {
-            id,
-            revision: 1,
-            name: "Review",
-            description: "",
-            template: "Review changes",
-            variables: [],
-            projectId,
-            modelSelection,
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            workspaceStrategy: { type: "root" },
-          },
-          projectId,
-          modelSelection,
-          prompt: "Review changes",
-        }),
-    }),
-    input.standardsLayer ??
-      Layer.mergeAll(
-        Layer.mock(Standards.ProjectStandardsService)({}),
-        Layer.mock(Verification.VerificationService)({ active: () => false }),
-        Layer.mock(Detector.StandardsDetector)({}),
-      ),
     DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
   );
 
@@ -504,8 +554,9 @@ it.effect("only the live caller can propose rules and only for its own project",
               providerInstanceId: ProviderInstanceId.make("codex"),
               modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "test" },
             },
-            standardsLayer: Layer.mergeAll(
-              Layer.mock(Verification.VerificationService)({
+            wrapVerification: (real) =>
+              Verification.VerificationService.of({
+                ...real,
                 active: () => false,
                 latest: () => Effect.succeed(null),
                 submit: (id, trigger) => {
@@ -522,18 +573,21 @@ it.effect("only the live caller can propose rules and only for its own project",
                   });
                 },
               }),
-              Layer.mock(Detector.StandardsDetector)({
+            wrapDetector: (real) =>
+              Detector.StandardsDetector.of({
+                ...real,
                 detect: () => Effect.succeed({ preset: "Go", checks: [], instruction: "Test" }),
               }),
-              Layer.mock(Standards.ProjectStandardsService)({
+            wrapStandards: (real) =>
+              Standards.ProjectStandardsService.of({
+                ...real,
                 get: (id) => Effect.succeed({ revision: id, rules: [] }),
-                propose: (input) =>
+                propose: (proposal) =>
                   Effect.sync(() => {
-                    proposals.push(input);
+                    proposals.push(proposal);
                     return "pending";
                   }),
               }),
-            ),
           });
           const read = yield* call("t3_standards", { action: "get" });
           expect(read.at(-1)?.result).toMatchObject({ revision: projectId, rules: [] });
@@ -827,75 +881,67 @@ it.effect("a launch retried with the same clientRequestId replays the first one"
 );
 
 it.effect("recipe credentials stop before local launch or forwarding to a linked environment", () =>
-  Effect.gen(function* () {
-    const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
-    const { dependencies, projectId } = clientLaunchHarness({
-      launched,
-      runtimeModeCeiling: "full-access",
-    });
-    const forwarding = Layer.mock(PeerForwarding.PeerForwarding)({
-      call: () => Effect.die("A credential reached the linked environment"),
-    });
-    const toolkit = yield* ProjectToolkit.pipe(
-      Effect.provide(
-        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(
-          Layer.provide(forwarding),
-          Layer.provide(dependencies),
-        ),
-      ),
-    );
-    const webhook = "https://local.invalid/api/hooks/task/synthetic";
-    const environmentId = EnvironmentId.make("linked");
-    for (const input of [
-      { title: webhook, recipe: { id: "review", values: {} } },
-      { environmentId, title: webhook, recipe: { id: "review", values: {} } },
-      { environmentId, title: "Review", recipe: { id: "review", values: { area: webhook } } },
-      { environmentId, title: "Review", recipe: { id: "review", values: { apiKey: "synthetic" } } },
-    ]) {
-      const result = yield* toolkit
-        .handle("t3_thread_launch", { projectId, ...input })
-        .pipe(Stream.unwrap, Stream.runCollect, Effect.provide(dependencies));
-      expect(result.at(-1)?.result).toMatchObject({ code: "invalid_request" });
-    }
-    expect(launched).toEqual([]);
-  }),
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: Array<ThreadLaunch.ThreadLaunchInput> = [];
+      const { projectId, call } = yield* clientLaunchHarness({
+        launched,
+        runtimeModeCeiling: "full-access",
+        wrapPeerForwarding: (real) =>
+          PeerForwarding.PeerForwarding.of({
+            ...real,
+            call: () => Effect.die("A credential reached the linked environment"),
+          }),
+      });
+      const webhook = "https://local.invalid/api/hooks/task/synthetic";
+      const environmentId = EnvironmentId.make("linked");
+      for (const input of [
+        { title: webhook, recipe: { id: "review", values: {} } },
+        { environmentId, title: webhook, recipe: { id: "review", values: {} } },
+        { environmentId, title: "Review", recipe: { id: "review", values: { area: webhook } } },
+        {
+          environmentId,
+          title: "Review",
+          recipe: { id: "review", values: { apiKey: "synthetic" } },
+        },
+      ]) {
+        const result = yield* call("t3_thread_launch", { projectId, ...input });
+        expect(result.at(-1)?.result).toMatchObject({ code: "invalid_request" });
+      }
+      expect(launched).toEqual([]);
+    }),
+  ),
 );
 
 it.effect("an accepted recipe launch replays after deletion and keeps the original project", () =>
-  Effect.gen(function* () {
-    const launched: ThreadLaunch.ThreadLaunchInput[] = [];
-    const { projectId, dependencies } = clientLaunchHarness({
-      runtimeModeCeiling: "full-access",
-      launched,
-    });
-    const toolkit = yield* ProjectToolkit.pipe(
-      Effect.provide(
-        McpToolAccess.HandlersLayer.layer(ProjectHandlers.layer).pipe(Layer.provide(dependencies)),
-      ),
-    );
-    const launch = (project?: ProjectId) =>
-      toolkit
-        .handle("t3_thread_launch", {
+  Effect.scoped(
+    Effect.gen(function* () {
+      const launched: ThreadLaunch.ThreadLaunchInput[] = [];
+      const { projectId, call } = yield* clientLaunchHarness({
+        runtimeModeCeiling: "full-access",
+        launched,
+        wrapRecipes: (real) =>
+          Recipes.RecipeService.of({
+            ...real,
+            resolve: (input) =>
+              launched.length > 0 ? Effect.die("deleted recipe") : real.resolve(input),
+          }),
+      });
+      const launch = (project?: ProjectId) =>
+        call("t3_thread_launch", {
           title: "Review",
           clientRequestId: "review",
           recipe: { id: "review", values: {} },
           ...(project ? { projectId: project } : {}),
-        })
-        .pipe(
-          Stream.unwrap,
-          Stream.runCollect,
-          Effect.provide(launched.length ? Layer.merge(dependencies, deleted) : dependencies),
-        );
-    const deleted = Layer.mock(Recipes.RecipeService)({
-      resolve: () => Effect.die("deleted recipe"),
-    });
-    yield* launch();
-    yield* launch();
-    expect(launched[1]?.commandId).toBe(launched[0]?.commandId);
-    expect(launched[1]?.projectId).toBe(projectId);
-    yield* launch(ProjectId.make("other"));
-    expect(launched).toHaveLength(2);
-  }),
+        });
+      yield* launch();
+      yield* launch();
+      expect(launched[1]?.commandId).toBe(launched[0]?.commandId);
+      expect(launched[1]?.projectId).toBe(projectId);
+      yield* launch(ProjectId.make("other"));
+      expect(launched).toHaveLength(2);
+    }),
+  ),
 );
 
 it.effect("a launch binds only an existing checkout that is one of the project's worktrees", () =>

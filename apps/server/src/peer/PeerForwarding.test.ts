@@ -1,4 +1,3 @@
-import * as Recipes from "../recipes/RecipeService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import { NodeHttpServer } from "@effect/platform-node";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
@@ -35,9 +34,6 @@ import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
-import * as Standards from "../project/ProjectStandardsService.ts";
-import * as Detector from "../project/StandardsDetection.ts";
-import * as Verification from "../project/VerificationService.ts";
 import * as McpHttpServer from "../mcp/McpHttpServer.ts";
 import * as McpInvocationContext from "../mcp/McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "../mcp/McpToolAccess.testkit.ts";
@@ -465,15 +461,7 @@ const serveBox = (seen: Ref.Ref<Seen>, linkSession: Ref.Ref<string>) =>
       McpHttpServer.layerProjectRegistration,
       McpHttpServer.layerThreadToolkit,
     ).pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          DocumentText.layer,
-          Layer.mock(Recipes.RecipeService)({}),
-          Layer.mock(Standards.ProjectStandardsService)({}),
-          Layer.mock(Verification.VerificationService)({ active: () => false }),
-          Layer.mock(Detector.StandardsDetector)({}),
-        ),
-      ),
+      Layer.provide(DocumentText.layer),
       Layer.provide(wrapBoxThreads(seen, linkSession)),
       Layer.provide(wrapBoxLaunches(seen)),
       Layer.provide(wrapBoxProjects(seen)),
@@ -558,15 +546,7 @@ const makeLaptop = Effect.gen(function* () {
     McpHttpServer.layerProjectRegistration,
     McpHttpServer.layerThreadToolkit,
   ).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        DocumentText.layer,
-        Layer.mock(Recipes.RecipeService)({}),
-        Layer.mock(Standards.ProjectStandardsService)({}),
-        Layer.mock(Verification.VerificationService)({ active: () => false }),
-        Layer.mock(Detector.StandardsDetector)({}),
-      ),
-    ),
+    Layer.provide(DocumentText.layer),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(layerNamedProjectsRoot),
     Layer.provide(McpToolkitSupport.layerMcpToolkitSupport),

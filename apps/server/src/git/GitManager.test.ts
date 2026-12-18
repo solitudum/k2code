@@ -3769,14 +3769,14 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       ],
     });
 
-  const stacked = { passing: 103, failing: 31, advisory: 92, unconfigured: 91 };
+  const stacked = { passing: 100, failing: 30, advisory: 89, unconfigured: 88 };
   const layouts = [
     { layout: "plain", ...stacked },
     { layout: "linked", ...stacked },
     { layout: "bare", ...stacked },
-    { layout: "named", passing: 96, failing: 10, advisory: 85, unconfigured: 84 },
-    { layout: "nested", passing: 107, failing: 35, advisory: 96, unconfigured: 95 },
-    { layout: "separate", ...stacked, passing: 31 },
+    { layout: "named", passing: 94, failing: 10, advisory: 83, unconfigured: 82 },
+    { layout: "nested", passing: 104, failing: 34, advisory: 93, unconfigured: 92 },
+    { layout: "separate", ...stacked, passing: 30 },
   ] as const;
   const prRepo = Effect.fn("test.prRepo")(function* (
     layout: (typeof layouts)[number]["layout"] = "linked",
@@ -3889,7 +3889,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         } else {
           yield* request;
           expect(created(providerCalls)).toHaveLength(1);
-          expect(gitCommands).toHaveLength(85);
+          expect(gitCommands).toHaveLength(83);
         }
       }),
   );

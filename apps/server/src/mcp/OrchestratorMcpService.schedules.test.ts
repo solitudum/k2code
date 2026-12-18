@@ -1,8 +1,7 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import {
   EnvironmentId,
+  EventId,
   ProjectId,
   ProviderInstanceId,
   ProviderDriverKind,
@@ -12,22 +11,15 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as McpToolkitSupport from "../../testkit/McpToolkitSupport.ts";
-import * as ProviderAdapters from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as Launch from "../orchestration-v2/ThreadLaunchService.ts";
-import * as Threads from "../orchestration-v2/ThreadManagementService.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
-import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
-import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as Projects from "../project/ProjectService.ts";
 import * as Providers from "../provider/ProviderRegistry.ts";
+import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as Recipes from "../recipes/RecipeService.ts";
 import * as Schedules from "../scheduledTasks/ScheduledTaskService.ts";
-import * as Scheduler from "../scheduling/Scheduler.ts";
-import * as Secrets from "../secrets/SecretRequests.ts";
-import * as ServerSettings from "../serverSettings.ts";
-import * as Git from "../vcs/GitVcsDriver.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import * as Mcp from "./OrchestratorMcpService.ts";
 
@@ -38,27 +30,6 @@ const layerCore = McpToolkitSupport.makeMcpTestBaseLayer({
   name: "mcp-schedules-test",
   environmentDescriptor: environment,
 });
-
-const dependencies = Layer.mergeAll(
-  NodeCrypto.layer,
-  NodeServices.layer,
-  Sqlite.layerMemory,
-  ServerSettings.layerTest(),
-  ManagedPolicy.layerTest(),
-  Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-    namedProjectsRoot: "/projects",
-    isScratchProject: () => Effect.succeed(false),
-  }),
-  Layer.mock(Projects.ProjectService)({}),
-  Layer.mock(Providers.ProviderRegistry)({}),
-  Layer.mock(ProviderAdapters.ProviderAdapterRegistryV2)({}),
-  Layer.mock(Threads.ThreadManagementService)({}),
-  Layer.mock(Launch.ThreadLaunchService)({ isNonGitProject: () => Effect.succeed(false) }),
-  Layer.mock(Git.GitVcsDriver)({}),
-  Layer.mock(Secrets.SecretRequests)({}),
-  Layer.mock(RemoteDelegation.RemoteDelegation)({}),
-  Layer.mock(Scheduler.Scheduler)({ register: () => Effect.void }),
-);
 
 const client: McpInvocationScope = {
   environmentId: EnvironmentId.make("schedule-test"),
@@ -135,66 +106,111 @@ it.effect(
       supportedRuntimeModes: ["approval-required"],
       models: [{ slug: "workspace", name: "Workspace", isCustom: false, capabilities: null }],
     };
-    const services = Layer.mergeAll(
-      dependencies,
-      ManagedPolicy.layerTest({
-        schemaVersion: 1,
-        organization: "Example",
-        limits: { maxRuntimeMode: "auto" },
-      }),
-      Layer.mock(Projects.ProjectService)({
-        getById: (id) =>
-          Effect.succeedSome({
-            id,
+    const managedPolicy = {
+      schemaVersion: 1,
+      organization: "Example",
+      limits: { maxRuntimeMode: "auto" },
+    } as const;
+    const layerBase = McpToolkitSupport.makeMcpTestBaseLayer({
+      prefix: "t3-mcp-schedules-recipe-test-",
+      name: "mcp-schedules-recipe-test",
+      environmentDescriptor: environment,
+      managedPolicy,
+    });
+    const layerSeed = Layer.effectDiscard(
+      Effect.gen(function* () {
+        const projectStore = yield* ProjectStore.ProjectStoreV2;
+        yield* projectStore.apply({
+          sequence: 1,
+          eventId: EventId.make("seed:project:schedule-recipe"),
+          aggregateKind: "project",
+          aggregateId: projectId,
+          occurredAt: checkedAt,
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+          type: "project.created",
+          payload: {
+            projectId,
             title: "Project",
             workspaceRoot: "/repo",
             defaultModelSelection: null,
             scripts: [],
             createdAt: checkedAt,
             updatedAt: checkedAt,
-            deletedAt: null,
-          }),
-        workspaceScanDirectory: Effect.succeed,
-      }),
-      Layer.mock(Providers.ProviderRegistry)({
-        getProviders: Effect.succeed([provider, supervised]),
-        refreshWorkspaceSnapshot: ({ cwd }) =>
-          Effect.succeed([
-            {
-              ...provider,
-              workspaceSnapshots: [
-                {
-                  cwd,
-                  checkedAt,
-                  skills: [],
-                  slashCommands: [],
-                  models: [
-                    {
-                      slug: "workspace",
-                      name: "Workspace",
-                      isCustom: false,
-                      capabilities: {
-                        optionDescriptors: [
-                          {
-                            id: "permission",
-                            role: "mode",
-                            type: "select",
-                            label: "Mode",
-                            options: [{ id: "all", label: "All" }],
-                          },
-                        ],
-                      },
-                    },
-                  ],
-                },
-              ],
-            },
-          ]),
+          },
+        });
       }),
     );
+    const layerProviders = Layer.effect(
+      Providers.ProviderRegistry,
+      Effect.map(Providers.ProviderRegistry, (real) =>
+        Providers.ProviderRegistry.of({
+          ...real,
+          refreshWorkspaceSnapshot: ({ cwd }) =>
+            Effect.succeed([
+              {
+                ...provider,
+                workspaceSnapshots: [
+                  {
+                    cwd,
+                    checkedAt,
+                    skills: [],
+                    slashCommands: [],
+                    models: [
+                      {
+                        slug: "workspace",
+                        name: "Workspace",
+                        isCustom: false,
+                        capabilities: {
+                          optionDescriptors: [
+                            {
+                              id: "permission",
+                              role: "mode",
+                              type: "select",
+                              label: "Mode",
+                              options: [{ id: "all", label: "All" }],
+                            },
+                          ],
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            ]),
+        }),
+      ),
+    ).pipe(Layer.provide(ProviderRegistryMock.layer([provider, supervised])));
+    const layerLaunch = Layer.effect(
+      Launch.ThreadLaunchService,
+      Effect.map(Launch.ThreadLaunchService, (real) =>
+        Launch.ThreadLaunchService.of({
+          ...real,
+          isNonGitProject: () => Effect.succeed(false),
+        }),
+      ),
+    );
+    const layerProjects = Layer.effect(
+      Projects.ProjectService,
+      Effect.map(Projects.ProjectService, (real) =>
+        Projects.ProjectService.of({
+          ...real,
+          workspaceScanDirectory: Effect.succeed,
+        }),
+      ),
+    );
+    const services = Layer.mergeAll(
+      layerSeed,
+      ManagedPolicy.layerTest(managedPolicy),
+      layerProviders,
+      layerLaunch,
+      layerProjects,
+    ).pipe(Layer.provideMerge(layerBase));
     const recipeLayer = Mcp.layer.pipe(
-      Layer.provideMerge(Schedules.layer),
-      Layer.provideMerge(Recipes.layer),
+      Layer.provideMerge(Layer.fresh(Schedules.layer)),
+      Layer.provideMerge(Layer.fresh(Recipes.layer)),
       Layer.provideMerge(services),
     );
     return Effect.gen(function* () {

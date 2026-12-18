@@ -1,4 +1,3 @@
-import * as Recipes from "../recipes/RecipeService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
@@ -54,9 +53,6 @@ import * as PeerLinks from "../peer/PeerLinks.ts";
 import { descriptorOf } from "../peer/PeerLinks.testkit.ts";
 import * as PeerMcpClient from "../peer/PeerMcpClient.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as Verification from "../project/VerificationService.ts";
-import * as Detector from "../project/StandardsDetection.ts";
-import * as Standards from "../project/ProjectStandardsService.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
@@ -194,15 +190,7 @@ const makeTestLayer = () => {
     McpHttpServer.layerThreadToolkit,
     McpHttpServer.layerProjectRegistration,
   ).pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        Layer.mock(Recipes.RecipeService)({}),
-        Layer.mock(Standards.ProjectStandardsService)({}),
-        Layer.mock(Verification.VerificationService)({ active: () => false }),
-        Layer.mock(Detector.StandardsDetector)({}),
-        DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer)),
-      ),
-    ),
+    Layer.provide(DocumentText.layer.pipe(Layer.provideMerge(NodeServices.layer))),
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(layerSeed),
     Layer.provide(layerLaunches),
