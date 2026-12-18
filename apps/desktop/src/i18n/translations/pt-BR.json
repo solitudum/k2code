@@ -26,38 +26,13 @@
   "c94fd55a1205c79a": ["Baixando ", ["version"], " (", ["percent"], "%)."],
   "542df728e6d87def": "Confira se há atualizações na página de versões.",
   "c53bda742e62e95f": "Abrir versões",
-  "1b72f23fba113a64": "Esta versão do T3 Code não é compatível com o histórico de migrações do banco de dados. Use a versão que gravou dados nele pela última vez ou instale uma atualização compatível.",
   "2a1bb6d6e945a5e9": "Copiar detalhes",
   "36376190a4b2e0fa": "Sair",
   "8ac85f6f6b935f15": "O servidor não gerou saída.",
+  "43e322e1097f9e3d": "Esta versão do K2 Code não é compatível com o histórico de migrações do banco de dados. Use a versão que gravou dados nele pela última vez ou instale uma atualização compatível.",
   "4b99117c06a10209": ["Versão ", ["version"], ". Logs: ", ["logDir"]],
   "4f12f349194f1c68": "O backend do WSL continua indisponível",
   "1d2cdba7f33a334f": "O backend do WSL não pôde iniciar",
-  "f0c0472d40ded9c8": [
-    "Outro servidor do T3 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `",
-    ["flag"],
-    "` em cada comando. Depois, reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
-  ],
-  "da633553704329ef": [
-    "O serviço em segundo plano do T3 Code está usando este T3 home (PID ",
-    ["pid"],
-    ", porta ",
-    ["port"],
-    ", versão ",
-    ["version"],
-    "). Pare-o com `",
-    ["command"],
-    "` e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
-  ],
-  "8d2a42527fff502b": [
-    "O serviço em segundo plano do T3 Code está usando este T3 home (PID ",
-    ["pid"],
-    ", porta ",
-    ["port"],
-    "). Pare-o com `",
-    ["command"],
-    "` e reabra o T3 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
-  ],
   "8d0e24a49eef1cd1": "Verifique o servidor de desenvolvimento e tente novamente.",
   "84da4a267b180590": "Compile o app web nesta pasta. A janela recarrega quando o index.html aparecer.",
   "248cca9d2ff58753": "Frontend personalizado indisponível",
@@ -192,18 +167,6 @@
   "9836bb67559ddebc": "Abrir página de downloads",
   "db03dddb62f2d1e3": "O K2 Code não conseguiu iniciar",
   "3782db586a95e16d": "Digite a URL raiz de um servidor de desenvolvimento do K2 Code ativo neste dispositivo, na sua rede local ou na sua tailnet.",
-  "5b00d781a18d7c32": [
-    "Baixando ",
-    ["version"],
-    ". O K2 Code reinicia quando o download terminar."
-  ],
-  "e8c74e761fb335a5": [
-    "Baixando ",
-    ["version"],
-    " (",
-    ["percent"],
-    "%). O K2 Code reinicia quando o download terminar."
-  ],
   "c465d6c834c76e72": "A política gerenciada da sua organização impediu o K2 Code de iniciar. Envie os detalhes abaixo para o administrador de TI.",
   "ad871d97014de34c": "O K2 Code não pôde iniciar",
   "60e0f89905bce717": [
@@ -215,21 +178,30 @@
   "0d8fe20ef8661a6f": "O K2 Code vai usar o backend do Windows nesta execução e tentar o WSL de novo na próxima vez que o app iniciar.",
   "92df646b6c13e407": "Usando o backend do Windows para que o K2 Code possa abrir. Reative o backend do WSL em Configurações > Compartilhamento e acesso quando a distro do WSL for corrigida.",
   "a9e327e299301b40": "Outro servidor do K2 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `--base-dir` com o T3 home do serviço em cada comando. Depois, reabra o K2 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução.",
-  "84ee28c178b079bf": [
+  "2ef4cd96a3b1123c": [
+    "Outro servidor do K2 Code, como o serviço em segundo plano, está usando este diretório de dados, ou um serviço em segundo plano mais antigo está configurado para ele. Pare esse servidor ou tente `t3 update`. Se o inicializador mais antigo não conseguir atualizar, execute `t3 service uninstall` e, se quiser, reinstale com `t3 service install` a partir de uma CLI atual. Use `npx t3@latest` se o `t3` estiver ausente ou desatualizado e passe `",
+    ["flag"],
+    "` em cada comando. Depois, reabra o K2 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+  ],
+  "b17adb269b523252": [
     "O serviço em segundo plano do K2 Code está usando este T3 home (PID ",
     ["pid"],
     ", porta ",
     ["port"],
     ", versão ",
     ["version"],
-    "). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o K2 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    "). Pare-o com `",
+    ["command"],
+    "` e reabra o K2 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
-  "c721122c0caa4ec1": [
+  "a6968c9ca9ea6b9b": [
     "O serviço em segundo plano do K2 Code está usando este T3 home (PID ",
     ["pid"],
     ", porta ",
     ["port"],
-    "). Pare-o com `t3 service uninstall`, passando `--base-dir` com este T3 home, e reabra o K2 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
+    "). Pare-o com `",
+    ["command"],
+    "` e reabra o K2 Code. Você também pode definir um T3CODE_HOME separado e parear com o servidor em execução."
   ],
   "dc9edf2413d17290": [
     "Outro servidor do K2 Code (por exemplo, `t3 serve` ou um iniciado por SSH) está usando este T3 home (PID ",

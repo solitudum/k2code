@@ -30,38 +30,13 @@
   "c94fd55a1205c79a": ["Descargando ", ["version"], " (", ["percent"], " %)."],
   "542df728e6d87def": "Busca actualizaciones en la página de versiones.",
   "c53bda742e62e95f": "Abrir versiones",
-  "1b72f23fba113a64": "Esta versión de T3 Code no admite el historial de migraciones de la base de datos. Usa la compilación que escribió por última vez en la base de datos o instala una actualización compatible.",
   "2a1bb6d6e945a5e9": "Copiar detalles",
   "36376190a4b2e0fa": "Salir",
   "8ac85f6f6b935f15": "El servidor no escribió ninguna salida.",
+  "43e322e1097f9e3d": "Esta versión de K2 Code no admite el historial de migraciones de la base de datos. Usa la compilación que escribió por última vez en la base de datos o instala una actualización compatible.",
   "4b99117c06a10209": ["Versión ", ["version"], ". Registros: ", ["logDir"]],
   "4f12f349194f1c68": "El backend de WSL sigue sin estar disponible",
   "1d2cdba7f33a334f": "No se pudo iniciar el backend de WSL",
-  "f0c0472d40ded9c8": [
-    "Otro servidor de T3 Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3 update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3 service uninstall` y, si quieres, reinstálalo con `t3 service install` desde una CLI actual. Usa `npx t3@latest` si falta `t3` o está desactualizado, y pasa `",
-    ["flag"],
-    "` a cada comando. Después vuelve a abrir T3 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
-  ],
-  "da633553704329ef": [
-    "El servicio en segundo plano de T3 Code está usando este directorio de T3 (PID ",
-    ["pid"],
-    ", puerto ",
-    ["port"],
-    ", versión ",
-    ["version"],
-    "). Detenlo con `",
-    ["command"],
-    "` y vuelve a abrir T3 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
-  ],
-  "8d2a42527fff502b": [
-    "El servicio en segundo plano de T3 Code está usando este directorio de T3 (PID ",
-    ["pid"],
-    ", puerto ",
-    ["port"],
-    "). Detenlo con `",
-    ["command"],
-    "` y vuelve a abrir T3 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
-  ],
   "8d0e24a49eef1cd1": "Comprueba el servidor de desarrollo y vuelve a intentarlo.",
   "84da4a267b180590": "Compila la app web en esta carpeta. La ventana se recarga cuando aparece index.html.",
   "248cca9d2ff58753": "Frontend personalizado no disponible",
@@ -193,18 +168,6 @@
   "9836bb67559ddebc": "Abrir descargas",
   "db03dddb62f2d1e3": "K2 Code no pudo iniciarse",
   "3782db586a95e16d": "Introduce la URL raíz de un servidor de desarrollo de K2 Code activo en este dispositivo, en tu LAN o en tu tailnet.",
-  "5b00d781a18d7c32": [
-    "Descargando ",
-    ["version"],
-    ". K2 Code se reiniciará cuando termine la descarga."
-  ],
-  "e8c74e761fb335a5": [
-    "Descargando ",
-    ["version"],
-    " (",
-    ["percent"],
-    " %). K2 Code se reiniciará cuando termine la descarga."
-  ],
   "c465d6c834c76e72": "La política gestionada de tu organización impidió que K2 Code se iniciara. Envía los detalles de abajo a tu administrador de TI.",
   "ad871d97014de34c": "K2 Code no pudo iniciarse",
   "60e0f89905bce717": [
@@ -216,21 +179,30 @@
   "0d8fe20ef8661a6f": "K2 Code usará el backend de Windows en este inicio y volverá a intentar WSL la próxima vez que se abra la app.",
   "92df646b6c13e407": "Se usa el backend de Windows para que K2 Code pueda abrirse. Vuelve a activar el backend de WSL en Ajustes > Compartir y acceso cuando la distro de WSL esté arreglada.",
   "a9e327e299301b40": "Otro servidor de K2 Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3 update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3 service uninstall` y, si quieres, reinstálalo con `t3 service install` desde una CLI actual. Usa `npx t3@latest` si falta `t3` o está desactualizado, y pasa `--base-dir` con el directorio de T3 del servicio a cada comando. Después vuelve a abrir K2 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución.",
-  "84ee28c178b079bf": [
+  "2ef4cd96a3b1123c": [
+    "Otro servidor de K2 Code, como el servicio en segundo plano, está usando este directorio de datos, o hay configurado un servicio en segundo plano antiguo para él. Detén ese servidor o prueba `t3 update`. Si el lanzador antiguo no puede actualizarse, ejecuta `t3 service uninstall` y, si quieres, reinstálalo con `t3 service install` desde una CLI actual. Usa `npx t3@latest` si falta `t3` o está desactualizado, y pasa `",
+    ["flag"],
+    "` a cada comando. Después vuelve a abrir K2 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+  ],
+  "b17adb269b523252": [
     "El servicio en segundo plano de K2 Code está usando este directorio de T3 (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
     ", versión ",
     ["version"],
-    "). Detenlo con `t3 service uninstall`, pasando `--base-dir` con este directorio de T3, y vuelve a abrir K2 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "). Detenlo con `",
+    ["command"],
+    "` y vuelve a abrir K2 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
   ],
-  "c721122c0caa4ec1": [
+  "a6968c9ca9ea6b9b": [
     "El servicio en segundo plano de K2 Code está usando este directorio de T3 (PID ",
     ["pid"],
     ", puerto ",
     ["port"],
-    "). Detenlo con `t3 service uninstall`, pasando `--base-dir` con este directorio de T3, y vuelve a abrir K2 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
+    "). Detenlo con `",
+    ["command"],
+    "` y vuelve a abrir K2 Code. También puedes definir otro T3CODE_HOME y emparejarte con el servidor en ejecución."
   ],
   "dc9edf2413d17290": [
     "Otro servidor de K2 Code (por ejemplo, `t3 serve` o uno iniciado por SSH) está usando este directorio de T3 (PID ",

@@ -194,6 +194,7 @@
   "f5d52ecc6e4e824d": ["Inicia sesión en ", ["product"], " para ver los agentes"],
   "48e19f09d546191b": ["No se pudo contactar con ", ["product"]],
   "46031a631d8ffd36": "Cargando agentes…",
+  "6aecba6131bb0d89": "Pide a un agente en K2 Code que cree un widget",
   "715f10c75e69c6df": "Cuenta",
   "018f9e5edf0f7b0a": ["Abre ", ["app"], " para actualizar"],
   "b41df0905d0e909e": "No se informó límite de sesión",
@@ -597,6 +598,12 @@
   "86bfd4007360f1b2": "Los agentes fallan cuando el disco se llena. Elimina los worktrees que ya no necesites.",
   "a2ef71d438eccb33": "Algunas tareas esperan a que se libere una CPU.",
   "17fa2f20e4ca5c3f": "Algunas tareas esperan a que finalicen las lecturas o escrituras en disco.",
+  "9557f4f5021b0b21": "macOS puede incluir los agentes locales y sus herramientas en el consumo de memoria de K2 Code.",
+  "1f315f1a07c69b0f": [
+    "Los agentes locales y sus herramientas usan unos ",
+    ["usage"],
+    ". macOS puede incluirlos en el consumo de memoria de K2 Code."
+  ],
   "8331636ba4228be0": [["agent"], " (compartido)"],
   "c1063e828b48acfd": "No se pudo forzar la detención del agente",
   "64fc680292b5ee66": "¿Forzar la detención del agente?",
@@ -775,6 +782,7 @@
   "a8fc51f0b2663813": "Hilo pospuesto",
   "01d4c303ea0528cd": "Hilo desfijado",
   "c9d86f68f5e2e61f": "Deshacer",
+  "3e6acfd2462ccd0c": "Tardó demasiado, así que K2 Code no lo hizo. Inténtalo de nuevo.",
   "dd633616606eb095": "Buscar etiquetas",
   "fc859072a76ba3d6": "Buscar personas",
   "07c70cd83e3aa30c": "No se pudieron cargar las etiquetas",
@@ -2387,6 +2395,7 @@
   "8a8ff278f0e01f14": "Actualizar entornos en la nube",
   "27c4ea0622dd8d08": "Aún no hay entornos conectados.",
   "20fb17df3ae85930": "Toca + para añadir una.",
+  "d8dc30f03b5eba71": "Pide un widget a un agente, como «un widget con mis PR abiertas». Luego añade el widget de K2 Code a tu pantalla de inicio y selecciónalo.",
   "30744965b7824336": "Desactivado",
   "a0027242afc82925": "Los agentes no envían comentarios al equipo de T3.",
   "67b629d0f2dcabdb": "Cuando lo pida",
@@ -3616,7 +3625,6 @@
   "08ace06c89b1257e": "Terminar de iniciar sesión",
   "702686f194689cec": "No volver a preguntar",
   "688280f8a1e75025": "Desactivar",
-  "6a8ce5846e51d3bd": ["Desactivar ", ["server"], " para los agentes en T3 Code"],
   "2f534072153fe558": "Desactivado",
   "a10f79215faceff5": [["preview"], ", desactivado"],
   "9fe86c1eda93d28b": ["Imagen no disponible. ", ["detail"]],
@@ -4498,12 +4506,12 @@
     ["organization"],
     " no permite comandos de diseño de worktrees de proyectos."
   ],
-  "b13dfb8a465528df": [
+  "bc6d42d97d887f15": [
     "Prepara el contexto mientras el agente trabaja con ",
     ["providers"],
     ". En ",
     ["openCode"],
-    ", los cambios se aplican la próxima vez que T3 Code inicia el servidor. En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."
+    ", los cambios se aplican la próxima vez que K2 Code inicia el servidor. En pruebas con Codex, las pausas pasaron de 7–8 segundos a unos 20 ms. Codex necesita compactación remota v2 y aplica los cambios en el siguiente turno."
   ],
   "5d32a2f2dc3fa825": "Usar valor predeterminado",
   "9166fb07e13f1ba7": "Cuando vuelvas",
@@ -4657,12 +4665,6 @@
   "883d489d2c10e9c0": ["Aceptado para ", ["machine"]],
   "9438f05ee269d191": "Rechazado",
   "d507ee6caf81d7fd": "Cerrado",
-  "127f416f5b8ac336": "macOS puede incluir los agentes locales y sus herramientas en el consumo de memoria de T3 Code.",
-  "0720c6a62e83b5b4": [
-    "Los agentes locales y sus herramientas usan unos ",
-    ["usage"],
-    ". macOS puede incluirlos en el consumo de memoria de T3 Code."
-  ],
   "cd1f04ec5213bc69": ["cerró esta issue como ", ["reason"]],
   "37e7b53aa3d58048": "cerró esta issue",
   "1dde5015333c008e": "reabrió esta issue",
@@ -7886,7 +7888,7 @@
     "."
   ],
   "bea831d808c58a30": "Falló la actualización del servidor:",
-  "806f44c2bf6a1aa6": "Herramientas de T3 Code",
+  "58270200006a157c": "Herramientas de K2 Code",
   "4794fd5ae2302a97": ["Siempre permitidas: ", ["count"]],
   "7d58eea9b7b3617b": "No se pudieron sincronizar los datos del entorno.",
   "1f18ce565b54190e": [
@@ -12569,6 +12571,7 @@
     }
   ],
   "22061afc7cad5f74": "Dirección de la página que abrió tu navegador",
+  "9fc16d824cdc261a": ["Desactivar ", ["server"], " para los agentes en K2 Code"],
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",
   "4740c38b2edd194d": "Solo lectura. Estos subagentes no pueden recibir mensajes.",
   "5a0125dd9241cdec": "Cargando…",
@@ -14168,8 +14171,8 @@
   "36f90da0385c22bf": ["Conectando con ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " aún no ha aprobado este dispositivo."],
   "9a0dec0467a9d35e": ["No se pudo conectar con ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " no está en línea en T3 Code."],
-  "8b02d3cdb4d6ac64": "Inicia T3 Code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
+  "a941d259de830290": [["target"], " no está en línea en K2 Code."],
+  "c64ef5c07b4d4f95": "Inicia K2 Code allí y vuelve a conectar para vincular sin un código de emparejamiento.",
   "652e3e4292197762": "Solo cuando un hilo te necesita",
   "c484a6192b725afd": "Aprobaciones, preguntas y fallos. Los turnos terminados no avisan.",
   "733b1f24386eec96": "No se pudieron actualizar las notificaciones",
@@ -14292,11 +14295,9 @@
       }
     ]
   ],
-  "5743338afcf5b9ca": "Pide a un agente en T3 Code que cree un widget",
   "16c8e9fab922a117": "Este widget se eliminó",
   "78ec8705c8d14b46": "Actualizado {time}",
   "90edb9eecfedfd91": "Widgets de la pantalla de inicio",
-  "ae51556a21bc11d2": "Pide un widget a un agente, como «un widget con mis PR abiertas». Luego añade el widget de T3 Code a tu pantalla de inicio y selecciónalo.",
   "c543325e531ea56f": "La conexión se perdió antes de que se cargaran los widgets.",
   "4d7489f5c0d58939": "El servidor de este entorno aún no admite widgets de la pantalla de inicio.",
   "1a6d5148c6afc7b2": "Cargando widgets…",
@@ -14368,6 +14369,7 @@
   "25bccb6a4e3571f5": "Ese hilo no se cargó. Comprueba que su entorno esté conectado.",
   "159da61a487ae4d0": ["Enviado a ", ["title"], "."],
   "200b4b8a0e780bff": "Ese proyecto no se cargó. Comprueba que su entorno esté conectado.",
+  "14181e7d03113597": "K2 Code no pudo leer las ramas del proyecto. Inténtalo de nuevo.",
   "bde35a67a94a3e42": [
     "Chat guardado en ",
     ["project"],
@@ -14375,26 +14377,24 @@
   ],
   "6310de4b0aa9e385": ["Chat iniciado en ", ["project"], "."],
   "af14d98ea14638ce": ["Se inició ", ["title"], "."],
-  "96443cf98fb8d972": "T3 Code no pudo hacerlo.",
-  "d1ff4e050cceab22": "Tardó demasiado, así que T3 Code no lo hizo. Inténtalo de nuevo.",
-  "62fbb03140bb2a52": "T3 Code no pudo leer las ramas del proyecto. Inténtalo de nuevo.",
+  "6119aec141525c7b": "K2 Code no pudo hacerlo.",
   "f4b11cba3f95acdb": "Widget de la pantalla de inicio",
   "3de27c47288a73e8": "Cargando widget…",
   "79660b93d914e497": "Este widget se eliminó.",
   "c9dfe145a351c5d0": "Widget de la pantalla de inicio",
   "2c8c9a369371dbc7": "Los widgets de la pantalla de inicio no son compatibles con esta app.",
   "6759f4c70136add9": "Añadir a la pantalla de inicio",
-  "24efeff49e81ac53": [
-    "Mantén pulsado un espacio vacío de la pantalla de inicio, toca Editar y luego Añadir widget. Busca T3 Code y añade Custom Widget. Después mantenlo pulsado, toca Editar widget y elige «",
+  "6a9e04d0fef1905b": [
+    "Mantén pulsado un espacio vacío de la pantalla de inicio, toca Widgets y añade Custom Widget de K2 Code. Después elige «",
+    ["title"],
+    "»."
+  ],
+  "18332bfcd4b97c3c": [
+    "Mantén pulsado un espacio vacío de la pantalla de inicio, toca Editar y luego Añadir widget. Busca K2 Code y añade Custom Widget. Después mantenlo pulsado, toca Editar widget y elige «",
     ["title"],
     "»."
   ],
   "4db0f99622091c2c": "No se pudo cargar este widget. Comprueba que su entorno esté conectado.",
-  "443675ffe9650859": [
-    "Mantén pulsado un espacio vacío de la pantalla de inicio, toca Widgets y añade Custom Widget de T3 Code. Después elige «",
-    ["title"],
-    "»."
-  ],
   "1d39176684bf17b3": "No se pudieron insertar las instrucciones de la habilidad. Elige un archivo de habilidad local completo y legible.",
   "184a922d82984a2b": "Estas instrucciones de la habilidad harían que el mensaje fuera demasiado largo para enviarlo. Acorta el borrador o elige una habilidad más corta.",
   "0a0aefcbfebac904": [["hop"], " · Falló"],
@@ -14896,6 +14896,7 @@
   "81d8efdd3b86e485": "Obligatorio",
   "0b59b020e028b575": "Inicia sesión en el servidor MCP desde la pantalla y luego pulsa «Reanudar».",
   "1c4e8f979f5fe1f0": "Escuchando",
+  "4fd2650e76e97386": "Transcribiendo",
   "1f743ee23a0ec5ed": "Leyendo en voz alta",
   "b9d75a214ed0c586": "Modo manos libres",
   "3d3b54564367bcd9": "Iniciar el modo manos libres",
@@ -14917,7 +14918,6 @@
   "12db2b053332b76c": "K2 Code no pudo confirmar la entrega. Reanuda para volver a comprobarla.",
   "290c8767465798a3": "Hay una solicitud pendiente. Revísala en pantalla.",
   "79996a30d4223da1": "El modo manos libres está desactivado porque un servidor MCP puede pedirte que inicies sesión. Desactiva el servidor para este proyecto o envía mensajes desde la pantalla.",
-  "3e4bcfcb38d4ec22": "La grabación alcanzó el límite de cinco minutos. No se envió tu mensaje.",
   "b0637a6fb37bb4d2": "Pausar el modo manos libres",
   "d662e9d6b922db77": "Tarea del navegador finalizada",
   "a069b8e067b76254": "Pendiente de tu respuesta",
@@ -14927,7 +14927,6 @@
     ["environment"],
     " no tiene conexión. No se pueden mostrar las solicitudes de ese entorno."
   ],
-  "69be19bb40fcb481": "Mantén juntos en la lista de hilos los hilos relacionados de una máquina, con hilos de otros proyectos y máquinas. Sus agentes pueden leer y cambiar los grupos. Crea y edita los grupos en la web o en el escritorio.",
   "5dcdbd64009395ca": "K2 Code",
   "46f653039b14d47d": "Tareas de mantenimiento",
   "de3636beca6ae7b2": "Buscar en los ajustes de K2 Code",

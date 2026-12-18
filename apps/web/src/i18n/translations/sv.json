@@ -52,12 +52,12 @@
     ["organization"],
     " tillåter inte projekts layoutkommandon för worktrees."
   ],
-  "b13dfb8a465528df": [
+  "bc6d42d97d887f15": [
     "Förbered kontexten medan agenten arbetar med ",
     ["providers"],
     ". För ",
     ["openCode"],
-    " börjar ändringarna gälla nästa gång T3 Code startar servern. I Codex-tester minskade pauserna från 7–8 sekunder till cirka 20 ms. Codex kräver fjärrkomprimering v2 och tillämpar ändringar nästa tur."
+    " börjar ändringarna gälla nästa gång K2 Code startar servern. I Codex-tester minskade pauserna från 7–8 sekunder till cirka 20 ms. Codex kräver fjärrkomprimering v2 och tillämpar ändringar nästa tur."
   ],
   "5d32a2f2dc3fa825": "Använd standard",
   "9166fb07e13f1ba7": "När du kommer tillbaka",
@@ -219,12 +219,6 @@
   "883d489d2c10e9c0": ["Godkänd för ", ["machine"]],
   "9438f05ee269d191": "Avböjd",
   "d507ee6caf81d7fd": "Stängd",
-  "127f416f5b8ac336": "macOS kan räkna in lokala agenter och deras verktyg i minnesanvändningen för T3 Code.",
-  "0720c6a62e83b5b4": [
-    "Lokala agenter och deras verktyg använder cirka ",
-    ["usage"],
-    ". macOS kan räkna in detta i minnesanvändningen för T3 Code."
-  ],
   "cd1f04ec5213bc69": ["stängde det här som ", ["reason"]],
   "37e7b53aa3d58048": "stängde det här",
   "1dde5015333c008e": "öppnade det här igen",
@@ -3426,7 +3420,7 @@
     " igen."
   ],
   "bea831d808c58a30": "Serveruppdateringen misslyckades:",
-  "806f44c2bf6a1aa6": "T3 Code-verktyg",
+  "58270200006a157c": "K2 Code-verktyg",
   "4794fd5ae2302a97": ["Alltid tillåtna: ", ["count"]],
   "7d58eea9b7b3617b": "Kunde inte synkronisera miljöns data.",
   "1f18ce565b54190e": [
@@ -9943,13 +9937,12 @@
       "v": "v"
     }
   ],
+  "9fc16d824cdc261a": ["Stäng av ", ["server"], " för agenter i K2 Code"],
   "247271111f0b1553": ["Logga in på ", ["server"]],
   "44217ed844aab32e": ["Fråga inte igen om inloggning till ", ["server"]],
   "7833bb766b06f6d4": "Fråga inte igen",
-  "6a8ce5846e51d3bd": ["Stäng av ", ["server"], " för agenter i T3 Code"],
   "34866ffe6c166212": "Stäng av",
   "f43fa890850a3e27": "Avstängd",
-  "2354a8fa6832f30f": ["Slå på ", ["server"], " igen för agenter i T3 Code"],
   "6e033e6754f40bdd": "Slå på",
   "03266c0790a8be16": ["Inloggad på ", ["server"]],
   "40444c5493b45927": "Agenten behöver den här inloggningen för att använda servern. Du slutför den i webbläsaren.",
@@ -16001,7 +15994,6 @@
       "v": "v"
     }
   ],
-  "fa6555b0b7d0ae5c": ["Kör T3 Codes CLI som `t3` från valfri terminal i WSL (", ["distro"], ")."],
   "985671631c3dd1db": [
     "Installerad i WSL (",
     ["distro"],
@@ -16009,12 +16001,12 @@
     ["path"],
     ". Öppna en ny WSL-terminal för att använda den."
   ],
-  "b5de56eab5cea1d8": [
+  "5e04f790194f0083": [
     "Installerad i WSL (",
     ["distro"],
     ") i ",
     ["path"],
-    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `t3`."
+    ", som inte finns i din PATH än. Lägg till mappen i din PATH för att köra `k2`."
   ],
   "497204e7b2dfae2d": ["Installerad i ", ["path"], ". Öppna en ny terminal för att använda den."],
   "08a21c563e58a6e1": [
@@ -17239,10 +17231,10 @@
   "a0027242afc82925": "Agenter skickar ingen återkoppling till T3-teamet.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Gruppera trådar i sidofältet i projektmappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
+  "75a89de35d9f5c0d": "In the sidebar, choose New group, Add to group…, or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Turn this off to hide groups and pause their instructions on this machine.",
   "36cb362e5532a52c": "Stäng av enkelt sidofält",
   "2538540e3b2f58ed": "Slå på enkelt sidofält",
   "ccc1e5c173b087a2": "Enkelt sidofält (gruppera per projekt)",
-  "163de303cac06994": "Välj ”Lägg till i grupp…” eller ”Flytta till grupp…” i sidofältet (under ”Organisera” om det visas). Förgreningar och trådar som agenten startar läggs till automatiskt. Subagenter hålls åtskilda.",
   "2f50aa20dc2b1bf0": "Trådgrupper",
   "5e44213d3518a6cd": "beta grupp relaterade trådar sidofält datorer lägg till i grupp flytta till grupp organisera efter ämne projekt förgreningar subagenter",
   "d15c3375b72fa1de": "Visa trådar i mappar på två rader: rubriken och därunder de objekt du placerar på sidofältets trådkort under Utseende.",
@@ -17989,7 +17981,6 @@
   "e466d65f3252de93": ["Kunde inte uppdatera ", ["provider"]],
   "f3d22b20bb1626fd": "Leverantörens uppdateringskommando kunde inte startas.",
   "bf8dc75bfb03ff52": "Kunde inte uppdatera leverantörsinstansen",
-  "16cd2351d95d9dbc": "Den här inställningen finns inte längre i den T3 Code-version som den här miljön kör.",
   "169deb753849aaea": ["Ta bort leverantörsinstansen ", ["provider"], "?"],
   "c7cbf68c5346e288": "Kunde inte ta bort leverantörsinstansen",
   "e2b388715f77b641": "Leverantören togs bort, men hanterade filer finns kvar",
@@ -18057,6 +18048,7 @@
   "5970e844f127f37f": "Ta bort nedladdad körmiljö",
   "b539d9ac22f1d10e": "Försök hämta konfigurationsstatus igen",
   "47707c446d5d4f6b": "Hoppa över nu",
+  "19114fe615149fce": "Välkommen till K2 Code",
   "b745d481a18e6108": "Av",
   "66767f7dc1521327": "Läs PR",
   "37db37a785bc7fb1": "Läs och agera",
@@ -19542,7 +19534,6 @@
   "2cc1ee6977e4b43a": "Godkänn appen på GitHub för att slutföra inloggningen.",
   "7979a498bb621ce5": "En mycket högre gräns för GitHub API än en personlig token eller gh login.",
   "f3884f4e29e50718": "Logga in med GitHub",
-  "edf393ff951b533a": "Välkommen till T3 Code",
   "f932a5c20cca3fa7": "Logga in nedan för bästa upplevelse",
   "4ce0ed431793c08c": "Logga in med Google",
   "ac1c9d60f51adb0b": "Logga in med e-post",
@@ -20332,8 +20323,10 @@
   "7f29049c25857579": ["Utloggad från ", ["server"]],
   "50c4ca8304c74866": ["Det gick inte att ta bort ", ["server"]],
   "e63d54d19bfab6c5": [["server"], " togs bort"],
+  "72cf65cd3499f4d6": ["Ta bort ", ["server"], " från K2 Code"],
   "3945df5ce3096fc9": ["Logga ut från ", ["server"]],
   "ca1bdac0c5379462": ["Kontrollera ", ["server"], " igen"],
+  "00482279e5e39036": ["Slå på ", ["server"], " igen för agenter i K2 Code"],
   "68175de4e6df4d1d": ["Ta bort ", ["server"], "?"],
   "88159ef0732ea254": [
     [
@@ -20347,8 +20340,6 @@
   ],
   "7acaee18e3a7470e": ["Inloggning krävs för ", ["provider"]],
   "30a9a76e5bc07697": ["Kunde inte starta i ", ["provider"]],
-  "961326a902d7b9df": ["Ta bort ", ["server"], " från T3 Code"],
-  "84f36e855a325b37": "Agenter i T3 Code slutar läsa in den här servern. Den ursprungliga konfigurationen finns kvar. Du kan aktivera servern igen under Hittade i dina agenter.",
   "ed16b7112186fcee": "Hittade i dina agenter",
   "ac0e43322ffe0fa7": "Visa servrar från",
   "62f675cebd956a18": "Avstängd",
@@ -20378,8 +20369,9 @@
   "1513719fec2eab1c": "Inloggad",
   "09699211838572a5": "Kräver inloggning",
   "4cfc9c05b5b568d7": "Andra servrar",
+  "0182d6aaa19cc16a": "Agenter i K2 Code slutar läsa in den här servern. Den ursprungliga konfigurationen finns kvar. Du kan aktivera servern igen under Hittade i dina agenter.",
+  "6310d20942cc5068": "K2 Code loggar ut dig om ingen annan konfiguration använder inloggningen.",
   "ce3e67b64d87bb9c": "Loggar ut …",
-  "1982fcdabf3508e7": "T3 Code loggar ut dig om ingen annan konfiguration använder inloggningen.",
   "7d15dc75ec276b91": "Läser dina agenters konfigurationer …",
   "14f96c8b70800339": "Det gick inte att läsa dina agenters konfigurationer",
   "afa0931235ed3081": "Inga MCP-servrar hittades",
@@ -20738,6 +20730,7 @@
   "12036a935185b94f": "Anslut en miljö för att spara inställningen.",
   "a13bf104e9658b64": "Anslut de valda utcheckningarna, eller uppdatera deras miljöer, för att återställa åsidosättningen.",
   "ccbf9b85953438d9": "Anslut miljöerna för att återställa åsidosättningarna.",
+  "733e8af0ff67eb10": "Den här inställningen finns inte längre i den K2 Code-version som den här miljön kör.",
   "bb07d11abf370eed": "Detaljer om bakgrundspolicy",
   "0a8e9faa011e7f80": ["Återställ ", ["title"], " till standard"],
   "c0b6755ebd063022": "Återställ åsidosättning till standard",
@@ -21083,6 +21076,12 @@
   "86bfd4007360f1b2": "Agenterna misslyckas när disken är full. Ta bort worktrees du inte längre behöver.",
   "a2ef71d438eccb33": "Vissa uppgifter väntar på en ledig processor.",
   "17fa2f20e4ca5c3f": "Vissa uppgifter väntar på att läsning eller skrivning till disken ska bli klar.",
+  "9557f4f5021b0b21": "macOS kan räkna in lokala agenter och deras verktyg i minnesanvändningen för K2 Code.",
+  "1f315f1a07c69b0f": [
+    "Lokala agenter och deras verktyg använder cirka ",
+    ["usage"],
+    ". macOS kan räkna in detta i minnesanvändningen för K2 Code."
+  ],
   "3bcac46e6636e88c": [
     [
       "count",
@@ -21260,6 +21259,7 @@
   "f2b9f0ec0a0cdd88": "Kunde inte starta nedladdningen av uppdateringen",
   "090e7070ddac5217": "Söker efter uppdateringar…",
   "8c7ca771b5379228": "Kunde inte uppdatera allt",
+  "d52590e205698b69": ["Uppdatera K2 Code till ", ["version"], " manuellt på den här datorn."],
   "59872434619c8cae": [["tooltip"], ": ", ["detail"]],
   "27800417c1db21cd": "Versionsinformation för uppdateringen",
   "9dd53d8800e2c835": "Intel-version på Apple Silicon",
@@ -22971,8 +22971,8 @@
   "36f90da0385c22bf": ["Ansluter till ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " har inte godkänt den här enheten än."],
   "9a0dec0467a9d35e": ["Kunde inte ansluta till ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " är inte online i T3 Code."],
-  "8b02d3cdb4d6ac64": "Starta T3 Code där och återanslut sedan för att länka utan parkopplingskod.",
+  "a941d259de830290": [["target"], " är inte online i K2 Code."],
+  "c64ef5c07b4d4f95": "Starta K2 Code där och återanslut sedan för att länka utan parkopplingskod.",
   "fa895ba7c209a3e5": [
     "Din session på ",
     {
@@ -23036,7 +23036,6 @@
   "50423d47fe8e463f": "Den här kopian kan inte installera uppdateringar. Kör AppImage-filen direkt eller installera .deb-paketet på Ubuntu eller Debian.",
   "c38ec1ad5100c82e": "Manuell uppdatering krävs",
   "bfd4ecb7c3b3287e": "Öppna nedladdningssidan",
-  "f463760dbdf1e4fa": ["Uppdatera T3 Code till ", ["version"], " manuellt på den här datorn."],
   "280f5129804c69ed": [["label"], " (valfritt)"],
   "025dcc42eb22e58a": "Öppna trådar vid ditt senaste meddelande",
   "3b2d9ef9d4799c03": "Öppna trådar",
@@ -23046,9 +23045,7 @@
   "f2e105ed82b1ed6f": "Läser in överhoppade objekt…",
   "6b499328e2821246": "Läs in överhoppade objekt",
   "8e13d7c081a05ceb": "Redigera grupp",
-  "4ee6b4e9f9d6e111": "Ändra gruppens namn, ikon och färg.",
   "6e2bc642c17e5d14": "Ta bort ikon",
-  "69d1141bccec3edb": "Redigera grupp",
   "59ca3b2b117d0f54": "Arbete",
   "afbbef0baf3004c3": "Kod",
   "24d6ed67b6dcbe09": "Filer",
@@ -23189,7 +23186,7 @@
     ]
   ],
   "c9dfe145a351c5d0": "Hemskärmswidget",
-  "f50e3d0a2b067ba7": "Hemskärmswidgetar stöds inte på den här plattformen. Nästa version av T3 Code-appen för telefonen kan lägga till den här widgeten.",
+  "835fc8d09154a4d7": "Hemskärmswidgetar stöds inte på den här plattformen. Nästa version av K2 Code-appen för telefonen kan lägga till den här widgeten.",
   "a0a40e4f3b7652dd": ["Poster i ", ["label"]],
   "6bfbb7478e35f0f6": "ordlistan",
   "08af79b31299d04c": [
@@ -23542,6 +23539,7 @@
     ["path"],
     " körs först i en ny terminal. Ta bort den för att använda T3 Codes."
   ],
+  "f127240ee8518e85": ["Kör K2 Codes CLI som `k2` från valfri terminal i WSL (", ["distro"], ")."],
   "a76be5176223d733": "Kör T3 Codes CLI som `k2` från valfri terminal.",
   "ca9b48f801f6d87b": [
     "Installerad i ",
@@ -23667,7 +23665,6 @@
   "01537653e661212d": "Körs på den här datorn. K2 Code har kvar inloggningen.",
   "1c276105d84465d0": "Okrypterad HTTP till en annan dator; K2 Code skickar ingen inloggning dit. K2 Code har kvar inloggningen.",
   "d8dc7a54d90b3b07": "Okrypterad HTTP till en annan dator; K2 Code skickar ingen inloggning dit.",
-  "08ae20f63b81c2d6": "Agenterna slutar få den från K2 Code, och K2 Code loggar ut från den.",
   "0a7a40609020ef46": "Agenterna slutar få den från K2 Code.",
   "4862cab9da3e979b": "Servrar från dina agenters egna konfigurationer. När du lägger till en kopieras den till K2 Code utan att ändra deras filer.",
   "ef8883bb630536e8": "Tillagd",
@@ -24594,11 +24591,9 @@
   "12db2b053332b76c": "K2 Code kunde inte bekräfta leveransen. Återuppta för att kontrollera igen.",
   "290c8767465798a3": "En förfrågan kräver din uppmärksamhet. Granska den på skärmen.",
   "79996a30d4223da1": "Handsfreeläget är avstängt eftersom en MCP-server kan be dig att logga in. Stäng av servern för det här projektet eller skicka meddelanden via skärmen.",
-  "3e4bcfcb38d4ec22": "Inspelningen nådde gränsen på fem minuter. Ditt meddelande skickades inte.",
   "b0637a6fb37bb4d2": "Pausa handsfreeläge",
   "e3634ffb7fd69fc8": [["name"], " (frånkopplad)"],
   "344806526cbc46d5": "Det gick inte att spara gruppens instruktioner",
-  "f30fbe41da4d0bfc": "Håll den här datorns relaterade trådar samlade i sidofältet, med trådar från andra projekt och datorer. Dess agenter kan läsa och ändra grupper. Stäng av för att dölja grupper och pausa deras instruktioner på den här datorn.",
   "c2cb29128044e0d2": "Ny grupp",
   "9cdd04bfeb441d84": "Alla trådar i gruppen följer de här instruktionerna.",
   "205c29df940e026d": "Ta bort styrtecknen från instruktionerna.",
@@ -24615,7 +24610,6 @@
   "ce665fa7a0d62018": "Välj ett projekt för att granska dess regler och förslag.",
   "25a7120a0d2059d5": "Skapa och redigera grupper på webben eller i datorappen.",
   "13ff73fc5b7c3003": "Ta bort konto",
-  "e09b20e9b860826e": ["Inställningar (", ["section"], ")"],
   "08bf7d489e153693": "Projektets falsklarm",
   "de3636beca6ae7b2": "Sök i inställningarna för K2 Code",
   "7b0aa21dde485b57": "Öppna",

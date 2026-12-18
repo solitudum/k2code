@@ -43,12 +43,12 @@
     ["organization"],
     "'s policy does not allow project worktree layout commands."
   ],
-  "b13dfb8a465528df": [
+  "bc6d42d97d887f15": [
     "Prepare context while the agent works with ",
     ["providers"],
     ". For ",
     ["openCode"],
-    ", changes apply the next time T3 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
+    ", changes apply the next time K2 Code starts the server. In Codex tests, pauses fell from 7–8 seconds to about 20 ms. Codex requires remote compaction v2 and applies changes on the next turn."
   ],
   "5d32a2f2dc3fa825": "Use default",
   "9166fb07e13f1ba7": "When you return",
@@ -204,12 +204,6 @@
   "883d489d2c10e9c0": ["Accepted for ", ["machine"]],
   "9438f05ee269d191": "Declined",
   "d507ee6caf81d7fd": "Closed",
-  "127f416f5b8ac336": "macOS can include local agents and their tools in T3 Code’s memory total.",
-  "0720c6a62e83b5b4": [
-    "Local agents and their tools use about ",
-    ["usage"],
-    ". macOS can include this in T3 Code’s memory total."
-  ],
   "cd1f04ec5213bc69": ["closed this as ", ["reason"]],
   "37e7b53aa3d58048": "closed this",
   "1dde5015333c008e": "reopened this",
@@ -3374,7 +3368,7 @@
     "."
   ],
   "bea831d808c58a30": "Server update failed:",
-  "806f44c2bf6a1aa6": "T3 Code tools",
+  "58270200006a157c": "K2 Code tools",
   "4794fd5ae2302a97": [["count"], " always allowed"],
   "7d58eea9b7b3617b": "Could not synchronize environment data.",
   "1f18ce565b54190e": [
@@ -9833,13 +9827,12 @@
     },
     " app"
   ],
+  "9fc16d824cdc261a": ["Turn off ", ["server"], " for agents in K2 Code"],
   "247271111f0b1553": ["Sign in to ", ["server"]],
   "44217ed844aab32e": ["Don't ask to sign in to ", ["server"], " again"],
   "7833bb766b06f6d4": "Don't ask again",
-  "6a8ce5846e51d3bd": ["Turn off ", ["server"], " for agents in T3 Code"],
   "34866ffe6c166212": "Turn off",
   "f43fa890850a3e27": "Turned off",
-  "2354a8fa6832f30f": ["Turn ", ["server"], " back on for agents in T3 Code"],
   "6e033e6754f40bdd": "Turn on",
   "03266c0790a8be16": ["Signed in to ", ["server"]],
   "40444c5493b45927": "The agent needs this sign-in to use the server. You'll finish it in your browser.",
@@ -15885,7 +15878,6 @@
       "v": "v"
     }
   ],
-  "fa6555b0b7d0ae5c": ["Run T3 Code's CLI as `t3` from any terminal in WSL (", ["distro"], ")."],
   "985671631c3dd1db": [
     "Installed in WSL (",
     ["distro"],
@@ -15893,12 +15885,12 @@
     ["path"],
     ". Open a new WSL terminal to use it."
   ],
-  "b5de56eab5cea1d8": [
+  "5e04f790194f0083": [
     "Installed in WSL (",
     ["distro"],
     ") at ",
     ["path"],
-    ", which is not on your PATH yet. Add its folder to your PATH to run `t3`."
+    ", which is not on your PATH yet. Add its folder to your PATH to run `k2`."
   ],
   "497204e7b2dfae2d": ["Installed at ", ["path"], ". Open a new terminal to use it."],
   "08a21c563e58a6e1": [
@@ -17123,10 +17115,10 @@
   "a0027242afc82925": "Agents send no feedback to the T3 team.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
+  "75a89de35d9f5c0d": "In the sidebar, choose New group, Add to group…, or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Turn this off to hide groups and pause their instructions on this machine.",
   "36cb362e5532a52c": "Turn off boring sidebar",
   "2538540e3b2f58ed": "Turn on boring sidebar",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
-  "163de303cac06994": "In the sidebar, choose Add to group… or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Subagents stay separate.",
   "2f50aa20dc2b1bf0": "Thread groups",
   "5e44213d3518a6cd": "beta group related threads sidebar machines add to group move to group organize by topic projects forks subagents",
   "d15c3375b72fa1de": "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
@@ -17867,7 +17859,6 @@
   "e466d65f3252de93": ["Could not update ", ["provider"]],
   "f3d22b20bb1626fd": "The provider update command could not be started.",
   "bf8dc75bfb03ff52": "Could not update provider instance",
-  "16cd2351d95d9dbc": "This setting no longer exists in the T3 Code version this environment runs.",
   "169deb753849aaea": ["Remove the ", ["provider"], " provider instance?"],
   "c7cbf68c5346e288": "Could not delete provider instance",
   "e2b388715f77b641": "Provider deleted, but managed files remain",
@@ -17935,6 +17926,7 @@
   "5970e844f127f37f": "Remove downloaded runtime",
   "b539d9ac22f1d10e": "Retry setup status",
   "47707c446d5d4f6b": "Skip for now",
+  "19114fe615149fce": "Welcome to K2 Code",
   "b745d481a18e6108": "Off",
   "66767f7dc1521327": "Read PRs",
   "37db37a785bc7fb1": "Read and act",
@@ -19423,7 +19415,6 @@
   "2cc1ee6977e4b43a": "Approve the app on GitHub to finish signing in.",
   "7979a498bb621ce5": "A far higher GitHub API rate limit than a personal token or gh login.",
   "f3884f4e29e50718": "Sign in with GitHub",
-  "edf393ff951b533a": "Welcome to T3 Code",
   "f932a5c20cca3fa7": "Sign in below for the best experience",
   "4ce0ed431793c08c": "Sign in with Google",
   "ac1c9d60f51adb0b": "Sign in with email",
@@ -20189,8 +20180,10 @@
   "7f29049c25857579": ["Signed out of ", ["server"]],
   "50c4ca8304c74866": ["Couldn't remove ", ["server"]],
   "e63d54d19bfab6c5": ["Removed ", ["server"]],
+  "72cf65cd3499f4d6": ["Remove ", ["server"], " from K2 Code"],
   "3945df5ce3096fc9": ["Sign out of ", ["server"]],
   "ca1bdac0c5379462": ["Check ", ["server"], " again"],
+  "00482279e5e39036": ["Turn ", ["server"], " back on for agents in K2 Code"],
   "68175de4e6df4d1d": ["Remove ", ["server"], "?"],
   "88159ef0732ea254": [
     [
@@ -20204,8 +20197,6 @@
   ],
   "7acaee18e3a7470e": [["provider"], " needs a sign-in"],
   "30a9a76e5bc07697": ["Failed to start in ", ["provider"]],
-  "961326a902d7b9df": ["Remove ", ["server"], " from T3 Code"],
-  "84f36e855a325b37": "Agents in T3 Code will stop loading this server. The original config stays in place. You can turn it back on under Found in your agents.",
   "ed16b7112186fcee": "Found in your agents",
   "ac0e43322ffe0fa7": "Show servers from",
   "62f675cebd956a18": "Turned off",
@@ -20235,8 +20226,9 @@
   "1513719fec2eab1c": "Signed in",
   "09699211838572a5": "Needs sign-in",
   "4cfc9c05b5b568d7": "Other servers",
+  "0182d6aaa19cc16a": "Agents in K2 Code will stop loading this server. The original config stays in place. You can turn it back on under Found in your agents.",
+  "6310d20942cc5068": "K2 Code signs out unless another configuration uses this sign-in.",
   "ce3e67b64d87bb9c": "Signing out…",
-  "1982fcdabf3508e7": "T3 Code signs out unless another configuration uses this sign-in.",
   "7d15dc75ec276b91": "Reading your agents' configs…",
   "14f96c8b70800339": "Couldn't read your agents' configs",
   "afa0931235ed3081": "No MCP servers found",
@@ -20583,6 +20575,7 @@
   "12036a935185b94f": "Connect an environment to save this setting.",
   "a13bf104e9658b64": "Connect the selected checkouts, or update their environments, to reset this override.",
   "ccbf9b85953438d9": "Connect the environments to reset these overrides.",
+  "733e8af0ff67eb10": "This setting no longer exists in the K2 Code version this environment runs.",
   "bb07d11abf370eed": "Background policy details",
   "0a8e9faa011e7f80": ["Reset ", ["title"], " to default"],
   "c0b6755ebd063022": "Reset override to default",
@@ -20922,6 +20915,12 @@
   "86bfd4007360f1b2": "Agents fail once the disk is full. Remove worktrees you no longer need.",
   "a2ef71d438eccb33": "Some tasks are waiting for a free CPU.",
   "17fa2f20e4ca5c3f": "Some tasks are waiting for disk reads or writes.",
+  "9557f4f5021b0b21": "macOS can include local agents and their tools in K2 Code’s memory total.",
+  "1f315f1a07c69b0f": [
+    "Local agents and their tools use about ",
+    ["usage"],
+    ". macOS can include this in K2 Code’s memory total."
+  ],
   "3bcac46e6636e88c": [
     [
       "count",
@@ -21099,6 +21098,7 @@
   "f2b9f0ec0a0cdd88": "Could not start update download",
   "090e7070ddac5217": "Checking for updates…",
   "8c7ca771b5379228": "Could not update everything",
+  "d52590e205698b69": ["Update K2 Code to ", ["version"], " manually on this machine."],
   "59872434619c8cae": [["tooltip"], ": ", ["detail"]],
   "27800417c1db21cd": "Update release notes",
   "9dd53d8800e2c835": "Intel build on Apple Silicon",
@@ -22811,8 +22811,8 @@
   "36f90da0385c22bf": ["Connecting to ", ["target"], "…"],
   "a225a064cdcfc41a": [["target"], " has not approved this device yet."],
   "9a0dec0467a9d35e": ["Could not connect to ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " is not online in T3 Code."],
-  "8b02d3cdb4d6ac64": "Start T3 Code there, then reconnect to link without a pairing code.",
+  "a941d259de830290": [["target"], " is not online in K2 Code."],
+  "c64ef5c07b4d4f95": "Start K2 Code there, then reconnect to link without a pairing code.",
   "fa895ba7c209a3e5": [
     "Your session on ",
     {
@@ -22876,7 +22876,6 @@
   "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
   "c38ec1ad5100c82e": "Manual update required",
   "bfd4ecb7c3b3287e": "Open downloads",
-  "f463760dbdf1e4fa": ["Update T3 Code to ", ["version"], " manually on this machine."],
   "280f5129804c69ed": [["label"], " (optional)"],
   "025dcc42eb22e58a": "Open threads at your last message",
   "3b2d9ef9d4799c03": "Opening threads",
@@ -22886,9 +22885,7 @@
   "f2e105ed82b1ed6f": "Loading skipped items…",
   "6b499328e2821246": "Load skipped items",
   "8e13d7c081a05ceb": "Edit group",
-  "4ee6b4e9f9d6e111": "Change the group's name, icon, and color.",
   "6e2bc642c17e5d14": "Remove icon",
-  "69d1141bccec3edb": "Edit group",
   "59ca3b2b117d0f54": "Work",
   "afbbef0baf3004c3": "Code",
   "24d6ed67b6dcbe09": "Files",
@@ -23029,7 +23026,7 @@
     ]
   ],
   "c9dfe145a351c5d0": "Home Screen widget",
-  "f50e3d0a2b067ba7": "Home Screen widgets aren't supported on this platform. The next version of the T3 Code phone app can add this widget.",
+  "835fc8d09154a4d7": "Home Screen widgets aren't supported on this platform. The next version of the K2 Code phone app can add this widget.",
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
@@ -23385,6 +23382,7 @@
     ["path"],
     " runs first in a new terminal. Remove it to use K2 Code's."
   ],
+  "f127240ee8518e85": ["Run K2 Code's CLI as `k2` from any terminal in WSL (", ["distro"], ")."],
   "a76be5176223d733": "Run K2 Code's CLI as `k2` from any terminal.",
   "ca9b48f801f6d87b": [
     "Installed at ",
@@ -23514,7 +23512,6 @@
   "01537653e661212d": "Runs on this machine. K2 Code still holds its sign-in.",
   "1c276105d84465d0": "Plain HTTP to another machine; K2 Code won't send it a sign-in. K2 Code still holds its sign-in.",
   "d8dc7a54d90b3b07": "Plain HTTP to another machine; K2 Code won't send it a sign-in.",
-  "08ae20f63b81c2d6": "Agents stop getting it from K2 Code, and K2 Code signs out of it.",
   "0a7a40609020ef46": "Agents stop getting it from K2 Code.",
   "4862cab9da3e979b": "Servers from your agents' own configs. Adding one copies it to K2 Code without changing their files.",
   "ef8883bb630536e8": "Added",
@@ -24451,11 +24448,9 @@
   "12db2b053332b76c": "K2 Code couldn’t confirm delivery. Resume to check again.",
   "290c8767465798a3": "A request needs your attention. Review it on screen.",
   "79996a30d4223da1": "Hands-free mode is off because an MCP server may ask you to sign in. Turn off the server for this project or send messages on screen.",
-  "3e4bcfcb38d4ec22": "Recording reached the five-minute limit. Your message was not sent.",
   "b0637a6fb37bb4d2": "Pause hands-free mode",
   "e3634ffb7fd69fc8": [["name"], " (offline)"],
   "344806526cbc46d5": "Could not save group instructions",
-  "f30fbe41da4d0bfc": "Keep this machine's related threads together in the sidebar, with threads from other projects and machines. Agents can read and change groups. Turn this off to hide groups and pause their instructions on this machine.",
   "c2cb29128044e0d2": "New group",
   "9cdd04bfeb441d84": "Every thread in this group follows these instructions.",
   "205c29df940e026d": "Remove control characters from the instructions.",
@@ -24472,7 +24467,6 @@
   "ce665fa7a0d62018": "Select a project to review its rules and proposals.",
   "25a7120a0d2059d5": "Create and edit groups on web or desktop.",
   "13ff73fc5b7c3003": "Remove account",
-  "e09b20e9b860826e": ["Settings (", ["section"], ")"],
   "08bf7d489e153693": "Project false alarms",
   "de3636beca6ae7b2": "Search K2 Code settings",
   "7b0aa21dde485b57": "Open",

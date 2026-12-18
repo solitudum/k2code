@@ -30,38 +30,13 @@
   "c94fd55a1205c79a": ["Laddar ner ", ["version"], " (", ["percent"], " %)."],
   "542df728e6d87def": "Sök efter uppdateringar på versionssidan.",
   "c53bda742e62e95f": "Öppna versioner",
-  "1b72f23fba113a64": "Den här versionen av T3 Code stöder inte databasens migreringshistorik. Använd den version som senast skrev till databasen eller installera en kompatibel uppdatering.",
   "2a1bb6d6e945a5e9": "Kopiera detaljer",
   "36376190a4b2e0fa": "Avsluta",
   "8ac85f6f6b935f15": "Servern skrev ingen utdata.",
+  "43e322e1097f9e3d": "Den här versionen av K2 Code stöder inte databasens migreringshistorik. Använd den version som senast skrev till databasen eller installera en kompatibel uppdatering.",
   "4b99117c06a10209": ["Version ", ["version"], ". Loggar: ", ["logDir"]],
   "4f12f349194f1c68": "WSL-backend är fortfarande inte tillgänglig",
   "1d2cdba7f33a334f": "WSL-backend kunde inte starta",
-  "f0c0472d40ded9c8": [
-    "En annan T3 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `",
-    ["flag"],
-    "` till varje kommando. Öppna sedan T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
-  "da633553704329ef": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    ", version ",
-    ["version"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
-  "8d2a42527fff502b": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
-    ["pid"],
-    ", port ",
-    ["port"],
-    "). Stoppa den med `",
-    ["command"],
-    "` och öppna T3 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
-  ],
   "8d0e24a49eef1cd1": "Kontrollera utvecklingsservern och försök igen.",
   "84da4a267b180590": "Bygg webbappen till den här mappen. Fönstret laddas om när index.html dyker upp.",
   "248cca9d2ff58753": "Eget gränssnitt är inte tillgängligt",
@@ -193,18 +168,6 @@
   "9836bb67559ddebc": "Öppna nedladdningssidan",
   "db03dddb62f2d1e3": "K2 Code kunde inte starta",
   "3782db586a95e16d": "Ange rotadressen till en aktiv K2 Code-utvecklingsserver på den här enheten, i ditt lokala nätverk eller i ditt tailnet.",
-  "5b00d781a18d7c32": [
-    "Laddar ner ",
-    ["version"],
-    ". K2 Code startar om när nedladdningen är klar."
-  ],
-  "e8c74e761fb335a5": [
-    "Laddar ner ",
-    ["version"],
-    " (",
-    ["percent"],
-    " %). K2 Code startar om när nedladdningen är klar."
-  ],
   "c465d6c834c76e72": "Din organisations hanterade policy hindrade K2 Code från att starta. Skicka informationen nedan till din IT-administratör.",
   "ad871d97014de34c": "K2 Code kunde inte starta",
   "60e0f89905bce717": [
@@ -216,21 +179,30 @@
   "0d8fe20ef8661a6f": "K2 Code använder Windows-backend för den här starten och försöker med WSL igen nästa gång appen startar.",
   "92df646b6c13e407": "Faller tillbaka på Windows-backend så att K2 Code kan öppnas. Aktivera WSL-backend igen i Inställningar > Delning och åtkomst när WSL-distributionen är åtgärdad.",
   "a9e327e299301b40": "En annan K2 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `--base-dir` med tjänstens T3-hemkatalog till varje kommando. Öppna sedan K2 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs.",
-  "84ee28c178b079bf": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
+  "2ef4cd96a3b1123c": [
+    "En annan K2 Code-server, till exempel bakgrundstjänsten, använder den här datakatalogen, eller så är en äldre bakgrundstjänst konfigurerad för den. Stoppa den servern eller prova `t3 update`. Om den äldre startaren inte kan uppdatera kör du `t3 service uninstall` och installerar eventuellt om med `t3 service install` från ett aktuellt CLI. Använd `npx t3@latest` om `t3` saknas eller är inaktuellt, och skicka med `",
+    ["flag"],
+    "` till varje kommando. Öppna sedan K2 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+  ],
+  "b17adb269b523252": [
+    "K2 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
     ", version ",
     ["version"],
-    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna K2 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Stoppa den med `",
+    ["command"],
+    "` och öppna K2 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
-  "c721122c0caa4ec1": [
-    "T3 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
+  "a6968c9ca9ea6b9b": [
+    "K2 Codes bakgrundstjänst använder den här T3-hemkatalogen (PID ",
     ["pid"],
     ", port ",
     ["port"],
-    "). Stoppa den med `t3 service uninstall`, med `--base-dir` satt till den här T3-hemkatalogen, och öppna K2 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
+    "). Stoppa den med `",
+    ["command"],
+    "` och öppna K2 Code igen. Du kan också ange en separat T3CODE_HOME och parkoppla med servern som körs."
   ],
   "dc9edf2413d17290": [
     "En annan K2 Code-server (till exempel `t3 serve` eller en som startats över SSH) använder den här T3-hemkatalogen (PID ",

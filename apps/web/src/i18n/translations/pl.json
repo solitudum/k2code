@@ -56,12 +56,12 @@
     ["organization"],
     " nie pozwala na polecenia układu worktree projektów."
   ],
-  "b13dfb8a465528df": [
+  "bc6d42d97d887f15": [
     "Przygotowuj kontekst, gdy agent pracuje z ",
     ["providers"],
     ". W przypadku ",
     ["openCode"],
-    " zmiany zaczną obowiązywać przy następnym uruchomieniu serwera przez T3 Code. W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
+    " zmiany zaczną obowiązywać przy następnym uruchomieniu serwera przez K2 Code. W testach Codex przerwy skróciły się z 7–8 sekund do około 20 ms. Codex wymaga zdalnej kompakcji v2 i stosuje zmiany od następnej tury."
   ],
   "5d32a2f2dc3fa825": "Użyj domyślnej",
   "9166fb07e13f1ba7": "Gdy wrócisz",
@@ -231,12 +231,6 @@
   "883d489d2c10e9c0": ["Zaakceptowano dla ", ["machine"]],
   "9438f05ee269d191": "Odrzucono",
   "d507ee6caf81d7fd": "Zamknięto",
-  "127f416f5b8ac336": "macOS może wliczać pamięć lokalnych agentów i ich narzędzi do pamięci używanej przez T3 Code.",
-  "0720c6a62e83b5b4": [
-    "Lokalni agenci i ich narzędzia używają około ",
-    ["usage"],
-    ". macOS może wliczać tę pamięć do zużycia T3 Code."
-  ],
   "cd1f04ec5213bc69": ["zamknął to jako ", ["reason"]],
   "37e7b53aa3d58048": "zamknął to",
   "1dde5015333c008e": "ponownie otworzył to",
@@ -4114,7 +4108,7 @@
     "."
   ],
   "bea831d808c58a30": "Aktualizacja serwera nie powiodła się:",
-  "806f44c2bf6a1aa6": "Narzędzia T3 Code",
+  "58270200006a157c": "Narzędzia K2 Code",
   "4794fd5ae2302a97": ["Zawsze dozwolone: ", ["count"]],
   "7d58eea9b7b3617b": "Nie udało się zsynchronizować danych środowiska.",
   "1f18ce565b54190e": [
@@ -10994,13 +10988,12 @@
     },
     " "
   ],
+  "9fc16d824cdc261a": ["Wyłącz ", ["server"], " dla agentów w K2 Code"],
   "247271111f0b1553": ["Zaloguj się do ", ["server"]],
   "44217ed844aab32e": ["Nie pytaj ponownie o logowanie do ", ["server"]],
   "7833bb766b06f6d4": "Nie pytaj ponownie",
-  "6a8ce5846e51d3bd": ["Wyłącz ", ["server"], " dla agentów w T3 Code"],
   "34866ffe6c166212": "Wyłącz",
   "f43fa890850a3e27": "Wyłączony",
-  "2354a8fa6832f30f": ["Włącz ponownie ", ["server"], " dla agentów w T3 Code"],
   "6e033e6754f40bdd": "Włącz",
   "03266c0790a8be16": ["Zalogowano do ", ["server"]],
   "40444c5493b45927": "Agent potrzebuje tego logowania, aby korzystać z serwera. Dokończysz je w przeglądarce.",
@@ -17480,11 +17473,6 @@
       "v": "v"
     }
   ],
-  "fa6555b0b7d0ae5c": [
-    "Uruchamiaj CLI T3 Code jako `t3` z dowolnego terminala w WSL (",
-    ["distro"],
-    ")."
-  ],
   "985671631c3dd1db": [
     "Zainstalowano w WSL (",
     ["distro"],
@@ -17492,12 +17480,12 @@
     ["path"],
     ". Otwórz nowy terminal WSL, aby z niego korzystać."
   ],
-  "b5de56eab5cea1d8": [
+  "5e04f790194f0083": [
     "Zainstalowano w WSL (",
     ["distro"],
     ") w ",
     ["path"],
-    ", ale ten katalog nie jest jeszcze w Twoim PATH. Dodaj jego folder do PATH, aby uruchamiać `t3`."
+    ", ale ten katalog nie jest jeszcze w Twoim PATH. Dodaj jego folder do PATH, aby uruchamiać `k2`."
   ],
   "497204e7b2dfae2d": [
     "Zainstalowano w ",
@@ -18776,10 +18764,10 @@
   "a0027242afc82925": "Agenci nie wysyłają zespołowi T3 żadnych informacji zwrotnych.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Grupuj wątki panelu bocznego w foldery projektów. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
+  "75a89de35d9f5c0d": "In the sidebar, choose New group, Add to group…, or Move to group… (under Organize if shown). Forks and agent-started threads join automatically. Turn this off to hide groups and pause their instructions on this machine.",
   "36cb362e5532a52c": "Wyłącz nieciekawy panel boczny",
   "2538540e3b2f58ed": "Włącz nieciekawy panel boczny",
   "ccc1e5c173b087a2": "Nieciekawy panel boczny (grupowanie po projekcie)",
-  "163de303cac06994": "Na pasku bocznym wybierz „Dodaj do grupy…” lub „Przenieś do grupy…” (w „Uporządkuj”, jeśli jest widoczne). Forki i wątki uruchomione przez agenta dołączają automatycznie. Subagenci pozostają osobno.",
   "2f50aa20dc2b1bf0": "Grupy wątków",
   "5e44213d3518a6cd": "beta grupa powiązane wątki panel boczny komputery dodaj do grupy przenieś do grupy organizuj uporządkuj według tematu projekty forki subagenci",
   "d15c3375b72fa1de": "Pokazuj wątki w folderach w dwóch wierszach: tytuł, a pod nim elementy, które umieścisz na karcie wątku na pasku bocznym w sekcji Wygląd.",
@@ -19542,7 +19530,6 @@
   "e466d65f3252de93": ["Nie udało się zaktualizować ", ["provider"]],
   "f3d22b20bb1626fd": "Nie udało się uruchomić polecenia aktualizacji dostawcy.",
   "bf8dc75bfb03ff52": "Nie udało się zaktualizować instancji dostawcy",
-  "16cd2351d95d9dbc": "To ustawienie nie istnieje już w wersji T3 Code działającej w tym środowisku.",
   "169deb753849aaea": ["Usunąć instancję dostawcy ", ["provider"], "?"],
   "c7cbf68c5346e288": "Nie udało się usunąć instancji dostawcy",
   "e2b388715f77b641": "Dostawca usunięty, ale zarządzane pliki pozostały",
@@ -19610,6 +19597,7 @@
   "5970e844f127f37f": "Usuń pobrane środowisko uruchomieniowe",
   "b539d9ac22f1d10e": "Ponów sprawdzanie statusu konfiguracji",
   "47707c446d5d4f6b": "Pomiń na razie",
+  "19114fe615149fce": "Witamy w K2 Code",
   "b745d481a18e6108": "Wył.",
   "66767f7dc1521327": "Odczyt pull requestów",
   "37db37a785bc7fb1": "Odczyt i działanie",
@@ -21127,7 +21115,6 @@
   "2cc1ee6977e4b43a": "Zatwierdź aplikację na GitHubie, aby dokończyć logowanie.",
   "7979a498bb621ce5": "Znacznie wyższy limit zapytań API GitHuba niż token osobisty lub login gh.",
   "f3884f4e29e50718": "Zaloguj się przez GitHub",
-  "edf393ff951b533a": "Witamy w T3 Code",
   "f932a5c20cca3fa7": "Zaloguj się poniżej, aby w pełni korzystać z aplikacji",
   "4ce0ed431793c08c": "Zaloguj się przez Google",
   "ac1c9d60f51adb0b": "Zaloguj się przez e-mail",
@@ -21956,8 +21943,10 @@
   "7f29049c25857579": ["Wylogowano z ", ["server"]],
   "50c4ca8304c74866": ["Nie udało się usunąć ", ["server"]],
   "e63d54d19bfab6c5": ["Usunięto ", ["server"]],
+  "72cf65cd3499f4d6": ["Usuń ", ["server"], " z K2 Code"],
   "3945df5ce3096fc9": ["Wyloguj z ", ["server"]],
   "ca1bdac0c5379462": ["Sprawdź ponownie ", ["server"]],
+  "00482279e5e39036": ["Włącz ponownie ", ["server"], " dla agentów w K2 Code"],
   "68175de4e6df4d1d": ["Usunąć ", ["server"], "?"],
   "88159ef0732ea254": [
     [
@@ -21973,8 +21962,6 @@
   ],
   "7acaee18e3a7470e": ["Wymagane logowanie w ", ["provider"]],
   "30a9a76e5bc07697": ["Nie udało się uruchomić w ", ["provider"]],
-  "961326a902d7b9df": ["Usuń ", ["server"], " z T3 Code"],
-  "84f36e855a325b37": "Agenci w T3 Code przestaną wczytywać ten serwer. Oryginalna konfiguracja pozostanie bez zmian. Możesz go ponownie włączyć w sekcji „Znalezione u Twoich agentów”.",
   "ed16b7112186fcee": "Znalezione u Twoich agentów",
   "ac0e43322ffe0fa7": "Pokaż serwery z",
   "62f675cebd956a18": "Wyłączony",
@@ -22004,8 +21991,9 @@
   "1513719fec2eab1c": "Zalogowane",
   "09699211838572a5": "Wymagają logowania",
   "4cfc9c05b5b568d7": "Inne serwery",
+  "0182d6aaa19cc16a": "Agenci w K2 Code przestaną wczytywać ten serwer. Oryginalna konfiguracja pozostanie bez zmian. Możesz go ponownie włączyć w sekcji „Znalezione u Twoich agentów”.",
+  "6310d20942cc5068": "K2 Code wyloguje Cię, chyba że inna konfiguracja korzysta z tego logowania.",
   "ce3e67b64d87bb9c": "Wylogowywanie…",
-  "1982fcdabf3508e7": "T3 Code wyloguje Cię, chyba że inna konfiguracja korzysta z tego logowania.",
   "7d15dc75ec276b91": "Odczytywanie konfiguracji agentów…",
   "14f96c8b70800339": "Nie udało się odczytać konfiguracji agentów",
   "afa0931235ed3081": "Nie znaleziono serwerów MCP",
@@ -22379,6 +22367,7 @@
   "12036a935185b94f": "Połącz środowisko, aby zapisać to ustawienie.",
   "a13bf104e9658b64": "Połącz wybrane checkouty albo zaktualizuj ich środowiska, aby zresetować to nadpisanie.",
   "ccbf9b85953438d9": "Połącz środowiska, aby zresetować te nadpisania.",
+  "733e8af0ff67eb10": "To ustawienie nie istnieje już w wersji K2 Code działającej w tym środowisku.",
   "bb07d11abf370eed": "Szczegóły zasad w tle",
   "0a8e9faa011e7f80": ["Zresetuj ", ["title"], " do domyślnego"],
   "c0b6755ebd063022": "Zresetuj nadpisanie do domyślnego",
@@ -22786,6 +22775,12 @@
   "86bfd4007360f1b2": "Gdy dysk się zapełni, agenci przestaną działać. Usuń niepotrzebne worktree.",
   "a2ef71d438eccb33": "Niektóre zadania czekają na wolny procesor.",
   "17fa2f20e4ca5c3f": "Niektóre zadania czekają na odczyt lub zapis danych na dysku.",
+  "9557f4f5021b0b21": "macOS może wliczać pamięć lokalnych agentów i ich narzędzi do pamięci używanej przez K2 Code.",
+  "1f315f1a07c69b0f": [
+    "Lokalni agenci i ich narzędzia używają około ",
+    ["usage"],
+    ". macOS może wliczać tę pamięć do zużycia K2 Code."
+  ],
   "3bcac46e6636e88c": [
     [
       "count",
@@ -22981,6 +22976,11 @@
   "f2b9f0ec0a0cdd88": "Nie udało się rozpocząć pobierania aktualizacji",
   "090e7070ddac5217": "Sprawdzanie aktualizacji…",
   "8c7ca771b5379228": "Nie udało się zaktualizować wszystkiego",
+  "d52590e205698b69": [
+    "Zaktualizuj ręcznie K2 Code do wersji ",
+    ["version"],
+    " na tym komputerze."
+  ],
   "59872434619c8cae": [["tooltip"], ": ", ["detail"]],
   "27800417c1db21cd": "Informacje o wydaniu aktualizacji",
   "9dd53d8800e2c835": "Wersja Intel na Apple Silicon",
@@ -24780,8 +24780,8 @@
   "36f90da0385c22bf": ["Łączenie z ", ["target"], "…"],
   "a225a064cdcfc41a": ["Urządzenie nie zostało jeszcze zatwierdzone na ", ["target"], "."],
   "9a0dec0467a9d35e": ["Nie udało się połączyć z ", ["target"], "."],
-  "308d0f4d21435be5": [["target"], " nie jest online w T3 Code."],
-  "8b02d3cdb4d6ac64": "Uruchom tam T3 Code, a następnie połącz się ponownie, aby połączyć bez kodu parowania.",
+  "a941d259de830290": [["target"], " nie jest online w K2 Code."],
+  "c64ef5c07b4d4f95": "Uruchom tam K2 Code, a następnie połącz się ponownie, aby połączyć bez kodu parowania.",
   "fa895ba7c209a3e5": [
     "Twoja sesja na ",
     {
@@ -24845,11 +24845,6 @@
   "50423d47fe8e463f": "Ta kopia nie może instalować aktualizacji. Uruchom plik AppImage bezpośrednio lub zainstaluj pakiet .deb w Ubuntu lub Debianie.",
   "c38ec1ad5100c82e": "Wymagana ręczna aktualizacja",
   "bfd4ecb7c3b3287e": "Otwórz stronę pobierania",
-  "f463760dbdf1e4fa": [
-    "Zaktualizuj ręcznie T3 Code do wersji ",
-    ["version"],
-    " na tym komputerze."
-  ],
   "280f5129804c69ed": [["label"], " (opcjonalnie)"],
   "025dcc42eb22e58a": "Otwieraj wątki od ostatniej wiadomości",
   "3b2d9ef9d4799c03": "Otwieranie wątków",
@@ -24859,9 +24854,7 @@
   "f2e105ed82b1ed6f": "Wczytywanie pominiętych elementów…",
   "6b499328e2821246": "Wczytaj pominięte elementy",
   "8e13d7c081a05ceb": "Edytuj grupę",
-  "4ee6b4e9f9d6e111": "Zmień nazwę, ikonę i kolor grupy.",
   "6e2bc642c17e5d14": "Usuń ikonę",
-  "69d1141bccec3edb": "Edytuj grupę",
   "59ca3b2b117d0f54": "Praca",
   "afbbef0baf3004c3": "Kod",
   "24d6ed67b6dcbe09": "Pliki",
@@ -25022,7 +25015,7 @@
     ]
   ],
   "c9dfe145a351c5d0": "Widżet ekranu głównego",
-  "f50e3d0a2b067ba7": "Widżety ekranu głównego nie są obsługiwane na tej platformie. Następna wersja aplikacji T3 Code na telefon pozwoli dodać ten widżet.",
+  "835fc8d09154a4d7": "Widżety ekranu głównego nie są obsługiwane na tej platformie. Następna wersja aplikacji K2 Code na telefon pozwoli dodać ten widżet.",
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
@@ -25382,6 +25375,11 @@
     ["path"],
     " uruchamia się pierwsze w nowym terminalu. Usuń je, aby korzystać z wersji K2 Code."
   ],
+  "f127240ee8518e85": [
+    "Uruchamiaj CLI K2 Code jako `k2` z dowolnego terminala w WSL (",
+    ["distro"],
+    ")."
+  ],
   "a76be5176223d733": "Uruchamiaj CLI K2 Code jako `k2` z dowolnego terminala.",
   "ca9b48f801f6d87b": [
     "Zainstalowano w ",
@@ -25511,7 +25509,6 @@
   "01537653e661212d": "Działa na tym komputerze. K2 Code nadal przechowuje logowanie.",
   "1c276105d84465d0": "Nieszyfrowane HTTP do innego komputera; K2 Code nie wyśle tam logowania. K2 Code nadal przechowuje logowanie.",
   "d8dc7a54d90b3b07": "Nieszyfrowane HTTP do innego komputera; K2 Code nie wyśle tam logowania.",
-  "08ae20f63b81c2d6": "Agenci przestają go dostawać od K2 Code, a K2 Code się z niego wylogowuje.",
   "0a7a40609020ef46": "Agenci przestają go dostawać od K2 Code.",
   "4862cab9da3e979b": "Serwery z własnych konfiguracji Twoich agentów. Dodanie kopiuje serwer do K2 Code bez zmieniania ich plików.",
   "ef8883bb630536e8": "Dodane",
@@ -26488,11 +26485,9 @@
   "12db2b053332b76c": "K2 Code nie mógł potwierdzić dostarczenia wiadomości. Wznów, aby sprawdzić ponownie.",
   "290c8767465798a3": "Prośba wymaga Twojej uwagi. Sprawdź ją na ekranie.",
   "79996a30d4223da1": "Tryb głośnomówiący jest wyłączony, ponieważ serwer MCP może poprosić o zalogowanie. Wyłącz ten serwer w tym projekcie lub wysyłaj wiadomości z ekranu.",
-  "3e4bcfcb38d4ec22": "Nagranie osiągnęło limit pięciu minut. Wiadomość nie została wysłana.",
   "b0637a6fb37bb4d2": "Wstrzymaj tryb głośnomówiący",
   "e3634ffb7fd69fc8": [["name"], " (offline)"],
   "344806526cbc46d5": "Nie udało się zapisać instrukcji grupy",
-  "f30fbe41da4d0bfc": "Trzymaj powiązane wątki tego komputera razem na pasku bocznym, z wątkami z innych projektów i komputerów. Jego agenci mogą odczytywać i zmieniać grupy. Wyłącz tę opcję, aby ukryć grupy i wstrzymać stosowanie ich instrukcji na tym komputerze.",
   "c2cb29128044e0d2": "Nowa grupa",
   "9cdd04bfeb441d84": "Te instrukcje dotyczą wszystkich wątków w tej grupie.",
   "205c29df940e026d": "Usuń znaki sterujące z instrukcji.",
@@ -26513,7 +26508,6 @@
   "ce665fa7a0d62018": "Wybierz projekt, aby przejrzeć jego reguły i propozycje.",
   "25a7120a0d2059d5": "Twórz i edytuj grupy w przeglądarce lub aplikacji komputerowej.",
   "13ff73fc5b7c3003": "Usuń konto",
-  "e09b20e9b860826e": ["Ustawienia (", ["section"], ")"],
   "08bf7d489e153693": "Fałszywe alarmy projektu",
   "de3636beca6ae7b2": "Szukaj w ustawieniach K2 Code",
   "7b0aa21dde485b57": "Otwórz",
