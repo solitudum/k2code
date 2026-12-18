@@ -18,7 +18,7 @@ const APP_BUNDLE_ID = isDevelopment
   ? `io.github.solitudum.k2code.dev.${devBundleIdSuffix || "local"}`
   : "io.github.solitudum.k2code";
 const APP_PROTOCOL_SCHEMES = isDevelopment ? ["t3code-dev"] : ["t3code"];
-const LAUNCHER_VERSION = 20;
+const LAUNCHER_VERSION = 22;
 const developmentMacIconPngPath = NodePath.join(
   repoRoot,
   "assets",

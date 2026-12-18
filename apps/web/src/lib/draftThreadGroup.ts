@@ -13,5 +13,8 @@ export async function draftSendGroup(
 ): Promise<ThreadGroup | undefined> {
   if (!group || !readEnvironmentThreadGroupsEnabled(environmentId)) return undefined;
   await copyGroupInstructions(group.id, [environmentId]);
-  return readThreadShells().find((thread) => thread.group?.id === group.id)?.group ?? group;
+  const copies = readThreadShells().flatMap((thread) =>
+    thread.group?.id === group.id ? [thread.group] : [],
+  );
+  return copies.find((copy) => copy.icon) ?? copies[0] ?? group;
 }

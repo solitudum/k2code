@@ -71,7 +71,10 @@ export function DesignRevisionSheet(props: {
         setBusy(false);
         if (result._tag === "Success") onClose();
         else
-          Dialog.alert(gt`Could not restore revision`, formatEnvironmentQueryError(result.cause));
+          Dialog.alert(
+            gt`Could not restore revision`,
+            formatEnvironmentQueryError(result.cause, m),
+          );
       },
     });
   };

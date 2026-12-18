@@ -114,6 +114,7 @@ describe("thread usage", () => {
       cachedInputTokens: 70,
       cacheCreationTokens: 0,
       outputTokens: 0,
+      reasoningTokens: 0,
     });
   });
 

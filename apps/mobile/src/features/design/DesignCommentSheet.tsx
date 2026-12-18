@@ -10,7 +10,7 @@ import {
   type EnvironmentId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -59,6 +59,7 @@ export function DesignCommentSheet(props: {
 }) {
   const { environmentId, board, target, comments, canOperate, onClose } = props;
   const gt = useGT();
+  const m = useMessages();
   const paddingBottom = useSheetContentBottomInset();
   const add = useAtomCommand(serverEnvironment.addDesignComment, { reportFailure: false });
   const setStatus = useAtomCommand(serverEnvironment.setDesignCommentStatus, {
@@ -80,7 +81,7 @@ export function DesignCommentSheet(props: {
     pending.current = false;
     setBusy(false);
     if (result._tag === "Failure") {
-      Dialog.alert(failureTitle, formatEnvironmentQueryError(result.cause));
+      Dialog.alert(failureTitle, formatEnvironmentQueryError(result.cause, m));
       return;
     }
     comments.refresh();

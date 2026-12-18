@@ -1,5 +1,5 @@
 import { MessageId, type HandsFreeSettings, type ReadAloudSettings } from "@t3tools/contracts";
-import { getLocales, mFallback, msg, type M } from "gt-i18n";
+import { getLocales, mSource, msg, type M } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { resolveLocale } from "../locales.ts";
 import type { createReadAloudController } from "../readAloud.ts";
@@ -91,11 +91,11 @@ function reservedCommand(phrase: string, resolve: M) {
 async function speechCommand(text: string, locale: string, resolve: M) {
   const phrase = spoken(text);
   if (!phrase) return "stop";
-  const command = reservedCommand(phrase, resolve) ?? reservedCommand(phrase, mFallback);
+  const command = reservedCommand(phrase, resolve) ?? reservedCommand(phrase, mSource);
   if (command || locale === "auto" || locale === "en") return command;
   const output = resolveLocale("system", [locale === "pt" ? "pt-BR" : locale], getLocales(), "en");
   if (output === "en") return null;
-  return reservedCommand(phrase, await getMessages({ locale: output, enableI18n: true }));
+  return reservedCommand(phrase, await getMessages({ locale: output }));
 }
 
 type Snapshot = {
@@ -188,7 +188,7 @@ export class HandsFreeController {
       const expire = () => {
         const remaining = idle - (performance.now() - this.lastActivity);
         if (remaining <= 0) return this.stop();
-        // @effect-diagnostics-next-line globalTimers:off - The controller also runs outside an Effect runtime.
+        // oxlint-disable-next-line effecttsgo/global-timers -- The controller also runs outside an Effect runtime.
         this.timeout = setTimeout(expire, Math.ceil(remaining));
       };
       expire();

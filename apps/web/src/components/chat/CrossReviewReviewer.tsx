@@ -1,4 +1,3 @@
-import { buildTraitsTriggerDisplay } from "@t3tools/client-runtime/model-traits";
 import type {
   EnvironmentId,
   ModelSelection,
@@ -25,6 +24,7 @@ import {
   TraitsPicker,
   type TraitsSelectionInput,
 } from "./TraitsPicker";
+import { getTraitsSpeedDisplay } from "./TraitsSpeed";
 
 type MessageResolver = ReturnType<typeof useMessages>;
 
@@ -59,15 +59,14 @@ export function reviewerTraits(
     resolve,
   });
   if (!traits.hasAnyControls) return null;
-  const { speedLabel } = buildTraitsTriggerDisplay(
-    {
-      descriptors: traits.descriptors,
-      primarySelectDescriptorId: traits.primarySelectDescriptor?.id ?? null,
-      ultrathinkPromptControlled: traits.ultrathinkPromptControlled,
-      modelSelection: selection,
-    },
-    resolve,
-  );
+  let speedLabel: string | null = null;
+  for (const descriptor of traits.descriptors) {
+    const speed = getTraitsSpeedDisplay(descriptor, resolve);
+    if (speed?.speedIcon) {
+      speedLabel = speed.label;
+      break;
+    }
+  }
   const effort = getProviderOptionCurrentLabel(traits.primarySelectDescriptor, selection);
   return { effort, speedLabel };
 }

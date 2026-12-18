@@ -201,7 +201,7 @@ function Comparison(
     setBusy(false);
     setTargetId(null);
     if (result._tag === "Success") props.onClose();
-    else setError(formatEnvironmentQueryError(result.cause));
+    else setError(formatEnvironmentQueryError(result.cause, m));
   };
   const requestRestore = canRestore && !stale && !refreshing ? setTargetId : undefined;
   const confirmation = gt`This creates a new revision. You can restore the current revision later.`;

@@ -3,7 +3,10 @@ import type {
   PendingThreadRequests,
   ThreadPendingApproval,
 } from "@t3tools/client-runtime/state/thread-requests";
-import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
+import type {
+  EnvironmentThreadState,
+  ThreadSyncError,
+} from "@t3tools/client-runtime/state/threads";
 import type { WorkspaceEnvironment } from "@t3tools/client-runtime/state/workspace";
 import type {
   EnvironmentId,
@@ -47,7 +50,7 @@ export function createWaitingRequestAtoms(input: {
   ) => Atom.Atom<Pick<OrchestrationV2ShellSnapshot, "threads" | "projects"> | null>;
   readonly shellStatusAtom: (id: EnvironmentId) => Atom.Atom<EnvironmentShellState["status"]>;
   readonly statusAtom: (thread: ScopedThreadRef) => Atom.Atom<EnvironmentThreadState["status"]>;
-  readonly errorAtom: (thread: ScopedThreadRef) => Atom.Atom<string | null>;
+  readonly errorAtom: (thread: ScopedThreadRef) => Atom.Atom<ThreadSyncError | null>;
   readonly pendingRequestsAtom: (
     thread: ScopedThreadRef,
   ) => Atom.Atom<PendingThreadRequests | null>;

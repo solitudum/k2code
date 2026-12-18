@@ -14,11 +14,10 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { msg } from "gt-react";
+import { getMessages, msg } from "gt-react";
 
 import { registerThreadOverlay } from "../components/chat/threadOverlayRetention";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
-import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentPresentations } from "./presentation";
 import { serverEnvironment } from "./server";
@@ -77,9 +76,9 @@ export const crossReviewDialogAtom = Atom.make<CrossReviewDialog | null>(null).p
   Atom.withLabel("cross-review:dialog"),
 );
 
-registerThreadOverlay((threadKey) => {
+registerThreadOverlay((shown) => {
   const current = appAtomRegistry.get(crossReviewDialogAtom);
-  if (current !== null && scopedThreadKey(current.threadRef) !== threadKey) {
+  if (current !== null && !shown(scopedThreadKey(current.threadRef))) {
     appAtomRegistry.set(crossReviewDialogAtom, null);
   }
 });
@@ -121,6 +120,7 @@ export async function startCrossReview(
   if (result._tag !== "Failure") return true;
   if (!isAtomCommandInterrupted(result)) {
     const error = squashAtomCommandFailure(result);
+    const m = await getMessages();
     toastManager.add(
       stackedThreadToast({
         type: "error",

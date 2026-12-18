@@ -7,7 +7,7 @@ import {
 import { imageMimeType } from "@t3tools/shared/image";
 import { msg } from "gt-react-native";
 
-import { m } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 import { type DraftComposerAttachment, isComposerImageAttachment } from "../../lib/composerImages";
 import {
   rememberComposerDraftSelection,
@@ -17,11 +17,12 @@ import {
 /** The message a `/design [brief]` sends, or null when `text` is not one. */
 export function designCommandPrompt(
   text: string,
+  resolve: MessageResolver,
 ): { readonly prompt: string; readonly brief: string } | null {
   const command = parseDesignCommand(text);
   if (command === null) return null;
   return {
-    prompt: `${m(msg("Design this on the design canvas: "))}${command.brief}`,
+    prompt: `${resolve(msg("Design this on the design canvas: "))}${command.brief}`,
     brief: command.brief,
   };
 }
