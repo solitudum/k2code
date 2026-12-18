@@ -89,7 +89,7 @@ export interface ResolvedPeerLink {
 }
 
 /** What a link's session is called in the peer's Connections, before this environment's label. */
-export const LINK_CLIENT_NAME_PREFIX = "K2 Code · ";
+export const LINK_CLIENT_NAME_PREFIX = "K2 Code: ";
 
 /**
  * Links from this environment to others. Linking signs this environment in to

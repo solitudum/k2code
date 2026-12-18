@@ -126,7 +126,7 @@ it.effect(
           urls: [b.url],
         });
         // The box's Connections says where the pairing came from, and can revoke it.
-        expect(yield* b.auth.listPairingLinks()).toMatchObject([{ label: "Phone · via Laptop" }]);
+        expect(yield* b.auth.listPairingLinks()).toMatchObject([{ label: "Phone (via Laptop)" }]);
 
         const session = yield* b.auth.exchangeBootstrapCredentialForAccessToken(
           result.credential,

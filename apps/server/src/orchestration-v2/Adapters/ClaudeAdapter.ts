@@ -9740,7 +9740,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 title:
                   workflowWithThreads === undefined
                     ? task.title
-                    : `Workflow · ${workflowWithThreads.name ?? task.title ?? "Untitled"}`,
+                    : `Workflow: ${workflowWithThreads.name ?? task.title ?? "Untitled"}`,
                 ordinal: input.context.subagentsByTaskId.size,
               }),
               now,

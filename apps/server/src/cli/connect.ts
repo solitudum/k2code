@@ -243,7 +243,7 @@ function formatCloudStatus(
           : status.reachability.status === "reachable"
             ? [
                 "",
-                `✓ Other devices can reach this machine · ${formatConnectReachable(status.reachability)}`,
+                `✓ Other devices can reach this machine: ${formatConnectReachable(status.reachability)}`,
               ]
             : ["", formatReachabilityFailure(status.reachability)]),
     ...(nextStep ? ["", `Next: ${nextStep}`] : []),
@@ -584,7 +584,7 @@ export const requireConnectAllowed = Effect.gen(function* () {
 const connectedAs = (identity: string | null): string => (identity ? ` as ${identity}` : "");
 
 function formatRelayClientReady(version: string): string {
-  return `✓ Relay client ready · cloudflared ${version}`;
+  return `✓ Relay client ready (cloudflared ${version})`;
 }
 
 const linkEnvironmentForConnect = Effect.fn("cloud.cli.link_environment")(function* (options: {

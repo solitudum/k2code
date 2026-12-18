@@ -999,7 +999,7 @@ export const makeCodexChatGptAuth = Effect.fn("makeCodexChatGptAuth")(function* 
           canRemove:
             profile.subject === undefined &&
             !sessions.some((session) => session.clientId === profile.clientId),
-          name: `${profile.email ?? "ChatGPT account"} · ${profile.connectionLabel}`,
+          name: `${profile.email ?? "ChatGPT account"} (${profile.connectionLabel})`,
           ...(profile.email ? { accountEmail: profile.email } : {}),
           description: "Reuse this account's original sign-in registration.",
           type: "agent" as const,

@@ -167,7 +167,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
   // This home's access settings reach no service, so only the service is shown.
   if (service.otherBaseDir !== undefined) {
     return [
-      `  ${"Service".padEnd(15)}installed for another T3 home · ${service.otherBaseDir}`,
+      `  ${"Service".padEnd(15)}installed for another T3 home: ${service.otherBaseDir}`,
       "",
       `Pass \`${BootService.formatBootServiceBaseDirOption(service.otherBaseDir)}\` to manage it.`,
     ].join("\n");
@@ -178,7 +178,7 @@ const formatSetup = (setup: Setup, hints: Hints) => {
       !service.supported
         ? "unavailable"
         : service.installed
-          ? `installed · t3@${service.installedVersion ?? packageJson.version}`
+          ? `installed (t3@${service.installedVersion ?? packageJson.version})`
           : "not installed",
     ],
     ...(setup.connect === null
@@ -187,20 +187,20 @@ const formatSetup = (setup: Setup, hints: Hints) => {
           [
             "T3 Connect",
             setup.connect
-              ? "on · your T3 account"
+              ? "on (your T3 account)"
               : setup.connectRevoked
-                ? `off · link revoked. Run \`${hints.connect}\`.`
+                ? `off, link revoked. Run \`${hints.connect}\`.`
                 : "off",
           ] as const,
         ]),
     [
       "Local network",
       setup.host !== undefined
-        ? `overridden · T3CODE_HOST=${setup.host}`
+        ? `overridden (T3CODE_HOST=${setup.host})`
         : setup.lanFromOldDefault
-          ? "on · kept from an older install"
+          ? "on (kept from an older install)"
           : setup.lan
-            ? "on · pairing code only"
+            ? "on (pairing code only)"
             : "off",
     ],
   ];

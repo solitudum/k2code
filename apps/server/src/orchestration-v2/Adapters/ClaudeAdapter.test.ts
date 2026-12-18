@@ -10298,7 +10298,7 @@ describe("ClaudeAdapter subagents, workflows & native goals", () => {
           h.harness
             .eventsOf("app_thread.created")
             .find((e) => e.appThread.id === coordinator?.childThreadId)?.appThread.title,
-          "Workflow · probe-wf",
+          "Workflow: probe-wf",
         );
         assert.deepEqual(
           wfThreadMessages(h, first?.childThreadId).map((e) => e.message.text),
