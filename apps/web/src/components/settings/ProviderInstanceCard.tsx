@@ -1287,7 +1287,9 @@ export function ProviderInstanceCard({
                       <ProviderAuthEmail email={authEmail} />
                     </span>
                     {authenticatedStatusDetail ? (
-                      <span className="truncate">{authenticatedStatusDetail}</span>
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                        {authenticatedStatusDetail}
+                      </span>
                     ) : null}
                   </span>
                 ) : (
