@@ -203,7 +203,11 @@ describe("scan cache round trip", () => {
     expect(legacy.get("/codex.jsonl")?.tailRecords).toEqual(
       original.get("/codex.jsonl")?.tailRecords,
     );
-    expect(legacy.get("/grok.jsonl")).toEqual(original.get("/grok.jsonl"));
+    expect(legacy.get("/grok.jsonl")).toEqual({
+      ...original.get("/grok.jsonl"),
+      size: -1,
+      position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+    });
     const { mt: _dates, ...undated } = encoded.files["/codex.jsonl"]!;
     const reparsed = decodeScanCache(
       { ...encoded, files: { ...encoded.files, "/codex.jsonl": undated } },

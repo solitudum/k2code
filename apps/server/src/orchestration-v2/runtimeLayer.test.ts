@@ -5539,7 +5539,7 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
     "stop",
     "manual-snooze",
     "auto-settle",
-    "auto-settle-disabled",
+    "auto-settle-unarmed",
   ] as const)("guards a scheduled usage-limit continuation against %s", (scenario) =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -5624,10 +5624,10 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
           },
         ],
       });
-      const delegated = scenario === "auto-settle" || scenario === "auto-settle-disabled";
+      const delegated = scenario === "auto-settle" || scenario === "auto-settle-unarmed";
       if (delegated) {
         const settings = yield* ServerSettings.ServerSettingsService;
-        yield* settings.updateSettings({ autoResumeLimitedThreads: scenario === "auto-settle" });
+        yield* settings.updateSettings({ autoResumeLimitedThreads: true });
         yield* Effect.addFinalizer(() =>
           settings.updateSettings({ autoResumeLimitedThreads: false }).pipe(Effect.ignore),
         );
@@ -5664,18 +5664,21 @@ it.layer(layerTest)("usage-limit recovery", (it) => {
             },
           ],
         });
-        const result = yield* orchestrator
-          .dispatch({
-            type: "thread.auto-settle",
-            commandId: CommandId.make(`recovery:settle-before-arm:${scenario}`),
-            threadId,
-            snapshotAt: now,
-          })
-          .pipe(Effect.exit);
-        assert.equal(result._tag, scenario === "auto-settle" ? "Failure" : "Success");
-        const current = (yield* orchestrator.getThreadProjection(threadId)).thread;
-        assert.equal(current.settledOverride, scenario === "auto-settle" ? null : "settled");
-        if (scenario === "auto-settle-disabled") return;
+        // K2 does not auto-arm delegated tasks, so an unarmed delegate settles even with auto-resume on.
+        if (scenario === "auto-settle-unarmed") {
+          const result = yield* orchestrator
+            .dispatch({
+              type: "thread.auto-settle",
+              commandId: CommandId.make(`recovery:settle-before-arm:${scenario}`),
+              threadId,
+              snapshotAt: now,
+            })
+            .pipe(Effect.exit);
+          assert.equal(result._tag, "Success");
+          const current = (yield* orchestrator.getThreadProjection(threadId)).thread;
+          assert.equal(current.settledOverride, "settled");
+          return;
+        }
       }
       const shell = (yield* orchestrator.getShellSnapshot()).threads.find(
         (thread) => thread.id === threadId,

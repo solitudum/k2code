@@ -2620,6 +2620,7 @@ it.effect("publishes edits made before the restored settings watch is registered
       `{ "responseStreamingMode": "turn" }`,
     );
 
+    let settingsDirectory: string | undefined;
     const replaced = yield* Deferred.make<void>();
     const registering = yield* Deferred.make<void>();
     const allowRegistration = yield* Deferred.make<void>();
@@ -2639,6 +2640,11 @@ it.effect("publishes edits made before the restored settings watch is registered
                       Stream.concat(Stream.never),
                     );
                   }
+                  // macOS FSEvents can deliver the pre-start symlink creation after watch registration.
+                  if (directory === settingsDirectory) {
+                    options?.onReady?.();
+                    return Stream.never;
+                  }
                   if (directory !== active) return fs.watch(directory, options);
                   if (yield* Deferred.isDone(replaced)) {
                     yield* Deferred.succeed(registering, undefined);
@@ -2656,6 +2662,7 @@ it.effect("publishes edits made before the restored settings watch is registered
     yield* Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
       const service = yield* ServerSettingsModule.ServerSettingsService;
+      settingsDirectory = path.dirname(config.settingsPath);
       yield* fs.symlink(target, config.settingsPath);
       yield* service.start;
       const changes = yield* service.subscribeChanges;
