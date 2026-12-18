@@ -159,5 +159,5 @@ export function fileHeaderSubtitle(projectName: string, relativePath: string): s
   );
   return isAbsolutePath(relativePath)
     ? parentDir
-    : [projectName, parentDir].filter(Boolean).join(" · ");
+    : [projectName, parentDir].filter(Boolean).join(": ");
 }

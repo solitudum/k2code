@@ -141,7 +141,7 @@ export function PullRequestEditScreen({ route }: StaticScreenProps<PullRequestEd
     <PullRequestSheetContent
       busy={busy}
       title={title}
-      subtitle={`#${params.number} · ${params.repository}`}
+      subtitle={`#${params.number} (${params.repository})`}
       footer={
         <Button
           fullWidth

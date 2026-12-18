@@ -145,7 +145,7 @@ export function PullRequestActionToolbar(props: {
     ? gt`Continue thread`
     : gt`Work on ${gtSelect({ term }, { mr: "MR", cr: "change request", other: "PR" })}`;
   const primaryLabel = pendingReview
-    ? gt`Submit review · ${{ count: draft.comments.length }}`
+    ? gt`Submit review (${{ count: draft.comments.length }})`
     : threadLabel;
   const agentActionsLabel = gt`${gtSelect({ term }, { mr: "MR", cr: "change request", other: "PR" })} agent actions`;
   const chooseThread = agent.chooseThread;

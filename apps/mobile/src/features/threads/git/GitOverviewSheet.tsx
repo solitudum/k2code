@@ -154,7 +154,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   const currentStatusSummary =
     repository !== undefined
       ? gitStatus.data?.isRepo
-        ? `${gitStatus.data.refName ?? gt`Detached HEAD`} · ${statusSummary(gitStatus.data, m)}`
+        ? `${gitStatus.data.refName ?? gt`Detached HEAD`}: ${statusSummary(gitStatus.data, m)}`
         : statusSummary(gitStatus.data, m)
       : taskFolder !== null && trackedRepositoryCount > 0
         ? gt`${plural(

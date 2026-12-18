@@ -56,7 +56,7 @@ import { SUBAGENT_TONE_TEXT_CLASS, SubagentStatusDot } from "./SubagentStatusDot
 import { resolveSubagentRowPresentation } from "./threadAgentsPresentation";
 import { useVisibleElapsedClock } from "./use-visible-second-clock";
 import { useSubagentStop } from "./useSubagentStop";
-import { MetaSeparator, ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
+import { ThreadWorkflowGroup } from "./ThreadWorkflowGroup";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { useLinkedThreadReach } from "../../state/linkedThread";
 
@@ -639,16 +639,12 @@ function AgentRowBody(props: {
           </Text>
           <AgentElapsed row={row} tickSeconds={tree.tickSeconds} />
           {presentation.runsOn !== null ? (
-            <>
-              <MetaSeparator />
-              <Text textRole="label" numberOfLines={1} className="shrink text-foreground-muted">
-                <T>
-                  on <Var>{presentation.runsOn}</Var>
-                </T>
-              </Text>
-            </>
+            <Text textRole="label" numberOfLines={1} className="shrink text-foreground-muted">
+              <T>
+                on <Var>{presentation.runsOn}</Var>
+              </T>
+            </Text>
           ) : null}
-          <MetaSeparator />
           <SubagentMetadataSegments
             environmentId={tree.environmentId}
             subagent={displaySubagent}
@@ -713,12 +709,9 @@ function SettledAgentElapsed(props: {
   );
   if (elapsedMs === null || elapsedMs === 0) return null;
   return (
-    <>
-      <MetaSeparator />
-      <Text textRole="label" className="shrink-0 tabular-nums text-foreground-muted">
-        {formatDuration(elapsedMs, messages)}
-      </Text>
-    </>
+    <Text textRole="label" className="shrink-0 tabular-nums text-foreground-muted">
+      {formatDuration(elapsedMs, messages)}
+    </Text>
   );
 }
 
@@ -728,12 +721,9 @@ function LiveAgentElapsed(props: {
 }) {
   const elapsed = useSubagentElapsed(props.row, props.tickSeconds);
   return elapsed === null ? null : (
-    <>
-      <MetaSeparator />
-      <Text textRole="label" className="shrink-0 tabular-nums text-foreground-muted">
-        {elapsed}
-      </Text>
-    </>
+    <Text textRole="label" className="shrink-0 tabular-nums text-foreground-muted">
+      {elapsed}
+    </Text>
   );
 }
 

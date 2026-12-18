@@ -176,7 +176,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
             {props.comment.filePath}
           </Text>
           <Text className="text-xs" style={{ color: props.colors.mutedText }}>
-            {reviewCommentSectionText(sectionTitle, messages)} · {props.comment.rangeLabel}
+            {reviewCommentSectionText(sectionTitle, messages)}, {props.comment.rangeLabel}
           </Text>
         </View>
       </View>

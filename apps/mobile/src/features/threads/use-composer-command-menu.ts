@@ -286,7 +286,7 @@ export function buildComposerModelItems(
     option,
     label: option.label,
     description: option.subtitle
-      ? `${option.providerLabel} · ${option.subtitle}`
+      ? `${option.providerLabel} (${option.subtitle})`
       : option.providerLabel,
   }));
 }
@@ -458,11 +458,11 @@ export function useComposerCommandMenu({
           isDraft: entry.isDraft,
         },
         label: `#${entry.number}`,
-        description: `${entry.isDraft ? gt({ context: "pull request state" })`Draft` : messages(PULL_REQUEST_STATE_LABELS[entry.state])} · ${
+        description: `${entry.isDraft ? gt({ context: "pull request state" })`Draft` : messages(PULL_REQUEST_STATE_LABELS[entry.state])}${
           entry.repository.toLowerCase() === pullRequestRepository?.toLowerCase()
             ? ""
-            : `${entry.repository} · `
-        }${entry.title}`,
+            : ` (${entry.repository})`
+        }: ${entry.title}`,
       }));
     }
 

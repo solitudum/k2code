@@ -91,7 +91,7 @@ export function PullRequestInlineCommentScreen({ route }: StaticScreenProps<Inli
     <PullRequestSheetContent
       busy={busy}
       title={saved ? gt`Edit review comment` : gt`Review comment`}
-      subtitle={`#${params.number} · ${reviewPositionLabel(params.position, m)}`}
+      subtitle={`#${params.number}, ${reviewPositionLabel(params.position, m)}`}
       footer={
         <Button
           fullWidth

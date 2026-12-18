@@ -150,7 +150,7 @@ export function ThreadWorkflowOpening(props: {
           ? phases.map((phase) => (
               <View key={phase.index} className="gap-px">
                 <Text className="px-1 pt-1 font-t3-medium text-2xs text-foreground-muted">
-                  {phase.title} · {phase.settledCount}/{phase.members.length}
+                  {phase.title} ({phase.settledCount}/{phase.members.length})
                 </Text>
                 {phase.members.map(renderMember)}
               </View>

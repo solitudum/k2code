@@ -278,7 +278,7 @@ export function ComposerContextSheet(props: {
               <>
                 {record.pullRequest ? (
                   <ContextField
-                    label={`#${record.pullRequest.number} · ${
+                    label={`#${record.pullRequest.number} (${
                       record.pullRequest.isDraft
                         ? gt({ context: "pull request state" })`draft`
                         : record.pullRequest.state === "open"
@@ -286,7 +286,7 @@ export function ComposerContextSheet(props: {
                           : record.pullRequest.state === "closed"
                             ? gt({ context: "pull request state" })`closed`
                             : gt({ context: "pull request state" })`merged`
-                    }`}
+                    })`}
                     value={`${record.pullRequest.title}\n${record.pullRequest.headBranch} → ${record.pullRequest.baseBranch}`}
                   />
                 ) : null}
@@ -378,7 +378,7 @@ export function ComposerContextSheet(props: {
             {record.kind === "image" ? (
               <ContextField
                 label={gt({ context: "noun" })`File`}
-                value={`${record.mimeType} · ${formatAttachmentSize(record.sizeBytes, messages, locale)}`}
+                value={`${record.mimeType} (${formatAttachmentSize(record.sizeBytes, messages, locale)})`}
               />
             ) : null}
             {record.kind === "mention" ? (

@@ -113,5 +113,5 @@ export function statusSummary(
     );
   }
 
-  return parts.join(" \u00b7 ");
+  return parts.join(", ");
 }

@@ -114,7 +114,7 @@ export function SettingsSourceControlProviderRouteScreen({
             <Text selectable className="px-2 text-sm text-foreground-muted">
               {[Option.getOrNull(item.version), sourceControlProviderSummary(item, messages)]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
             </Text>
           ) : null}
           {appSignIn ? (

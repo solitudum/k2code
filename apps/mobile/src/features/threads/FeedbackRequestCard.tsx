@@ -62,7 +62,7 @@ export function FeedbackRequestCard(props: {
       >
         <SymbolView name={icon} size={13} tintColor={props.iconColor} type="monochrome" />
         <Text className="flex-1 font-sans text-sm text-foreground-muted" numberOfLines={2}>
-          {m(TITLE)} · {display.label}
+          {m(TITLE)}: {display.label}
         </Text>
       </Pressable>
       {open ? <FeedbackPreview preview={item.preview} /> : null}
@@ -190,9 +190,13 @@ function FeedbackPreview({ preview }: { readonly preview: AgentFeedbackPreview }
             accessibilityRole="button"
             accessibilityState={{ expanded: outlineOpen }}
             onPress={() => setOutlineOpen((value) => !value)}
+            className="flex-row items-center gap-2"
           >
             <Text className="font-sans text-xs text-foreground-muted">
-              {feedbackTraceSummary(preview.trace, m)} · {outlineOpen ? gt`Hide` : gt`Show`}
+              {feedbackTraceSummary(preview.trace, m)}
+            </Text>
+            <Text className="font-t3-medium text-xs text-foreground-muted">
+              {outlineOpen ? gt`Hide` : gt`Show`}
             </Text>
           </Pressable>
           {outlineOpen

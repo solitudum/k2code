@@ -101,7 +101,7 @@ function NativeChild(props: { readonly child: OrchestrationV2NativeChildWork }) 
               <Text className="font-t3-bold text-xs text-foreground-secondary">
                 {stepLabel(step.type)}
                 {step.status !== null && step.status !== "DONE"
-                  ? ` · ${stepLabel(step.status)}`
+                  ? ` (${stepLabel(step.status)})`
                   : ""}
               </Text>
               {step.toolCalls.length === 0 ? null : (

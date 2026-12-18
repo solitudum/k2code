@@ -708,7 +708,7 @@ function ThreadRouteHeader(
     ? resolveProjectDisplayTitle(project, projects, projectGroupingSettings)
     : null;
   const subtitle =
-    statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
+    statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(", ");
   return (
     <ThreadHeader
       {...headerProps}

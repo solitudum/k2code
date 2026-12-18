@@ -10,7 +10,7 @@ describe("resolveMarkdownLinkPresentation", () => {
       kind: "file",
       href,
       icon: "typescript",
-      label: "main.ts · L42:C7",
+      label: "main.ts L42:C7",
       path,
       line: 42,
       column: 7,
@@ -22,7 +22,7 @@ describe("resolveMarkdownLinkPresentation", () => {
       kind: "file",
       href: "apps/mobile/src/index.ts:10",
       icon: "typescript",
-      label: "index.ts · L10",
+      label: "index.ts L10",
       path: "apps/mobile/src/index.ts",
       line: 10,
     });

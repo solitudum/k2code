@@ -67,7 +67,7 @@ export function CloudVoiceChoice({
         label={gt`Cloud provider`}
         description={
           active
-            ? `${CLOUD_SPEECH_LABELS[active.provider]}${active.provider === "openrouter" ? ` · ${active.model}` : ""}`
+            ? `${CLOUD_SPEECH_LABELS[active.provider]}${active.provider === "openrouter" ? ` (${active.model})` : ""}`
             : usable
               ? gt`Use your own API key`
               : gt`Not connected`
@@ -93,7 +93,7 @@ export function CloudVoiceStatus({ environment, active }: Props & { active: Clou
   const usable = useAtomValue(cloudVoiceConnectionAtom(environment.environmentId)) !== null;
   return (
     <VoiceStatusRow
-      label={`${CLOUD_SPEECH_LABELS[active.provider]}${active.provider === "openrouter" ? ` · ${active.model}` : ""}`}
+      label={`${CLOUD_SPEECH_LABELS[active.provider]}${active.provider === "openrouter" ? ` (${active.model})` : ""}`}
       description={
         usable
           ? gt`Audio is sent through ${{ environment: environment.label }} using its API key.`
@@ -242,7 +242,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
               !connection
                 ? gt`Environment not connected`
                 : keys._tag === "Failure"
-                  ? gt`Could not load keys · Retry`
+                  ? gt`Could not load keys. Retry`
                   : gt`Checking API keys…`
             }
             disabled={!connection || keys._tag !== "Failure"}
@@ -320,7 +320,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
                 <ListActionRow
                   label={
                     AsyncResult.isFailure(models)
-                      ? gt`Could not load models · Retry`
+                      ? gt`Could not load models. Retry`
                       : gt`Loading transcription models…`
                   }
                   disabled={!AsyncResult.isFailure(models)}
@@ -423,7 +423,7 @@ export function CloudVoiceSheet({ environment, active, onClose }: Props & { onCl
                 }
                 placeholder={
                   source?.referencePlaceholder ??
-                  (key ? gt`Saved key · enter a new one to replace` : gt`API key`)
+                  (key ? gt`Saved key. Enter a new one to replace` : gt`API key`)
                 }
                 secureTextEntry={sourceId === null}
                 autoCapitalize="none"

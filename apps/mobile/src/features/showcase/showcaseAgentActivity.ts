@@ -105,11 +105,11 @@ export function showcaseAndroidActivityData(
     updated_at: String(now),
     active: String(activity.activeCount > 0),
     activity_chip: attentionCount > 0 ? "Review" : "Active",
-    activity_title: `${activity.activeCount} active agents · ${attentionCount} need attention`,
+    activity_title: `${activity.activeCount} active agents, ${attentionCount} need attention`,
     activity_phase: hero?.phase ?? "",
     activity_active_count: String(activity.activeCount),
     activity_attention_count: String(attentionCount),
-    activity_body: hero ? `${hero.status}: ${hero.threadTitle} · ${hero.projectTitle}` : "",
+    activity_body: hero ? `${hero.status}: ${hero.threadTitle} (${hero.projectTitle})` : "",
     ...Object.fromEntries(
       activity.activities.map((row, index) => [
         `activity_line_${index}`,

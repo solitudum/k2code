@@ -199,7 +199,7 @@ export function buildThreadTerminalMenu(
         basename(session.cwd),
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       onPress: () => props.onOpenTerminal(session.terminalId),
     })),
     {

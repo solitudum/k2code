@@ -411,7 +411,7 @@ function AgentFeedbackSection() {
             title={
               supported.length === 1
                 ? gt`Beta: Agent feedback`
-                : gt`Beta: Agent feedback · ${{ label: environment.label }}`
+                : gt`Beta: Agent feedback (${{ label: environment.label }})`
             }
             {...(managed
               ? { footer: gt`Managed by ${{ organization: policy?.organization }}.` }

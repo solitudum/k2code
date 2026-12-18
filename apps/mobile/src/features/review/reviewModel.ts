@@ -151,7 +151,7 @@ function checkpointSubtitle(checkpoint: ThreadCheckpointSummary, resolve: Messag
   );
   return repositories.length === 0
     ? files
-    : `${files} · ${repositories.map((repository) => repository.name).join(", ")}`;
+    : `${files} (${repositories.map((repository) => repository.name).join(", ")})`;
 }
 
 function checkpointRepositoryGroups(

@@ -291,7 +291,7 @@ function LinkedPullRequests(props: {
               <Text className="font-mono text-2xs text-foreground-muted" numberOfLines={1}>
                 {link.repository}#{link.number}
                 {link.closesIssue
-                  ? ` · ${gt({ context: "the pull request closes this issue" })`closes`}`
+                  ? ` (${gt({ context: "the pull request closes this issue" })`closes`})`
                   : ""}
               </Text>
             </View>
@@ -622,7 +622,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
       <View className="flex-1 bg-screen">
         <AppBar
           title={issue?.displayKey ?? params.issueKey}
-          subtitle={connected ? params.scope : gt`${{ scope: params.scope }} · Offline`}
+          subtitle={connected ? params.scope : gt`${{ scope: params.scope }} (Offline)`}
           onBack={layout.usesSplitView ? undefined : returnToList}
           menus={[
             {
@@ -770,8 +770,8 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
                           ? gt`${plural(
                               { count: detail.commentCount },
                               {
-                                one: part`Activity · ${{ count: detail.commentCount }} comment`,
-                                other: part`Activity · ${{ count: detail.commentCount }} comments`,
+                                one: part`Activity (${{ count: detail.commentCount }} comment)`,
+                                other: part`Activity (${{ count: detail.commentCount }} comments)`,
                               },
                             )}`
                           : gt`Activity`}

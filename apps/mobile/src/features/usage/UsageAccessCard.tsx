@@ -126,7 +126,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
                 label={label}
                 description={
                   showEnvironment
-                    ? gt`${{ environment: prompt.environmentLabel }} · ${{ detail: usageAccessReadsLabel(prompt.driver, messages) }}`
+                    ? gt`${{ environment: prompt.environmentLabel }}: ${{ detail: usageAccessReadsLabel(prompt.driver, messages) }}`
                     : usageAccessReadsLabel(prompt.driver, messages)
                 }
                 disabled={saving}

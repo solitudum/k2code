@@ -104,7 +104,7 @@ export function ComposerModelControl(props: {
             numberOfLines={1}
           >
             {shortLabel}
-            {summary ? ` · ${summary}` : ""}
+            {summary ? `, ${summary}` : ""}
           </Text>
         ) : summary ? (
           <Text

@@ -15,7 +15,7 @@ export function resolveUserMessageIntentBadge(
 ): UserMessageIntentBadgePresentation | null {
   if (unread && (intent === "steer" || intent === "promoted_queued_to_steer")) {
     return {
-      label: resolve(msg("Steer · waiting to be read")),
+      label: resolve(msg("Steer (waiting to be read)")),
       accessibilityLabel: resolve(
         msg("Steer waiting for the agent to read it after the running command finishes"),
       ),

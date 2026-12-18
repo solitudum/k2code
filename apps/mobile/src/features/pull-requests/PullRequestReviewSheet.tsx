@@ -157,11 +157,11 @@ export function PullRequestReviewSheet({
   return (
     <SheetContent
       title={reviewing ? gt`Submit review` : gt`Add comment`}
-      subtitle={`#${params.number} · ${
+      subtitle={`#${params.number} (${
         reviewing && reviewedHeadSha
           ? gt`reviewing ${{ sha: reviewedHeadSha.slice(0, 7) }}`
           : params.repository
-      }`}
+      })`}
       busy={submission.busy}
       footer={
         <Button
@@ -259,14 +259,14 @@ export function PullRequestReviewSheet({
               className="gap-1 rounded-[20px] bg-grouped-card p-4"
             >
               <Text className="font-mono text-xs text-foreground-muted">
-                {draft.path} · {reviewPositionLabel(draft.position, m)}
+                {draft.path}, {reviewPositionLabel(draft.position, m)}
               </Text>
               <Text numberOfLines={3} className="text-sm">
                 {draft.body}
               </Text>
               <Text className="text-2xs text-foreground-muted">
                 {draft.headSha !== result.data?.headSha
-                  ? gt`Branch changed · Tap to choose a new line`
+                  ? gt`Branch changed. Tap to choose a new line`
                   : gt`Tap to edit`}
               </Text>
             </Pressable>

@@ -257,7 +257,7 @@ function MachinesDetails(props: {
             </AppText>
             {kinds.length > 1 ? (
               <AppText textRole="caption" className="text-foreground-muted">
-                {entry.kinds.map((kind) => m(hostPressureTitle(kind, null))).join(" · ")}
+                {entry.kinds.map((kind) => m(hostPressureTitle(kind, null))).join(", ")}
               </AppText>
             ) : null}
           </View>

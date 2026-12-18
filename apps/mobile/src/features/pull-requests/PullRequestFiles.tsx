@@ -138,7 +138,7 @@ function describeFiles(
       : resolve(msg("Test files included")),
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 }
 
 // Memoized: a pull request's rows rebuild as its detail, diff and viewed reads land.
@@ -352,7 +352,7 @@ function ChangeBreakdownLine(props: {
   );
   return (
     <Text textRole="caption" className="tabular-nums text-foreground-muted" numberOfLines={2}>
-      {parts.join(" · ")}
+      {parts.join(", ")}
     </Text>
   );
 }
@@ -506,7 +506,7 @@ export function PullRequestFilesSheet({ route }: StaticScreenProps<PullRequestDi
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
         title={gt`Changed files`}
-        subtitle={`#${params.number} · ${params.commit?.slice(0, 7) ?? params.repository}`}
+        subtitle={`#${params.number} (${params.commit?.slice(0, 7) ?? params.repository})`}
         onClose={() => navigation.goBack()}
         menus={[
           {

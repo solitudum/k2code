@@ -492,7 +492,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                               </View>
                               <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel={`${gt`Revoke approval for ${{ tool: approval.tool }}`} · ${detail}`}
+                                accessibilityLabel={`${gt`Revoke approval for ${{ tool: approval.tool }}`}, ${detail}`}
                                 className="min-h-[48px] justify-center px-3 active:opacity-60 disabled:opacity-45"
                                 disabled={disabled}
                                 onPress={() =>

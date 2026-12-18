@@ -882,7 +882,7 @@ function ThreadDetailBody(
   const { userAction, background } = splitPendingBackgroundWork(tasks, messages);
   const extensionStatus = props.extensionStatuses?.length
     ? {
-        label: `Pi · ${props.extensionStatuses.map((status) => status.text).join(" · ")}`,
+        label: `Pi: ${props.extensionStatuses.map((status) => status.text).join(", ")}`,
         onPress: () =>
           Dialog.alert("Pi", props.extensionStatuses?.map((status) => status.text).join("\n\n")),
       }

@@ -402,7 +402,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                                   version: provider.installed
                                     ? (provider.version ?? gt`Version unknown`)
                                     : gt`Not installed`,
-                                }} · Latest ${{ latest: provider.versionAdvisory.latestVersion }}`
+                                }} (latest ${{ latest: provider.versionAdvisory.latestVersion }})`
                               : provider.installed
                                 ? (provider.version ?? gt`Version unknown`)
                                 : gt`Not installed`}

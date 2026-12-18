@@ -222,7 +222,7 @@ export function PullRequestReviewersScreen({ route }: StaticScreenProps<PullRequ
     <View className="flex-1 bg-sheet">
       <AppBar
         title={gt`Request review`}
-        subtitle={`#${route.params.number} · ${route.params.repository}`}
+        subtitle={`#${route.params.number} (${route.params.repository})`}
         onClose={() => navigation.goBack()}
         closeAccessibilityLabel={gt`Close request review`}
         search={reviewerSearch}
@@ -292,7 +292,7 @@ export function PullRequestReviewersScreen({ route }: StaticScreenProps<PullRequ
                   </Text>
                   <Text className="text-xs text-foreground-muted" numberOfLines={1}>
                     {item.login}
-                    {item.kind === "team" ? ` · ${gt({ context: "reviewer kind" })`Team`}` : ""}
+                    {item.kind === "team" ? ` (${gt({ context: "reviewer kind" })`Team`})` : ""}
                   </Text>
                 </View>
                 {requested ? (

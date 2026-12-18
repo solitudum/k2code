@@ -41,7 +41,7 @@ export function TerminalContextSheet(props: {
       kind: "terminal" as const,
       contextId: ComposerContextId.make(uuidv4()),
       // oxlint-disable-next-line t3code/no-untranslated-copy -- context label sent to the agent with the terminal text
-      label: `${props.terminalLabel} · visible lines ${range.start + 1}–${range.end + 1}`,
+      label: `${props.terminalLabel} (visible lines ${range.start + 1}–${range.end + 1})`,
       terminalId: props.terminalId,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- context label sent to the agent with the terminal text
       terminalLabel: `${props.terminalLabel} (visible output)`,

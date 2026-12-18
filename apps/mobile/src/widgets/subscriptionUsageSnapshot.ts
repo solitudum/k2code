@@ -178,7 +178,7 @@ function subscriptionUsageText(
     subscriptionRemaining: resolve(msg("Subscription remaining")),
     percentLeft: resolve(msg`${{ remaining: "{remaining}" }}% left`),
     windowPercentLeft: resolve(
-      msg`${{ window: "{window}" }} · ${{ remaining: "{remaining}" }}% left`,
+      msg`${{ window: "{window}" }}: ${{ remaining: "{remaining}" }}% left`,
     ),
     left: resolve(msg({ context: "follows a bold percentage, as in 40% left" })`left`),
     notApplicable: resolve(msg({ context: "no usage limit for the chosen period" })`N/A`),
@@ -274,8 +274,8 @@ function subscriptionUsageProps(
                   msg`${plural(
                     { count: pool.accounts.length },
                     {
-                      one: part`${{ count: pool.accounts.length }} account · pooled`,
-                      other: part`${{ count: pool.accounts.length }} accounts · pooled`,
+                      one: part`${{ count: pool.accounts.length }} pooled account`,
+                      other: part`${{ count: pool.accounts.length }} pooled accounts`,
                     },
                   )}`,
                 )

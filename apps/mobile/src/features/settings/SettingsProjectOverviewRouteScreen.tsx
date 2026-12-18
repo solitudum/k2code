@@ -462,7 +462,7 @@ function ProjectOverviewContent(props: {
             title={
               props.members.length === 1
                 ? gt`Repositories`
-                : gt`Repositories · ${{ environment: environment ?? gt`Environment` }}`
+                : gt`Repositories (${{ environment: environment ?? gt`Environment` }})`
             }
           />
         );

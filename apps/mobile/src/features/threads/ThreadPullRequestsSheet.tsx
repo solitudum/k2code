@@ -81,7 +81,7 @@ export function ThreadPullRequestsSheet(
         ListHeaderComponent={
           lines.length > 0 ? (
             <Text className="px-4 pt-2 pb-1 text-xs text-foreground-muted">
-              {gt`${{ open: openCount }} open · ${{ linked: lines.length }} linked`}
+              {gt`${{ open: openCount }} open, ${{ linked: lines.length }} linked`}
             </Text>
           ) : null
         }

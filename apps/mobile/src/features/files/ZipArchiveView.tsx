@@ -636,8 +636,8 @@ export function ZipArchiveView(props: {
                 ? gt`${plural(
                     { count: archive.fileCount },
                     {
-                      one: part`${{ count: archive.fileCount }} file · ${{ size: formatAttachmentSize(props.sizeBytes, messages, locale) }}`,
-                      other: part`${{ count: archive.fileCount }} files · ${{ size: formatAttachmentSize(props.sizeBytes, messages, locale) }}`,
+                      one: part`${{ count: archive.fileCount }} file (${{ size: formatAttachmentSize(props.sizeBytes, messages, locale) }})`,
+                      other: part`${{ count: archive.fileCount }} files (${{ size: formatAttachmentSize(props.sizeBytes, messages, locale) }})`,
                     },
                   )}`
                 : gt`${plural(
@@ -882,7 +882,7 @@ function ZipEntryView(props: {
     rendered,
   });
   const folders = entry.path.split("/").slice(0, -1);
-  const subtitle = `${[props.archiveName, ...folders].join(" / ")} · ${formatAttachmentSize(entry.sizeBytes, messages, locale)}`;
+  const subtitle = `${[props.archiveName, ...folders].join(" / ")} (${formatAttachmentSize(entry.sizeBytes, messages, locale)})`;
   return (
     <View className="flex-1 bg-sheet">
       <AppBar

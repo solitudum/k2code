@@ -244,20 +244,13 @@ function WorkflowMemberRow(props: {
           {cached === null ? (
             <WorkflowElapsed timing={member} />
           ) : (
-            <>
-              <MetaSeparator />
-              <Text textRole="label" className="shrink-0 text-foreground-muted">
-                {cached}
-              </Text>
-            </>
+            <Text textRole="label" className="shrink-0 text-foreground-muted">
+              {cached}
+            </Text>
           )}
           {providerName !== null || labels.length > 0 ? (
-            <>
-              <MetaSeparator />
-              <SubagentProviderSegment provider={props.provider} labels={labels} />
-            </>
+            <SubagentProviderSegment provider={props.provider} labels={labels} />
           ) : null}
-          {metadata.speed === null ? null : <MetaSeparator />}
           {metadata.fast ? (
             <View className="shrink-0 flex-row items-center gap-0.5">
               <SymbolView
@@ -309,28 +302,12 @@ function WorkflowMemberRow(props: {
   );
 }
 
-export function MetaSeparator() {
-  return (
-    <Text
-      accessibilityElementsHidden
-      importantForAccessibility="no"
-      textRole="label"
-      className="shrink-0 text-foreground-muted"
-    >
-      ·
-    </Text>
-  );
-}
-
 function WorkflowElapsed(props: { readonly timing: ElapsedTiming }) {
   const elapsed = useElapsedLabel(props.timing);
   return elapsed === null ? null : (
-    <>
-      <MetaSeparator />
-      <Text textRole="label" className="shrink-0 tabular-nums text-foreground-muted">
-        {elapsed}
-      </Text>
-    </>
+    <Text textRole="label" className="shrink-0 tabular-nums text-foreground-muted">
+      {elapsed}
+    </Text>
   );
 }
 

@@ -556,7 +556,7 @@ export function CommandPalette(props: {
           kind: "project",
           project,
           title: project.title,
-          detail: gt`New thread · ${{ environment: savedConnectionsById[project.environmentId]?.environmentLabel ?? project.environmentId }}`,
+          detail: gt`New thread (${{ environment: savedConnectionsById[project.environmentId]?.environmentLabel ?? project.environmentId }})`,
           searchTerms: [...(pathTerm ? [pathTerm] : []), "new thread", "project"],
           run: () =>
             selectDetail({
@@ -584,7 +584,7 @@ export function CommandPalette(props: {
         detail: [project?.title, environment]
           .filter(Boolean)
           .map((label) => `\u2068${label}\u2069`)
-          .join(" · "),
+          .join(", "),
         searchTerms: [],
         threadSearch: threadOpens.subject(
           thread,

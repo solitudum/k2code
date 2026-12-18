@@ -517,7 +517,7 @@ function ProviderAccount({
             status={
               name === providerName || provider.driver === "acpRegistry"
                 ? status
-                : [providerName, status].filter(Boolean).join(" · ")
+                : [providerName, status].filter(Boolean).join(", ")
             }
             email={email}
           />
@@ -645,7 +645,13 @@ function ProviderAccountSummary({
         {name}
       </Text>
       <Text accessibilityLiveRegion="polite" textRole="footnote" className="text-foreground-muted">
-        {email ? `${status} · ${revealed ? email : "••••••@••••••"}` : status}
+        {email
+          ? status
+            ? `${status} (${revealed ? email : "••••••@••••••"})`
+            : revealed
+              ? email
+              : "••••••@••••••"
+          : status}
       </Text>
     </>
   );

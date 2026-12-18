@@ -42,7 +42,7 @@ function LicenseRow(props: {
     <View className="border-b border-border">
       <ListRow
         label={props.entry.name}
-        description={[props.entry.version, props.entry.license].filter(Boolean).join(" · ")}
+        description={[props.entry.version, props.entry.license].filter(Boolean).join(", ")}
         onPress={props.onPress}
       />
     </View>
@@ -156,7 +156,7 @@ export function SettingsOpenSourceLicenseRouteScreen({ route }: LicenseDetailPro
           <Text className="text-base leading-normal text-foreground-muted">
             {[entry.version, entry.license, formatLicenseBundles(entry.bundles, messages)]
               .filter((value): value is string => Boolean(value))
-              .join(" · ")}
+              .join(", ")}
           </Text>
           {sourceUrl ? (
             <Pressable
