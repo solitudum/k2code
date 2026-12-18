@@ -52,6 +52,42 @@ const USAGE_OUTPUT = {
   },
 };
 
+// Recorded from `agy usage --json` 1.6.0 on a Google Workspace Team account.
+const WORKSPACE_USAGE_OUTPUT = {
+  conversation_id: "",
+  status: "SUCCESS",
+  response:
+    "Gemini Models\t\tYour Gemini usage draws from your quota, with optional pay-as-you-go overages managed by your administrator. Contact your administrator for usage details.\t\nThird-Party Models\t\tNot included in base quota. Usage is billed pay-as-you-go. Contact your administrator for access.\t\n",
+  duration_seconds: 0,
+  num_turns: 0,
+  usage: {
+    input_tokens: 0,
+    output_tokens: 0,
+    thinking_tokens: 0,
+    cache_read_tokens: 0,
+    total_tokens: 0,
+  },
+  command: {
+    name: "usage",
+    data: {
+      groups: [
+        {
+          name: "Gemini Models",
+          description:
+            "Your Gemini usage draws from your quota, with optional pay-as-you-go overages managed by your administrator. Contact your administrator for usage details.",
+          buckets: [],
+        },
+        {
+          name: "Third-Party Models",
+          description:
+            "Not included in base quota. Usage is billed pay-as-you-go. Contact your administrator for access.",
+          buckets: [],
+        },
+      ],
+    },
+  },
+};
+
 const shellQuote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
 const probeWith = Effect.fn("probeWith")(function* (input: {
@@ -185,6 +221,41 @@ describe("Antigravity usage limits", () => {
           ["gemini-5h", "Gemini Models · 5-hour"],
           ["gemini-weekly", "Gemini Models · Weekly"],
         ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect("identifies Google Workspace accounts whose groups report no buckets", () =>
+      Effect.gen(function* () {
+        if (yield* HostProcess.isWindows) return;
+        const workspace = yield* probeWith({
+          version: "1.6.0",
+          script: `printf '%s' ${shellQuote(JSON.stringify(WORKSPACE_USAGE_OUTPUT))}`,
+        });
+        expect(workspace.windows).toEqual([]);
+        expect(workspace.unavailable).toEqual({
+          reason: "unsupported",
+          message:
+            "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.",
+        });
+
+        const structural = yield* probeWith({
+          version: "1.6.0",
+          script: `printf '%s' ${shellQuote(
+            JSON.stringify({
+              status: "SUCCESS",
+              command: { name: "usage", data: { groups: [{ name: "Models", buckets: [] }] } },
+            }),
+          )}`,
+        });
+        expect(structural.unavailable?.reason).toBe("unsupported");
+
+        const emptyGroups = yield* probeWith({
+          version: "1.6.0",
+          script: `printf '%s' ${shellQuote(
+            JSON.stringify({ status: "SUCCESS", command: { name: "usage", data: { groups: [] } } }),
+          )}`,
+        });
+        expect(emptyGroups.unavailable?.reason).toBe("probeFailed");
       }).pipe(Effect.scoped),
     );
 

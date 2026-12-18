@@ -18014,7 +18014,7 @@
   "bd07ccc79ad985fc": "Begränsat stöd",
   "99bf362c59c64097": [["status"], ", visa detaljer"],
   "2e8d6bb7d3ab294e": ["Välj ", ["provider"]],
-  "18e3d04a9ccf0009": ["Uppdaterar · ", ["progress"]],
+  "c4450b731a897192": ["Uppdaterar: ", ["progress"]],
   "c8dd07c646952679": ["Återställ aktivering av ", ["provider"], " till standard"],
   "0cd107bb75be1dc8": "Återställ till enhetens inställning",
   "46d65943e4f39c17": ["Aktivera ", ["provider"]],
@@ -18037,6 +18037,7 @@
       "v": "v"
     }
   ],
+  "1ef700da38e14030": "Autentiserad som",
   "04f54f84318fea01": "eller uppdatera manuellt med",
   "8e728d2eab98cf3d": "Fortsätt autentiseringen",
   "a6f85db69fe94dc7": [
@@ -20884,13 +20885,13 @@
   "8db0d237772507af": "Leverantören är installerad men inaktiverad för nya sessioner i K2 Code.",
   "0e32cc7d63961210": "Hittades inte",
   "f07b905ec4f8c3cb": "CLI:t hittades inte i PATH.",
-  "08edaeb8f59af541": ["Inte autentiserad · ", ["method"]],
-  "95ed222ecd6d69b3": "Installerad · Inloggning inte kontrollerad",
+  "1f083ab17d60bc73": ["Inte autentiserad (", ["method"], ")"],
+  "914f85983f7c5038": "Installerad, inloggning inte kontrollerad",
   "969c6dfdfacd5f51": "Behöver åtgärdas",
   "847d799e8022d258": "Leverantören är installerad, men servern kunde inte verifiera den helt.",
   "93195db6f63012c0": "Inte tillgänglig",
   "0beaafddbbdc15ea": "Leverantören klarade inte sina startkontroller.",
-  "bcc224427dcbd12b": ["Autentiserad · ", ["method"]],
+  "2d290ccd51ba6381": ["Autentiserad (", ["method"], ")"],
   "c3d8eeb0eb52e4da": "Tillgänglig",
   "ae7501d6e36b6604": "Version som inte stöds",
   "ba7fdeef79575be4": "Känd trasig version",
@@ -24025,5 +24026,8 @@
   "abe2b23d1e20bb6a": "Spara en instruktion, en modell och indata för att använda igen.",
   "5a2c0de7948836c0": "Använd ett recept eller anpassa en underhållsuppgift.",
   "aee28140a22c6d3c": "Tilldela kortkommandon för handsfreeläge, projektstandarder och kontroller.",
-  "5dcdbd64009395ca": "K2 Code"
+  "5dcdbd64009395ca": "K2 Code",
+  "d33faccc442886a6": "Gör kontons e-postadresser oskarpa",
+  "cce3239e59a56d51": "Dölj kontons e-postadresser och namn tills du klickar på dem. Stäng av för att alltid visa dem.",
+  "04fcb08158332664": "dölj integritet visa avslöja konto e-post namn"
 }

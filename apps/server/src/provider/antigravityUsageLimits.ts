@@ -38,6 +38,8 @@ const SIGN_IN_MESSAGE = "Sign in with Google to see Antigravity limits.";
 const VERIFY_ACCOUNT_MESSAGE =
   "Verify your Google account to see Antigravity limits, then refresh.";
 const INELIGIBLE_MESSAGE = "This Google account is not eligible for Antigravity limits.";
+const WORKSPACE_MANAGED_MESSAGE =
+  "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.";
 const FAILED_MESSAGE = "Could not read Antigravity limits. Refresh provider status to retry.";
 const MAX_VERIFICATION_URL_LENGTH = 16_384;
 
@@ -115,8 +117,16 @@ function antigravityUsageOutputToLimits(
       message: FAILED_MESSAGE,
     });
   }
+  const { groups } = decoded.value.command.data;
+  if (groups.length > 0 && groups.every((group) => (group.buckets?.length ?? 0) === 0)) {
+    return makeUnavailableUsageLimits({
+      checkedAt,
+      reason: "unsupported",
+      message: WORKSPACE_MANAGED_MESSAGE,
+    });
+  }
   const windows: ServerProviderUsageWindow[] = [];
-  for (const group of decoded.value.command.data.groups) {
+  for (const group of groups) {
     for (const bucket of group.buckets ?? []) {
       if (isThirdPartyBucket(group.name, bucket.id)) continue;
       const fraction = bucket.remaining_fraction;

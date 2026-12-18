@@ -18197,7 +18197,7 @@
   "bd07ccc79ad985fc": "Eingeschränkt unterstützt",
   "99bf362c59c64097": [["status"], ", Details anzeigen"],
   "2e8d6bb7d3ab294e": [["provider"], " auswählen"],
-  "18e3d04a9ccf0009": ["Wird aktualisiert · ", ["progress"]],
+  "c4450b731a897192": ["Wird aktualisiert: ", ["progress"]],
   "c8dd07c646952679": ["Aktivierung von ", ["provider"], " auf Standard zurücksetzen"],
   "0cd107bb75be1dc8": "Auf die Geräteeinstellung zurücksetzen",
   "46d65943e4f39c17": [["provider"], " aktivieren"],
@@ -18220,6 +18220,7 @@
       "v": "v"
     }
   ],
+  "1ef700da38e14030": "Angemeldet als",
   "04f54f84318fea01": "oder manuell aktualisieren mit",
   "8e728d2eab98cf3d": "Authentifizierung fortsetzen",
   "a6f85db69fe94dc7": [
@@ -21067,13 +21068,13 @@
   "8db0d237772507af": "Dieser Anbieter ist installiert, aber in K2 Code für neue Sitzungen deaktiviert.",
   "0e32cc7d63961210": "Nicht gefunden",
   "f07b905ec4f8c3cb": "CLI nicht im PATH gefunden.",
-  "08edaeb8f59af541": ["Nicht authentifiziert · ", ["method"]],
-  "95ed222ecd6d69b3": "Installiert · Anmeldung nicht geprüft",
+  "1f083ab17d60bc73": ["Nicht authentifiziert (", ["method"], ")"],
+  "914f85983f7c5038": "Installiert, Anmeldung nicht geprüft",
   "969c6dfdfacd5f51": "Erfordert Aufmerksamkeit",
   "847d799e8022d258": "Der Anbieter ist installiert, aber der Server konnte ihn nicht vollständig verifizieren.",
   "93195db6f63012c0": "Nicht verfügbar",
   "0beaafddbbdc15ea": "Der Anbieter hat seine Startprüfungen nicht bestanden.",
-  "bcc224427dcbd12b": ["Authentifiziert · ", ["method"]],
+  "2d290ccd51ba6381": ["Authentifiziert (", ["method"], ")"],
   "c3d8eeb0eb52e4da": "Verfügbar",
   "ae7501d6e36b6604": "Nicht unterstützte Version",
   "ba7fdeef79575be4": "Bekanntermaßen fehlerhafte Version",
@@ -24257,5 +24258,8 @@
   "abe2b23d1e20bb6a": "Speichere Prompt, Modell und Eingaben zur Wiederverwendung.",
   "5a2c0de7948836c0": "Verwende ein Rezept oder passe eine Wartungsaufgabe an.",
   "aee28140a22c6d3c": "Lege Tastenkürzel für den Freisprechmodus, Projektstandards und Prüfungen fest.",
-  "5dcdbd64009395ca": "K2 Code"
+  "5dcdbd64009395ca": "K2 Code",
+  "d33faccc442886a6": "Konto-E-Mails weichzeichnen",
+  "cce3239e59a56d51": "Blende E-Mail-Adressen und Namen von Konten aus, bis du sie anklickst. Schalte diese Option aus, um sie immer anzuzeigen.",
+  "04fcb08158332664": "schwärzen datenschutz anzeigen verbergen ausblenden einblenden konto email name"
 }

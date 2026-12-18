@@ -17898,7 +17898,7 @@
   "bd07ccc79ad985fc": "Limited support",
   "99bf362c59c64097": [["status"], ", view details"],
   "2e8d6bb7d3ab294e": ["Select ", ["provider"]],
-  "18e3d04a9ccf0009": ["Updating · ", ["progress"]],
+  "c4450b731a897192": ["Updating: ", ["progress"]],
   "c8dd07c646952679": ["Reset ", ["provider"], " enablement to default"],
   "0cd107bb75be1dc8": "Reset to the device setting",
   "46d65943e4f39c17": ["Enable ", ["provider"]],
@@ -17921,6 +17921,7 @@
       "v": "v"
     }
   ],
+  "1ef700da38e14030": "Authenticated as",
   "04f54f84318fea01": "or, update manually using",
   "8e728d2eab98cf3d": "Continue authentication",
   "a6f85db69fe94dc7": [
@@ -20734,13 +20735,13 @@
   "8db0d237772507af": "This provider is installed but disabled for new sessions in K2 Code.",
   "0e32cc7d63961210": "Not found",
   "f07b905ec4f8c3cb": "CLI not detected on PATH.",
-  "08edaeb8f59af541": ["Not authenticated · ", ["method"]],
-  "95ed222ecd6d69b3": "Installed · Sign-in not checked",
+  "1f083ab17d60bc73": ["Not authenticated (", ["method"], ")"],
+  "914f85983f7c5038": "Installed, sign-in not checked",
   "969c6dfdfacd5f51": "Needs attention",
   "847d799e8022d258": "The provider is installed, but the server could not fully verify it.",
   "93195db6f63012c0": "Unavailable",
   "0beaafddbbdc15ea": "The provider failed its startup checks.",
-  "bcc224427dcbd12b": ["Authenticated · ", ["method"]],
+  "2d290ccd51ba6381": ["Authenticated (", ["method"], ")"],
   "c3d8eeb0eb52e4da": "Available",
   "ae7501d6e36b6604": "Unsupported version",
   "ba7fdeef79575be4": "Known broken version",
@@ -23880,5 +23881,8 @@
   "abe2b23d1e20bb6a": "Save a prompt, model and inputs to use again.",
   "5a2c0de7948836c0": "Use a recipe or customize a maintenance task.",
   "aee28140a22c6d3c": "Assign shortcuts for hands-free mode, project standards and checks.",
-  "5dcdbd64009395ca": "K2 Code"
+  "5dcdbd64009395ca": "K2 Code",
+  "d33faccc442886a6": "Blur account emails",
+  "cce3239e59a56d51": "Hide account emails and names until you click them. Turn off to always show them.",
+  "04fcb08158332664": "redact privacy reveal hide show account email name"
 }

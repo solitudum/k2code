@@ -2,6 +2,7 @@ import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/sna
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   ProviderDriverKind,
+  TrimmedNonEmptyString,
   type AntigravitySettings,
   type ProviderSetupError,
   type RuntimeMode,
@@ -68,6 +69,32 @@ type SessionSetupResult = Pick<
   AcpSessionRuntime.AcpSessionRuntimeStartResult["sessionSetupResult"],
   "configOptions" | "models"
 >;
+
+const AntigravitySessionMeta = Schema.Struct({
+  antigravity: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        tier: Schema.optional(
+          Schema.NullOr(
+            Schema.Struct({
+              name: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
+            }),
+          ),
+        ),
+      }),
+    ),
+  ),
+});
+const decodeAntigravitySessionMeta = Schema.decodeUnknownOption(AntigravitySessionMeta);
+
+function sessionPlanLabel(
+  meta: AcpSessionRuntime.AcpSessionRuntimeStartResult["sessionSetupResult"]["_meta"],
+): string | undefined {
+  return decodeAntigravitySessionMeta(meta).pipe(
+    Option.map((decoded) => decoded.antigravity?.tier?.name ?? undefined),
+    Option.getOrUndefined,
+  );
+}
 
 type RawThinkingConfig = NonNullable<ReturnType<typeof antigravityThinkingConfig>>;
 /** Live and resumed observations omit `currentValue` until an authoritative default is known. */
@@ -244,6 +271,7 @@ interface AntigravityProviderOptions {
   readonly snapshotInputChanges?: Stream.Stream<unknown>;
   readonly canInstall?: boolean;
   readonly auth?: { readonly type: string; readonly label: string };
+  readonly readAccountEmail?: Effect.Effect<string | undefined>;
   /** Modes the last session advertised, saved because initialize alone does not report them. */
   readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly rememberRuntimeModes?: (modes: ReadonlyArray<RuntimeMode>) => Effect.Effect<void>;
@@ -272,6 +300,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
   settings: AntigravitySettings,
   options: AntigravityProviderOptions,
 ) {
+  const authType = options.auth?.type ?? "oauth-personal";
+  const defaultAuthLabel = options.auth?.label ?? "Google account";
+  const usesBrowser = authType === "oauth-personal" || authType === "oauth-business";
   const usesCredentials =
     options.auth?.type === "gemini-api-key" || options.auth?.type === "agent-platform";
   const signInMessage = usesCredentials
@@ -497,7 +528,7 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       const stored = deferFailure && state.draft.status === "ready" ? state : checked;
       return [checked, stored === state ? Option.none() : Option.some(stored)];
     });
-    if (initialized !== undefined) yield* refreshUsage(true);
+    if (initialized !== undefined) yield* refreshUsage(next.draft.version === before.draft.version);
     return yield* options.stampIdentity(next.draft);
   });
 
@@ -545,6 +576,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
     observeThinkingLevels(started.sessionSetupResult.configOptions, authoritative);
     const before = yield* SubscriptionRef.get(metadata);
     const supportsTextGeneration = yield* options.supportsTextGeneration;
+    const email =
+      usesBrowser && options.readAccountEmail
+        ? (yield* options.readAccountEmail)?.trim() || undefined
+        : undefined;
+    const label = sessionPlanLabel(started.sessionSetupResult._meta) ?? defaultAuthLabel;
     const updatedAt = DateTime.formatIso(yield* DateTime.now);
     const supportedRuntimeModes = antigravityRuntimeModes(started.sessionSetupResult);
     const previousModes = yield* SubscriptionRef.modify(metadata, (state) => {
@@ -567,8 +603,9 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
           version: started.initializeResult.agentInfo?.version || draft.version,
           auth: {
             status: "authenticated",
-            type: options.auth?.type ?? "oauth-personal",
-            label: options.auth?.label ?? "Google account",
+            type: authType,
+            label,
+            ...(email ? { email } : {}),
           },
           checkedAt: updatedAt,
           models: buildAntigravityModelsFromSession(started.sessionSetupResult, thinkingLevels, {
@@ -597,7 +634,15 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       return [draft.supportedRuntimeModes, next] as const;
     });
     yield* rememberRuntimeModes(previousModes, supportedRuntimeModes);
-    if (!before.draft.usageLimits || before.draft.usageLimits.unavailable) yield* refreshUsage();
+    const nextVersion = started.initializeResult.agentInfo?.version || before.draft.version;
+    if (
+      !before.draft.usageLimits ||
+      before.draft.usageLimits.unavailable?.reason === "probeFailed" ||
+      before.draft.auth.status === "unauthenticated" ||
+      (before.draft.version !== null && nextVersion !== before.draft.version)
+    ) {
+      yield* refreshUsage();
+    }
   });
 
   const onConfigOptionsUpdated = Effect.fn("AntigravityProvider.onConfigOptionsUpdated")(function* (

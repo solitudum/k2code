@@ -1108,32 +1108,35 @@ export function ProviderInstanceCard({
         ? gt`Unsupported`
         : gt`Limited support`
     : summary.detail;
-  const editorStatusNode =
+  const authenticatedStatusHeadline =
     isAuthenticated && authEmail ? (
       <>
-        {needsAttention ? statusDotNode : null}
-        <span className="min-w-0 max-w-full">
-          <T>
-            Authenticated as{" "}
-            <Var>
-              <ProviderAuthEmail email={authEmail} />
-            </Var>
-          </T>
-        </span>
-        {authLabel ? <span>· {authLabel}</span> : null}
-        {inlineStatusDetail ? (
-          <span className="min-w-0 [overflow-wrap:anywhere]">· {inlineStatusDetail}</span>
-        ) : null}
+        <T>
+          Authenticated as{" "}
+          <Var>
+            <ProviderAuthEmail email={authEmail} />
+          </Var>
+        </T>
+        {authLabel ? ` (${authLabel})` : null}
       </>
-    ) : (
-      <>
-        {statusDotNode}
-        <span>{summary.headline}</span>
-        {inlineStatusDetail ? (
-          <span className="min-w-0 [overflow-wrap:anywhere]">· {inlineStatusDetail}</span>
-        ) : null}
-      </>
-    );
+    ) : null;
+  const editorStatusNode = authenticatedStatusHeadline ? (
+    <>
+      {needsAttention ? statusDotNode : null}
+      <span className="min-w-0 max-w-full [overflow-wrap:anywhere]">
+        {authenticatedStatusHeadline}
+        {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+      </span>
+    </>
+  ) : (
+    <>
+      {statusDotNode}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {summary.headline}
+        {inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+      </span>
+    </>
+  );
   const versionAdvisoryNode = versionAdvisory ? (
     <Popover>
       <SharedTooltipTrigger
@@ -1228,6 +1231,9 @@ export function ProviderInstanceCard({
   ) : null;
 
   if (mode === "list") {
+    const authenticatedStatusDetail = [authLabel, needsAttention ? inlineStatusDetail : null]
+      .filter(Boolean)
+      .join(", ");
     return (
       <div
         data-slot="settings-row"
@@ -1268,20 +1274,40 @@ export function ProviderInstanceCard({
                 <span className="flex h-[1.45em] shrink-0 items-center">{statusDotNode}</span>
               ) : null}
               <ProviderStatusDiagnostic detail={statusDiagnostic}>
-                <span
-                  tabIndex={statusDiagnostic ? 0 : undefined}
-                  aria-live="polite"
-                  className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
-                >
-                  {updateProgress ? (
-                    gt`Updating · ${{ progress: updateProgress }}`
-                  ) : (
-                    <>
-                      {summary.headline}
-                      {needsAttention && inlineStatusDetail ? ` · ${inlineStatusDetail}` : null}
-                    </>
-                  )}
-                </span>
+                {!updateProgress && isAuthenticated && authEmail ? (
+                  <span
+                    tabIndex={statusDiagnostic ? 0 : undefined}
+                    aria-live="polite"
+                    className="pointer-events-auto flex min-w-0 flex-1 flex-col"
+                  >
+                    <span className="flex min-w-0 items-center">
+                      <span className="sr-only">
+                        <T>Authenticated as</T>{" "}
+                      </span>
+                      <ProviderAuthEmail email={authEmail} />
+                    </span>
+                    {authenticatedStatusDetail ? (
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                        {authenticatedStatusDetail}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span
+                    tabIndex={statusDiagnostic ? 0 : undefined}
+                    aria-live="polite"
+                    className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
+                  >
+                    {updateProgress ? (
+                      gt`Updating: ${{ progress: updateProgress }}`
+                    ) : (
+                      <>
+                        {summary.headline}
+                        {needsAttention && inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+                      </>
+                    )}
+                  </span>
+                )}
               </ProviderStatusDiagnostic>
             </span>
           </span>

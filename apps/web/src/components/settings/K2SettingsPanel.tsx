@@ -135,6 +135,28 @@ function RuntimeLinks({
   ));
 }
 
+function BlurAccountEmailsRow() {
+  const setting = useSearchableSetting();
+  const blurAccountEmails = useClientSettings((s) => s.blurAccountEmails);
+  const m = useMessages();
+  const row = setting("blur-account-emails");
+  return (
+    <SettingsRow
+      {...row}
+      description={m(k2Descriptions.blurEmails)}
+      control={
+        <Switch
+          checked={blurAccountEmails}
+          aria-label={row.title}
+          onCheckedChange={(checked) =>
+            void updateClientSettings({ blurAccountEmails: Boolean(checked) })
+          }
+        />
+      }
+    />
+  );
+}
+
 function HandoffRow() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -315,7 +337,10 @@ export function K2SettingsPanel() {
         </SettingsSection>
       )}
 
-      {(matches("k2-accounts") || matches("auto-compact-after") || matches("use-api-credits")) && (
+      {(matches("k2-accounts") ||
+        matches("blur-account-emails") ||
+        matches("auto-compact-after") ||
+        matches("use-api-credits")) && (
         <SettingsSection {...heading("providers")}>
           {matches("k2-accounts") && (
             <SettingsRow
@@ -324,6 +349,7 @@ export function K2SettingsPanel() {
               control={<SettingsLink to="/settings/providers" label={gt`Providers`} />}
             />
           )}
+          {matches("blur-account-emails") && <BlurAccountEmailsRow />}
           {matches("auto-compact-after") && (
             <SettingsRow
               {...setting("auto-compact-after")}

@@ -137,6 +137,7 @@ type ProbeError = EffectAcpErrors.AcpError | ProviderSetupError;
 const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
   options: {
     readonly auth?: { readonly type: string; readonly label: string };
+    readonly readAccountEmail?: Effect.Effect<string | undefined>;
     readonly enabled?: boolean;
     readonly safe?: boolean;
     readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
@@ -157,6 +158,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     {
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
+      ...(options.readAccountEmail ? { readAccountEmail: options.readAccountEmail } : {}),
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
       usageAccess: options.usageAccess ?? Effect.succeed(true),
       ...(options.rememberedRuntimeModes
@@ -1004,6 +1006,161 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         yield* refreshUsage();
         yield* Effect.yieldNow;
         expect(yield* Ref.get(reads)).toBe(3);
+      }),
+  );
+
+  it.effect(
+    "sets auth.label from session tier metadata and auth.email from the reader, and clears both on sign-out",
+    () =>
+      Effect.gen(function* () {
+        const email = yield* Ref.make<string | undefined>("workspace@corp.example");
+        const harness = yield* makeHarness({
+          auth: { type: "oauth-personal", label: "Google account" },
+          readAccountEmail: Ref.get(email),
+        });
+        yield* harness.initialize;
+
+        const withMeta = (meta: NonNullable<EffectAcpSchema.NewSessionResponse["_meta"]>) => ({
+          ...started,
+          sessionSetupResult: { ...sessionSetupResult, _meta: meta },
+        });
+
+        yield* harness.provider.onSessionStarted(
+          withMeta({
+            antigravity: {
+              tier: {
+                name: "Gemini Teams Premium",
+                id: "ws-gemini-teams-premium-tier",
+                upgradeUri: "https://example.invalid/upgrade",
+              },
+            },
+          }),
+          "/workspace",
+        );
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Gemini Teams Premium",
+          email: "workspace@corp.example",
+        });
+
+        yield* Ref.set(email, "personal@example.com");
+        yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
+        yield* harness.provider.onSignedIn;
+        yield* harness.provider.onSessionStarted(
+          withMeta({
+            antigravity: {
+              tier: {
+                name: "Google AI Pro",
+                id: "g1-pro-tier",
+                upgradeUri: "https://example.invalid/pro",
+              },
+            },
+          }),
+          "/workspace",
+        );
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Google AI Pro",
+          email: "personal@example.com",
+        });
+
+        yield* Ref.set(email, undefined);
+        yield* harness.provider.onSessionStarted(started, "/workspace");
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Google account",
+        });
+
+        yield* harness.provider.onSessionStarted(
+          withMeta({ antigravity: { tier: { name: "   " } } }),
+          "/workspace",
+        );
+        expect((yield* harness.provider.snapshot.getSnapshot).auth.label).toBe("Google account");
+
+        yield* Ref.set(email, "personal@example.com");
+        for (const clear of [harness.provider.onSignedOut, harness.provider.onAuthRequired]) {
+          yield* harness.provider.onSessionStarted(
+            withMeta({ antigravity: { tier: { name: "Google AI Pro" } } }),
+            "/workspace",
+          );
+          yield* clear;
+          expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+            status: "unauthenticated",
+          });
+        }
+
+        const apiKey = yield* makeHarness({
+          auth: { type: "gemini-api-key", label: "Gemini API key" },
+          readAccountEmail: Effect.succeed("ignored@example.com"),
+        });
+        yield* apiKey.initialize;
+        yield* apiKey.provider.onSessionStarted(started, "/workspace");
+        expect((yield* apiKey.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "gemini-api-key",
+          label: "Gemini API key",
+        });
+      }),
+  );
+
+  it.effect(
+    "skips re-reading unsupported usage on session start but re-reads on sign-in and runtime updates",
+    () =>
+      Effect.gen(function* () {
+        const workspaceLimits: ServerProviderUsageLimits = {
+          checkedAt: "2026-10-09T12:00:00.000Z",
+          windows: [],
+          unavailable: {
+            reason: "unsupported",
+            message:
+              "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.",
+          },
+        };
+        const reads = yield* Ref.make(0);
+        const harness = yield* makeHarness({
+          auth: { type: "oauth-personal", label: "Google account" },
+          probeUsage: Ref.update(reads, (count) => count + 1).pipe(Effect.as(workspaceLimits)),
+        });
+        const initialLimits = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+        yield* harness.initialize;
+        yield* initialLimits;
+        expect(yield* Ref.get(reads)).toBe(1);
+
+        yield* harness.provider.onSessionStarted(started, "/workspace");
+        yield* harness.provider.onSessionStarted(started, "/other");
+        yield* Effect.yieldNow;
+        expect(yield* Ref.get(reads)).toBe(1);
+
+        yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
+        yield* harness.provider.onSignedIn;
+        const afterSignIn = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
+        yield* harness.provider.onSessionStarted(started, "/workspace");
+        yield* afterSignIn;
+        expect(yield* Ref.get(reads)).toBe(2);
+
+        const managedUpdated = {
+          ...initializeResult,
+          agentInfo: { ...initializeResult.agentInfo, version: "1.6.0" },
+        } satisfies EffectAcpSchema.InitializeResponse;
+        yield* Ref.set(harness.probe, Effect.succeed(managedUpdated));
+        yield* harness.provider.onSessionStarted(
+          { ...started, initializeResult: managedUpdated },
+          "/workspace",
+        );
+        yield* Effect.yieldNow;
+        expect(yield* Ref.get(reads)).toBe(3);
+
+        const pathUpdated = {
+          ...initializeResult,
+          agentInfo: { ...initializeResult.agentInfo, version: "1.6.1" },
+        } satisfies EffectAcpSchema.InitializeResponse;
+        yield* Ref.set(harness.probe, Effect.succeed(pathUpdated));
+        yield* harness.provider.snapshot.refresh;
+        yield* Effect.yieldNow;
+        expect(yield* Ref.get(reads)).toBe(4);
       }),
   );
 });

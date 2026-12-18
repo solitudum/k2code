@@ -18110,7 +18110,7 @@
   "bd07ccc79ad985fc": "Compatibilidad limitada",
   "99bf362c59c64097": [["status"], ", ver detalles"],
   "2e8d6bb7d3ab294e": ["Seleccionar ", ["provider"]],
-  "18e3d04a9ccf0009": ["Actualizando · ", ["progress"]],
+  "c4450b731a897192": ["Actualizando: ", ["progress"]],
   "c8dd07c646952679": ["Restablecer la activación de ", ["provider"], " al valor predeterminado"],
   "0cd107bb75be1dc8": "Restablecer al ajuste del dispositivo",
   "46d65943e4f39c17": ["Activar ", ["provider"]],
@@ -18133,6 +18133,7 @@
       "v": "v"
     }
   ],
+  "1ef700da38e14030": "Autenticado como",
   "04f54f84318fea01": "o actualiza manualmente con",
   "8e728d2eab98cf3d": "Continuar autenticación",
   "a6f85db69fe94dc7": [
@@ -20979,13 +20980,13 @@
   "8db0d237772507af": "Este proveedor está instalado, pero desactivado para las nuevas sesiones de K2 Code.",
   "0e32cc7d63961210": "No encontrado",
   "f07b905ec4f8c3cb": "No se detectó la CLI en el PATH.",
-  "08edaeb8f59af541": ["No autenticado · ", ["method"]],
-  "95ed222ecd6d69b3": "Instalado · Inicio de sesión sin comprobar",
+  "1f083ab17d60bc73": ["No autenticado (", ["method"], ")"],
+  "914f85983f7c5038": "Instalado, inicio de sesión sin comprobar",
   "969c6dfdfacd5f51": "Requiere atención",
   "847d799e8022d258": "El proveedor está instalado, pero el servidor no pudo verificarlo por completo.",
   "93195db6f63012c0": "No disponible",
   "0beaafddbbdc15ea": "El proveedor no superó sus comprobaciones de inicio.",
-  "bcc224427dcbd12b": ["Autenticado · ", ["method"]],
+  "2d290ccd51ba6381": ["Autenticado (", ["method"], ")"],
   "c3d8eeb0eb52e4da": "Disponible",
   "ae7501d6e36b6604": "Versión no compatible",
   "ba7fdeef79575be4": "Versión con errores conocidos",
@@ -24185,5 +24186,8 @@
   "abe2b23d1e20bb6a": "Guarda una instrucción, un modelo y los datos de entrada para reutilizarlos.",
   "5a2c0de7948836c0": "Usa una receta o personaliza una tarea de mantenimiento.",
   "aee28140a22c6d3c": "Asigna atajos al modo manos libres, las normas del proyecto y las comprobaciones.",
-  "5dcdbd64009395ca": "K2 Code"
+  "5dcdbd64009395ca": "K2 Code",
+  "d33faccc442886a6": "Difuminar correos de cuentas",
+  "cce3239e59a56d51": "Oculta los correos y nombres de cuenta hasta que hagas clic en ellos. Desactívalo para mostrarlos siempre.",
+  "04fcb08158332664": "ocultar censurar privacidad mostrar revelar cuenta correo email nombre"
 }

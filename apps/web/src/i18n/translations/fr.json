@@ -18200,7 +18200,7 @@
   "bd07ccc79ad985fc": "Prise en charge limitée",
   "99bf362c59c64097": [["status"], ", voir les détails"],
   "2e8d6bb7d3ab294e": ["Sélectionner ", ["provider"]],
-  "18e3d04a9ccf0009": ["Mise à jour · ", ["progress"]],
+  "c4450b731a897192": ["Mise à jour : ", ["progress"]],
   "c8dd07c646952679": ["Réinitialiser l’activation de ", ["provider"], " à la valeur par défaut"],
   "0cd107bb75be1dc8": "Revenir au paramètre de l’appareil",
   "46d65943e4f39c17": ["Activer ", ["provider"]],
@@ -18223,6 +18223,7 @@
       "v": "v"
     }
   ],
+  "1ef700da38e14030": "Authentifié en tant que",
   "04f54f84318fea01": "ou mettez à jour manuellement avec",
   "8e728d2eab98cf3d": "Continuer l’authentification",
   "a6f85db69fe94dc7": [
@@ -21105,13 +21106,13 @@
   "8db0d237772507af": "Ce fournisseur est installé mais désactivé pour les nouvelles sessions dans K2 Code.",
   "0e32cc7d63961210": "Introuvable",
   "f07b905ec4f8c3cb": "CLI non détectée dans le PATH.",
-  "08edaeb8f59af541": ["Non authentifié · ", ["method"]],
-  "95ed222ecd6d69b3": "Installé · Connexion non vérifiée",
+  "1f083ab17d60bc73": ["Non authentifié (", ["method"], ")"],
+  "914f85983f7c5038": "Installé, connexion non vérifiée",
   "969c6dfdfacd5f51": "Requiert votre attention",
   "847d799e8022d258": "Le fournisseur est installé, mais le serveur n’a pas pu le vérifier entièrement.",
   "93195db6f63012c0": "Indisponible",
   "0beaafddbbdc15ea": "Le fournisseur a échoué à ses vérifications de démarrage.",
-  "bcc224427dcbd12b": ["Authentifié · ", ["method"]],
+  "2d290ccd51ba6381": ["Authentifié (", ["method"], ")"],
   "c3d8eeb0eb52e4da": "Disponible",
   "ae7501d6e36b6604": "Version non prise en charge",
   "ba7fdeef79575be4": "Version connue comme défectueuse",
@@ -24292,5 +24293,8 @@
   "abe2b23d1e20bb6a": "Enregistrez un prompt, un modèle et des entrées pour les réutiliser.",
   "5a2c0de7948836c0": "Utilisez une recette ou personnalisez une tâche de maintenance.",
   "aee28140a22c6d3c": "Attribuez des raccourcis au mode mains libres, aux normes du projet et aux vérifications.",
-  "5dcdbd64009395ca": "K2 Code"
+  "5dcdbd64009395ca": "K2 Code",
+  "d33faccc442886a6": "Flouter les e-mails des comptes",
+  "cce3239e59a56d51": "Masquez les adresses e-mail et noms de compte tant que vous ne cliquez pas dessus. Désactivez cette option pour toujours les afficher.",
+  "04fcb08158332664": "masquer cacher confidentialité révéler afficher compte email nom"
 }

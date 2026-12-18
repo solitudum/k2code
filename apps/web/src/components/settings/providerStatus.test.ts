@@ -44,6 +44,29 @@ describe("getProviderSummary", () => {
       detail: "Run codex login.",
     });
   });
+
+  it("renders auth labels in parentheses without middle-dot separators", () => {
+    expect(
+      getProviderSummary({
+        ...provider,
+        auth: { status: "authenticated", label: "Google Workspace" },
+      }),
+    ).toEqual({
+      headline: "Authenticated (Google Workspace)",
+      detail: null,
+    });
+    expect(
+      getProviderSummary({
+        ...provider,
+        status: "warning",
+        auth: { status: "unauthenticated", label: "Gemini API key" },
+        message: "Connect with Gemini API key.",
+      }),
+    ).toEqual({
+      headline: "Not authenticated (Gemini API key)",
+      detail: "Connect with Gemini API key.",
+    });
+  });
 });
 
 it("does not suggest copying a command that installs an incompatible latest version", () => {

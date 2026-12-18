@@ -92,7 +92,7 @@ test(
       await runPromise(run(binaryPath, ["login"]));
       try {
         await expect(
-          screen.getByText("Authenticated · OpenAI API Key", { exact: true }).first(),
+          screen.getByText("Authenticated (OpenAI API Key)", { exact: true }).first(),
         ).toBeVisible();
       } finally {
         await app.screenshot("codex-provider-status-after-terminal-login");
@@ -108,7 +108,7 @@ test(
         }),
       );
       const status = screen
-        .getByText(/^(?:Authenticated · OpenAI API Key|Not authenticated)$/)
+        .getByText(/^(?:Authenticated \(OpenAI API Key\)|Not authenticated)$/)
         .first();
       try {
         await expect.soft(status).toHaveText("Not authenticated");

@@ -19538,7 +19538,7 @@
   "bd07ccc79ad985fc": "Ograniczona obsługa",
   "99bf362c59c64097": [["status"], ", zobacz szczegóły"],
   "2e8d6bb7d3ab294e": ["Wybierz ", ["provider"]],
-  "18e3d04a9ccf0009": ["Aktualizowanie · ", ["progress"]],
+  "c4450b731a897192": ["Aktualizowanie: ", ["progress"]],
   "c8dd07c646952679": ["Przywróć domyślny stan włączenia ", ["provider"]],
   "0cd107bb75be1dc8": "Przywróć ustawienie urządzenia",
   "46d65943e4f39c17": ["Włącz ", ["provider"]],
@@ -19561,6 +19561,7 @@
       "v": "v"
     }
   ],
+  "1ef700da38e14030": "Uwierzytelniono jako",
   "04f54f84318fea01": "albo zaktualizuj ręcznie, używając",
   "8e728d2eab98cf3d": "Kontynuuj uwierzytelnianie",
   "a6f85db69fe94dc7": [
@@ -22497,13 +22498,13 @@
   "8db0d237772507af": "Ten dostawca jest zainstalowany, ale wyłączony dla nowych sesji w K2 Code.",
   "0e32cc7d63961210": "Nie znaleziono",
   "f07b905ec4f8c3cb": "Nie wykryto CLI w PATH.",
-  "08edaeb8f59af541": ["Brak uwierzytelnienia · ", ["method"]],
-  "95ed222ecd6d69b3": "Zainstalowano · logowanie niesprawdzone",
+  "1f083ab17d60bc73": ["Brak uwierzytelnienia (", ["method"], ")"],
+  "914f85983f7c5038": "Zainstalowano, logowanie niesprawdzone",
   "969c6dfdfacd5f51": "Wymaga uwagi",
   "847d799e8022d258": "Dostawca jest zainstalowany, ale serwer nie mógł go w pełni zweryfikować.",
   "93195db6f63012c0": "Niedostępne",
   "0beaafddbbdc15ea": "Dostawca nie przeszedł sprawdzeń startowych.",
-  "bcc224427dcbd12b": ["Uwierzytelniono · ", ["method"]],
+  "2d290ccd51ba6381": ["Uwierzytelniono (", ["method"], ")"],
   "c3d8eeb0eb52e4da": "Dostępne",
   "ae7501d6e36b6604": "Nieobsługiwana wersja",
   "ba7fdeef79575be4": "Znana uszkodzona wersja",
@@ -25857,5 +25858,8 @@
   "abe2b23d1e20bb6a": "Zapisz polecenie, model i dane wejściowe do ponownego użycia.",
   "5a2c0de7948836c0": "Użyj przepisu lub dostosuj zadanie konserwacyjne.",
   "aee28140a22c6d3c": "Przypisz skróty do trybu głośnomówiącego, standardów projektu i kontroli.",
-  "5dcdbd64009395ca": "K2 Code"
+  "5dcdbd64009395ca": "K2 Code",
+  "d33faccc442886a6": "Rozmywaj adresy e-mail kont",
+  "cce3239e59a56d51": "Ukrywaj adresy e-mail i nazwy kont, dopóki ich nie klikniesz. Wyłącz, aby zawsze je pokazywać.",
+  "04fcb08158332664": "ukryj prywatność pokaż odkryj konto email nazwa"
 }
