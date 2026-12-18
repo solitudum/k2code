@@ -260,7 +260,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
         className="px-4 py-1.5"
       >
-        <ComposerBanner.Content>
+        <ComposerBanner.Content className="gap-2">
           <span
             className={cn(
               "min-w-0 text-muted-foreground",
@@ -271,15 +271,12 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             {activeQuestion.header}
           </span>
           {isCollapsed ? (
-            <>
-              <ComposerBanner.Separator />
-              <span
-                className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
-                dir={markdownProseDirection(activeQuestion.question)}
-              >
-                {activeQuestion.question}
-              </span>
-            </>
+            <span
+              className={cn("min-w-0 flex-1 truncate text-secondary-label", questionTextAlign)}
+              dir={markdownProseDirection(activeQuestion.question)}
+            >
+              {activeQuestion.question}
+            </span>
           ) : null}
         </ComposerBanner.Content>
         <ComposerBanner.Actions className="gap-0">

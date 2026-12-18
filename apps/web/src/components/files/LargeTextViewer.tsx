@@ -377,7 +377,7 @@ export default function LargeTextViewer(props: {
                   one: part`${{ formatted: countFormat.format(rowCount) }} row`,
                   other: part`${{ formatted: countFormat.format(rowCount) }} rows`,
                 },
-              )}`} · ${gt`${plural(
+              )}`}, ${gt`${plural(
                 { count: columnCount },
                 {
                   one: part`${{ formatted: countFormat.format(columnCount) }} column`,
@@ -392,7 +392,7 @@ export default function LargeTextViewer(props: {
                 },
               )}`}
         {meta.complete && meta.sizeBytes !== undefined
-          ? ` · ${meta.sizeBytes === 0 ? gt`0 bytes` : formatAttachmentSize(meta.sizeBytes, messages, locale)}`
+          ? `, ${meta.sizeBytes === 0 ? gt`0 bytes` : formatAttachmentSize(meta.sizeBytes, messages, locale)}`
           : null}
       </div>
       {!meta.complete ? (

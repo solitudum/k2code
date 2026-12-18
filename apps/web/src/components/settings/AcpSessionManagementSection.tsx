@@ -662,7 +662,7 @@ function InstanceSessionManagement(
                           {provider.current === null
                             ? gt({ context: "ACP provider status" })`Disabled`
                             : gt`Configured`}
-                          {provider.required ? ` · ${gt`Required`}` : ""}
+                          {provider.required ? ` (${gt`Required`})` : ""}
                         </p>
                       </div>
                       <div className="flex items-center gap-1">

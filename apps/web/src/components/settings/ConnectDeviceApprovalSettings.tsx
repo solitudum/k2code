@@ -81,7 +81,7 @@ export function ConnectDeviceApprovalSettings({
               <div className="min-w-0 flex-1 space-y-1">
                 <p className="text-sm font-medium text-foreground">
                   <T>
-                    Waiting for approval ·{" "}
+                    Waiting for approval:{" "}
                     <span className="font-mono tabular-nums">
                       <Var>{connectRequest.verificationCode}</Var>
                     </span>
@@ -140,18 +140,19 @@ export function ConnectDeviceApprovalSettings({
                 <p className="text-sm font-medium text-foreground">
                   {describeConnectDeviceClient(device, resolve)}
                 </p>
-                <p className="text-xs text-muted-foreground">
+                <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                   <span className="font-mono tabular-nums">{device.verificationCode}</span>
-                  <span aria-hidden> · </span>
-                  <T>
-                    Trusted since{" "}
-                    <Var>
-                      {formatAccessTimestamp(
-                        DateTime.formatIso(device.approvedAt),
-                        timestampFormat,
-                      )}
-                    </Var>
-                  </T>
+                  <span>
+                    <T>
+                      Trusted since{" "}
+                      <Var>
+                        {formatAccessTimestamp(
+                          DateTime.formatIso(device.approvedAt),
+                          timestampFormat,
+                        )}
+                      </Var>
+                    </T>
+                  </span>
                 </p>
               </div>
               <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:justify-end">

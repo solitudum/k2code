@@ -119,7 +119,7 @@ export function PullRequestLabelPicker({
             <span className="min-w-0 flex-1 truncate">
               {candidate.name}
               {candidate.description ? (
-                <span className="text-muted-foreground"> · {candidate.description}</span>
+                <span className="text-muted-foreground">: {candidate.description}</span>
               ) : null}
             </span>
             {isSelected(draft, candidate.name, candidate.isApplied) ? (

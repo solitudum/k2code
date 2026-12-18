@@ -492,7 +492,7 @@ function ManagedCodexSetup({
           : installed
             ? installation?.installedVersion
               ? installation?.source === "local"
-                ? gt`Using your installed Codex · v${{ version: installation.installedVersion }}.`
+                ? gt`Using your installed Codex (v${{ version: installation.installedVersion }}).`
                 : gt`Managed by K2 Code (v${{ version: installation.installedVersion }}).`
               : installation?.source === "local"
                 ? gt`Using your installed Codex.`

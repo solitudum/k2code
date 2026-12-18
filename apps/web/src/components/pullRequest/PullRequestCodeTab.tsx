@@ -1603,7 +1603,7 @@ function PullRequestCodeTab({
           </DropdownMenu>
         ) : null}
         <PullRequestMetaLine>
-          <span className="flex shrink-0 items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-2">
             <span className="tabular-nums">
               {gt`${plural(
                 { count: fileCount },
@@ -1615,10 +1615,7 @@ function PullRequestCodeTab({
               {fileCountSuffix}
             </span>
             {hiddenTestFilesLabel !== null && (files.length > 0 || nextCursor !== null) ? (
-              <span className="hidden items-center gap-1.5 @2xl:flex">
-                <span aria-hidden className="text-muted-foreground/50">
-                  ·
-                </span>
+              <span className="hidden items-center @2xl:flex">
                 <Button
                   type="button"
                   size="xs"

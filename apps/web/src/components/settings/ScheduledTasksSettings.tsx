@@ -1371,7 +1371,7 @@ function WebhookDeliveriesDialog({
         <DialogHeader>
           <DialogTitle>
             <T>
-              Deliveries · <Var>{taskTitle}</Var>
+              Deliveries: <Var>{taskTitle}</Var>
             </T>
           </DialogTitle>
           <DialogDescription>
@@ -1394,8 +1394,9 @@ function WebhookDeliveriesDialog({
                 >
                   {webhookDeliveryLabel(selected, messages)}
                 </Badge>
+                <span>{selected.method}</span>
                 <span>
-                  {selected.method} · <ScheduledRelativeLabel value={selected.receivedAt} />
+                  <ScheduledRelativeLabel value={selected.receivedAt} />
                 </span>
                 {selected.signatureVerified ? (
                   <span className="text-muted-foreground">

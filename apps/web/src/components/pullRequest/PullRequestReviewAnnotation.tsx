@@ -392,8 +392,8 @@ export function ReviewThreadCard({
         >
           {thread.isResolved
             ? gt({ context: "review thread state" })`Resolved`
-            : gt({ context: "review thread state" })`Open`}{" "}
-          ·{" "}
+            : gt({ context: "review thread state" })`Open`}
+          {" ("}
           {gt`${plural(
             { count: commentCount },
             {
@@ -401,6 +401,7 @@ export function ReviewThreadCard({
               other: part`${{ count: commentCount }} comments`,
             },
           )}`}
+          {")"}
         </button>
         {thread.isOutdated ? (
           <span>

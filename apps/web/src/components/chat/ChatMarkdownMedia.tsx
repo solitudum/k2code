@@ -184,10 +184,11 @@ function ChatMarkdownMediaUnavailableLabel(props: {
       : props.kind === "video"
         ? gt`Video unavailable`
         : gt`Image unavailable`;
+  const details = [props.alt, props.detail].filter(Boolean);
   return (
     <span data-thread-find-ignore className="inline-flex items-center gap-1.5">
       <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
-      {[label, props.alt, props.detail].filter(Boolean).join(" · ")}
+      {details.length > 0 ? `${label}: ${details.join(", ")}` : label}
     </span>
   );
 }

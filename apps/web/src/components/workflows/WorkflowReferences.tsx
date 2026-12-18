@@ -179,15 +179,12 @@ export function WorkflowReferencePanel({
       <h3 className="text-base font-semibold break-words">
         {reference.title === "" ? workflowReferenceLabel(reference) : reference.title}
       </h3>
-      <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <WorkflowReferenceMark reference={reference} />
-        <span>{reference.kind}</span>
-        {reference.state === null ? null : (
-          <>
-            <span aria-hidden>·</span>
-            <span>{reference.state}</span>
-          </>
-        )}
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <WorkflowReferenceMark reference={reference} />
+          <span>{reference.kind}</span>
+        </span>
+        {reference.state === null ? null : <span>{reference.state}</span>}
       </p>
       {reference.url === null ? null : (
         <Button

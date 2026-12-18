@@ -81,12 +81,12 @@ function endpointStatus(
   switch (result._tag) {
     case "Accepted":
       return {
-        label: resolve(msg`Connected · ${{ ms: Math.round(result.latencyMs) }} ms`),
+        label: resolve(msg`Connected (${{ ms: Math.round(result.latencyMs) }} ms)`),
         dot: "bg-success",
       };
     case "Rejected":
       return {
-        label: resolve(msg`Rejected · HTTP ${{ status: result.status }}`),
+        label: resolve(msg`Rejected (HTTP ${{ status: result.status }})`),
         dot: "bg-destructive",
       };
     case "Unreachable":
@@ -219,7 +219,7 @@ function TelemetryExportForm() {
           const check = canCheck ? endpointStatus(url, checks[key], messages) : null;
           const status = override
             ? {
-                label: check ? `${override.label} · ${check.label}` : override.label,
+                label: check ? `${override.label}, ${check.label}` : override.label,
                 dot: check?.dot ?? "bg-muted-foreground/40",
               }
             : check;

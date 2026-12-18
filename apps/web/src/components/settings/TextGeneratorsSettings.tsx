@@ -137,7 +137,7 @@ export function TextGeneratorsSettings({
               description={
                 // Indented past the icon so it lines up with the name.
                 <span className="block truncate ps-7.5">
-                  {config.enabled ? "" : gt`Off · `}
+                  {config.enabled ? "" : gt`Off, `}
                   {config.baseUrl.replace(/^https?:\/\//, "")}
                 </span>
               }

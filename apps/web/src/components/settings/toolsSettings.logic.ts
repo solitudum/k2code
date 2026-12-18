@@ -248,7 +248,7 @@ export function formatAgentSourcesCompact(sources: ReadonlyArray<AgentMcpServerS
     const label =
       source.project === undefined
         ? source.agent
-        : `${source.agent} · ${fileDisplayName(source.project)}`;
+        : `${source.agent} (${fileDisplayName(source.project)})`;
     if (!seen.has(label)) {
       seen.add(label);
       labels.push(label);
@@ -265,7 +265,7 @@ export function formatAgentSourcesDetail(sources: ReadonlyArray<AgentMcpServerSo
     const line =
       source.project === undefined
         ? `${source.agent} (${source.file})`
-        : `${source.agent} · ${source.project} (${source.file})`;
+        : `${source.agent}: ${source.project} (${source.file})`;
     if (!seen.has(line)) {
       seen.add(line);
       lines.push(line);

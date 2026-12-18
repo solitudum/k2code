@@ -297,7 +297,7 @@ export function McpConsent({
         <dd className="min-w-0 break-words">
           <T>
             <Var>{details.clientName}</Var>{" "}
-            <span className="text-muted-foreground">· name set by the app</span>
+            <span className="text-muted-foreground">(name set by the app)</span>
           </T>
         </dd>
         <dt className="text-muted-foreground">
@@ -317,7 +317,7 @@ export function McpConsent({
               <Var>{details.redirectHost}</Var>
               <span className="font-normal text-muted-foreground">
                 {" "}
-                · whoever runs it gets this access
+                (whoever runs it gets this access)
               </span>
             </T>
           )}

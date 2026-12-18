@@ -82,7 +82,7 @@ export function SettingsScopeNotice({
               };
           return {
             label: primary,
-            secondary: [secondary, member.workspaceRoot].filter(Boolean).join(" · "),
+            secondary: [secondary, member.workspaceRoot].filter(Boolean).join(", "),
             icon: environmentIcon(environment),
             search: {
               project: group.projectKey,
@@ -100,7 +100,7 @@ export function SettingsScopeNotice({
                 ? settingsScopeProjectMachines(group, environments)
                 : []),
               group.workspaceRoot,
-            ].join(" · "),
+            ].join(", "),
             icon: <ProjectFavicon project={group} className="size-4 shrink-0" defer />,
             search: selectProjectAxis(search, group.projectKey),
           }))

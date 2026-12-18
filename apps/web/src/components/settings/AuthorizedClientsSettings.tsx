@@ -306,11 +306,10 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
               {primaryLabel}
             </h3>
           </div>
-          <p className="text-xs text-muted-foreground">
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
             <SharedTooltipTrigger render={<span />} label={expiresAbsolute}>
               {formatExpiresInLabel(pairingLink.expiresAt, nowMs, m)}
             </SharedTooltipTrigger>
-            <span aria-hidden> · </span>
             <AccessScopeSummary scopes={pairingLink.scopes} label={gt`Pairing link scopes`} />
           </p>
           {!credential ? (
@@ -568,7 +567,7 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
   ].filter((value): value is string => value !== null);
   const primaryLabel =
     clientSession.client.label ??
-    ([clientSession.client.os, clientSession.client.browser].filter(Boolean).join(" · ") ||
+    ([clientSession.client.os, clientSession.client.browser].filter(Boolean).join(", ") ||
       clientSession.subject);
 
   return (
@@ -592,13 +591,8 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
               </span>
             ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">
-            {deviceInfoBits.length > 0 ? (
-              <>
-                {deviceInfoBits.join(" · ")}
-                <span aria-hidden> · </span>
-              </>
-            ) : null}
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            {deviceInfoBits.length > 0 ? <span>{deviceInfoBits.join(", ")}</span> : null}
             <AccessScopeSummary scopes={clientSession.scopes} label={gt`Client scopes`} />
           </p>
         </div>

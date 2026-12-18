@@ -184,7 +184,7 @@ export function V2LifecycleRow(props: {
         label={
           item.title ? (
             <T>
-              Created thread · <Var>{item.title}</Var>
+              Created thread: <Var>{item.title}</Var>
             </T>
           ) : (
             <T>Created thread</T>
@@ -224,7 +224,7 @@ const STATUS_VISUALS: Record<
   waiting: { dotClass: "bg-info", label: msg({ context: "subagent status" })`Waiting` },
   idle: {
     dotClass: "bg-muted-foreground/50",
-    label: msg({ context: "subagent status" })`Idle · resumable`,
+    label: msg({ context: "subagent status" })`Idle (resumable)`,
   },
   completed: { dotClass: "bg-success", label: msg({ context: "subagent status" })`Completed` },
   failed: { dotClass: "bg-destructive", label: msg({ context: "subagent status" })`Failed` },
@@ -920,7 +920,7 @@ function HandoffEndpoint(props: {
       }
       label={
         <>
-          {entry?.displayName ?? props.instanceId} · {label}
+          {entry?.displayName ?? props.instanceId}: {label}
         </>
       }
     />

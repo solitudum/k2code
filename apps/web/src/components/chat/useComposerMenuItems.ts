@@ -512,7 +512,7 @@ export function useComposerMenuItems({
         description:
           pullRequest.repository.trim().toLowerCase() === pullRequestRepository.trim().toLowerCase()
             ? pullRequest.title
-            : `${pullRequest.repository} · ${pullRequest.title}`,
+            : `${pullRequest.repository}: ${pullRequest.title}`,
       }));
     }
     return [];

@@ -213,7 +213,7 @@ export function UserFileCard({
             <T>Sending…</T>
           ) : (
             <>
-              {!pastedText && `${extension} · `}
+              {!pastedText && `${extension}, `}
               {formatBytes(file.sizeBytes)}
             </>
           )}
@@ -1449,7 +1449,7 @@ function UserMessageIntentMarker({
     >
       <Redo2Icon aria-hidden="true" className="size-3" />
       {unread
-        ? gt`Steer · waiting to be read`
+        ? gt`Steer, waiting to be read`
         : gt({ context: "noun, a message that steers the running turn" })`Steer`}
     </SharedTooltipTrigger>
   );

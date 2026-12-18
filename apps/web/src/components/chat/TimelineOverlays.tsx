@@ -45,10 +45,7 @@ export function ScrollToEndButton(props: {
         <ChevronDownIcon className="size-3.5" />
         <T>Scroll to end</T>
         {props.summary === null ? null : (
-          <span className="text-muted-foreground">
-            <span aria-hidden>· </span>
-            {props.summary}
-          </span>
+          <span className="text-muted-foreground">({props.summary})</span>
         )}
       </Button>
     </div>

@@ -634,7 +634,7 @@ export function UsagePriceOverrides({
                       }
                     >
                       {result?.status === "failed"
-                        ? gt`Not saved · ${{ error: result.error }}`
+                        ? gt`Not saved: ${{ error: result.error }}`
                         : result?.status === "saved"
                           ? gt`Saved`
                           : gt`Saving…`}

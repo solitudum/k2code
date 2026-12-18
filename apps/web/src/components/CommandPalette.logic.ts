@@ -522,7 +522,7 @@ export function buildThreadActionItems<TThread extends BuildThreadActionItemsThr
     const trailingContent = input.renderTrailingContent?.(thread);
     const description = input.renderDescription
       ? input.renderDescription(thread, { projectTitle })
-      : descriptionParts.join(` · `);
+      : descriptionParts.join(", ");
 
     return Object.assign(
       {

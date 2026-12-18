@@ -1305,9 +1305,9 @@ export function WorkflowInbox({
           <footer className="flex shrink-0 items-center gap-3 border-t px-3 py-1.5 text-xs text-muted-foreground">
             <span className="min-w-0 flex-1 truncate tabular-nums">
               {allRuns
-                ? `${gt`${plural({ count: queue.length }, { one: part`${{ count: queue.length }} run`, other: part`${{ count: queue.length }} runs` })}`} · ${gt`${{ count: waiting }} waiting on you`}`
+                ? `${gt`${plural({ count: queue.length }, { one: part`${{ count: queue.length }} run`, other: part`${{ count: queue.length }} runs` })}`}, ${gt`${{ count: waiting }} waiting on you`}`
                 : gt`${{ count: shownWaiting }} waiting`}
-              {answered.size === 0 ? null : ` · ${gt`${{ count: answered.size }} answered`}`}
+              {answered.size === 0 ? null : `, ${gt`${{ count: answered.size }} answered`}`}
             </span>
             {allRuns && skipped > 0 ? (
               <Button size="xs" variant="ghost" onClick={() => setShowSkipped(!showSkipped)}>
@@ -1892,10 +1892,9 @@ function RunContext({
           <Kbd>Esc</Kbd>
         </Button>
       </div>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
         <span className="font-medium text-warning-foreground">{kindLabel}</span>
         {asks === null ? null : <span className="min-w-0 truncate text-foreground/80">{asks}</span>}
-        <span aria-hidden>·</span>
         <span>
           <T>
             asked{" "}
