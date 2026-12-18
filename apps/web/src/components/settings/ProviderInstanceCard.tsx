@@ -1231,6 +1231,9 @@ export function ProviderInstanceCard({
   ) : null;
 
   if (mode === "list") {
+    const authenticatedStatusDetail = [authLabel, needsAttention ? inlineStatusDetail : null]
+      .filter(Boolean)
+      .join(", ");
     return (
       <div
         data-slot="settings-row"
@@ -1271,20 +1274,38 @@ export function ProviderInstanceCard({
                 <span className="flex h-[1.45em] shrink-0 items-center">{statusDotNode}</span>
               ) : null}
               <ProviderStatusDiagnostic detail={statusDiagnostic}>
-                <span
-                  tabIndex={statusDiagnostic ? 0 : undefined}
-                  aria-live="polite"
-                  className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
-                >
-                  {updateProgress ? (
-                    gt`Updating: ${{ progress: updateProgress }}`
-                  ) : (
-                    <>
-                      {authenticatedStatusHeadline ?? summary.headline}
-                      {needsAttention && inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
-                    </>
-                  )}
-                </span>
+                {!updateProgress && isAuthenticated && authEmail ? (
+                  <span
+                    tabIndex={statusDiagnostic ? 0 : undefined}
+                    aria-live="polite"
+                    className="pointer-events-auto flex min-w-0 flex-1 flex-col"
+                  >
+                    <span className="flex min-w-0 items-center">
+                      <span className="sr-only">
+                        <T>Authenticated as</T>{" "}
+                      </span>
+                      <ProviderAuthEmail email={authEmail} />
+                    </span>
+                    {authenticatedStatusDetail ? (
+                      <span className="truncate">{authenticatedStatusDetail}</span>
+                    ) : null}
+                  </span>
+                ) : (
+                  <span
+                    tabIndex={statusDiagnostic ? 0 : undefined}
+                    aria-live="polite"
+                    className="pointer-events-auto line-clamp-2 [overflow-wrap:anywhere]"
+                  >
+                    {updateProgress ? (
+                      gt`Updating: ${{ progress: updateProgress }}`
+                    ) : (
+                      <>
+                        {summary.headline}
+                        {needsAttention && inlineStatusDetail ? `, ${inlineStatusDetail}` : null}
+                      </>
+                    )}
+                  </span>
+                )}
               </ProviderStatusDiagnostic>
             </span>
           </span>
