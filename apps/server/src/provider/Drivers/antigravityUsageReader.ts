@@ -153,8 +153,11 @@ const MODEL_IDS: Record<number, string> = {
   1525: "gemini-4-hydrogen",
   1526: "gemini-4-hydrogen",
   1527: "gemini-4-hydrogen",
+  1530: "gemini-4-hydrogen",
   1532: "gemini-4-neon",
   1533: "gemini-4-neon",
+  1534: "gemini-4-neon",
+  1535: "gemini-4-neon",
   1537: "gemini-pro-orchestrator-neon",
   1667: "gemini-pro-orchestrator",
   1669: "gemini-4-hydrogen-orchestrator",
@@ -168,7 +171,7 @@ export const antigravityRateModel = (model: string) => {
     model.startsWith("gemini-") && model.endsWith("-h")
       ? model.slice(0, -2)
       : model.replace(
-          /-(?:extra-low|low|medium|high|tiered|control|thinking|agent|orchestrator|trial|n|r)$/,
+          /(?:-(?:extra-low|low|medium|xhigh|high|tiered|control|thinking|agent|orchestrator|trial|n|r))+$/,
           "",
         );
   return /^gemini-3-flash-(?:agent(?:-[ab])?|[ab])$/.test(model)
@@ -568,7 +571,7 @@ export const makeAntigravityUsageCache = (): AntigravityUsageCache => ({
 });
 
 export const ANTIGRAVITY_CACHE_FILE_NAME = "usage-antigravity-cache-v1.json";
-const ANTIGRAVITY_CACHE_VERSION = 2 as const;
+const ANTIGRAVITY_CACHE_VERSION = 3 as const;
 
 type SerializedCandidate = readonly [
   timestampMs: number,
