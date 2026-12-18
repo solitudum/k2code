@@ -516,6 +516,7 @@ const openRunningCommand = Effect.fn("openRunningCommand")(function* (
   commandInput: Record<string, unknown>,
   options: {
     readonly profileDirectory?: string;
+    readonly thoughtLevel?: string | undefined;
     readonly detachedChild?: boolean;
     readonly agentVersion?: string;
     readonly holdsFirstPrompt?: boolean;
@@ -547,6 +548,15 @@ const openRunningCommand = Effect.fn("openRunningCommand")(function* (
 
   const agy = yield* openAgyHarness({
     ...(options.profileDirectory ? { profileDirectory: options.profileDirectory } : {}),
+    ...(options.thoughtLevel
+      ? {
+          modelSelection: {
+            instanceId: ProviderInstanceId.make("antigravity-test"),
+            model: "gemini-test-low",
+            options: [{ id: "thought_level", value: options.thoughtLevel }],
+          },
+        }
+      : {}),
     ...(options.agentVersion ? { agentVersion: options.agentVersion } : {}),
     ...(options.hasPendingReply
       ? { flavorOverrides: { hasPendingReply: () => options.hasPendingReply!() } }
@@ -3033,23 +3043,27 @@ describe("AntigravityAdapter work after the prompt ends", () => {
 });
 
 describe("AntigravityAdapter executed model", () => {
-  it.effect("records the model agy's transcript reports on the completed provider turn", () =>
+  it.effect.each([
+    { thoughtLevel: "xhigh", reported: "gemini-test-low-xhigh", expected: "gemini-test-low" },
+    { thoughtLevel: "xhigh", reported: "gemini-test-low-high", expected: "gemini-test-low-high" },
+    { thoughtLevel: undefined, reported: "gemini-test-high", expected: "gemini-test-high" },
+  ])("records $reported as $expected", ({ thoughtLevel, reported, expected }) =>
     Effect.gen(function* () {
       const profile = yield* makeAgyProfile("t3-agy-model-");
       yield* profile.writeTranscript(SESSION_ID, [
         tStep(0, "USER_INPUT", undefined, { source: "USER_EXPLICIT" }),
-        tStep(1, "PLANNER_RESPONSE", "T3 READY", { source: "MODEL", model: "gemini-test-high" }),
+        tStep(1, "PLANNER_RESPONSE", "T3 READY", { source: "MODEL", model: reported }),
       ]);
       const agy = yield* openRunningCommand(
         {},
-        { profileDirectory: profile.dir, initialToolCalls: [] },
+        { profileDirectory: profile.dir, initialToolCalls: [], thoughtLevel },
       );
       assert.equal((yield* agy.thread.turn("hello")).terminal.status, "completed");
       assert.equal(
         agy.harness
           .eventsOf("provider_turn.updated")
           .findLast((e) => e.providerTurn.status === "completed")?.providerTurn.model,
-        "gemini-test-high",
+        expected,
       );
     }).pipe(Effect.provide(layerSession)),
   );

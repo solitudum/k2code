@@ -208,12 +208,14 @@ describe("limitRecoveryCommand arming", () => {
   });
 
   it.effect.each([
-    { cancel: "after its limit", cancelStatus: "failed", resumed: false },
-    { cancel: "as its limit lands", cancelStatus: "cancel_requested", resumed: false },
-    { cancel: "never", cancelStatus: null, resumed: true },
+    { cancel: "after its limit", cancelStatus: "failed", handoff: false },
+    { cancel: "as its limit lands", cancelStatus: "cancel_requested", handoff: false },
+    { cancel: "never", cancelStatus: null, handoff: false },
+    { cancel: "after its limit", cancelStatus: "failed", handoff: true },
+    { cancel: "never", cancelStatus: null, handoff: true },
   ] as const)(
-    "a delegated child whose task is cancelled $cancel resumes at the reset: $resumed",
-    ({ cancel, cancelStatus, resumed }) =>
+    "a delegated child stays stopped at its usage limit (cancel $cancel, handoff $handoff)",
+    ({ cancel, cancelStatus, handoff }) =>
       Effect.gen(function* () {
         const driver = ProviderDriverKind.make("claudeAgent");
         const instanceId = ProviderInstanceId.make("claudeAgent");
@@ -235,7 +237,11 @@ describe("limitRecoveryCommand arming", () => {
           prefix: "t3-task-cancel-usage-limit-",
           name: "task-cancel-usage-limit",
           adapterRegistry: ProviderAdapterRegistry.layerSingle(adapter),
-          settings: { autoResumeLimitedThreads: true },
+          settings: {
+            autoResumeLimitedThreads: true,
+            snoozeLimitedThreads: true,
+            autoHandoffLimitedLeads: handoff,
+          },
           environmentDescriptor: descriptorOf(
             EnvironmentId.make("environment:task-cancel-limit"),
             "Task Cancel Limit",
@@ -367,6 +373,12 @@ describe("limitRecoveryCommand arming", () => {
               event.payload.id === child.turn.runId &&
               event.payload.status === "failed",
           );
+          const taskFinished = yield* watch(
+            (event) =>
+              event.type === "subagent.updated" &&
+              event.payload.id === task.id &&
+              event.payload.result !== null,
+          );
           const hitLimit = Effect.forEach(
             [
               {
@@ -404,6 +416,14 @@ describe("limitRecoveryCommand arming", () => {
           }
           yield* Fiber.join(childFailed);
           yield* worker.drain();
+          yield* Fiber.join(taskFinished);
+          const limited = yield* service.taskStatus(scope, task.id);
+          assert.equal(limited.status, "failed");
+          assert.equal(limited.workState, "result_available");
+          assert.equal(
+            limited.summary,
+            "The member reached its usage limit. Quota resets at 1970-01-01T00:01:00.000Z. You can delegate the remaining work to another member.",
+          );
           yield* sweep;
           if (cancel === "after its limit") cancelled = yield* cancelTask;
           if (cancel === "never") {
@@ -438,11 +458,13 @@ describe("limitRecoveryCommand arming", () => {
           if (cancel !== "never") yield* TestClock.adjust("1 minute");
           yield* sweep;
           const childAfter = yield* orchestrator.getThreadProjection(childThreadId);
+          assert.isNotTrue(childAfter.thread.limitRecovery?.autoResume);
+          assert.isNull(childAfter.thread.snoozedUntil ?? null);
           assert.deepEqual(
             childAfter.messages.flatMap((message) =>
               message.role === "user" ? [message.text] : [],
             ),
-            resumed ? ["Review the change", "Continue where you left off."] : ["Review the change"],
+            ["Review the change"],
           );
         }).pipe(Effect.provide(layerTest));
       }),

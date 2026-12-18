@@ -2416,7 +2416,7 @@ describe("AcpAdapter", () => {
             ),
           Array.from({ length: noticed }, () => ({
             message:
-              "MCP servers skipped: linear, sentry\n\nThis agent does not accept MCP servers that connect over HTTP, so T3 Code left them out of this session. Local command servers and signed-in servers routed through the Labs MCP gateway still work.",
+              "MCP servers skipped: linear, sentry\n\nThis agent does not accept MCP servers that connect over HTTP, so K2 Code left them out of this session. Local command servers and signed-in servers routed through the Labs MCP gateway still work.",
             level: "warning" as const,
           })),
         );
@@ -5004,6 +5004,56 @@ describe("AcpAdapter", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("resends standards on prompt steer after compaction", () =>
+    Effect.gen(function* () {
+      const standards = { digest: "v2", block: "Use pnpm" };
+      let compact: Effect.Effect<void> = Effect.void;
+      const prompts: Array<ReadonlyArray<EffectAcpSchema.ContentBlock>> = [];
+      const firstStarted = yield* Deferred.make<void>();
+      const firstGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
+      const acp = yield* openAcpHarness({
+        flavor: {
+          steersWithPrompt: () => true,
+          registerExtensions: ({ markSessionCompacted }) =>
+            Effect.sync(() => {
+              compact = markSessionCompacted(ACP_SESSION_ID);
+            }),
+          watchPromptOutcome: (_, turnStart) =>
+            turnStart ? compact.pipe(Effect.as(turnStart)) : Effect.succeed(() => Effect.undefined),
+        },
+        runtime: {
+          onPrompt: Effect.fn("promptSteerStandards.onPrompt")(function* (payload) {
+            prompts.push(payload.prompt);
+            if (prompts.length === 1) {
+              yield* Deferred.succeed(firstStarted, undefined);
+              return yield* Deferred.await(firstGate);
+            }
+            yield* Deferred.succeed(firstGate, { stopReason: "cancelled" });
+            return END_TURN;
+          }),
+        },
+      });
+      const turn = yield* acp.thread.startTurn("Start", { runtimePolicy: { standards } });
+      yield* Deferred.await(firstStarted);
+      const providerTurn = yield* turn.awaitStarted();
+      yield* acp.harness.session.steerTurn!({
+        threadId: turn.threadId,
+        runId: turn.runId,
+        providerThread: turn.providerThread,
+        providerTurnId: providerTurn.id,
+        standards,
+        message: AdapterHarness.turnMessage("steer message", {
+          messageId: MessageId.make("acp-prompt-steer-standards"),
+        }),
+      });
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.deepEqual(prompts[1], [
+        { type: "text", text: "steer message" },
+        { type: "text", text: "Use pnpm" },
+      ]);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect(
     "delivers changed appContext on native flavor.steering and preserves undelivered notes on failure",
     () =>
@@ -5072,44 +5122,65 @@ describe("AcpAdapter", () => {
             }),
           },
         });
+        const standards = { digest: "v1", block: "Run the checks" };
         const tag = (note: string) => `<external_mcp_app_item-1>${note}</external_mcp_app_item-1>`;
         const ctx = (note: string) => [{ key: "mcp_app_item-1", text: note }];
+        const steer = Effect.fnUntraced(function* (
+          turn: AdapterHarness.TurnHandle,
+          text: string,
+          note: string,
+          rules = true,
+        ) {
+          const providerTurn = yield* turn.awaitStarted();
+          return yield* acp.harness.session.steerTurn!({
+            threadId: turn.threadId,
+            runId: turn.runId,
+            providerThread: turn.providerThread,
+            providerTurnId: providerTurn.id,
+            ...(rules ? { standards } : {}),
+            appContext: ctx(note),
+            message: AdapterHarness.turnMessage(text, {
+              messageId: MessageId.make(`acp-native-steer-${steeredTexts.length}-${text}`),
+            }),
+          });
+        });
 
         const g1 = yield* queueGate();
         const t1 = yield* acp.thread.startTurn("Start native turn 1", {
+          runtimePolicy: { standards },
           appContext: ctx("Note A"),
         });
         yield* Deferred.await(g1.started);
         assert.include(prompts.at(-1) ?? "", tag("Note A"));
 
-        yield* t1.steer("Keep working", { appContext: ctx("Note A") });
+        yield* steer(t1, "Keep working", "Note A");
         assert.equal(steeredTexts.at(-1), "Keep working");
-        yield* t1.steer("/status", { appContext: ctx("Note B") });
+        yield* steer(t1, "/status", "Note B");
         assert.equal(steeredTexts.at(-1), "/status");
 
         steerOutcomes.push({ _tag: "fail" });
-        assert.isTrue(
-          Exit.isFailure(yield* Effect.exit(t1.steer("Failed", { appContext: ctx("Note B") }))),
-        );
+        assert.isTrue(Exit.isFailure(yield* Effect.exit(steer(t1, "Failed", "Note B"))));
         assert.include(steeredTexts.at(-1) ?? "", tag("Note B"));
-        yield* t1.steer("Retry Note B", { appContext: ctx("Note B") });
+        yield* steer(t1, "Retry Note B", "Note B");
         assert.include(steeredTexts.at(-1) ?? "", tag("Note B"));
-        yield* t1.steer("After Note B", { appContext: ctx("Note B") });
+        yield* steer(t1, "After Note B", "Note B");
         assert.equal(steeredTexts.at(-1), "After Note B");
         yield* Deferred.succeed(g1.gate, END_TURN);
         yield* t1.awaitTerminal();
 
         const g2 = yield* queueGate();
         const t2 = yield* acp.thread.startTurn("Start native turn 2", {
+          runtimePolicy: { standards },
           appContext: ctx("Note B"),
         });
         yield* Deferred.await(g2.started);
         assert.notInclude(prompts.at(-1) ?? "", "external_mcp_app_item-1");
         const droppedSent = yield* Deferred.make<void>();
         steerOutcomes.push({ _tag: "waitId", steerId: "steer-dropped-1", sent: droppedSent });
-        const droppedFiber = yield* t2
-          .steer("Dropped steer", { appContext: ctx("Note C") })
-          .pipe(Effect.exit, Effect.forkScoped);
+        const droppedFiber = yield* steer(t2, "Dropped steer", "Note C").pipe(
+          Effect.exit,
+          Effect.forkScoped,
+        );
         yield* Deferred.await(droppedSent);
         yield* Deferred.succeed(g2.gate, END_TURN);
         assert.isTrue(Exit.isFailure(yield* Fiber.join(droppedFiber)));
@@ -5117,26 +5188,51 @@ describe("AcpAdapter", () => {
 
         const g3 = yield* queueGate();
         const t3 = yield* acp.thread.startTurn("Start native turn 3", {
+          runtimePolicy: { standards },
           appContext: ctx("Note C"),
         });
         yield* Deferred.await(g3.started);
         assert.include(prompts.at(-1) ?? "", tag("Note C"));
+        const compact = (compactionId: string) =>
+          acp.controller().emitSessionUpdate({
+            sessionUpdate: "compaction_update",
+            compactionId,
+            status: "completed",
+          });
+        yield* compact("compact");
+        yield* steer(t3, "After removing rules", "Note C", false);
         const injectedSent = yield* Deferred.make<void>();
         steerOutcomes.push({ _tag: "waitId", steerId: "steer-injected-1", sent: injectedSent });
-        const injectedFiber = yield* t3
-          .steer("Injected steer", { appContext: ctx("Note D") })
-          .pipe(Effect.forkScoped);
+        const injectedFiber = yield* steer(t3, "Injected steer", "Note D").pipe(Effect.forkScoped);
         yield* Deferred.await(injectedSent);
+        yield* compact("compact-again");
         yield* acp.controller().emitSessionUpdate({
           sessionUpdate: "session_info_update",
           _meta: { injectedSteerId: "steer-injected-1" },
         });
         yield* Fiber.join(injectedFiber);
         assert.include(steeredTexts.at(-1) ?? "", tag("Note D"));
+        assert.include(steeredTexts.at(-1) ?? "", standards.block);
+        yield* steer(t3, "After late injection", "Note D");
+        assert.include(steeredTexts.at(-1) ?? "", standards.block);
+        yield* steer(t3, "Already delivered", "Note D");
+        assert.equal(steeredTexts.at(-1), "Already delivered");
         yield* Deferred.succeed(g3.gate, END_TURN);
         yield* t3.awaitTerminal();
+        const notices = acp
+          .eventsOf("turn_item.updated")
+          .filter(
+            (event) =>
+              event.turnItem.type === "system_notice" &&
+              event.turnItem.level === "warning" &&
+              event.turnItem.message.includes("project rules"),
+          );
+        assert.lengthOf(notices, 1);
 
-        yield* acp.thread.turn("Start native turn 4", { appContext: ctx("Note D") });
+        yield* acp.thread.turn("Start native turn 4", {
+          runtimePolicy: { standards },
+          appContext: ctx("Note D"),
+        });
         assert.notInclude(prompts.at(-1) ?? "", "external_mcp_app_item-1");
       }).pipe(Effect.provide(layerTest)),
   );

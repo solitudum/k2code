@@ -385,7 +385,7 @@ export function openThreadLink(navigation: Navigation, via: ScopedThreadRef, lin
   );
 }
 
-// The environment's own server serves T3 Code, so its thread routes open in the app.
+// The environment's own server serves K2 Code, so its thread routes open in the app.
 function readEnvironmentAppOrigins(environmentId: EnvironmentId): ReadonlyArray<string> {
   const connection = appAtomRegistry.get(
     environmentSession.preparedConnectionValueAtom(environmentId),
@@ -869,6 +869,9 @@ export function AssistantMarkdown(props: {
   readonly text: string;
   readonly threadRef?: ScopedThreadRef;
   readonly streaming?: boolean;
+  readonly workspaceRoot?: string | null;
+  readonly mediaSizes?: OrchestrationV2MessageMediaSizes | undefined;
+  readonly reply?: MessageReply | undefined;
 }) {
   const theme = useTheme();
   const m = useMessages();
@@ -880,6 +883,9 @@ export function AssistantMarkdown(props: {
         threadRef={props.threadRef}
         text={text}
         streaming={props.streaming ?? false}
+        {...(props.workspaceRoot === undefined ? {} : { workspaceRoot: props.workspaceRoot })}
+        mediaSizes={props.mediaSizes}
+        reply={props.reply}
       />
     ) : (
       <Markdown key={key} text={text} />

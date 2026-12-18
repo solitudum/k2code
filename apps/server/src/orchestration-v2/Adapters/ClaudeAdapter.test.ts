@@ -365,6 +365,8 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
       readonly attachments?: ProviderAdapter.ProviderAdapterTurnMessage["attachments"];
       readonly modelSelection?: ModelSelection;
       readonly appContext?: ProviderAdapter.ProviderAdapterTurnInput["appContext"];
+      readonly standards?: ProviderAdapter.ProviderAdapterSteerInput["standards"];
+      readonly groupInstructions?: ProviderAdapter.ProviderAdapterSteerInput["groupInstructions"];
     } = {},
   ) =>
     harness.session.steerTurn({
@@ -386,6 +388,10 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
       },
       ...(opts.modelSelection === undefined ? {} : { modelSelection: opts.modelSelection }),
       ...(opts.appContext === undefined ? {} : { appContext: opts.appContext }),
+      ...(opts.standards === undefined ? {} : { standards: opts.standards }),
+      ...(opts.groupInstructions === undefined
+        ? {}
+        : { groupInstructions: opts.groupInstructions }),
     });
 
   const awaitTerminal = (count: number) =>
@@ -942,13 +948,15 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
   it("gives native subagents browser and device blocks only with the corresponding access", async () => {
     const NOT_INSTALLED_BROWSER_RULE =
       "A browser tool that project docs name but that is not installed is no reason to switch: use preview, and do not install it.";
-    const subagentContext = (input: {
+    const options = (input: {
       readonly mcp: boolean;
+      readonly standards?: { block: string; digest: string };
+      readonly groupInstructions?: { block: string; digest: string };
       readonly deviceToolsAvailable: boolean;
       readonly browserToolsAvailable?: boolean;
       readonly agentFeedback?: "off" | "on-request" | "auto";
-    }) => {
-      const opts = ClaudeAdapter.makeClaudeQueryOptions({
+    }) =>
+      ClaudeAdapter.makeClaudeQueryOptions({
         modelSelection: {
           instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
           model: "claude-opus-5-5",
@@ -956,6 +964,8 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         nativeThreadId: "native-thread-claude-devices",
         resume: false,
         cwd: "/workspace",
+        standards: input.standards,
+        groupInstructions: input.groupInstructions,
         ...(input.mcp
           ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
           : {}),
@@ -964,6 +974,14 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         agentFeedback: input.agentFeedback ?? "off",
         environment: {},
       });
+    const append = (input: Parameters<typeof options>[0]) => {
+      const prompt = options(input).systemPrompt;
+      return typeof prompt === "object" && prompt !== null && "append" in prompt
+        ? (prompt.append ?? "")
+        : "";
+    };
+    const subagentContext = (input: Parameters<typeof options>[0]) => {
+      const opts = options(input);
       return Promise.all(
         (opts.hooks?.SubagentStart ?? []).flatMap((matcher) =>
           matcher.hooks.map((hook) =>
@@ -983,6 +1001,16 @@ describe("ClaudeAdapter query policy, launch args, MCP config & redaction", () =
         ),
       );
     };
+    const standards = { block: "Use pnpm", digest: "revision-1" };
+    const groupInstructions = { block: "Summarize changes for customers.", digest: "group-1" };
+    const noMcp = { mcp: false, deviceToolsAvailable: false, standards, groupInstructions };
+    assert.include(append(noMcp), groupInstructions.block);
+    assert.include(append(noMcp), standards.block);
+    assert.deepEqual(await subagentContext(noMcp), [
+      {
+        hookSpecificOutput: { hookEventName: "SubagentStart", additionalContext: standards.block },
+      },
+    ]);
     assert.deepEqual(await subagentContext({ mcp: true, deviceToolsAvailable: true }), [
       {
         hookSpecificOutput: {
@@ -4974,6 +5002,85 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
           }),
         ).pipe(Effect.provide(layerAdapterTest));
       }),
+  );
+
+  it.effect(
+    "refreshes Claude's recorded instructions once per change, including after restart",
+    () =>
+      Effect.gen(function* () {
+        let h = yield* makeClaudeHarness();
+        let providerThread = h.providerThread;
+        const runTurn = Effect.fnUntraced(function* (
+          ordinal: number,
+          groupInstructions?: ProviderAdapter.ProviderAdapterRuntimePolicy["groupInstructions"],
+          text = "Hello",
+        ) {
+          yield* h.startTurn(text, {
+            providerThread,
+            attemptId: RunAttemptId.make(`instructions-${ordinal}`),
+            providerTurnOrdinal: ordinal,
+            runtimePolicy: { groupInstructions },
+          });
+          yield* h.finishTurn("Done.");
+          const content = h.claude.offers().at(-1)!.message.content;
+          return typeof content === "string"
+            ? content
+            : content.map((block) => (block.type === "text" ? block.text : "")).join("\n");
+        });
+        const group = {
+          block: "<group_instructions>Use Turkish</group_instructions>",
+          digest: "tr",
+        };
+        const edited = {
+          block: "<group_instructions>Use French</group_instructions>",
+          digest: "fr",
+        };
+        const plain = yield* runTurn(1);
+        assert.include(yield* runTurn(2, group), `${group.block}\n${plain}`);
+        assert.equal(yield* runTurn(3, group), plain);
+
+        const persisted = h.lastProviderThread();
+        h = yield* makeClaudeHarness();
+        providerThread = yield* h.runtime.resumeThread({
+          providerThread: yield* decodeProviderThreadJson(
+            yield* encodeProviderThreadJson(persisted),
+          ),
+        });
+        assert.equal(yield* runTurn(4, group), plain);
+        assert.equal(yield* runTurn(5, edited, "/help"), "/help");
+        const replacement = yield* runTurn(6, edited);
+        assert.include(replacement, "replace");
+        assert.include(replacement, `${edited.block}\n${plain}`);
+        assert.notInclude(replacement, group.block);
+        assert.include(yield* runTurn(7), "no longer apply");
+        assert.equal(yield* runTurn(8), plain);
+      }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each(["fresh", "legacy"] as const)(
+    "updates project standards and group instructions on steers in a %s session",
+    (session) =>
+      Effect.gen(function* () {
+        const h = yield* makeClaudeHarness();
+        const groupInstructions = { block: "Use Turkish", digest: "tr" };
+        const standards = { block: "Use pnpm", digest: "pnpm" };
+        const input = yield* h.startTurn("Begin", {
+          attemptId: RunAttemptId.make("instructions-steer"),
+          nativeThreadHasTurns: session === "legacy",
+          runtimePolicy: { groupInstructions },
+        });
+        const latest = () => JSON.stringify(h.claude.offers().at(-1)!.message.content);
+        assert.equal(latest().includes(groupInstructions.block), session === "legacy");
+        yield* h.steerTurn(input, "Begin", { groupInstructions });
+        assert.notInclude(latest(), groupInstructions.block);
+        yield* h.steerTurn(input, "Begin", { groupInstructions, standards });
+        assert.include(latest(), standards.block);
+        assert.include(latest(), groupInstructions.block);
+        yield* h.steerTurn(input, "Begin", { groupInstructions, standards });
+        assert.notInclude(latest(), standards.block);
+        yield* h.steerTurn(input, "Begin", {});
+        assert.include(latest(), "no longer apply");
+      }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   // regression: #38284 #38541 MCP app model context rides on turns/steers once and resends after compaction

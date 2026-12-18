@@ -275,7 +275,13 @@ describe("CodexAdapter runtime policy", () => {
         CodexAdapter.buildCodexTurnStartParams({
           nativeThreadId: `native-workspace-${runtimeMode}`,
           codexInput: [{ type: "text", text: "test" }],
-          runtimePolicy: { runtimeMode, interactionMode: "default", cwd: "/work/app", workspace },
+          runtimePolicy: {
+            runtimeMode,
+            interactionMode: "default",
+            cwd: "/work/app",
+            workspace,
+            standards: { block: "Use pnpm", digest: "revision-1" },
+          },
           modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
           hasT3Mcp: false,
         });
@@ -288,7 +294,10 @@ describe("CodexAdapter runtime policy", () => {
       assert.deepEqual((yield* build("approval-required")).sandboxPolicy, { type: "readOnly" });
       assert.deepEqual((yield* build("full-access")).sandboxPolicy, { type: "dangerFullAccess" });
       // The folder list reaches the model without T3 Code's MCP tools.
-      assert.deepEqual(Object.keys(autoAcceptEdits.additionalContext ?? {}), ["t3_code_workspace"]);
+      assert.deepEqual(autoAcceptEdits.additionalContext?.t3_code_standards, {
+        kind: "application",
+        value: "Use pnpm",
+      });
       assert.include(
         autoAcceptEdits.additionalContext?.["t3_code_workspace"]?.value,
         "- api (Git repository): /work/api",
@@ -841,7 +850,7 @@ describe("CodexAdapter session lifecycle & initialize", () => {
       assert.instanceOf(failure.cause, ProviderSetupError);
       assert.equal(
         failure.cause.message,
-        "Codex 0.144.3 does not work with this T3 Code release. Update Codex to >=0.159.0, then retry.",
+        "Codex 0.144.3 does not work with this K2 Code release. Update Codex to >=0.159.0, then retry.",
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
@@ -1434,7 +1443,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
     () =>
       Effect.gen(function* () {
         const release = yield* Deferred.make<void>();
-        const { thread, controller } = yield* openCodexHarness({
+        const { harness, thread, controller } = yield* openCodexHarness({
           scenario: "steer-service-tier",
           client: {
             onTurnStart: ({ threadId, turnId, controller }) =>
@@ -1453,14 +1462,32 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           },
         });
         const turn = yield* thread.startTurn("Work.");
-        yield* turn.awaitStarted();
-        yield* turn.steer("Hurry up.", {
+        const providerTurn = yield* turn.awaitStarted();
+        yield* harness.session.steerTurn!({
+          threadId: turn.threadId,
+          runId: turn.runId,
+          providerThread: turn.providerThread,
+          providerTurnId: providerTurn.id,
           modelSelection: {
             ...CODEX_TEST_MODEL_SELECTION,
             options: [{ id: "serviceTier", value: "fast" }],
           },
+          standards: { digest: "v2", block: "Use pnpm" },
+          message: AdapterHarness.turnMessage("Hurry up.", {
+            messageId: MessageId.make("codex-steer-service-tier"),
+          }),
         });
         assert.equal((yield* turn.awaitTerminal()).status, "completed");
+        assert.isTrue(
+          harness
+            .eventsOf("turn_item.updated")
+            .some(
+              (event) =>
+                event.turnItem.type === "system_notice" &&
+                event.turnItem.level === "warning" &&
+                event.turnItem.message.includes("project rules"),
+            ),
+        );
         assert.isTrue(controller.requests().some((request) => request.method === "turn/steer"));
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
@@ -2506,12 +2533,41 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
 
   it.effect("compacts Codex with the native RPC and completes the compaction turn", () =>
     Effect.gen(function* () {
+      const runtimePolicy = {
+        ...CODEX_TEST_RUNTIME_POLICY,
+        standards: { block: "Old rules", digest: "v1" },
+        groupInstructions: { block: "Old prompt" + "例".repeat(1700), digest: "group-v1" },
+      };
+      const params = yield* CodexAdapter.buildCodexTurnStartParams({
+        nativeThreadId: "compact-thread",
+        codexInput: [{ type: "text", text: "work" }],
+        runtimePolicy,
+        modelSelection: CODEX_TEST_MODEL_SELECTION,
+        hasT3Mcp: false,
+      });
+      const chunks = Object.entries(params.additionalContext ?? {}).filter(([key]) =>
+        key.startsWith("t3_code_group_"),
+      );
+      assert.equal(chunks.length, 2);
+      assert.equal(
+        chunks.map(([, entry]) => entry.value).join(""),
+        runtimePolicy.groupInstructions.block,
+      );
+      assert.isTrue(
+        chunks.every(
+          ([, entry]) => entry.kind === "application" && Buffer.byteLength(entry.value) <= 3600,
+        ),
+      );
+      const restored = yield* Deferred.make<unknown>();
       const { harness, thread } = yield* openCodexHarness({
         scenario: "native-compaction",
         client: {
-          onRequest: (method, params, ctrl, fallback) => {
+          onRequest: (method, reqParams, ctrl, fallback) => {
+            if (method === "thread/inject_items") {
+              return Deferred.succeed(restored, reqParams).pipe(Effect.as({}));
+            }
             if (method !== "thread/compact/start") return fallback();
-            const threadId = (params as { readonly threadId: string }).threadId;
+            const threadId = (reqParams as { readonly threadId: string }).threadId;
             return ctrl
               .schedule(
                 Effect.gen(function* () {
@@ -2540,8 +2596,20 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
           },
         },
       });
-      const turn = yield* thread.compact("/compact");
+      yield* thread.turn("work", { runtimePolicy });
+      const turn = yield* thread.compact("/compact", {
+        runtimePolicy: {
+          ...runtimePolicy,
+          standards: { block: "New rules", digest: "v2" },
+          groupInstructions: { block: "New prompt", digest: "group-v2" },
+        },
+      });
       assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      const injected = JSON.stringify(yield* Deferred.await(restored));
+      assert.include(injected, "New rules");
+      assert.notInclude(injected, "Old rules");
+      assert.include(injected, "New prompt");
+      assert.notInclude(injected, "Old prompt");
       const items = harness
         .eventsOf("turn_item.updated")
         .flatMap((event) => (event.turnItem.type === "compaction" ? [event.turnItem] : []));
@@ -3048,14 +3116,17 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
   );
 
   // regression: a thread loaded without its effort ignored a higher turn/start effort
-  it.effect("resumes and forks a thread at the selected reasoning effort", () =>
+  it.effect("reloads changed context windows and preserves effort and window on fork", () =>
     Effect.gen(function* () {
       const { thread, controller } = yield* openCodexHarness({ scenario: "codex-load-effort" });
-      const modelSelection = {
+      const selection = (value: string): ModelSelection => ({
         ...CODEX_TEST_MODEL_SELECTION,
-        options: [{ id: "reasoningEffort", value: "high" }],
-      } satisfies ModelSelection;
-      yield* thread.resume({ modelSelection });
+        options: [
+          { id: "reasoningEffort", value: "high" },
+          { id: "contextWindow", value },
+        ],
+      });
+      yield* thread.resume({ modelSelection: selection("500k") });
       const firstTurn = makeSourceTurn({
         id: "provider-turn-first",
         ordinal: 1,
@@ -3067,14 +3138,33 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
         sourceProviderTurns: [firstTurn],
         providerTurnId: firstTurn.id,
         targetThreadId: ThreadId.make("thread-effort-fork"),
-        modelSelection,
+        modelSelection: selection("500k"),
       });
-      for (const method of ["thread/resume", "thread/fork"] as const) {
-        const req = controller.requests().find((r) => r.method === method)?.params as {
-          readonly config?: Record<string, unknown>;
-        };
-        assert.equal(req?.config?.["model_reasoning_effort"], "high");
+      for (const value of ["max", "default"]) {
+        yield* thread.resume({ modelSelection: selection(value) });
       }
+      const resumes = controller
+        .requests()
+        .filter((r) => r.method === "thread/resume")
+        .map((r) => (r.params as { readonly config?: Record<string, unknown> }).config);
+      assert.deepEqual(
+        resumes.map((config) => config?.["model_context_window"]),
+        [500_000, 1_000_000, undefined],
+      );
+      for (const config of resumes) {
+        assert.equal(config?.["model_reasoning_effort"], "high");
+      }
+      const forkConfig = (
+        controller.requests().find((r) => r.method === "thread/fork")?.params as {
+          readonly config?: Record<string, unknown>;
+        }
+      )?.config;
+      assert.equal(forkConfig?.["model_reasoning_effort"], "high");
+      assert.equal(forkConfig?.["model_context_window"], 500_000);
+      assert.equal(
+        controller.requests().filter((r) => r.method === "thread/unsubscribe").length,
+        3,
+      );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

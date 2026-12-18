@@ -979,7 +979,7 @@ const AssistantMessage = memo(function AssistantMessage(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const { threadRef, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
   const { message } = props.entry;
   const embedWidth = useTimelineEmbedWidth();
   const views = useState(() => new Map<string, NativeView>())[0];
@@ -1003,7 +1003,14 @@ const AssistantMessage = memo(function AssistantMessage(props: {
   return (
     <View layout={props.showMeta ? ASSISTANT_OUTER_META : ASSISTANT_OUTER_COMPACT}>
       {hasText ? (
-        <AssistantMarkdown threadRef={threadRef} text={text} streaming={message.streaming} />
+        <AssistantMarkdown
+          threadRef={threadRef}
+          workspaceRoot={workspaceRoot}
+          text={text}
+          streaming={message.streaming}
+          mediaSizes={message.mediaSizes}
+          reply={message.projectedItem}
+        />
       ) : null}
       {attachments.map((attachment) =>
         isImageAttachment(attachment) ? (
@@ -2137,10 +2144,10 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
 
 function SentMessageEntry(props: { readonly itemId: string; readonly text: string }) {
   const theme = useTheme();
-  const { threadRef, canQuote, onQuote } = useActions();
+  const { threadRef, workspaceRoot, canQuote, onQuote } = useActions();
   return (
     <View layout={SENT_MESSAGE_OUTER}>
-      <AssistantMarkdown threadRef={threadRef} text={props.text} />
+      <AssistantMarkdown threadRef={threadRef} workspaceRoot={workspaceRoot} text={props.text} />
       {canQuote ? (
         <View layout={ASSISTANT_META_LAYOUT}>
           <Pressable
