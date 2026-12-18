@@ -11,12 +11,13 @@ import {
   GroupInstructionsText,
   ThreadGroup,
   canJoinThreadGroup,
+  sameThreadGroup,
 } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
-import { useGT } from "gt-react";
+import { T, useGT } from "gt-react";
 import { ListTreeIcon } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { randomUUID } from "../../lib/utils";
@@ -27,6 +28,7 @@ import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
 import {
   Dialog,
+  DialogDescription,
   DialogPopup,
   DialogHeader,
   DialogTitle,
@@ -35,6 +37,8 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
+
+const GroupIconEditor = lazy(() => import("../ThreadGroupIconEditor"));
 
 const EMPTY_THREAD_GROUPS_ATOM = Atom.make<ReadonlyArray<ThreadGroup>>(Object.freeze([]));
 const keyOf = (t: Thread) => scopedThreadKey(scopeThreadRef(t.environmentId, t.id));
@@ -64,6 +68,12 @@ export function GroupEditor({
     useHandleNewThread();
   const { openScratchProject, scratchWorkspaceRootFor } = useScratchProject();
   const [name, setName] = useState(group?.name ?? "");
+  const [initialIcon] = useState<ThreadGroup["icon"]>(() =>
+    group
+      ? (group.icon ?? shells.find((t) => t.group?.id === group.id && t.group.icon)?.group?.icon)
+      : undefined,
+  );
+  const [icon, setIcon] = useState<ThreadGroup["icon"] | null>(initialIcon);
   const [newId] = useState(randomUUID);
   const [edited, setEdited] = useState<string>();
   const [query, setQuery] = useState("");
@@ -87,7 +97,11 @@ export function GroupEditor({
     listedGroups.find((candidate) => candidate.name.toLowerCase() === name.trim().toLowerCase());
   const joining = !!existing && !group;
   const members = existing ? shells.filter((t) => t.group?.id === existing.id) : [];
-  const choices = filterVisibleThreadListThreads(shells, { delegatedUnderParent }).filter(
+  const visibleShells = filterVisibleThreadListThreads(shells, { delegatedUnderParent });
+  const visibleMemberCount = group
+    ? visibleShells.filter((t) => t.group?.id === group.id).length
+    : 0;
+  const choices = visibleShells.filter(
     (t) =>
       available.has(t.environmentId) &&
       canJoinThreadGroup(t) &&
@@ -114,13 +128,20 @@ export function GroupEditor({
   const disabled =
     busy ||
     !validName(name.trim()) ||
+    (!!group && icon === null) ||
     !textValid ||
     (draft && !draftEnvironment) ||
     (!joining && edited !== undefined && !canWrite);
   const submit = async () => {
     if (disabled) return;
     setBusy(true);
-    const target = joining ? existing : { id: group?.id ?? newId, name: name.trim() };
+    const target = joining
+      ? existing
+      : {
+          id: group?.id ?? newId,
+          name: name.trim(),
+          ...(group && icon ? { icon } : {}),
+        };
     const write = canWrite && (edited !== undefined || mixed || instructions !== "");
     if (write) {
       const saved = await saveGroupInstructions(target.id, instructions.trim(), targets);
@@ -129,7 +150,10 @@ export function GroupEditor({
         return;
       }
     }
-    const rename = group && name.trim() !== group.name ? members : [];
+    const initialGroup = group
+      ? { id: group.id, name: group.name, ...(initialIcon ? { icon: initialIcon } : {}) }
+      : undefined;
+    const rename = initialGroup && !sameThreadGroup(target, initialGroup) ? members : [];
     if (rename.length || additions.length) await onApply(target, [...rename, ...additions], !write);
     if (draft && draftEnvironment) {
       const destination = project ?? (await openScratchProject(draftEnvironment));
@@ -182,22 +206,43 @@ export function GroupEditor({
                 {group ? gt`Edit group` : gt`New group`}
               </span>
             </DialogTitle>
+            {group ? (
+              <DialogDescription>
+                <T>Change the group's name, icon, and color.</T>
+              </DialogDescription>
+            ) : null}
           </DialogHeader>
           <DialogPanel>
             <div className="flex flex-col gap-4 text-sm">
-              <label className="grid gap-1.5 font-medium">
-                {gt`Group name`}
-                <Input
-                  autoFocus
-                  maxLength={80}
-                  value={name}
-                  disabled={
-                    busy || (!!group && members.some((t) => !available.has(t.environmentId)))
-                  }
-                  placeholder={gt`Group name`}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              </label>
+              {group ? (
+                <fieldset
+                  className="min-w-0"
+                  disabled={busy || members.some((t) => !available.has(t.environmentId))}
+                >
+                  <Suspense fallback={<div className="h-[34rem]" />}>
+                    <GroupIconEditor
+                      name={name}
+                      onNameChange={setName}
+                      fallbackName={group.name}
+                      icon={icon}
+                      onIconChange={setIcon}
+                      count={visibleMemberCount + additions.length}
+                    />
+                  </Suspense>
+                </fieldset>
+              ) : (
+                <label className="grid gap-1.5 font-medium">
+                  {gt`Group name`}
+                  <Input
+                    autoFocus
+                    maxLength={80}
+                    value={name}
+                    disabled={busy}
+                    placeholder={gt`Group name`}
+                    onChange={(event) => setName(event.target.value)}
+                  />
+                </label>
+              )}
               {(copies.length > 0 || !!edited?.trim()) && (
                 <div className="grid gap-1.5">
                   <div className="flex items-baseline justify-between gap-2">

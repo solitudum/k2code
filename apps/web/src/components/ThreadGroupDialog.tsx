@@ -119,21 +119,25 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
   const [busy, setBusy] = useState(false);
   const setGroups = useSetThreadGroups();
   if (request.kind !== "dissolve") {
-    const preservedIcon =
+    const initialIcon =
       request.kind === "rename"
         ? (request.group.icon ??
           readThreadShells().find(
             (thread) => thread.group?.id === request.group.id && thread.group.icon,
           )?.group?.icon)
         : undefined;
+    const group =
+      request.kind === "rename"
+        ? initialIcon && !request.group.icon
+          ? { ...request.group, icon: initialIcon }
+          : request.group
+        : undefined;
     return (
       <GroupEditor
-        group={request.kind === "rename" ? request.group : undefined}
+        group={group}
         initialThreads={request.threads}
         close={close}
-        onApply={async (group, targets, copy) => {
-          const nextGroup =
-            group.icon === undefined && preservedIcon ? { ...group, icon: preservedIcon } : group;
+        onApply={async (nextGroup, targets, copy) => {
           await setGroups(
             targets.map((thread) => ({ thread, group: nextGroup })),
             copy,

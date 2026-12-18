@@ -1,9 +1,11 @@
 import "../../index.css";
-import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId, type ThreadGroup } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
+import { useQuietThreadShells } from "../../state/entities";
 import { saveGroupInstructions } from "../../state/groupInstructions";
+import { makeThreadFixture } from "../../test-fixtures";
 import { GroupEditor } from "./GroupEditor";
 
 vi.mock("../../state/groupInstructions", async () => {
@@ -25,25 +27,27 @@ vi.mock("../../state/groupInstructions", async () => {
 });
 vi.mock("../../hooks/useScratchProject", () => ({ useScratchProject: () => ({}) }));
 vi.mock("../../hooks/useHandleNewThread", () => ({ useHandleNewThread: () => ({}) }));
-vi.mock("../../state/entities", async () => {
-  const { makeThreadFixture } = await import("../../test-fixtures");
-  return {
-    useDelegatedUnderParent: () => new Set(),
-    useProjects: () => [{ environmentId: "local", id: "project", title: "Workspace" }],
-    useQuietThreadShells: () =>
-      ["local", "remote"].map((name) =>
-        makeThreadFixture({
-          title: name,
-          id: ThreadId.make("same-id"),
-          projectId: ProjectId.make("project"),
-          environmentId: EnvironmentId.make(name),
-        }),
-      ),
-  };
-});
+vi.mock("../../state/entities", () => ({
+  useDelegatedUnderParent: () => new Set(),
+  useProjects: () => [{ environmentId: "local", id: "project", title: "Workspace" }],
+  useQuietThreadShells: vi.fn(),
+}));
+
+function defaultShells(group?: ThreadGroup) {
+  return ["local", "remote"].map((name, index) =>
+    makeThreadFixture({
+      title: name,
+      id: ThreadId.make("same-id"),
+      projectId: ProjectId.make("project"),
+      environmentId: EnvironmentId.make(name),
+      ...(group && index === 0 ? { group } : {}),
+    }),
+  );
+}
 
 it("keeps selections across searches and saves instructions to both machines under the new group id", async () => {
   vi.mocked(saveGroupInstructions).mockReset().mockResolvedValue(true);
+  vi.mocked(useQuietThreadShells).mockReset().mockReturnValue(defaultShells());
   const apply = vi.fn().mockResolvedValue(undefined);
   await using screen = await render(
     <GroupEditor group={undefined} initialThreads={[]} onApply={apply} close={() => {}} />,
@@ -68,4 +72,59 @@ it("keeps selections across searches and saves instructions to both machines und
     "Keep release notes short.",
     new Set(["local", "remote"]),
   );
+});
+
+it("edits a group's icon and color and lets the user remove an icon inherited from a member", async () => {
+  vi.mocked(saveGroupInstructions).mockReset().mockResolvedValue(true);
+  const memberGroup: ThreadGroup = {
+    id: "group-1",
+    name: "Launch",
+    icon: { kind: "lucide", name: "rocket", color: "blue" },
+  };
+  vi.mocked(useQuietThreadShells).mockReset().mockReturnValue(defaultShells(memberGroup));
+
+  const applyUpdate = vi.fn().mockResolvedValue(undefined);
+  {
+    await using screen = await render(
+      <GroupEditor
+        group={{ id: "group-1", name: "Launch" }}
+        initialThreads={[]}
+        onApply={applyUpdate}
+        close={() => {}}
+      />,
+    );
+    await expect
+      .element(screen.getByText("Change the group's name, icon, and color."))
+      .toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Remove icon" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Green" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(applyUpdate).toHaveBeenCalledOnce());
+    const [updatedGroup, updatedThreads] = applyUpdate.mock.calls[0]!;
+    expect(updatedGroup).toEqual({
+      id: "group-1",
+      name: "Launch",
+      icon: { kind: "lucide", name: "rocket", color: "green" },
+    });
+    expect(updatedThreads).toMatchObject([{ environmentId: "local" }]);
+  }
+
+  const applyRemove = vi.fn().mockResolvedValue(undefined);
+  {
+    await using screen = await render(
+      <GroupEditor
+        group={{ id: "group-1", name: "Launch" }}
+        initialThreads={[]}
+        onApply={applyRemove}
+        close={() => {}}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Remove icon" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(applyRemove).toHaveBeenCalledOnce());
+    const [clearedGroup, clearedThreads] = applyRemove.mock.calls[0]!;
+    expect(clearedGroup).toEqual({ id: "group-1", name: "Launch" });
+    expect("icon" in clearedGroup).toBe(false);
+    expect(clearedThreads).toMatchObject([{ environmentId: "local" }]);
+  }
 });
