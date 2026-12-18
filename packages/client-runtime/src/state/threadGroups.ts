@@ -187,8 +187,7 @@ export function threadGroupRows(
     const more = (loadedGroups?.get(id)?.length ?? 0) > members.length ? "+" : "";
     for (const thread of members) {
       rows.set(thread, {
-        heading:
-          thread === members[0] ? `${thread.group!.name}  ·  ${members.length}${more}` : null,
+        heading: thread === members[0] ? `${thread.group!.name} (${members.length}${more})` : null,
         differences,
         color: icon && icon.kind !== "emoji" ? icon.color : undefined,
       });

@@ -55,7 +55,7 @@ export function useThreadTitleMenu(
       const choices = threadTitleSnoozes(new Date(), config.settings.snoozePresets, m);
       const index = await chooseOption(snooze.title, [
         ...choices.map(({ title, subtitle }) => ({
-          title: [title, subtitle].filter(Boolean).join(" · "),
+          title: subtitle ? `${title} (${subtitle})` : title,
           selected: false,
         })),
         { title: m(msg({ context: "custom snooze time" })`Custom…`), selected: false },

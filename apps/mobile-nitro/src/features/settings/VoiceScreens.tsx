@@ -252,12 +252,12 @@ function LocalModelMethodRow(props: {
     ? pending.state === "verifying"
       ? m(msg`Verifying ${{ model: pending.name }}…`)
       : m(
-          msg`Downloading ${{ model: pending.name }} · ${{ percent: speechModelDownloadPercent(pending.downloaded ?? 0, pending.size) }}%`,
+          msg`Downloading ${{ model: pending.name }} (${{ percent: speechModelDownloadPercent(pending.downloaded ?? 0, pending.size) }}%)`,
         )
     : active
-      ? m(msg`Local model · ${{ size: formatBytes(active.size) }}`)
+      ? m(msg`Local model (${{ size: formatBytes(active.size) }})`)
       : canManage
-        ? m(msg("No model installed · Choose one to download"))
+        ? m(msg("No model installed. Choose one to download."))
         : m(
             msg`No model installed. Add one using ${{ product: "K2 Code" }} on ${{ environment: props.label }}.`,
           );
@@ -440,7 +440,7 @@ function EnvironmentVoiceStatus(props: {
             pending.state === "verifying"
               ? m(msg`Verifying ${{ model: pending.name }}…`)
               : m(
-                  msg`Downloading ${{ model: pending.name }} · ${{ percent: speechModelDownloadPercent(pending.downloaded ?? 0, pending.size) }}%`,
+                  msg`Downloading ${{ model: pending.name }} (${{ percent: speechModelDownloadPercent(pending.downloaded ?? 0, pending.size) }}%)`,
                 )
           }
         />
@@ -530,7 +530,7 @@ function RecommendedModelRows(props: {
       <GroupedRow
         icon="waveform"
         title={m(msg("Local model"))}
-        subtitle={m(msg("No model installed · Choose one to download"))}
+        subtitle={m(msg("No model installed. Choose one to download."))}
         chevron
         onPress={props.onOpenModels}
       />
@@ -545,7 +545,7 @@ function RecommendedModelRows(props: {
         subtitle={
           choice.language
             ? m(
-                msg`Recommended for ${{ language: languageLabel(choice.language, props.locale) }} · ${{ size }}`,
+                msg`Recommended for ${{ language: languageLabel(choice.language, props.locale) }} (${{ size }})`,
               )
             : size
         }
@@ -571,7 +571,7 @@ function CloudVoiceStatus(props: {
     <GroupedRow
       icon="cloud"
       title={`${CLOUD_SPEECH_LABELS[props.destination.provider]}${
-        props.destination.provider === "openrouter" ? ` · ${props.destination.model}` : ""
+        props.destination.provider === "openrouter" ? `: ${props.destination.model}` : ""
       }`}
       subtitle={
         usable
@@ -619,7 +619,7 @@ function EnvironmentMethodSections(props: {
               props.activeCloud
                 ? `${CLOUD_SPEECH_LABELS[props.activeCloud.provider]}${
                     props.activeCloud.provider === "openrouter" && props.activeCloud.model
-                      ? ` · ${props.activeCloud.model}`
+                      ? `: ${props.activeCloud.model}`
                       : ""
                   }`
                 : cloudUsable
@@ -1122,7 +1122,7 @@ export function CloudVoiceScreen() {
               !connection
                 ? m(msg("Environment not connected"))
                 : keysResult._tag === "Failure"
-                  ? m(msg("Could not load keys · Retry"))
+                  ? m(msg("Could not load keys. Retry"))
                   : m(msg("Checking API keys…"))
             }
             disabled={!connection || keysResult._tag !== "Failure"}
@@ -1150,13 +1150,13 @@ export function CloudVoiceScreen() {
                 ? m(msg("Update the environment to use this provider"))
                 : isActive && routed
                   ? canManage
-                    ? m(msg`${{ model: activeModel ?? "" }} · Tap to change model or key`)
-                    : m(msg`${{ model: activeModel ?? "" }} · Tap to change model`)
+                    ? m(msg`${{ model: activeModel ?? "" }} (tap to change model or key)`)
+                    : m(msg`${{ model: activeModel ?? "" }} (tap to change model)`)
                   : isActive && key && canManage
                     ? m(msg("Tap to manage key"))
                     : key
                       ? routed
-                        ? m(msg("API key saved · choose a model to use it"))
+                        ? m(msg("API key saved. Choose a model to use it"))
                         : m(msg("API key saved"))
                       : canManage
                         ? m(msg("Add an API key to use this provider"))
@@ -1282,7 +1282,7 @@ export function CloudVoiceScreen() {
               icon="arrow.clockwise"
               title={
                 AsyncResult.isFailure(modelsResult)
-                  ? m(msg("Could not load models · Retry"))
+                  ? m(msg("Could not load models. Retry"))
                   : m(msg("Loading transcription models…"))
               }
               disabled={!AsyncResult.isFailure(modelsResult)}
@@ -1352,7 +1352,7 @@ export function CloudVoiceScreen() {
               icon="key"
               title={
                 draft.trim().length > 0
-                  ? m(msg("API key entered · Tap to edit"))
+                  ? m(msg("API key entered (tap to edit)"))
                   : key
                     ? m(msg("Replace saved API key"))
                     : m(msg("Enter API key"))
@@ -1558,7 +1558,7 @@ export function VoiceModelsScreen() {
         {AsyncResult.isFailure(modelsResult) && models.length === 0 ? (
           <ActionRow
             icon="arrow.clockwise"
-            title={m(msg("Could not load models · Retry"))}
+            title={m(msg("Could not load models. Retry"))}
             disabled={modelsResult.waiting}
             onPress={refreshModels}
           />
@@ -1578,7 +1578,7 @@ export function VoiceModelsScreen() {
             model.recommended ? m(msg("Recommended")) : undefined,
           ]
             .filter(Boolean)
-            .join(" · ");
+            .join(", ");
           const row = (
             <View key={model.id}>
               <TextBlock

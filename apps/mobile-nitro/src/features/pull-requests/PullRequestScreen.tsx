@@ -417,7 +417,7 @@ function Artifacts({ url, provider, revision, expanded, target }: PullRequestArt
               detail={
                 [item.author && `@${item.author}`, item.commitSha?.slice(0, 7)]
                   .filter(Boolean)
-                  .join(" · ") || undefined
+                  .join(", ") || undefined
               }
               expanded={expandable ? open : undefined}
               onPress={expandable ? () => select(page, open ? null : item.number) : openLink}
@@ -972,7 +972,7 @@ export function PullRequestScreen() {
                 : null,
             ]
               .filter(Boolean)
-              .join(" · "),
+              .join(", "),
           },
         });
         for (const file of parsed.files)
@@ -994,7 +994,7 @@ export function PullRequestScreen() {
                 ? changedFilesCount !== undefined
                   ? `${m(
                       msg`${plural({ count: changedFilesCount }, { one: part`${{ count: changedFilesCount }} file`, other: part`${{ count: changedFilesCount }} files` })}`,
-                    )} · ${m(msg("Loading…"))}`
+                    )} (${m(msg("Loading…"))})`
                   : m(msg("Loading…"))
                 : m(msg("No text changes available.")),
           },
@@ -1451,7 +1451,7 @@ export function PullRequestScreen() {
                 text: `#${params.number}`,
                 subtitle: connected
                   ? params.repository
-                  : m(msg`${{ repository: params.repository }} · Offline`),
+                  : m(msg`${{ repository: params.repository }} (offline)`),
               }}
               {...(canUseInspector
                 ? {

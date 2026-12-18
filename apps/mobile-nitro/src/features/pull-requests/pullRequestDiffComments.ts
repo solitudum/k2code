@@ -93,9 +93,9 @@ export function annotatePullRequestDiff(
       thread.path,
       `discussion:${thread.id}`,
       `${first?.author?.login ?? resolve(msg("Discussion"))}${
-        thread.isResolved ? ` · ${resolve(msg({ context: "review thread state" })`Resolved`)}` : ""
+        thread.isResolved ? ` (${resolve(msg({ context: "review thread state" })`Resolved`)})` : ""
       }\n${first?.body ?? ""}\n${resolve(
-        msg`${plural({ count }, { one: part`${{ count }} comment · Tap to open`, other: part`${{ count }} comments · Tap to open` })}`,
+        msg`${plural({ count }, { one: part`${{ count }} comment (tap to open)`, other: part`${{ count }} comments (tap to open)` })}`,
       )}`,
       thread.line === null ? "file" : String(thread.line),
     );
@@ -113,7 +113,7 @@ export function annotatePullRequestDiff(
       lines.get(JSON.stringify([draft.path, side, line])),
       draft.path,
       `draft:${draft.id}`,
-      `${resolve(msg("Pending review · Tap to edit"))}\n${draft.body}`,
+      `${resolve(msg("Pending review (tap to edit)"))}\n${draft.body}`,
       String(line),
     );
   }

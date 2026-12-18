@@ -1394,7 +1394,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                       primaryEnvironment?.displayUrl ?? null,
                     ]
                       .filter((value): value is string => value !== null)
-                      .join(" · ") || gt`Loading…`
+                      .join(", ") || gt`Loading…`
                   )
                 }
                 control={

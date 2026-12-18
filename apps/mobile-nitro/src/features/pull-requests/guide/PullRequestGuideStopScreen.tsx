@@ -256,7 +256,7 @@ export function PullRequestGuideStopScreen() {
         <View layout={{ flex: 1, gap: 4 }}>
           <Text fontSize={12} color={theme.muted}>
             {hasNext
-              ? m(msg`Next · ${{ position: position + 2 }} of ${{ total: stopCount }}`)
+              ? m(msg`Next (${{ position: position + 2 }} of ${{ total: stopCount }})`)
               : m(msg("End of guide"))}
           </Text>
           <Text fontSize={16} fontWeight="semibold" color={theme.foreground} numberOfLines={2}>
@@ -284,7 +284,7 @@ export function PullRequestGuideStopScreen() {
           text: m(
             msg`Stop ${{ position: params.position + 1 }} of ${{ total: guide?.stops.length ?? "…" }}`,
           ),
-          subtitle: `#${params.number} · ${params.repository}`,
+          subtitle: `${params.repository}#${params.number}`,
         }}
       />
       <ScrollPage

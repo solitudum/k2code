@@ -104,7 +104,7 @@ export const PullRequestListRow = memo(
       <View style={props.sidebar ? THREAD_LIST_SIDEBAR_ROW_CONTAINER_STYLE : undefined}>
         <Menu
           shouldOpenOnLongPress
-          title={`#${item.number} · ${item.repository}`}
+          title={`#${item.number} (${item.repository})`}
           actions={props.getActions(item)}
           onPressAction={({ nativeEvent }) => props.onAction(item, nativeEvent.event)}
         >

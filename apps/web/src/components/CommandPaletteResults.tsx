@@ -208,7 +208,7 @@ function ThreadRowContext({
     <span className="max-w-[45%] shrink-0 truncate text-muted-foreground/70 text-xs">
       {parts.map(({ key, label }, index) => (
         <Fragment key={key}>
-          {index > 0 ? " · " : null}
+          {index > 0 ? ", " : null}
           <bdi dir={textDirection(label)}>{label}</bdi>
         </Fragment>
       ))}

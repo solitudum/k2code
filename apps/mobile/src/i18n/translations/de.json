@@ -208,7 +208,7 @@
   "8860c743bf0b5088": "Kein Wochenlimit gemeldet",
   "ade298c5abfaf274": "Verbleibendes Abonnement",
   "b7d2b3e87fd73e81": [["remaining"], " % übrig"],
-  "a26f876cc8f667d8": [["window"], " · noch ", ["remaining"], " %"],
+  "ece602ddecf3c857": [["window"], ": noch ", ["remaining"], " %"],
   "5e206ced69aaa900": "übrig",
   "8ad66136ad90dd4a": "k. A.",
   "f3eaa973466fdb02": [["app"], " öffnen"],
@@ -239,13 +239,13 @@
     ]
   ],
   "3625dcd6c3fe7c45": "Keine Limits verfügbar",
-  "2d5547e5bb344a77": [
+  "b4bb4d82caaad59c": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Konto · gebündelt"],
-        "other": [["count"], " Konten · gebündelt"]
+        "one": [["count"], " gebündeltes Konto"],
+        "other": [["count"], " gebündelte Konten"]
       }
     ]
   ],
@@ -391,9 +391,9 @@
   "0fa184e38ea1281b": "Geräte-Stream fehlgeschlagen.",
   "d07e2b7e8fb4477a": "Die Datei konnte nicht geladen werden. Verbinde dich erneut und versuch es noch einmal.",
   "083d5ea0ddfdc86c": "Diese Datei konnte nicht gelesen werden.",
-  "bcc89d4ec2759476": ["Anhang · ", ["size"]],
   "516b62bc2668a2d5": "Anhang",
   "5c8bb123352e3c35": "Datei wird geladen...",
+  "3c2278ec2c5b67be": ["Anhang (", ["size"], ")"],
   "291a1b5125111d07": "Dateiaktionen",
   "87b847f038d7fdd3": "Vorschau hier nicht verfügbar",
   "b2a7d77844630500": "Öffne sie in Safari oder teile sie mit einer anderen App.",
@@ -841,13 +841,13 @@
   "8766d8fd086c8040": "Issue-Details",
   "57ef2ee5f9ac77d8": "Ältere Kommentare konnten nicht gelesen werden.",
   "b1be806dc7b23b2f": "Dieses Issue konnte nicht geladen werden",
-  "aebdcc0ed8a1d53c": [
+  "907bcd9778bfeb1e": [
     [
       "count",
       "plural",
       {
-        "one": ["Aktivität · ", ["count"], " Kommentar"],
-        "other": ["Aktivität · ", ["count"], " Kommentare"]
+        "one": ["Aktivität (", ["count"], " Kommentar)"],
+        "other": ["Aktivität (", ["count"], " Kommentare)"]
       }
     ]
   ],
@@ -855,7 +855,7 @@
   "c3df902b7fb471d4": "Im Tracker öffnen",
   "3e8600bbd366d3b6": "Link kopieren",
   "ca8e4f30a27fbf0a": "Teilen…",
-  "6be8c19493f7e7de": [["scope"], " · Offline"],
+  "dcb3c01c2282e3aa": [["scope"], " (offline)"],
   "643abdf3e75bfc11": "Issue-Aktionen",
   "c28af7f82321f337": "Kommentar hinterlassen",
   "0b5fd614f5e2d41c": "Offen",
@@ -907,7 +907,7 @@
   "b0fa7077d63b1b71": "Terminal öffnen",
   "e5303c69b96c06dc": "Änderungen prüfen",
   "d06b4f34bb41ab30": "PR-Link oder Thread kopieren",
-  "4e5476e3ca5fb3ab": ["Neuer Thread · ", ["environment"]],
+  "e1f5f301340e6d23": ["Neuer Thread (", ["environment"], ")"],
   "02158996aa76f7f1": "Wird gesucht…",
   "df1e5baf4cfc5d73": "Nachrichten konnten nicht durchsucht werden",
   "12f9d264060c664a": "In messages",
@@ -1141,7 +1141,7 @@
   "61ae015856b50086": "Änderungen konnten nicht geladen werden",
   "7bd4bc60d5154717": "Änderungen werden geladen",
   "0a0fade1731c8f3d": "Keine Textänderungen",
-  "f72966d8126a0630": "Branch geändert · Zum Kommentieren neu laden",
+  "3ddff361212529c0": "Branch geändert. Zum Kommentieren neu laden",
   "eefdd9873a20f627": "Tippe auf eine Zeile, um den Entwurf zu verschieben",
   "97a2c67c2d848980": "Änderungen neu laden",
   "f6cda4f7a8ff1ba6": "Testdateien ausblenden",
@@ -1497,8 +1497,8 @@
   "1aa5cbd1d8ce8285": "Merge-Optionen",
   "17f5121169a348db": "Stack-Abfrage wiederholen",
   "33bc2aeaf6694cf8": "Stack",
+  "6116a06ad96a118f": [["position"], " von ", ["total"], " (gespeichert)"],
   "2d73953823ca7484": [["position"], " von ", ["total"]],
-  "aef142f9fb3c59c7": [["position"], " von ", ["total"], " · gespeichert"],
   "2966a0d97a92dcbe": "Aktuell",
   "0c3d9c3a59106e4d": [
     "Basis: ",
@@ -1535,7 +1535,7 @@
       }
     ]
   ],
-  "ec7c2ee84df7b03b": "Branch geändert · Tippe, um eine neue Zeile zu wählen",
+  "3f8223dedf284579": "Branch geändert. Tippe, um eine neue Zeile zu wählen",
   "80859620effebb80": "Zum Bearbeiten tippen",
   "f1106c0ee1ca54b6": "Der Branch hat sich geändert, seit du einen Kommentar geschrieben hast. Wähle vor dem Absenden die aktuelle Zeile.",
   "8548f1e331cf7d33": [
@@ -1620,7 +1620,7 @@
     ["repository"],
     " löschen? Lokale Branches und Worktrees bleiben unverändert."
   ],
-  "81e88eb7eb09297d": [["repository"], " · Offline"],
+  "5883259fcc2b3305": [["repository"], " (offline)"],
   "5cd79b8d0ea64179": [
     [
       "term",
@@ -1791,22 +1791,22 @@
   ],
   "479890264f91101c": "Entferne einen Teil des Kontexts aus dem Entwurf dieses Threads und versuch es dann erneut.",
   "f2eb3f208fea4be1": "Neuen Thread starten",
-  "52ac6b901825e792": [["title"], " · Archiviert"],
-  "bf71c45f4bc0373f": [["title"], " · Erledigt"],
+  "f00d7aef855de9f8": [["title"], " (Archiviert)"],
+  "1682833df8f7f38c": [["title"], " (Erledigt)"],
   "c14ef1651db95d7f": "Thread öffnen",
   "a79c4de5be78c27b": ["Alte Zeile ", ["line"]],
   "85f11a02707e14fa": ["Zeile ", ["line"]],
-  "ba8ee110f0416097": [
+  "efa051161f497841": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Kommentar · Zum Öffnen tippen"],
-        "other": [["count"], " Kommentare · Zum Öffnen tippen"]
+        "one": [["count"], " Kommentar (Zum Öffnen tippen)"],
+        "other": [["count"], " Kommentare (Zum Öffnen tippen)"]
       }
     ]
   ],
-  "293787b26fcef422": "Ausstehendes Review · Zum Bearbeiten tippen",
+  "73bf6eb772e44def": "Ausstehendes Review (Zum Bearbeiten tippen)",
   "98addeb0484faed6": [
     [
       "term",
@@ -2296,25 +2296,25 @@
     ["name"],
     " und seine zwischengespeicherten Threads auf diesem Gerät vergessen. Schalte es stattdessen aus, um es gespeichert zu lassen."
   ],
-  "5cdc1ca17324be8e": [["mark"], "  ", ["hop"], " · Fehlgeschlagen"],
-  "d3e9f11d91301868": [["mark"], "  ", ["hop"], " · Nicht geprüft"],
+  "8d89519369946061": [["hop"], ": Fehlgeschlagen"],
+  "0c73720255218b06": [["hop"], ": Nicht geprüft"],
   "dfcdf2554f728dcb": "Was du versuchen kannst",
   "6f84ddbca3a40eed": "Diagnosedaten kopieren",
   "d4dbd9a00b4fdd05": "Mehr Infos",
   "0252bf89fc49c890": "Aus",
   "77002829b26bf5da": "Umgebung konnte nicht aktualisiert werden",
   "cd6d6c0e481568bc": "Die Umgebung konnte nicht aktualisiert werden.",
-  "4d740e0fd35a516f": ["Neuer Versuch · Versuch ", ["attempt"]],
+  "6170e79d7681daf8": ["Neuer Versuch (Versuch ", ["attempt"], ")"],
   "2ca15ba9ec14d00b": "Trace-ID kopieren",
   "67e439ff3d0be9b6": [
     "Verwaltet von ",
     ["product"],
     ". Tunnel-Details werden automatisch aktualisiert."
   ],
-  "cecfa113874fcc15": "Verfügbar · Relay online",
+  "751942b012e32221": "Verfügbar (Relay online)",
   "f2435b5aff67d882": "Relay ist offline.",
-  "8c90379238e33099": "Verfügbar · Relay-Status wird geprüft...",
-  "55d3e5896e6959d2": "Verfügbar · Relay-Status unbekannt",
+  "22ecd6652cadbc85": "Verfügbar (Relay-Status wird geprüft...)",
+  "54094aae8898e6b3": "Verfügbar (Relay-Status unbekannt)",
   "a41805151a6b0023": "Verbindung fehlgeschlagen",
   "6666c38362bcb1f6": "Verknüpfte Cloud-Umgebungen werden geladen.",
   "c540c8703722af0a": "Keine weiteren verknüpften Cloud-Umgebungen.",
@@ -2358,7 +2358,7 @@
   "034a77be6f19e5b8": "Anbieter aktualisieren",
   "56d3f4a265db57b9": "Wird aktualisiert…",
   "43958d41c4759e96": "Version unbekannt",
-  "bae722e02c33e562": [["version"], " · Neueste ", ["latest"]],
+  "e7e5521b5962bac8": [["version"], " (Neueste ", ["latest"], ")"],
   "02d00026151dc9b2": "Aktualisiere diesen Anbieter auf dem Rechner der Umgebung.",
   "028bf979f151d2a6": [["provider"], " aktualisieren"],
   "8a8ff278f0e01f14": "Cloud-Umgebungen aktualisieren",
@@ -2377,7 +2377,7 @@
   "6bcab932555ed08c": "Berichte gehen an das T3-Team. Ein von dir angeforderter Bericht wird dir zuerst in einer Karte mit einer Übersicht der letzten Runden angezeigt. Aktiviere dort „Unterhaltung mitsenden“, um die Nachrichten der Runden hinzuzufügen, um die es im Bericht geht.",
   "e16a9dad2a2b646f": "Verbinde eine Umgebung, um ihre Betas auszuprobieren.",
   "115808deb6cce3ae": "Beta: Agenten-Feedback",
-  "0679c5c182b11ff5": ["Beta: Agenten-Feedback · ", ["label"]],
+  "7db3c190fbd0b3c4": ["Beta: Agenten-Feedback (", ["label"], ")"],
   "2e9a0d339c3466d9": "The bottom bar shows the first three enabled sections alongside Settings. Remaining sections appear at the top of Settings. Hidden sections appear only here. Settings always stays last. Saved on this device.",
   "55e1dbf06069a49a": "Tab-Reihenfolge",
   "2d1af586539c9b77": "Ausgeblendet",
@@ -2514,7 +2514,7 @@
   "8d666f2c01cecc2c": ["Ein Projekt kann bis zu ", ["max"], " Ordner umfassen."],
   "3993cda2f9c34815": "Repositorys im Ordner dieses Projekts gehören dazu, sobald sie dort liegen.",
   "616ec985c9a18180": [["name"], " hinzufügen"],
-  "a359bc4328ef13ba": ["In der Arbeitsbereichsdatei aufgeführt · ", ["path"]],
+  "7bcdb87841d4a284": ["In der Arbeitsbereichsdatei aufgeführt: ", ["path"]],
   "6b790262919a7486": [
     [
       "count",
@@ -2539,7 +2539,7 @@
   "cae1a7e34f4bb4f7": "In der Projektauswahl ausgeblendet. Threads und Dateien bleiben erhalten.",
   "8ae0bbf23e82945a": "Checkouts",
   "a7e28cc09bb85621": "Checkout entfernen",
-  "9d1ed461ed54d833": ["Repositorys · ", ["environment"]],
+  "1fc036c3915fe618": ["Repositorys (", ["environment"], ")"],
   "538d8a4caf440163": "Wähle eine verbundene Umgebung.",
   "70637b2572ccdabd": "Eingeschränkte Berechtigungen",
   "edfb4e1dda239c75": [
@@ -3114,9 +3114,9 @@
   "a135458db20815f8": "Lokales Modell",
   "89761ede903fb92e": "In dieser Umgebung nicht verfügbar",
   "7e5e2d5fb7782e28": [["model"], " wird verifiziert…"],
-  "b08c65636c1e0169": [["model"], " wird heruntergeladen · ", ["percent"], " %"],
-  "d43bc620c41b02e2": ["Lokales Modell · ", ["size"]],
-  "267814be0b7b15ce": "Kein Modell installiert · Wähle eines zum Herunterladen",
+  "e8d9ec0b360a36ee": [["model"], " wird heruntergeladen (", ["percent"], " %)"],
+  "d439ddea39056d8a": ["Lokales Modell (", ["size"], ")"],
+  "a069555549a76de4": "Kein Modell installiert. Wähle eines zum Herunterladen",
   "a30f97d7f85ecb99": "Selected",
   "de8c535b20542f32": "Vergessen",
   "c067130b3f0daf9d": [["title"], " vergessen"],
@@ -3140,7 +3140,7 @@
   "71ed2e273170fb9a": "Mikrofonzugriff erlauben",
   "caba0d2991f8a230": "Erweitert",
   "9915f362476c5c3d": ["Bereit auf ", ["environment"]],
-  "44393bcb4395f090": ["Empfohlen für ", ["language"], " · ", ["size"]],
+  "9c1734c9851be6d3": ["Empfohlen für ", ["language"], " (", ["size"], ")"],
   "245c4473a9c5c88f": "Modelle",
   "bc80ec6e30170e5f": "Transkription auf dem Gerät",
   "5d91deb6e6c5cb88": "Bereit",
@@ -3175,14 +3175,14 @@
   "ac651a03d06afa23": "Der API-Schlüssel konnte nicht aktualisiert werden",
   "90ecdfedb06bde94": "Prüfe die Verbindung zur Umgebung und deine Berechtigungen für Einstellungen.",
   "6584426816280685": "Umgebung nicht verbunden",
-  "70db8b135e278033": "Schlüssel konnten nicht geladen werden · Erneut versuchen",
+  "712f6b06f31e54e9": "Schlüssel konnten nicht geladen werden. Erneut versuchen",
   "6c91097864a2f81e": "API-Schlüssel werden geprüft…",
   "f48e45a740513248": ["Audio wird über ", ["environment"], " mit deren API-Schlüssel gesendet."],
   "e4b437458f47d6e7": "Aktualisiere die Umgebung, um diesen Anbieter zu nutzen",
-  "48f6766374016e4a": [["model"], " · Tippen, um Modell oder Schlüssel zu ändern"],
-  "1923e86125bf5ba8": [["model"], " · Tippen, um das Modell zu ändern"],
+  "13726820ef210608": [["model"], " (Tippen, um Modell oder Schlüssel zu ändern)"],
+  "0df675896bf11625": [["model"], " (Tippen, um das Modell zu ändern)"],
   "eda17bb5374ff774": "Tippen, um den Schlüssel zu verwalten",
-  "c253539749f18683": "API-Schlüssel gespeichert · wähle ein Modell, um ihn zu nutzen",
+  "4599c71fdf16b6f2": "API-Schlüssel gespeichert. wähle ein Modell, um ihn zu nutzen",
   "820c3ac983ea2d1f": "API-Schlüssel gespeichert",
   "2dbaf558b9e083e2": "Füge einen API-Schlüssel hinzu, um diesen Anbieter zu nutzen",
   "0941e2e6db428d44": "Bitte einen Administrator der Umgebung, einen API-Schlüssel hinzuzufügen",
@@ -3203,11 +3203,11 @@
     ["environment"],
     ". Dein Diktierziel bleibt gleich."
   ],
-  "5928d1f8829c3c4f": "Modelle konnten nicht geladen werden · Erneut versuchen",
+  "150116dfcb145302": "Modelle konnten nicht geladen werden. Erneut versuchen",
   "34cee2928e7ad757": "Transkriptionsmodelle werden geladen…",
   "e1a304bf7c2b8eb1": "API-Schlüssel",
   "4e4c434d64935a3a": "Wert",
-  "428d92940f992eef": "API key entered · Tap to edit",
+  "27c2892f977b2527": "API key entered (tap to edit)",
   "d4865d642a47cb99": "Replace saved API key",
   "3bb51add3e84fb82": "Enter API key",
   "57625397fb49833e": [["provider"], "-API-Schlüssel"],
@@ -3279,7 +3279,7 @@
   "eb98e651a49c646d": "bundled native library",
   "ef54905141390481": "bundled on Android",
   "6ab64ac5ef3524e8": "Der gescannte QR-Code enthielt keine Kopplungs-URL.",
-  "7437bb452487e077": [["branch"], " · from origin"],
+  "f9ea49191fd13984": [["branch"], " (from origin)"],
   "dacb40d170b2af7d": "Jeden Tag",
   "d1a4bc08377537c4": "Werktags",
   "3ee11581d8862b41": "Tage wählen",
@@ -3568,7 +3568,7 @@
   "96049c45cbd5f0e5": "Frühere Runden konnten nicht geladen werden. Versuche es erneut.",
   "2cdf65433e635c76": "Noch nichts in diesem Thread.",
   "65a50986c7272583": "Schreibgeschützt",
-  "4004d4b5a854dac4": ["Auf ", ["label"], " über ", ["via"], " · Arbeitet"],
+  "5614519bacb92498": ["Auf ", ["label"], " über ", ["via"], " (Arbeitet)"],
   "bff148052d4f9ff3": ["Auf ", ["label"], " über ", ["via"]],
   "ef2f7c9e97179446": [["server"], " erlauben, ", ["tool"], " auszuführen?"],
   "a7ca66ab2f3d308b": "Erlauben",
@@ -3826,7 +3826,7 @@
       }
     ]
   ],
-  "62f99ca5873199c0": [["open"], " offen · ", ["linked"], " verknüpft"],
+  "4115e40471e34579": [["open"], " offen, ", ["linked"], " verknüpft"],
   "e24e37b097fc521a": ["In ", ["editor"], " öffnen"],
   "6e1ce29c65b7790b": [
     [
@@ -3873,6 +3873,7 @@
   "db44555e00604086": ["Arbeitet seit ", ["duration"]],
   "946012c2d263ccd3": "Denkt nach",
   "98766e54ad2d4470": "Keine Ausgabe.",
+  "6da92d4ac1c04d15": ["Wartet auf dich: ", ["kind"]],
   "e49f3905197ce71b": "Ausgabe konnte nicht geladen werden.",
   "cebc83d08a9ca1ac": "Die Ausgabe ist nicht mehr verfügbar.",
   "2a114c4f5385d50d": "Ausgabe wird geladen…",
@@ -3941,7 +3942,7 @@
   "46f608cd8fa95054": "Worktree bereit, Setup-Skript fehlgeschlagen",
   "817181fac980f349": "Einrichtung abbrechen",
   "4566e8a4ab1dd088": "Lokal arbeiten",
-  "730db67b8fa5c1ac": [["label"], " · nicht verfügbar"],
+  "bce38aae4dd59131": [["label"], " (nicht verfügbar)"],
   "04c97ae61f290b83": "Nebenchats sind nach der ersten Nachricht verfügbar.",
   "a3bf0c85c10be78d": "Nebenchats können keine Nebenchats starten.",
   "809d0e3585ae77f9": "Subagenten-Threads können keine Nebenchats starten.",
@@ -4120,7 +4121,7 @@
   "c5b5baa12282ba8b": "Sie kann erst weitergehen, wenn ihre Workflow-Version wieder registriert ist.",
   "3c1a42111c032ddc": "Sie wartet darauf, dass du sie fortsetzt.",
   "a5c7dbc7c3a4452d": "Sie versucht es von selbst erneut, oder setze sie jetzt fort.",
-  "9c37dfce9fdbb448": [["workflow"], " · gestartet ", ["time"]],
+  "0d64d7636b980823": [["workflow"], ", gestartet ", ["time"]],
   "cc1e7cb932c643db": "Schritte der Ausführung werden geladen…",
   "2f5a7fc2b59e90be": "Ausführung wird geladen…",
   "1560ba9b106abab6": "Die Ausführung konnte nicht geladen werden",
@@ -4224,7 +4225,7 @@
   "d64bcf904bf52374": [["location"], " ist nicht im geladenen Diff."],
   "a8d5b7e60b3d2e75": "Notizen zu diesem Halt",
   "241b98c26ee091c8": "Fragen zum Nachdenken",
-  "bc17c6e4a11ac701": ["Weiter · ", ["position"], " von ", ["total"]],
+  "c7f888b6f4d62219": ["Weiter (", ["position"], " von ", ["total"], ")"],
   "f2d47666d7c3b582": "Ende des Leitfadens",
   "8f7ea3c09713225a": "Review abschließen",
   "a64550cfbf5c5eb2": "Tour beenden",
@@ -4255,14 +4256,15 @@
   "ee97d9388a5da031": "Commit-Nachricht",
   "dd905a924a0fe461": "Beschreibe deine Änderungen…",
   "5052096fe0241a14": "Leer lassen, um automatisch eine Nachricht zu generieren.",
-  "4ccecb030c5ec9d5": [
+  "9bf0f59ce9268a34": [
     ["selected"],
     " von ",
     ["total"],
-    " ausgewählt · +",
+    " ausgewählt (+",
     ["insertions"],
     " −",
-    ["deletions"]
+    ["deletions"],
+    ")"
   ],
   "6f083128b9828423": "Alle abwählen",
   "cfcc3d020c77e1bb": "Alle auswählen",
@@ -4589,18 +4591,18 @@
   "4f7ce0311aa2eebb": "Erwartet",
   "1e2bc318e2c6a87e": "Tatsächlich passiert",
   "5c8950f0d328c8dd": "Stattdessen getan",
-  "e8dda92caec01b81": [
+  "c93f9a77421f08ff": [
     [
       "count",
       "plural",
       {
-        "one": [["speaker"], " · ", ["count"], " Zeichen"],
-        "other": [["speaker"], " · ", ["count"], " Zeichen"]
+        "one": [["speaker"], " (", ["count"], " Zeichen)"],
+        "other": [["speaker"], " (", ["count"], " Zeichen)"]
       }
     ]
   ],
   "aafff7419638bdb2": "Du",
-  "0138afc38349e6f1": ["Runde ", ["turn"], " · ", ["what"]],
+  "de5ac655ed87d755": ["Runde ", ["turn"], ": ", ["what"]],
   "002e57c78faf6dad": [
     "Übersicht über ",
     [
@@ -4702,8 +4704,8 @@
   "3286abe604774ebb": "Wartet auf eine Antwort im ursprünglichen Thread",
   "c2214771bde36125": "Rechner verknüpft",
   "2cf067643b7be5e5": [["target"], " verknüpft"],
-  "19b00cde38765136": ["Rechner verknüpft · ", ["access"]],
-  "e6555a3c44282e13": [["target"], " verknüpft · ", ["access"]],
+  "4bc0be7d3509d267": ["Rechner verknüpft (", ["access"], ")"],
+  "2c73f77c37201125": [["target"], " verknüpft (", ["access"], ")"],
   "20f581223726cde5": "Verknüpfen fehlgeschlagen: Die andere Umgebung hat abgelehnt",
   "d68415f421614d0b": ["Verknüpfen fehlgeschlagen: ", ["failure"]],
   "008aed57fa05dfe6": "Anfrage beendet",
@@ -4902,9 +4904,9 @@
   "5b9acf8a434c232e": "Sicher gespeichert und privat gehalten",
   "383ec0d25615ca90": ["Verwende eine 1Password-Referenz wie ", ["example"], "."],
   "6e0ac92f285866e9": ["Auf diesem Server nicht verfügbar: ", ["hint"]],
-  "a033a865a7861bfe": ["Authentifiziert als ", ["account"], " · ", ["detail"]],
+  "e4597ca7d2460e07": ["Authentifiziert als ", ["account"], " (", ["detail"], ")"],
   "c0012a8eed24d513": ["Authentifiziert als ", ["account"]],
-  "2dd1b3ac133792fd": ["Authentifiziert · ", ["detail"]],
+  "af94fabf4bd11cc6": ["Authentifiziert (", ["detail"], ")"],
   "ba513bd51a61d626": "Authentifiziert",
   "c00323370f90cbca": ["Verfügbar. ", ["hint"]],
   "42ea98e35c9634c1": ["Alle ", ["provider"], "-Hosts sind ausgeschaltet."],
@@ -7786,23 +7788,23 @@
   "bee6095ec0820dd2": "Nicht verbunden. Füge deinen persönlichen API-Schlüssel hinzu, um die Issues aufzulisten.",
   "6c9e9697e0097edd": "Nicht verbunden. Füge dein API-Token hinzu, um die Issues aufzulisten.",
   "15054a99a0bf2e22": "Die gespeicherten Anmeldedaten wurden abgelehnt.",
-  "d1b3f4aa69283c36": [
+  "94603a2444b1c538": [
     "Verbunden als ",
     ["account"],
-    " · noch keine Projekte verknüpft. Verknüpfe eines mit einem Linear-Team, um seine Issues aufzulisten."
+    ". noch keine Projekte verknüpft. Verknüpfe eines mit einem Linear-Team, um seine Issues aufzulisten."
   ],
-  "020ad88a80ac8aa5": [
+  "830c274765f1f174": [
     "Verbunden als ",
     ["account"],
-    " · noch keine Projekte verknüpft. Verknüpfe eines mit einem Jira-Projekt, um seine Issues aufzulisten."
+    ". noch keine Projekte verknüpft. Verknüpfe eines mit einem Jira-Projekt, um seine Issues aufzulisten."
   ],
-  "38eeb45ad3f80152": [
+  "49450000e99943f1": [
     [
       "count",
       "plural",
       {
-        "one": ["Verbunden als ", ["account"], " · ", ["count"], " Projekt verknüpft"],
-        "other": ["Verbunden als ", ["account"], " · ", ["count"], " Projekte verknüpft"]
+        "one": ["Verbunden als ", ["account"], " (", ["count"], " Projekt verknüpft)"],
+        "other": ["Verbunden als ", ["account"], " (", ["count"], " Projekte verknüpft)"]
       }
     ]
   ],
@@ -8011,20 +8013,10 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " und ", ["last"]],
-  "6c9cb181dee397d3": ["Wartet · ", ["label"]],
-  "d6e16bc660376879": ["Läuft · ", ["label"]],
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],
   "1bd9dfcadea4c554": ["Führt ", ["groups"], " aus"],
-  "5caab9cd43475707": ["Wartet auf dich · ", ["kind"]],
-  "ece450a743ee54dc": [
-    "Wartet auf dich · ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
+  "05b8b547e1f5c033": ["Wartet auf dich: ", ["tasks"]],
   "3e1325a7c4923f84": "Braucht dich",
-  "94d9357656f20c22": ["Wartet auf dich · ", ["tasks"]],
   "d0a56145cb89b208": "Wartet auf einen Subagenten",
   "b20c254fc4f4c948": "Führt einen Subagenten aus",
   "70e182db5b885c48": "Wartet auf einen Befehl",
@@ -8314,16 +8306,16 @@
   "e6f8df86f9a695b1": "Komprimieren des Kontexts gestoppt",
   "652d49a870f94e28": ["Kontext komprimiert: ", ["before"], " → ", ["after"], " Tokens"],
   "16c02d4e869171fd": "Kontext komprimiert",
-  "5ef0f0c490befdec": ["Abgelehnt · ", ["label"]],
-  "dd7a0e610bf902ea": ["Gestoppt · ", ["label"]],
-  "9853fc48123a72bc": ["Fehlgeschlagen · ", ["label"]],
+  "c0438895e6ec3b2a": ["Abgelehnt: ", ["label"]],
+  "1b17aeda401b7b0f": ["Gestoppt: ", ["label"]],
+  "b2e2d396e7807ddc": ["Fehlgeschlagen: ", ["label"]],
   "72161971be7a78f6": "Befehl läuft",
   "0ab0a23e9ef2d537": "Befehl fehlgeschlagen",
   "f1a5c9265c6696b0": "Befehl abgelehnt",
   "0e2fac3a29f00795": "Befehl gestoppt",
   "88a050751d858e0e": "Befehl ausgeführt",
-  "07376fb60aafbb40": ["Abgelehnt · ", ["path"]],
-  "fab434b13ad60559": ["Gestoppt · ", ["path"]],
+  "0c42a0765f7886c3": ["Abgelehnt: ", ["path"]],
+  "ef54518bacd3b469": ["Gestoppt: ", ["path"]],
   "ab679a5ba95bf9b2": [["label"], " konnte nicht erstellt werden"],
   "ff98175d9ea0ed3b": [["label"], " konnte nicht bearbeitet werden"],
   "2c35be7a859941f0": [["label"], " wird erstellt"],
@@ -10422,8 +10414,8 @@
   ],
   "ae26cde57e70ff51": [["source"], ": Keine Konten gemeldet."],
   "b8b564f4038a8c82": [["days"], " T. ", ["hours"], " Std."],
-  "f721d8b0131c9d36": [["label"], " · noch ", ["count"], " · läuft ab in ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · noch ", ["count"]],
+  "a7a1f49dc6e224bc": [["label"], ": noch ", ["count"], ", läuft ab in ", ["expires"]],
+  "3519a2f9ea94d31b": [["label"], ": noch ", ["count"]],
   "f9caec72d5132aad": "Einlösen",
   "ba8e8fdf3b1af88d": [
     ["label"],
@@ -10432,15 +10424,15 @@
     " Dies kann nicht rückgängig gemacht werden."
   ],
   "749971a0806cfceb": "Keine Reset-Guthaben angespart",
-  "aabca63ff16b7016": [["count"], " angespart · läuft ab in ", ["expires"]],
+  "3bd56bc2aa5e6d29": [["count"], " angespart, läuft ab in ", ["expires"]],
   "3ad4d91af683023d": [["count"], " angespart"],
-  "b0c838db2850912e": [
+  "50027cf5eef3e014": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Reset-Guthaben angespart · nächstes läuft ab in ", ["expires"]],
-        "other": [["count"], " Reset-Guthaben angespart · nächstes läuft ab in ", ["expires"]]
+        "one": [["count"], " Reset-Guthaben angespart, nächstes läuft ab in ", ["expires"]],
+        "other": [["count"], " Reset-Guthaben angespart, nächstes läuft ab in ", ["expires"]]
       }
     ]
   ],
@@ -11105,8 +11097,8 @@
   "57a3351e8b33d2a4": "Hänge die Datei erneut an und versuch es noch einmal.",
   "adb036f0d403a9a7": [["label"], " für ausgewählte Umgebungen ausschalten"],
   "263ba5964fbd81ec": [["label"], " für ausgewählte Umgebungen einschalten"],
-  "53207498f814efe0": "Gemischt · Ausschalten",
-  "fd569def3acc6750": "Gemischt · Einschalten",
+  "0217abc012ca33df": "Gemischt: Ausschalten",
+  "a578b67a2ac6f385": "Gemischt: Einschalten",
   "8068c7a69e78a089": "Nachricht schließen",
   "95e2dbc011342486": [["label"], " verringern"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
@@ -11206,6 +11198,8 @@
   "607d719bf7cd6933": [["environment"], " aktivieren"],
   "a35685d9ad9de747": "Verknüpfte Cloud-Umgebungen werden geladen.",
   "91ca3ba7b2f9d6b6": "Keine weiteren verknüpften Cloud-Umgebungen.",
+  "091b5e7ac52eb667": [["mark"], "  ", ["hop"], ": Fehlgeschlagen"],
+  "863ff15c02c66213": [["mark"], "  ", ["hop"], ": Nicht geprüft"],
   "30da3cd3e5597bc9": "Was du versuchen kannst",
   "561f8e3097bf9636": ["Details für ", ["environment"], " einklappen"],
   "e3bd74271920fc48": ["Details für ", ["environment"], " ausklappen"],
@@ -11337,7 +11331,7 @@
   "cf8945adc42c2347": "Unvollständige Datei",
   "9aaf46b24c3eeb6f": "Vorschau auf das erste 1 MB begrenzt. Speichere oder teile die Datei, um sie vollständig zu lesen.",
   "7cd6cf5525e6c6df": "Tabelle",
-  "7024bd53353723a1": ["Entwurfsanhang · ", ["size"]],
+  "a73e8d7f9dcf7ad3": ["Entwurfsanhang (", ["size"], ")"],
   "ba8451a3828bc177": "Entwurfsanhang",
   "666bf5f70f91f9d2": "15 Sekunden zurück",
   "5971649eec406dd6": "15 Sekunden vor",
@@ -11386,13 +11380,13 @@
   "38c6c6f018794713": "Die ZIP-Datei wird heruntergeladen, damit ihre Dateien aufgelistet werden können.",
   "d54c1e5dcbd19298": "Dateien in der ZIP-Datei filtern",
   "66f913e97eedb754": "Filter löschen",
-  "1d6570e528c6fab4": [
+  "4958b6ed759a8fae": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Datei · ", ["size"]],
-        "other": [["count"], " Dateien · ", ["size"]]
+        "one": [["count"], " Datei (", ["size"], ")"],
+        "other": [["count"], " Dateien (", ["size"], ")"]
       }
     ]
   ],
@@ -11444,6 +11438,7 @@
   "c8d9ad531533cb32": [["status"], " Pull Request ", ["number"], ", ", ["title"]],
   "ef739f0494c3851b": ["Thread ", ["title"], " öffnen"],
   "ccb1bd8c7385aa66": "Issue wird geladen",
+  "7e44a27e652f295e": [["scope"], " (Offline)"],
   "dd9fcfe87ea82d44": [
     "Vor",
     " ",
@@ -11525,7 +11520,7 @@
       }
     ]
   ],
-  "3b536c36933ef841": ["Review absenden · ", ["count"]],
+  "871010e9000ac7a3": ["Review absenden (", ["count"], ")"],
   "846ad05aa40f57bc": [
     [
       "term",
@@ -11730,6 +11725,7 @@
   "fff1c3d17603f394": "Dieser Anbieter akzeptiert eine Reviewer-ID, kann aber keine Kandidaten auflisten.",
   "bfafbe8a8ebfd36d": ["Basis-Branch ", ["branch"], " kopieren"],
   "740484ce384a4e99": ["Head-Branch ", ["branch"], " kopieren"],
+  "81c7390d18562356": [["repository"], " (Offline)"],
   "bdad1a43dd00bd8f": "Änderungen",
   "e92e5e418cebaf3e": "Diff-Optionen",
   "b3ba5706e76376b1": "Entwurf in diese Zeile verschieben",
@@ -11911,6 +11907,17 @@
   "f540512317e4ec1a": "Die Commits unverändert hinzufügen. Der Branch muss die Basis enthalten.",
   "96e36e0333af5535": "Erledigte Threads",
   "d640091c26cf252c": "Video",
+  "49ab70c202c4cd44": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Kommentar. Zum Öffnen tippen"],
+        "other": [["count"], " Kommentare. Zum Öffnen tippen"]
+      }
+    ]
+  ],
+  "5f4643d809125eb4": "Ausstehendes Review. Zum Bearbeiten tippen",
   "89225c450ff7f5a6": [
     [
       "term",
@@ -12004,7 +12011,7 @@
   "58e26374ba52ebca": [["provider"], "-Konfigurationsordner"],
   "2ba0f280f63fb82d": [["provider"], "-Modelle suchen"],
   "37f9b68c26ad0411": ["Referenz für ", ["provider"], "-API-Schlüssel"],
-  "3f8f50ccfe32de0f": "Gespeicherter Schlüssel · gib einen neuen ein, um ihn zu ersetzen",
+  "cd5389c4e88ca800": "Gespeicherter Schlüssel. gib einen neuen ein, um ihn zu ersetzen",
   "b42f1e77c4462130": "Alle, die ihn zum Diktieren verwenden, verlieren den Zugriff.",
   "ecfde332cd778baf": "Schlüssel entfernen",
   "a2f4d7c36423bbe5": "Kein Transkriptionsmodell passt.",
@@ -12017,7 +12024,8 @@
   "7b7075fbefa09a51": ["Route ", ["route"], " entfernen"],
   "8b2c656056276495": "Automatisch gefunden",
   "3d4be11b053efa4a": ["Route ", ["position"], " von ", ["count"]],
-  "ebecc712208e02ad": [["address"], " · automatisch gefunden"],
+  "96ea7f68f764356a": [["address"], " (automatisch gefunden)"],
+  "6cc6bb01775a2997": [["address"], " (direkt gekoppelt)"],
   "369d06ab8037283f": "Gilt für die als „In Verwendung“ markierte Route. Andere Routen können andere Berechtigungen haben und wurden nicht geprüft.",
   "27466aeeff56956a": [["environment"], " aktualisieren?"],
   "c3e3275eb18a9258": [
@@ -12287,8 +12295,9 @@
   "2a1064967909956d": "Das Modell konnte nicht ausgewählt werden",
   "d3d4ee48c1a1c271": "Der Download konnte nicht abgebrochen werden",
   "43585b71a2f6edd2": "Download wird verifiziert…",
-  "97e8846a95676d83": [["percent"], " % heruntergeladen · Zum Abbrechen tippen"],
+  "a1a2522bfb358035": [["percent"], " % heruntergeladen. Zum Abbrechen tippen"],
   "ad4b2266be8e33a7": ["Downloadfortschritt von ", ["model"]],
+  "2b429318563723f6": "Kein Modell installiert. Wähle eines zum Herunterladen",
   "9a31254219130c6a": [
     {
       "i": 1,
@@ -12535,6 +12544,7 @@
     ]
   ],
   "5d3da5cb08b16c80": ["Ausgabe konnte nicht geladen werden: ", ["error"]],
+  "0388f8445ca4e65e": ["Auf ", ["label"], " über ", ["via"], " (Arbeitet)"],
   "e9f53146af220eef": "Verbinden, um zu interagieren",
   "46825d7858411a48": [["label"], " ist von diesem Gerät aus nicht erreichbar"],
   "0014ce0aaf1bd68a": "Schreibgeschützt",
@@ -12718,6 +12728,7 @@
   "008cfd4cecc13fd4": ["Workflow ", ["label"], " stoppen"],
   "c601a451642efad7": ["Agent ", ["label"], " wird gestoppt"],
   "30fce0881e60f363": ["Agent ", ["label"], " stoppen"],
+  "1d277bdf82a02486": "Umlenkung (wartet darauf, gelesen zu werden)",
   "721cb639ea5ceb9c": "Vom Anbieter verwalteter Agent. Seine Arbeit erscheint im Transkript.",
   "80c7d5ba3fa1bc47": "Öffnet den Thread dieses Agenten",
   "1d6d80b2f96bbc4e": [
@@ -12735,6 +12746,13 @@
   "a97a2bca7216d622": "Genehmigung öffnen",
   "820ab9da43259b4a": "Frage öffnen",
   "c3ae82e703d6e80b": "Im Hintergrund läuft nichts.",
+  "934644ec26c4ffe9": [
+    "Wartet auf dich: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
   "a4e5eb542d6e1711": "Eingefügter Text wird angehängt",
   "84f52e0e6608a31c": [
@@ -12851,12 +12869,12 @@
   "a87c05459518cd4a": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "7fa8a4d836b4d075": "Dieser Rechner hat keine verknüpften Rechner. Verknüpfe einen in den Einstellungen der Desktop- oder Web-App.",
   "195408eb265c7db4": "Dateien schließen",
-  "895fa5806e9d7771": ["Audio · ", ["size"]],
+  "0344cb93c2d1f3ac": ["Audio (", ["size"], ")"],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Audio pausieren",
   "8f9d7e25b9257659": "Audio erneut versuchen",
   "7304ce075cc49112": "Audio abspielen",
-  "470e06009bb38fb8": "Nicht verfügbar · tippe auf Abspielen, um es erneut zu versuchen",
+  "5897603e7c2803be": "Nicht verfügbar. tippe auf Abspielen, um es erneut zu versuchen",
   "b3aaece85b792759": "Markdown-Bild",
   "280c97ea2a4db41e": "Bild wird geladen…",
   "ed052a9db03205a9": [["appName"], ", Threads"],
@@ -13163,7 +13181,6 @@
       }
     ]
   ],
-  "5661986afecc9e5e": "Umlenkung · wartet darauf, gelesen zu werden",
   "270bc6ec122a3a2f": "Umlenkung wartet darauf, dass der Agent sie nach Ende des laufenden Befehls liest",
   "f79d0bbc0cdc88f6": "Umlenkung",
   "ad7ed8b0d622f0f2": "Hat die aktive Runde umgelenkt",
@@ -13201,7 +13218,7 @@
   "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "411d9136c9e0dae3": "Agenten-Nutzung anzeigen?",
   "16d1331d666983ae": "Du kannst das für jeden Agenten in den Web- oder Desktop-Einstellungen unter Anbieter ändern.",
-  "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
+  "a2b421d3f860b8a5": [["environment"], ": ", ["detail"]],
   "a4620bf76d66be52": "Erlauben",
   "25c7d7571a5d3ccf": "Nicht erlauben",
   "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], " % übrig"],
@@ -13313,7 +13330,7 @@
   "64b1023f84cd0e93": "Letzte 30 Tage",
   "1517292c613e1db1": "Letzte 90 Tage",
   "987fe73f83ddde4a": [["error"], " Gespeicherte Summen werden angezeigt."],
-  "8307e928c5f662f2": "Getrennt · gespeicherte Nutzung wird angezeigt",
+  "28d576787220e572": "Getrennt, gespeicherte Nutzung wird angezeigt",
   "9fbfd08266c021d7": "Warte auf Verbindung…",
   "ee01a488c3181a26": "Nutzung wird geladen…",
   "76e9afff0ee7238b": "Nutzung wird aktualisiert…",
@@ -13368,13 +13385,12 @@
     " braucht eine Begründung."
   ],
   "9de4e24c9273b496": "Diese Verbindung kann Ausführungen lesen, aber nicht beantworten.",
-  "de0fac3298075778": [
+  "a2e81c585b9f4734": [
     {
       "i": 1,
       "v": "v"
     },
-    " · gestartet",
-    " ",
+    ", gestartet ",
     {
       "i": 2,
       "v": "v"
@@ -13468,7 +13484,7 @@
   "e476c7992bc7bd3e": "Datenbankspeicher zurückgewinnen",
   "60edca873aeab5aa": "Diese Datenbanken belegen noch Speicher, der durch die Verlaufsbereinigung frei wurde. Führe den Befehl auf jedem Rechner aus, um ihn zurückzugewinnen. Dabei wird der Hintergrunddienst neu gestartet. Beende zuerst die Desktop-App, falls sie die Umgebung hostet.",
   "4bc26e3e2f357d11": [["size"], " GiB"],
-  "288deff2475e5b17": ["Issue-Tracker · ", ["environment"]],
+  "ee3461813bfe372f": ["Issue-Tracker (", ["environment"], ")"],
   "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": [["item"], " neu anordnen"],
   "cad1b4daa85f3b10": "Umgebungen und Projekte der Einstellungen filtern",
@@ -13483,14 +13499,14 @@
     ]
   ],
   "02696cd6db3aca1f": "Alle verbundenen Umgebungen",
-  "a5e29a3587e3625c": [["project"], " · Archiviert"],
+  "6a2cbc2703d2fcd9": [["project"], " (Archiviert)"],
   "5b447cf6a1f6c98e": "Rechtsdokument schließen",
   "911df238f32f635f": "Rechtsdokumente im externen Browser öffnen",
   "e41992e7a0c790d7": [["document"], " konnte nicht geladen werden"],
   "7ea577074766295f": "Im Browser öffnen",
   "84dd53f770598d36": "Umgebungsstandards für dieses Projekt verwenden",
   "0c6a492b49c4667c": [["provider"], " verwalten"],
-  "bd8c6798c25a4b73": ["Versionskontrollanbieter · ", ["environment"]],
+  "f32db71b5abf8480": ["Versionskontrollanbieter (", ["environment"], ")"],
   "c73b6841a79e2e6d": [
     ["provider"],
     " beim Hinzufügen oder Veröffentlichen eines Projekts anbieten"
@@ -13502,7 +13518,7 @@
   "7842a9e016fbdf50": "Du bist auf dem Standard-Branch. Du kannst beim Committen einen neuen Branch erstellen.",
   "2e463c1f880b8d56": "Commit-Nachricht",
   "9370fdce25dca815": "Leer lassen, um automatisch eine Nachricht zu generieren.",
-  "1effc18e30eeb787": [
+  "dd1d04b672b4f9ea": [
     {
       "i": 1,
       "v": "v"
@@ -13512,7 +13528,7 @@
       "i": 2,
       "v": "v"
     },
-    " ausgewählt · +",
+    " ausgewählt, +",
     {
       "i": 3,
       "v": "v"
@@ -13549,10 +13565,10 @@
   "a8820c942835b549": "Aus diesem Thread entfernen",
   "91a95f78cd6ddb01": "Das Repository wird weiterhin vom Projekt verfolgt",
   "7972b771c0723991": "Kein Git-Repository",
-  "807d91669205d59a": [["branch"], " · Sauber"],
-  "208c7decf40ae86b": [
+  "9471423a3dd1e2a3": [["branch"], ": Sauber"],
+  "1cb10c8ec0999f39": [
     ["branch"],
-    " · ",
+    ": ",
     [
       "count",
       "plural",
@@ -13561,7 +13577,7 @@
         "other": [["count"], " Dateien"]
       }
     ],
-    " · +",
+    ", +",
     ["insertions"],
     " −",
     ["deletions"]
@@ -14068,6 +14084,8 @@
   "b3e9819921187846": "Die Kamera konnte nicht geöffnet werden.",
   "ee904ce2d9eb12e8": "Dieses Bild konnte nicht geladen werden.",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+  "1f8cebf79d2fe42e": ["Wartet: ", ["label"]],
+  "b15e9b48e5736aef": ["Läuft: ", ["label"]],
   "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "a00650204a67f954": "Nur eine Adresse, die T3 Connect gefunden hat, kann direkt gekoppelt werden.",
   "3706b4712aa54731": "Verbinde dich mit dieser Umgebung, bevor du direkt koppelst.",
@@ -14082,7 +14100,6 @@
   "7277ba8fdbec9bf4": "direkt gekoppelt",
   "e5b172ccc7d67441": "Direkt gekoppelt",
   "58e50732a57c3e94": "Wird entfernt, wenn du dich von T3 Connect abmeldest oder das Konto wechselst.",
-  "5a6ecd53c23f1ef1": [["address"], " · direkt gekoppelt"],
   "d26940b4c84bc412": "Direkte Kopplung fehlgeschlagen",
   "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
   "20102b1884591f73": "Noch keine Agenten",
@@ -14433,8 +14450,6 @@
   "4db0f99622091c2c": "Dieses Widget konnte nicht geladen werden. Prüfe, ob seine Umgebung verbunden ist.",
   "1d39176684bf17b3": "Die Skill-Anweisungen konnten nicht eingefügt werden. Wähle eine vollständige, lesbare lokale Skill-Datei.",
   "184a922d82984a2b": "Diese Skill-Anweisungen würden die Nachricht zu lang zum Senden machen. Kürze den Entwurf oder wähle einen kürzeren Skill.",
-  "0a0aefcbfebac904": [["hop"], " · Fehlgeschlagen"],
-  "1200e62a6d540c14": [["hop"], " · Nicht geprüft"],
   "35191466396e93e0": ["+", ["percent"], " % jetzt"],
   "eb1790e015a8b351": ["+", ["percent"], " % Wird gleich zurückgesetzt"],
   "8e371011c030c973": ["+", ["percent"], " % in ", ["duration"]],

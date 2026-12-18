@@ -14,7 +14,7 @@ const memberLine = (member: ModelSelection, providerName: string | undefined) =>
       ? {}
       : { options: member.options }),
   });
-  return `- ${providerName ?? member.instanceId} · ${member.model}: ${target}`;
+  return `- ${providerName ?? member.instanceId} (${member.model}): ${target}`;
 };
 
 /**

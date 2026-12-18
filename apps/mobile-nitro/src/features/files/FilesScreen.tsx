@@ -543,7 +543,7 @@ function ThreadFilesBrowser(props: {
       : m(msg({ context: "screen title, workspace files" })`Files`);
   const subtitle =
     props.initialDirectory !== "" && inspectorPane === null
-      ? `${projectName} · ${props.initialDirectory}`
+      ? [projectName, props.initialDirectory].filter(Boolean).join(": ")
       : projectName;
 
   return (

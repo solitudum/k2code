@@ -276,7 +276,7 @@ function AgentActivity(
             {renderLogo(13, primaryForeground)}
             <Spacer minLength={0} />
           </HStack>
-          <HStack spacing={6} alignment="center">
+          <HStack spacing={8} alignment="center">
             <Spacer minLength={0} />
             <Text
               modifiers={[
@@ -287,9 +287,6 @@ function AgentActivity(
             >
               {agentsLabel}
             </Text>
-            {attentionSuffix ? (
-              <Text modifiers={[font({ size: 13 }), foregroundStyle(secondaryForeground)]}>·</Text>
-            ) : null}
             {attentionSuffix ? (
               <Text
                 modifiers={[

@@ -17,10 +17,6 @@ const THREAD_COMMAND_SUBTITLE_VARIANT: ThreadCommandSubtitleVariant = "favicon-w
 
 export const COMMAND_PALETTE_META_ICON_CLASS = "size-3 shrink-0 text-muted-foreground/70";
 
-export function CommandPaletteMetaDot() {
-  return <span className="shrink-0 text-muted-foreground/50">·</span>;
-}
-
 function WorkspaceIcon(props: { variant: ThreadCommandSubtitleVariant; isWorktree: boolean }) {
   if (props.isWorktree) {
     return <FolderGit2Icon className={COMMAND_PALETTE_META_ICON_CLASS} aria-hidden />;
@@ -62,23 +58,24 @@ export function ThreadCommandSubtitle(props: {
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 max-w-full items-center gap-1 text-xs text-muted-foreground/70",
+        "inline-flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground/70",
         props.className,
       )}
     >
-      {projectLabel && props.project ? (
-        <ProjectFavicon
-          project={props.project}
-          fallbackProjects={props.projectIconFallbacks}
-          className="size-3 shrink-0"
-        />
-      ) : null}
       {projectLabel ? (
-        <span className="max-w-max flex-1 truncate" dir={textDirection(projectLabel)}>
-          {projectLabel}
+        <span className="inline-flex max-w-max min-w-0 flex-1 items-center gap-1">
+          {props.project ? (
+            <ProjectFavicon
+              project={props.project}
+              fallbackProjects={props.projectIconFallbacks}
+              className="size-3 shrink-0"
+            />
+          ) : null}
+          <span className="truncate" dir={textDirection(projectLabel)}>
+            {projectLabel}
+          </span>
         </span>
       ) : null}
-      {projectLabel && environmentLabel ? <CommandPaletteMetaDot /> : null}
       {environmentLabel ? (
         <span className="max-w-max flex-1 truncate" dir={textDirection(environmentLabel)}>
           {environmentLabel}
@@ -86,35 +83,26 @@ export function ThreadCommandSubtitle(props: {
       ) : null}
 
       {branchLabel ? (
-        <>
-          {projectLabel || environmentLabel ? <CommandPaletteMetaDot /> : null}
+        <span className="inline-flex max-w-max min-w-0 flex-1 items-center gap-1">
           <WorkspaceIcon variant={variant} isWorktree={isWorktree} />
-          <MiddleTruncate value={branchLabel} className="max-w-max flex-1" />
-        </>
+          <MiddleTruncate value={branchLabel} className="min-w-0 flex-1" />
+        </span>
       ) : null}
 
       {showHarness && props.driverKind ? (
-        <>
-          {projectLabel || environmentLabel || branchLabel ? <CommandPaletteMetaDot /> : null}
-          <ProviderInstanceIcon
-            driverKind={props.driverKind}
-            displayName={props.providerDisplayName ?? props.driverKind}
-            acpRegistryAgentId={props.acpRegistryAgentId}
-            acpRegistryIconUrl={props.acpRegistryIconUrl}
-            iconClassName="size-3 shrink-0 opacity-70"
-          />
-        </>
+        <ProviderInstanceIcon
+          driverKind={props.driverKind}
+          displayName={props.providerDisplayName ?? props.driverKind}
+          acpRegistryAgentId={props.acpRegistryAgentId}
+          acpRegistryIconUrl={props.acpRegistryIconUrl}
+          iconClassName="size-3 shrink-0 opacity-70"
+        />
       ) : null}
 
       {props.isCurrent ? (
-        <>
-          {projectLabel || environmentLabel || branchLabel || showHarness ? (
-            <CommandPaletteMetaDot />
-          ) : null}
-          <span className="max-w-max flex-1 truncate">
-            <T>Current thread</T>
-          </span>
-        </>
+        <span className="max-w-max flex-1 truncate">
+          <T>Current thread</T>
+        </span>
       ) : null}
     </span>
   );

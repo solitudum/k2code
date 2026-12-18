@@ -164,7 +164,7 @@ export function PullRequestLabelsScreen() {
       <NavigationBar
         title={{
           text: m(msg({ context: "pull request labels sheet title" })`Labels`),
-          subtitle: `#${params.number} · ${params.repository}`,
+          subtitle: `${params.repository}#${params.number}`,
         }}
         search={{ placeholder: m(msg("Search labels")), onChange: setQuery }}
       />

@@ -87,8 +87,8 @@ export function ThreadStatusLine(props: {
     <View
       className={
         props.onClose
-          ? "flex-row items-center gap-1.5 bg-thread-canvas pl-1 pr-4"
-          : "mb-3 flex-row items-center gap-1.5 px-1 py-1"
+          ? "flex-row items-center gap-2 bg-thread-canvas pl-1 pr-4"
+          : "mb-3 flex-row items-center gap-2.5 px-1 py-1"
       }
     >
       {props.onClose ? (
@@ -121,20 +121,17 @@ export function ThreadStatusLine(props: {
         </View>
       )}
       {action ? (
-        <>
-          <Text className="text-xs text-foreground-muted">·</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={action.accessibilityLabel}
-            accessibilityState={{ disabled: action.disabled }}
-            disabled={action.disabled}
-            onPress={action.onPress}
-            hitSlop={8}
-            className={`active:opacity-70 ${action.disabled ? "opacity-50" : ""}`}
-          >
-            <Text className="font-t3-medium text-xs text-foreground">{action.label}</Text>
-          </Pressable>
-        </>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action.accessibilityLabel}
+          accessibilityState={{ disabled: action.disabled }}
+          disabled={action.disabled}
+          onPress={action.onPress}
+          hitSlop={8}
+          className={`active:opacity-70 ${action.disabled ? "opacity-50" : ""}`}
+        >
+          <Text className="font-t3-medium text-xs text-foreground">{action.label}</Text>
+        </Pressable>
       ) : null}
     </View>
   );

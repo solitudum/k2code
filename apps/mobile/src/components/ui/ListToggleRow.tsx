@@ -44,7 +44,7 @@ export function ListToggleRow(
             onPress={() => pick(!picked)}
           >
             <AppText className="text-sm font-t3-medium text-foreground">
-              {picked ? <T>Mixed · Set off</T> : <T>Mixed · Set on</T>}
+              {picked ? <T>Mixed: Set off</T> : <T>Mixed: Set on</T>}
             </AppText>
           </Pressable>
         ) : (

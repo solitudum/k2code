@@ -423,7 +423,7 @@ export function collectHttpQuotaSources(presentations: Parameters<typeof collect
     key,
     label:
       presentations.size > 1 && environmentLabels.size === 1
-        ? `${[...environmentLabels][0]} · ${source.label}`
+        ? `${source.label} (${[...environmentLabels][0]})`
         : source.label,
   }));
 }
@@ -524,7 +524,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
   for (const [environmentId, presentation] of presentations) {
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       const sourceLabel = labelEnvironment
-        ? `${presentation.entry.target.label} · ${source.label}`
+        ? `${source.label} (${presentation.entry.target.label})`
         : source.label;
       for (const account of source.accounts) {
         if (limitsNotice(account.usageLimits) !== null) continue;
@@ -1268,7 +1268,7 @@ export function collectProviderUsageLimits(
       accounts.push({
         id: `${source.id}:${account.id}`,
         driver: account.driver,
-        label: `${source.label} · ${hubAccountName(account)}`,
+        label: `${source.label}: ${hubAccountName(account)}`,
         sourceLabel: "CLI Proxy",
         ...(account.usageLimits.resetCredits?.nextCreditId
           ? {

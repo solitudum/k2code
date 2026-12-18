@@ -215,14 +215,19 @@ const reviewerLabels = (
   selections: ReadonlyArray<ModelSelection>,
 ) => {
   const bases = selections.map((selection) => providerLabel(providers, selection));
+  const baseCounts = selections.map(
+    (_, index) => bases.filter((base) => base === bases[index]).length,
+  );
   const labels = selections.map((selection, index) =>
-    bases.filter((base) => base === bases[index]).length > 1
+    baseCounts[index]! > 1
       ? `${bases[index]} (${modelLabel(providers, selection)})`
       : bases[index]!,
   );
   return labels.map((label, index) =>
     labels.some((other, at) => at !== index && other === label)
-      ? `${label} · ${selections[index]!.instanceId}`
+      ? baseCounts[index]! > 1
+        ? `${bases[index]} (${modelLabel(providers, selections[index]!)}, ${selections[index]!.instanceId})`
+        : `${label} (${selections[index]!.instanceId})`
       : label,
   );
 };

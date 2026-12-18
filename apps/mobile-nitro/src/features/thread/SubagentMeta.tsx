@@ -110,13 +110,9 @@ export function MetaText(props: {
   );
 }
 
-export function MetaSeparator() {
-  return <MetaText>·</MetaText>;
-}
-
 type ElapsedTiming = Parameters<typeof deriveSubagentElapsedMs>[0];
 
-/** Elapsed time after a separator. Only active rows subscribe to the live clock. */
+/** Elapsed time for a metadata row. Only active rows subscribe to the live clock. */
 export function MetaElapsed(props: { readonly timing: ElapsedTiming }) {
   if (isActiveSubagentStatus(props.timing.status)) {
     return <LiveMetaElapsed timing={props.timing} />;
@@ -128,10 +124,7 @@ function SettledMetaElapsed(props: { readonly timing: ElapsedTiming }) {
   const m = useMessages();
   const elapsedMs = deriveSubagentElapsedMs(props.timing, 0);
   return elapsedMs === null || elapsedMs === 0 ? null : (
-    <>
-      <MetaSeparator />
-      <MetaText>{formatDuration(elapsedMs, m)}</MetaText>
-    </>
+    <MetaText>{formatDuration(elapsedMs, m)}</MetaText>
   );
 }
 
@@ -139,12 +132,7 @@ function LiveMetaElapsed(props: { readonly timing: ElapsedTiming }) {
   const m = useMessages();
   const nowMs = useElapsedClock(props.timing.startedAt ? Date.parse(props.timing.startedAt) : null);
   const elapsedMs = deriveSubagentElapsedMs(props.timing, nowMs);
-  return elapsedMs === null ? null : (
-    <>
-      <MetaSeparator />
-      <MetaText>{formatLiveDuration(elapsedMs, m)}</MetaText>
-    </>
-  );
+  return elapsedMs === null ? null : <MetaText>{formatLiveDuration(elapsedMs, m)}</MetaText>;
 }
 
 function normalizeServerProviders(config: ServerConfig | null | undefined) {
@@ -262,7 +250,7 @@ export function SubagentProviderSegment(props: {
   return (
     <View layout={SEGMENT_LAYOUT}>
       <SubagentProviderMark provider={props.provider} size={12} />
-      <MetaText shrink>{[...(name === null ? [] : [name]), ...props.labels].join(" · ")}</MetaText>
+      <MetaText shrink>{[...(name === null ? [] : [name]), ...props.labels].join(", ")}</MetaText>
     </View>
   );
 }
@@ -387,7 +375,6 @@ function ResolvedSubagentMetadataSegments(props: {
       />
       {workspace.map(({ label, value }) => (
         <View key={label} layout={SEGMENT_LAYOUT}>
-          <MetaSeparator />
           <Icon
             name={label === branchLabel ? "arrow.triangle.branch" : "folder"}
             size={11}

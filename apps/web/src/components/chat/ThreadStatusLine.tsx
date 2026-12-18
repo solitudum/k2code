@@ -23,10 +23,11 @@ export function ThreadStatusLine(props: {
     >
       {props.icon}
       <span className="min-w-0 truncate">{props.label}</span>
-      <span aria-hidden="true">·</span>
-      <InlineButton disabled={props.actionDisabled} onClick={props.onAction}>
-        {props.actionLabel}
-      </InlineButton>
+      <span className="ms-1.5 shrink-0">
+        <InlineButton disabled={props.actionDisabled} onClick={props.onAction}>
+          {props.actionLabel}
+        </InlineButton>
+      </span>
     </div>
   );
 }

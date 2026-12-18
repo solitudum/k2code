@@ -161,19 +161,19 @@
   "4f7ce0311aa2eebb": "Erwartet",
   "1e2bc318e2c6a87e": "Tatsächlich passiert",
   "5c8950f0d328c8dd": "Stattdessen getan",
-  "e8dda92caec01b81": [
+  "c93f9a77421f08ff": [
     [
       "count",
       "plural",
       {
-        "one": [["speaker"], " · ", ["count"], " Zeichen"],
-        "other": [["speaker"], " · ", ["count"], " Zeichen"]
+        "one": [["speaker"], " (", ["count"], " Zeichen)"],
+        "other": [["speaker"], " (", ["count"], " Zeichen)"]
       }
     ]
   ],
   "aafff7419638bdb2": "Du",
+  "de5ac655ed87d755": ["Runde ", ["turn"], ": ", ["what"]],
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Runde ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Übersicht über ",
     [
@@ -276,8 +276,8 @@
   "3286abe604774ebb": "Wartet auf eine Antwort im ursprünglichen Thread",
   "c2214771bde36125": "Rechner verknüpft",
   "2cf067643b7be5e5": [["target"], " verknüpft"],
-  "19b00cde38765136": ["Rechner verknüpft · ", ["access"]],
-  "e6555a3c44282e13": [["target"], " verknüpft · ", ["access"]],
+  "4bc0be7d3509d267": ["Rechner verknüpft (", ["access"], ")"],
+  "2c73f77c37201125": [["target"], " verknüpft (", ["access"], ")"],
   "20f581223726cde5": "Verknüpfen fehlgeschlagen: Die andere Umgebung hat abgelehnt",
   "d68415f421614d0b": ["Verknüpfen fehlgeschlagen: ", ["failure"]],
   "008aed57fa05dfe6": "Anfrage beendet",
@@ -487,9 +487,9 @@
   "5b9acf8a434c232e": "Sicher gespeichert und privat gehalten",
   "383ec0d25615ca90": ["Verwende eine 1Password-Referenz wie ", ["example"], "."],
   "6e0ac92f285866e9": ["Auf diesem Server nicht verfügbar: ", ["hint"]],
-  "a033a865a7861bfe": ["Authentifiziert als ", ["account"], " · ", ["detail"]],
+  "e4597ca7d2460e07": ["Authentifiziert als ", ["account"], " (", ["detail"], ")"],
   "c0012a8eed24d513": ["Authentifiziert als ", ["account"]],
-  "2dd1b3ac133792fd": ["Authentifiziert · ", ["detail"]],
+  "af94fabf4bd11cc6": ["Authentifiziert (", ["detail"], ")"],
   "ba513bd51a61d626": "Authentifiziert",
   "c00323370f90cbca": ["Verfügbar. ", ["hint"]],
   "42ea98e35c9634c1": ["Alle ", ["provider"], "-Hosts sind ausgeschaltet."],
@@ -3363,23 +3363,23 @@
   "bee6095ec0820dd2": "Nicht verbunden. Füge deinen persönlichen API-Schlüssel hinzu, um die Issues aufzulisten.",
   "6c9e9697e0097edd": "Nicht verbunden. Füge dein API-Token hinzu, um die Issues aufzulisten.",
   "15054a99a0bf2e22": "Die gespeicherten Anmeldedaten wurden abgelehnt.",
-  "d1b3f4aa69283c36": [
+  "94603a2444b1c538": [
     "Verbunden als ",
     ["account"],
-    " · noch keine Projekte verknüpft. Verknüpfe eines mit einem Linear-Team, um seine Issues aufzulisten."
+    ". noch keine Projekte verknüpft. Verknüpfe eines mit einem Linear-Team, um seine Issues aufzulisten."
   ],
-  "020ad88a80ac8aa5": [
+  "830c274765f1f174": [
     "Verbunden als ",
     ["account"],
-    " · noch keine Projekte verknüpft. Verknüpfe eines mit einem Jira-Projekt, um seine Issues aufzulisten."
+    ". noch keine Projekte verknüpft. Verknüpfe eines mit einem Jira-Projekt, um seine Issues aufzulisten."
   ],
-  "38eeb45ad3f80152": [
+  "49450000e99943f1": [
     [
       "count",
       "plural",
       {
-        "one": ["Verbunden als ", ["account"], " · ", ["count"], " Projekt verknüpft"],
-        "other": ["Verbunden als ", ["account"], " · ", ["count"], " Projekte verknüpft"]
+        "one": ["Verbunden als ", ["account"], " (", ["count"], " Projekt verknüpft)"],
+        "other": ["Verbunden als ", ["account"], " (", ["count"], " Projekte verknüpft)"]
       }
     ]
   ],
@@ -3602,13 +3602,11 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " und ", ["last"]],
-  "6c9cb181dee397d3": ["Wartet · ", ["label"]],
-  "d6e16bc660376879": ["Läuft · ", ["label"]],
   "82aeb2358dc16045": ["Wartet auf ", ["groups"]],
   "1bd9dfcadea4c554": ["Führt ", ["groups"], " aus"],
+  "05b8b547e1f5c033": ["Wartet auf dich: ", ["tasks"]],
   "4b4347a583a51a97": "Braucht dich",
   "2b33fbdee40824e8": "Braucht dich",
-  "94d9357656f20c22": ["Wartet auf dich · ", ["tasks"]],
   "d0a56145cb89b208": "Wartet auf einen Subagenten",
   "b20c254fc4f4c948": "Führt einen Subagenten aus",
   "70e182db5b885c48": "Wartet auf einen Befehl",
@@ -3914,16 +3912,16 @@
   "9993eae2878cea04": "Kontext wird komprimiert",
   "652d49a870f94e28": ["Kontext komprimiert: ", ["before"], " → ", ["after"], " Tokens"],
   "16c02d4e869171fd": "Kontext komprimiert",
-  "5ef0f0c490befdec": ["Abgelehnt · ", ["label"]],
-  "dd7a0e610bf902ea": ["Gestoppt · ", ["label"]],
-  "9853fc48123a72bc": ["Fehlgeschlagen · ", ["label"]],
+  "c0438895e6ec3b2a": ["Abgelehnt: ", ["label"]],
+  "1b17aeda401b7b0f": ["Gestoppt: ", ["label"]],
+  "b2e2d396e7807ddc": ["Fehlgeschlagen: ", ["label"]],
   "72161971be7a78f6": "Befehl läuft",
   "0ab0a23e9ef2d537": "Befehl fehlgeschlagen",
   "f1a5c9265c6696b0": "Befehl abgelehnt",
   "0e2fac3a29f00795": "Befehl gestoppt",
   "88a050751d858e0e": "Befehl ausgeführt",
-  "07376fb60aafbb40": ["Abgelehnt · ", ["path"]],
-  "fab434b13ad60559": ["Gestoppt · ", ["path"]],
+  "0c42a0765f7886c3": ["Abgelehnt: ", ["path"]],
+  "ef54518bacd3b469": ["Gestoppt: ", ["path"]],
   "ab679a5ba95bf9b2": [["label"], " konnte nicht erstellt werden"],
   "ff98175d9ea0ed3b": [["label"], " konnte nicht bearbeitet werden"],
   "2c35be7a859941f0": [["label"], " wird erstellt"],
@@ -5967,8 +5965,8 @@
   ],
   "ae26cde57e70ff51": [["source"], ": Keine Konten gemeldet."],
   "b8b564f4038a8c82": [["days"], " T. ", ["hours"], " Std."],
-  "f721d8b0131c9d36": [["label"], " · noch ", ["count"], " · läuft ab in ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · noch ", ["count"]],
+  "a7a1f49dc6e224bc": [["label"], ": noch ", ["count"], ", läuft ab in ", ["expires"]],
+  "3519a2f9ea94d31b": [["label"], ": noch ", ["count"]],
   "f9caec72d5132aad": "Einlösen",
   "ba8e8fdf3b1af88d": [
     ["label"],
@@ -5977,15 +5975,15 @@
     " Dies kann nicht rückgängig gemacht werden."
   ],
   "749971a0806cfceb": "Keine Reset-Guthaben angespart",
-  "aabca63ff16b7016": [["count"], " angespart · läuft ab in ", ["expires"]],
+  "3bd56bc2aa5e6d29": [["count"], " angespart, läuft ab in ", ["expires"]],
   "3ad4d91af683023d": [["count"], " angespart"],
-  "b0c838db2850912e": [
+  "50027cf5eef3e014": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Reset-Guthaben angespart · nächstes läuft ab in ", ["expires"]],
-        "other": [["count"], " Reset-Guthaben angespart · nächstes läuft ab in ", ["expires"]]
+        "one": [["count"], " Reset-Guthaben angespart, nächstes läuft ab in ", ["expires"]],
+        "other": [["count"], " Reset-Guthaben angespart, nächstes läuft ab in ", ["expires"]]
       }
     ]
   ],
@@ -6171,7 +6169,7 @@
   "c88c197f21703ff3": "Websuche",
   "35856b73c20c09cc": "Tool-Aufruf",
   "2f0365a92862cf13": "Tool",
-  "9d13b8d79d337e93": ["Aufgaben ", ["done"], "/", ["total"], " · ", ["current"]],
+  "90b87c156fb88661": ["Aufgaben ", ["done"], "/", ["total"], ": ", ["current"]],
   "3eea9d71e49b0c3f": ["Aufgaben ", ["done"], "/", ["total"]],
   "2f4fd2c1c3dd6a80": "Fragen beantwortet",
   "e3da1d6d6694b748": "Nach Repository gruppieren",
@@ -7685,24 +7683,23 @@
   "409d4e3b30b7277b": "Lokal",
   "114edde9e2c5b90c": "Worktree wird vorbereitet...",
   "c9f1f42e42062d68": "Worktree",
-  "342fce3f0f370020": [
+  "92a3b182e2c73ad5": [
     "#",
     {
       "i": 1,
       "v": "v"
     },
-    " ·",
-    " ",
+    " (",
     {
       "i": 2,
       "v": "v"
     },
-    " nach",
-    " ",
+    " nach ",
     {
       "i": 3,
       "v": "v"
-    }
+    },
+    ")"
   ],
   "cdf3e0b86fa4f6c9": ["Halte ", ["shortcut"], " gedrückt oder drücke zweimal zum Beenden"],
   "d71dae2d1974f886": ["Drücke ", ["shortcut"], " erneut zum Beenden"],
@@ -7918,7 +7915,7 @@
   "58be89b53188dea6": "Dadurch wird der Gesprächsverlauf dieses Threads dauerhaft gelöscht.",
   "2713f967f437f01d": "Thread konnte nicht gelöscht werden",
   "2a75a0477e58f02c": ["Projekte: ", ["projects"]],
-  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
+  "3b68129cacff3d84": [["projects"], " (", ["environments"], ")"],
   "985e9f1dac7c604e": "Projekte durchsuchen",
   "c5411f9b4e5753a8": "Projekte durchsuchen...",
   "a39800db88f2d5c6": ["Projekteinstellungen für ", ["project"]],
@@ -9267,7 +9264,7 @@
     " verwenden."
   ],
   "06c894eff8be1d35": "App",
-  "121e7b3031ae44fc": [
+  "5bf6c5861c57ab4a": [
     {
       "i": 1,
       "v": "v"
@@ -9276,7 +9273,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": "· von der App festgelegter Name"
+      "c": "(von der App festgelegter Name)"
     }
   ],
   "47d3ba1a39016131": "Zugriff erhält",
@@ -9291,7 +9288,7 @@
       "c": [" ", "auf dem Computer, der diese Seite geöffnet hat"]
     }
   ],
-  "d45fa27e38818ed1": [
+  "5511923e3a74f7b2": [
     {
       "i": 1,
       "v": "v"
@@ -9299,7 +9296,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· wer es ausführt, erhält diesen Zugriff"]
+      "c": [" ", "(wer es ausführt, erhält diesen Zugriff)"]
     }
   ],
   "c54cc9c75db9dc58": "Genehmige nur eine Anmeldung, die du gerade selbst gestartet hast.",
@@ -9782,9 +9779,9 @@
   "053874d81eaeaa89": "Nutzungslimits",
   "3cf5edff32d8b019": "Nutzungslimits ausblenden",
   "08f979c38ed4282d": ["Verwendet ", ["model"]],
-  "895bec2dd692227a": [
+  "ddbb07ed74c0b535": [
     ["provider"],
-    " hat kein Kontingent mehr · wird ",
+    " hat kein Kontingent mehr, wird ",
     ["time"],
     " zurückgesetzt"
   ],
@@ -9969,7 +9966,7 @@
   ],
   "000b0df227182d39": "Andere Adresse…",
   "02a9a9ff42e37247": "einer verknüpften Umgebung",
-  "4004d4b5a854dac4": ["Auf ", ["label"], " über ", ["via"], " · Arbeitet"],
+  "5bb01c356e593c9b": ["Auf ", ["label"], " über ", ["via"], ", Arbeitet"],
   "bff148052d4f9ff3": ["Auf ", ["label"], " über ", ["via"]],
   "6e7b13e85e075f50": ["Mit ", ["label"], " verbunden"],
   "1c2c38af6c109fe0": "Dieses Gerät ist damit gekoppelt und kann seine Threads verwenden.",
@@ -10445,15 +10442,15 @@
   "e9d48e7c2bae2f68": "Stopp wird erzwungen...",
   "b9a547b1936fb658": "Stopp erzwingen",
   "b1ce6149856a7fd3": "Wartet auf dich",
-  "3ec95125ff90f5aa": [
-    "Wartet · ",
+  "2f42fc328395b153": [
+    "Wartet: ",
     {
       "i": 1,
       "v": "v"
     }
   ],
-  "9c5f184018ed82ab": [
-    "Läuft · ",
+  "3ad5c9011ea2ccf4": [
+    "Läuft: ",
     {
       "i": 1,
       "v": "v"
@@ -10867,10 +10864,9 @@
   "3e43ba38dc317506": ["Diese Unterhaltung in ", ["parentTitle"], " zurückführen"],
   "74a75caba8d196d3": "Diese Unterhaltung in ihre Quelle zurückführen",
   "70072b424c800470": ["Subagent ", ["threadTitle"], " stoppen"],
-  "010274c4de338057": ["Abstammung · ", ["runningCount"], " laufen"],
   "205aebd39280171b": "Abstammung",
   "e9cc11706d0f04d4": "Weitere Thread-Aktionen",
-  "e570baebc968676c": ["Nebenchats · ", ["runningSideChats"], " laufen"],
+  "8f64ca8da73ff76f": ["Nebenchats (", ["runningSideChats"], " laufen)"],
   "f3867dc4375508d8": "Nebenchats",
   "89dbdb4e59a009c0": [
     {
@@ -10978,7 +10974,7 @@
   "2f61fd8d7d7dc60d": "Wartet darauf, dass der Agent dies liest. Er liest Umlenkungen zwischen Schritten, nachdem ein laufender Befehl beendet ist.",
   "90005ecaf617a07c": "Zuerst eingereiht, dann zum Umlenken der aktiven Runde vorgezogen",
   "ad7ed8b0d622f0f2": "Hat die aktive Runde umgelenkt",
-  "5661986afecc9e5e": "Umlenkung · wartet darauf, gelesen zu werden",
+  "a5547ff6b9235703": "Umlenkung, wartet darauf, gelesen zu werden",
   "7aed2deab99c1f43": "Umlenkung",
   "6e597eeb80483dda": "Ab hier bearbeiten",
   "5b30ae788fdc4fd0": "Wird gesendet…",
@@ -11195,7 +11191,7 @@
   "61ec59d311a6d89f": "Eingereiht",
   "faafe7a671300409": "Läuft",
   "38d6f9a6c39ef905": "Wartet",
-  "e4e61dce3e545e64": "Inaktiv · fortsetzbar",
+  "dd71ad767202a685": "Inaktiv (fortsetzbar)",
   "3dd89098d00a2a94": "Abgeschlossen",
   "af243337a4545a6c": "Fehlgeschlagen",
   "857c2e071f7d14c7": "Gestoppt",
@@ -11211,8 +11207,8 @@
   "173bb3a942561a0e": "Neue Sitzung",
   "e068ab7312d3a55a": "Kontextübergabe ausstehend",
   "50f167ba2a9765f4": "Kontextübergabe",
-  "37c5c772522019f5": [
-    "Thread erstellt · ",
+  "78d6fb199d249aa5": [
+    "Thread erstellt: ",
     {
       "i": 1,
       "v": "v"
@@ -11467,9 +11463,9 @@
   ],
   "d4e09351930b6f94": ["'", ["name"], "' ist leer oder konnte nicht gelesen werden."],
   "c6ccb0295c76cfbb": ["Großer eingefügter Text als ", ["name"], " angehängt"],
-  "e21de5544877528d": [
+  "dd81b1a1a1603d69": [
     ["size"],
-    " · Mit ",
+    ". Mit ",
     ["shortcut"],
     " bleibt großer eingefügter Text im Text."
   ],
@@ -11796,29 +11792,27 @@
   "924e0352121dc0b3": "Verknüpfung lösen",
   "e544353b2d8a5979": "Wird geöffnet…",
   "7a4db055ee56bc24": "T3 Chat verknüpfen",
-  "047c980f665d118c": [
-    "Premier · bis zu ",
+  "defbf7a2203e270e": [
+    "Premier: bis zu ",
     {
       "i": 1,
       "v": "v"
     },
     " Tunnel"
   ],
-  "4b8588ed7561704f": [
-    "Pro · bis zu ",
+  "42c584635e8dec95": [
+    "Pro: bis zu ",
     {
       "i": 1,
       "v": "v"
     },
-    " Tunnel.",
-    " ",
+    " Tunnel. ",
     {
       "t": "a",
       "i": 2,
       "c": "Auf T3 Chat upgraden"
     },
-    " ",
-    "auf Premier für ",
+    " auf Premier für ",
     {
       "i": 3,
       "v": "v"
@@ -12961,7 +12955,7 @@
   "0a4bbc41d13b74eb": "Code abrufen",
   "376ea36e2bc8b32e": "Neuer Code",
   "1b458234866646f0": "Code",
-  "dc6557ee6c13281b": ["Läuft ", ["time"], " ab · einmalig"],
+  "7a79514c0c8c176d": ["Läuft ", ["time"], " ab (einmalig)"],
   "a25aa3b0fd78e5ae": [["label"], " kopieren"],
   "af036929f69c9eca": ["Verknüpft: ", ["environments"]],
   "9ec433045537acfc": "Erneut prüfen",
@@ -13058,18 +13052,18 @@
   "148cf2b3cf1dc68a": "Die Zwischenablage-API ist beim Kopieren des Anmeldecodes nicht verfügbar.",
   "462408c0af7ee994": "Der Anmeldecode konnte nicht in die Zwischenablage kopiert werden.",
   "9b69b797e414b981": ["Anmeldung bei ", ["agent"], " konnte nicht gestartet werden."],
-  "4591b4cd227d043e": "Installiert · als Nächstes",
   "0275eb1124b6ad4a": "Als Nächstes",
   "8eacea665a81477b": "Nicht eingerichtet",
   "2fd5c6bab62300f4": "Aktualisieren",
   "c1e424b1544bf550": "Details",
   "5104a3fd52b9baa2": [["agent"], " einrichten"],
-  "263bbf1f89b24081": ["Wird installiert · ", ["downloaded"], " von ", ["total"], " MB"],
+  "4e16a6be59fb5277": ["Wird installiert: ", ["downloaded"], " von ", ["total"], " MB"],
   "dda722035074c27b": ["Schritt ", ["step"], " von ", ["total"]],
   "b7a51955fca275ca": ["Einrichtung abbrechen: ", ["agent"]],
   "c870f332717d2183": "Anmeldung fehlgeschlagen. Versuche es erneut.",
+  "87b9a460d4b86815": "Installiert, als Nächstes",
   "8301f8ff80b05204": "Die Anmeldeseite konnte nicht geöffnet werden. Kopiere den Link und öffne ihn in deinem Browser.",
-  "fca4fee455eb9f83": ["Installiert · ", ["version"]],
+  "ffdd7ebdb8daeab7": ["Installiert (", ["version"], ")"],
   "621605b2a21e3ef5": "Installiert",
   "f05e14274ba999ff": [["agent"], " installieren"],
   "b9c52595a28114dd": "Installation fehlgeschlagen.",
@@ -13136,8 +13130,8 @@
   ],
   "b56e9401514cd4dd": "Einrichtung konnte nicht abgeschlossen werden",
   "33d42c9d59f5feb3": "Deine Einstellungen konnten nicht gespeichert werden. Versuche es erneut.",
+  "5fb302eec1c9e8ed": "Projekte (nach deinem ersten bereiten Agenten)",
   "271368293f28803c": "Willkommen",
-  "6736fa884520a914": "Projekte · nach deinem ersten bereiten Agenten",
   "20ef7845b99603bb": "Wird importiert…",
   "e15b25bd53fb80a4": [
     [
@@ -13374,7 +13368,7 @@
   "98c9f3d1f5e50064": "Elemente, Bereiche und Zeichnungen kommentieren",
   "aff8be65739d9246": "Aufnahme stoppen",
   "19cf537d0519677f": "Screenshot erstellen",
-  "65e5249652a40535": "Screenshot · Shift-Klick zum Aufnehmen",
+  "789200d6c2cf30f7": "Screenshot (Shift-Klick zum Aufnehmen)",
   "bdfd50409fc94532": "Schwebende Vorschau schließen",
   "fcb0c27fdfa168c2": "Vorschau über dem Chat schweben lassen",
   "7ad96f31631500a0": "Zurück",
@@ -15784,18 +15778,6 @@
   "f0e943bdf993c7da": "Über sein Menü in der Seitenleiste.",
   "96e36e0333af5535": "Erledigte Threads",
   "ce399c8daf2eb57c": "Aus „Erledigt“ entfernt.",
-  "5792186af998d39a": [
-    "Archiviert ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · Erstellt ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
   "71b051cc106b540c": [
     [
       "count",
@@ -16248,7 +16230,7 @@
   "370ab0d10ab2b0a8": [["downloaded"], " von ", ["total"], " MB werden heruntergeladen."],
   "73e395d4cb08ad28": "Codex wird installiert.",
   "2d911c334e9f2a0d": "Codex wird geprüft.",
-  "cbbe7293960a5d6f": ["Verwendet dein installiertes Codex · v", ["version"], "."],
+  "5c7dd34224482c8c": ["Verwendet dein installiertes Codex (v", ["version"], ")."],
   "ce84e0c74d921247": "Verwendet dein installiertes Codex.",
   "66f98835467ce801": "Anmeldung wird abgeschlossen...",
   "222f13f4adfb81ed": ["Fahre bei OpenAI als ", ["email"], " fort."],
@@ -16302,9 +16284,8 @@
   "a7c971fa72a5be93": "T3-Connect-Geräte",
   "9cadf972da80c2d7": [["name"], " widerrufen?"],
   "495adccdce09ec07": "Das Gerät konnte nicht widerrufen werden",
-  "485d8d60c22f0aaa": [
-    "Wartet auf Genehmigung ·",
-    " ",
+  "28629ebe60d38639": [
+    "Wartet auf Genehmigung: ",
     {
       "t": "span",
       "i": 1,
@@ -17541,6 +17522,11 @@
     " endet ebenfalls, wenn es antwortet."
   ],
   "0c2beb684fd0c722": [["label"], " hat nicht geantwortet"],
+  "c5510db923afd69f": [
+    "Widerrufe die K2 Code-Sitzung dieses Geräts unter „Freigabe & Zugriff“ auf ",
+    ["label"],
+    ", um die Sitzung auch dort zu beenden."
+  ],
   "135dc50eb50cd920": "Verknüpfung konnte nicht vergessen werden",
   "130e51beb6cf5aad": "Umgebung verknüpfen",
   "122c3e355699e69d": "Agenten hier können dort dann Threads starten, ihnen Nachrichten senden und auf sie warten. Sie erscheint unter „Autorisierte Clients“ in „Freigabe & Zugriff“ dieser Umgebung und kann dort widerrufen werden.",
@@ -17681,7 +17667,7 @@
   "1a63f2163cf122a4": "Setup",
   "cb07d6a2663a0d1d": "Keine Aktionen konfiguriert.",
   "b6153d9339da71e2": "beim Erledigen",
-  "bb6cd3da051f9de8": "Vorschau · nur Desktop",
+  "61b9531666fe0fcf": "Vorschau (nur Desktop)",
   "53504c3ce6a2d7d3": "Standardaktionen",
   "863dde9b86f04626": "Gilt für jedes Projekt in dieser Umgebung, sofern es sie nicht überschreibt.",
   "eafd7a8385a152ce": "Läuft im Checkout oder Worktree jedes Projekts, optional mit Tastenkürzel.",
@@ -18283,7 +18269,7 @@
   "b2e781a16a10fab0": "Residenter Speicher",
   "ff097ebd905d7fb3": [["bytes"], " kombinierte Prozessspitzen"],
   "89029e4359b769eb": "Anzahl der Prozesse",
-  "ecdd00d990af612d": [["processStarts"], " gestartet · ", ["processExits"], " beendet"],
+  "688a1ed96b6dabb0": [["processStarts"], " gestartet, ", ["processExits"], " beendet"],
   "f196ae267ebfc28d": "Lesedurchsatz",
   "bc4bdc80662d1fb0": [["bytes"], " beobachtet"],
   "62069efb63b86588": "Schreibdurchsatz",
@@ -18649,8 +18635,8 @@
   ],
   "f2a687289f3b3c81": "Zustellungen",
   "fdf273ca647a967f": "Löschen",
-  "bb8f728be563f991": [
-    "Zustellungen · ",
+  "fe3f354f86812209": [
+    "Zustellungen: ",
     {
       "i": 1,
       "v": "v"
@@ -18718,7 +18704,7 @@
   "da2f9537da3bbaf5": [["label"], " aufgelöst"],
   "efb19324bb4104ae": ["Referenz für ", ["label"]],
   "7b4a7b001b62dc5e": [["label"], " prüfen"],
-  "5207923ffaa3ba45": ["Spracheingabe · ", ["provider"]],
+  "9b392767799d21ed": ["Spracheingabe: ", ["provider"]],
   "f4c41486b4a774b1": "Keine Geheimnisanbieter konfiguriert.",
   "64f4418aeb64d5dc": "Füge ein 1Password-Konto hinzu und wähle es dann als Quelle einer Anbietervariable.",
   "89f807b5e63060fe": "Kontosichtbarkeit umschalten",
@@ -18785,9 +18771,9 @@
   "d75009ff8e9d41d5": "Benutzerdefiniert",
   "636bd8a40cf879c5": "Übernimmt",
   "3c99f6570374198e": "Standard",
-  "4a83e6aa0f812ca9": [
+  "93fa33c058d62aa0": [
     ["summary"],
-    " · ",
+    ", ",
     [
       "count",
       "plural",
@@ -19305,7 +19291,7 @@
   "d09966287c279086": "Thread-Zeilen der Seitenleiste",
   "7d30d1a52baa9b9e": "Wähle, was jede Thread-Zeile zeigt und wo.",
   "6d49999f19231b80": "Zurücksetzen",
-  "5a0b65cefe9ba43f": "Anordnung · Elemente zum Verschieben ziehen",
+  "4c53260c3e8183a9": "Anordnung: Elemente zum Verschieben ziehen",
   "7a867ef413c4517b": "Abstand",
   "0f7bd4a3bc5eb8e5": "Der Status eines Threads, etwa „Arbeitet“ oder „Fertig“, erscheint anstelle der Zeit. Ist die Zeit ausgeblendet, bleibt der Status am Ende der oberen Zeile.",
   "53943fffe1a49f5a": "Lege ein Element hier ab, um es auszublenden.",
@@ -19317,7 +19303,7 @@
   "7e36fa960692e061": "Simlock-Host bearbeiten",
   "f605747d4ffbc063": "Der Server jeder ausgewählten Umgebung leiht Geräte mit seinem eigenen Agent-Token von deinem Simlock-Gateway und gibt sie beim Schließen frei.",
   "7f192f48583b5dd5": "Der Server der Umgebung leiht Geräte von deinem Simlock-Gateway und gibt sie beim Schließen frei.",
-  "911b93b1f5237e0a": ["Agent-Token · ", ["label"]],
+  "570a9960ece28d82": ["Agent-Token (", ["label"], ")"],
   "497919553714c876": "Agent-Token",
   "884e8ccb9b7453fb": "Gleichzeitige Geräte",
   "39c1d8fd019489ba": "Leihminuten",
@@ -19704,8 +19690,8 @@
     }
   ],
   "a9d6996c73500a5c": "Code kopieren & GitHub öffnen",
-  "31afa371004d5c12": [
-    "Warte auf Genehmigung · Code läuft um ",
+  "5325ef5f0d916a4e": [
+    "Warte auf Genehmigung, Code läuft um ",
     {
       "i": 1,
       "v": "v"
@@ -20050,8 +20036,8 @@
   "a6fb4a7a5e002875": "Durch Umgebung festgelegt",
   "f0381bc9a7b934d9": "Durch Desktop festgelegt",
   "af08214326726066": "Aus",
-  "c27287920a7628e6": ["Verbunden · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Abgelehnt · HTTP ", ["status"]],
+  "a375c83cb2af3f1c": ["Verbunden (", ["ms"], " ms)"],
+  "349e5b37400d0533": ["Abgelehnt (HTTP ", ["status"], ")"],
   "1471c1a627424816": "Zeitüberschreitung",
   "ae8232a856c7a755": "OpenTelemetry-Export",
   "56658a30ce5e5c0a": "Wähle eine Umgebung, um ihre Telemetrie-Exporte zu konfigurieren.",
@@ -20103,7 +20089,7 @@
   "59380ed34b3c571f": "Bereinigung von Sprachtranskripten",
   "6cb5f2443c1202cc": "Noch keine Textgeneratoren",
   "797a847b60405422": "Füge eine Modell-API hinzu, um Thread-Titel, Commit-Nachrichten und andere kurze Texte zu schreiben, ohne einen Coding-Agenten zu starten.",
-  "6cd8b646b9e46f4f": "Aus · ",
+  "9a2049eef341d07f": "Aus, ",
   "9f06f839d33cb550": ["Weitere Aktionen für ", ["name"]],
   "0faf99576edf98ea": "Textgenerator hinzufügen",
   "cb48e98d00817f82": "Schreibt Thread-Titel, Commit-Nachrichten und andere kurze Texte, ohne einen Coding-Agenten zu starten. Dein API-Schlüssel wird in dieser Umgebung gespeichert.",
@@ -20289,10 +20275,10 @@
   "bf893040e7e8c981": "Erweiterte Designfarben verwenden",
   "018b87ec73c21f0c": "Design bearbeiten",
   "3fb59c16c7df258b": "Design erstellen",
-  "aa7d39bce794d76c": "Element auswählen · Esc zum Abbrechen",
-  "4bc9bf76738fd405": [
+  "3886444448bc088d": "Element auswählen (Esc zum Abbrechen)",
+  "7264f229a9588cf4": [
     ["label"],
-    " · ",
+    " (",
     [
       "count",
       "plural",
@@ -20300,7 +20286,8 @@
         "one": [["count"], " Verwendung"],
         "other": [["count"], " Verwendungen"]
       }
-    ]
+    ],
+    ")"
   ],
   "19c7ec61f092f059": "Wähle unten eine Farbe",
   "f370c46f73ef391a": "Untersuchen der App-Farben abbrechen",
@@ -20589,7 +20576,7 @@
   ],
   "72c93eccca3a0af2": "Keine Nutzungsquellen konfiguriert.",
   "2a942f0bc16dcc63": "HTTP-Kontingentquelle",
-  "d0c48c036ea14b08": [["name"], " · Deaktiviert"],
+  "ab2cdb4a3c5ba96e": [["name"], " (Deaktiviert)"],
   "c792e744936dbe1b": "HTTP-Quelle hinzufügen",
   "4032a03ee5301037": "Die gespeicherte Verbindung und ihre Zugangsdaten werden aus dieser Umgebung entfernt.",
   "d4d5c3f7ad6081dc": "Automatisch",
@@ -21885,9 +21872,10 @@
     ["timeLeft"],
     " % des Zeitfensters übrig"
   ],
-  "6977df3fb154ad9c": [["remaining"], " % übrig · ", ["timeLeft"], " % des Zeitfensters übrig"],
+  "89bf5de66bc543db": [["used"], " % verbraucht, ", ["timeLeft"], " % des Zeitfensters übrig"],
+  "222149e7e6962bd5": [["remaining"], " % übrig, ", ["timeLeft"], " % des Zeitfensters übrig"],
   "b7d2b3e87fd73e81": [["remaining"], " % übrig"],
-  "8916271b7399914a": ["Zurückgesetzt ", ["resetsAt"], " · ", ["resetsIn"]],
+  "e6e1d2904e941e90": ["Zurückgesetzt ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Zurückgesetzt ", ["resetsAt"]],
   "c517732cc9303a51": "Wird verwendet…",
   "59e6cdf357f52c19": "Die Linie zeigt, wo gleichmäßiger Verbrauch läge.",
@@ -22076,7 +22064,7 @@
   "c5eeb70175e6c20a": "Auf automatisch zurücksetzen",
   "8f20500901849848": "Leere Cache-Preise verwenden den Eingabepreis. Gib 0 für kostenlose Tokens ein. Die Nutzung eines zugeordneten Modells zählt als das Modell, dem es zugeordnet ist.",
   "e3b21669ee91d865": "Gemischte Zellen behalten den Preis jeder Umgebung, bis du sie bearbeitest.",
-  "c85fc464592e4a64": ["Nicht gespeichert · ", ["error"]],
+  "963a30f2d6d247a1": ["Nicht gespeichert: ", ["error"]],
   "a88a5f313dac798f": "Gespeichert",
   "842d1da3568f931c": ["Änderungen gelten für ", ["destination"]],
   "e9c2ea712df2dc1c": "Ausstehende Änderungen verwerfen",
@@ -22534,15 +22522,13 @@
   "8cebd63fc4c967d5": "Nur der fehlgeschlagene Schritt läuft erneut; zuvor Abgeschlossenes bleibt erhalten.",
   "bc1e0a2a0f1e9552": "Braucht dich",
   "baafd874834e2074": "Zur Entscheidung",
-  "5ff658b6115e1070": [
-    "gefragt",
-    " ",
+  "6f1948683e725229": [
+    "gefragt ",
     {
       "i": 1,
       "v": "v"
     },
-    " ",
-    "· die Ausführung wartet auf dich"
+    ", die Ausführung wartet auf dich"
   ],
   "02dfe6c63fd0b8a1": "Begründung hinzufügen",
   "19abd94828a3bdbc": "Erst den Agenten fragen",
@@ -22864,10 +22850,8 @@
     ],
     " konnte nicht geladen werden"
   ],
-  "6e3c8364346c2462": ["Speicherplatz fast voll · ", ["free"], " frei"],
   "dc7dde9e5aa8c55e": "Agents schlagen fehl, sobald die Festplatte voll ist. Schaffe freien Speicherplatz oder entferne ungenutzte Worktrees.",
-  "58a95270c996a4c9": ["Wenig Speicherplatz · ", ["free"], " frei"],
-  "db135655b9ec1f23": [["percent"], "% belegt · 1 Festplatte · ", ["name"]],
+  "66e2c2d8f670a6a7": ["Wenig Speicherplatz (", ["free"], " frei)"],
   "378baf0052fef265": [
     ["free"],
     " frei auf ",
@@ -22882,7 +22866,9 @@
   ],
   "0ac46648469c172c": [["used"], " / ", ["total"], " belegt (", ["percent"], "%)"],
   "dad537d19fd2b20d": [["free"], " frei von ", ["total"]],
+  "3df4e5fd3e8fa724": [["percent"], "% belegt, 1 Festplatte (", ["name"], ")"],
   "5e392fe6184a9cfd": [["percent"], "% belegt"],
+  "a0794edae6476fde": ["Speicherplatz fast voll (", ["free"], " frei)"],
   "41301931ddd142c7": [["used"], " von ", ["total"], " belegt, ", ["free"], " frei"],
   "1e8399e4f616e26d": "Datenträger-I/O",
   "e8b1eff0331c7115": "Hohe Wartezeit",
@@ -23029,6 +23015,8 @@
   "b04d07a7e53f477b": "Das OpenRouter-Modell, das dein Diktat transkribiert.",
   "e7099a2abf7a2773": "tts text to speech sprachausgabe vorlesen sprechen stimme wiedergabe Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Pull Requests ", ["references"], " werden beobachtet"],
+  "1f8cebf79d2fe42e": ["Wartet: ", ["label"]],
+  "b15e9b48e5736aef": ["Läuft: ", ["label"]],
   "8aa9ad39cfb09049": "Das Relay begrenzt Agentenaktivitäts-Updates von dieser Umgebung.",
   "a00650204a67f954": "Nur eine Adresse, die T3 Connect gefunden hat, kann direkt gekoppelt werden.",
   "3706b4712aa54731": "Verbinde dich mit dieser Umgebung, bevor du direkt koppelst.",
@@ -23066,6 +23054,7 @@
   "e7f34f4a3a1ad8ad": "Subagent stoppen",
   "dff03ea9a1e7f90c": "Rechtes Panel schließen",
   "06dea1c0b1c820eb": "Subagenten im Panel öffnen",
+  "48b728c0b43c7b7c": ["Abstammung (", ["runningCount"], " laufen)"],
   "ab3eb29c2afd79f9": "Eingabe erforderlich",
   "bb587c71ad619254": "Subagenten konnten nicht geladen werden",
   "56a3cb02e961194c": "Noch keine Subagenten",
@@ -23095,7 +23084,6 @@
     ["timeLeft"],
     " % des Zeitfensters übrig"
   ],
-  "1ce8ed8a85af072d": [["used"], " % verbraucht · ", ["timeLeft"], " % des Zeitfensters übrig"],
   "aaece382549a115a": [["name"], ": ", ["used"], " % verbraucht"],
   "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % verbraucht über ", ["accounts"], " Konten"],
   "39b83a62239554fc": "Richtung der Nutzungslimit-Balken auf Standard zurücksetzen",
@@ -23226,6 +23214,18 @@
   "7396d44bd1e6a2d7": "Suche leeren",
   "17465962a6b31078": "Keine passenden archivierten Threads",
   "bf48d23c0e9359d6": "Versuch einen anderen Titel, ein anderes Projekt oder eine andere Umgebung.",
+  "6dfe4e11919a5cad": [
+    "Archiviert ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", Erstellt ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "50423d47fe8e463f": "Diese Kopie kann keine Updates installieren. Starte das AppImage direkt oder installiere unter Ubuntu oder Debian das .deb-Paket.",
   "c38ec1ad5100c82e": "Manuelles Update erforderlich",
   "bfd4ecb7c3b3287e": "Downloads öffnen",
@@ -23410,7 +23410,6 @@
   "7617d40445b3d64c": "In jedem Thread dieselbe Breite für das rechte Panel verwenden",
   "ecc1823f3b7b99dc": [["label"], " Konto für ", ["owner"], " auf ", ["host"]],
   "371d90deafc56de4": [["label"], " Konto für ", ["repository"], " auf ", ["host"]],
-  "54603e12d94d2b7d": [["label"], " Konto · ", ["environment"]],
   "d9d03bb9f1e156ab": [["label"], " Konto"],
   "639231705b9eebf8": "Die gewählte Anmeldung ist nicht mehr angemeldet, daher wird das Standardkonto verwendet.",
   "cdea84304882e4b6": [
@@ -23421,6 +23420,7 @@
     " in den Versionskontrolle-Einstellungen."
   ],
   "a21254b9f28477f8": [["label"], " Konto für ", ["repository"]],
+  "a6cfb65c007a1121": [["label"], " Konto (", ["environment"], ")"],
   "ee6b90e6f14ca6b5": [
     "Standard (",
     {
@@ -23827,11 +23827,6 @@
     ". Eine Alpha-Version, die sich ändern oder kaputtgehen kann. K2 Code installiert Simlock nie."
   ],
   "3190fd23d9f2e43b": "Verknüpfe einen anderen Rechner mit K2 Code, etwa einen VPS, damit Agenten hier dort Threads starten und steuern können.",
-  "dd98204f58ec1560": [
-    "Widerrufe „K2 Code · …“ unter „Freigabe & Zugriff“ auf ",
-    ["label"],
-    ", um die Sitzung auch dort zu beenden."
-  ],
   "07f5beed937b28d4": "Agenten auf diesem Computer ausführen. Ausschalten, um K2 Code nur mit Remote-Umgebungen zu nutzen.",
   "31ef47499a88012e": "K2 Code startet neu, ohne einen Server auf diesem Computer auszuführen. Hier laufende Agenten und Terminals werden beendet, und andere Geräte können sich nicht mehr mit diesem Computer verbinden. Deine Projekte, dein Verlauf und deine Remote-Umgebungen sind nicht betroffen.",
   "68fcb287ee1f3242": "K2 Code startet neu und führt wieder einen Server auf diesem Computer aus.",

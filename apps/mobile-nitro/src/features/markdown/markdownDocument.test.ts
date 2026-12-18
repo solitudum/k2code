@@ -280,7 +280,7 @@ describe("markdownLinksJson", () => {
     );
     expect(
       entries.map((entry: { url: string; pill: { label: string } }) => entry.pill.label),
-    ).toEqual(["View.tsx · L12", "report.md · L7", "path.ts"]);
+    ).toEqual(["View.tsx L12", "report.md L7", "path.ts"]);
     expect(entries[0].icon).toBe("file-icons/pierre_react.png");
     expect(entries[1].icon).toBe("file-icons/pierre_markdown.png");
   });
@@ -290,8 +290,8 @@ describe("markdownLinksJson", () => {
       markdownLinksJson("See `Makefile:3`, `index.ts:3` and [mail](mailto:a@b.co).", "#0096af"),
     );
     expect(entries.map((entry: { pill: { label: string } }) => entry.pill.label)).toEqual([
-      "Makefile · L3",
-      "index.ts · L3",
+      "Makefile L3",
+      "index.ts L3",
     ]);
   });
 
@@ -337,7 +337,7 @@ describe("markdownLinksJson", () => {
     const entries = JSON.parse(markdownLinksJson(prepared, "#0096af"));
     expect(entries.map((entry: { pill: { label: string } }) => entry.pill.label)).toEqual([
       "spec.md",
-      "notes.md · L10",
+      "notes.md L10",
     ]);
   });
 });

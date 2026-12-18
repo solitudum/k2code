@@ -57,10 +57,10 @@ function widgetSummary(widget: HomeWidget): string {
       case "list":
         return element.items.map((item) => item.text).join(", ");
       case "row":
-        return element.items.map(label).join(" · ");
+        return element.items.map(label).join(", ");
     }
   };
-  return widget.elements.map(label).join(" · ");
+  return widget.elements.map(label).join(", ");
 }
 
 function EnvironmentWidgets(props: { readonly target: SettingsTarget }) {

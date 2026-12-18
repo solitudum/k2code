@@ -444,8 +444,8 @@ export function WorkflowTimeline(props: {
             palette={palette}
             name={
               names.length <= 2
-                ? names.join(" · ")
-                : gt`${{ names: names.slice(0, 2).join(" · ") }} and ${{ count: names.length - 2 }} more`
+                ? names.join(", ")
+                : gt`${{ names: names.slice(0, 2).join(", ") }} and ${{ count: names.length - 2 }} more`
             }
             aside={null}
             verb={null}

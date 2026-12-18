@@ -200,7 +200,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
             commitStatus !== null ? (commitStatus.refName ?? gt`(detached HEAD)`) : null,
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
           onCancel={() => navigation.goBack()}
           accessibilityLabel={gt`Cancel commit`}
         />
@@ -241,7 +241,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
             {hasCurrentFiles ? (
               <Text className="text-xs text-foreground-muted">
                 <T>
-                  <Var>{selectedFiles.length}</Var> of <Var>{allFiles.length}</Var> selected · +
+                  <Var>{selectedFiles.length}</Var> of <Var>{allFiles.length}</Var> selected, +
                   <Var>{formatDiffCount(selectedInsertions)}</Var> −
                   <Var>{formatDiffCount(selectedDeletions)}</Var>
                 </T>

@@ -160,7 +160,7 @@ describe("mobile model mentions", () => {
       ["traex", "opencode", "hidden", "gone", "old"].map((id) => provider(id)),
     );
     expect(items.map((item) => [item.id, item.description]).toSorted()).toEqual([
-      ["model:opencode:traex/gpt-6.1", "OpenCode · Traex"],
+      ["model:opencode:traex/gpt-6.1", "OpenCode (Traex)"],
       ["model:traex:gpt-6.1", "Traex"],
     ]);
   });

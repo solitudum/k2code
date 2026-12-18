@@ -56,10 +56,10 @@ function taskScheduleLine(
     <>
       {scheduleLabel(task.schedule, timestampFormat, timeZone, task.nextRunAt, resolve)}
       {task.blockedByPolicy !== undefined ? (
-        ` · ${task.blockedByPolicy}`
+        `, ${task.blockedByPolicy}`
       ) : task.enabled && task.nextRunAt !== null ? (
         <>
-          {" · "}
+          {", "}
           <T>
             next <ScheduledRelativeLabel value={task.nextRunAt} />
           </T>
@@ -68,7 +68,7 @@ function taskScheduleLine(
         ""
       ) : (
         <>
-          {" · "}
+          {", "}
           <T context="automation state">paused</T>
         </>
       )}

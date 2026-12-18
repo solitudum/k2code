@@ -534,16 +534,16 @@ export const EnvironmentConnectReachability = Schema.Union([
 ]);
 export type EnvironmentConnectReachability = typeof EnvironmentConnectReachability.Type;
 
-/** "Tunnel connected · 4 connections · QUIC" for a healthy check. */
+/** "Tunnel connected (4 connections, QUIC)" for a healthy check. */
 export function formatConnectReachable(
   result: Extract<EnvironmentConnectReachability, { status: "reachable" }>,
 ): string {
   const count = result.readyConnections;
-  return [
-    "Tunnel connected",
+  const details = [
     ...(count === null ? [] : [`${count} connection${count === 1 ? "" : "s"}`]),
     ...(result.protocol ? [result.protocol.toUpperCase()] : []),
-  ].join(" · ");
+  ];
+  return details.length === 0 ? "Tunnel connected" : `Tunnel connected (${details.join(", ")})`;
 }
 
 /** Sections of docs/user/t3-connect-troubleshooting.md (GitHub heading anchors). */

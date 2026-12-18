@@ -236,7 +236,7 @@ export interface AttributedFinding {
 const findingBlock = ({ finding, reviewerLabel }: AttributedFinding, room: number) => {
   const where = location(finding);
   return [
-    `### ${finding.id} · ${finding.severity}${where === null ? "" : ` · \`${where}\``} · ${reviewerLabel}`,
+    `### ${finding.id} (${finding.severity})${where === null ? "" : `, \`${where}\``}, ${reviewerLabel}`,
     `**${finding.title}**`,
     "",
     clip(finding.detail, Math.floor((room * 2) / 3)),
@@ -284,7 +284,7 @@ export const applyPrompt = (input: {
           "## User rulings",
           "The user sided with the reviewer on the following findings. These rulings take priority over reviewer guidance and any earlier rejection or deferral. You must fix each one, verify the fix and report your decision. If a fix is impossible, explain the blocker.",
           ...input.rulings.map(
-            ({ findingId, note }) => `- ${findingId}${note ? ` · User note: ${note}` : ""}`,
+            ({ findingId, note }) => `- ${findingId}${note ? `, User note: ${note}` : ""}`,
           ),
         ]
       : []),

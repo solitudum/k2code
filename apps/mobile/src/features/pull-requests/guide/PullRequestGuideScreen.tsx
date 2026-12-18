@@ -288,7 +288,7 @@ export function PullRequestGuideStopScreen({ route }: StaticScreenProps<GuideSto
                   <View className="min-w-0 flex-1 gap-1">
                     <Text className="text-xs text-foreground-muted">
                       {guide && position < guide.stops.length - 1
-                        ? gt`Next · ${{ position: position + 2 }} of ${{ total: guide.stops.length }}`
+                        ? gt`Next (${{ position: position + 2 }} of ${{ total: guide.stops.length }})`
                         : gt`End of guide`}
                     </Text>
                     <Text className="text-base font-t3-semibold">

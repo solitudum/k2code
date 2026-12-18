@@ -132,9 +132,7 @@ export function PullRequestEditScreen() {
         : m(msg("Edit comment"));
   return (
     <View layout={{ flex: 1 }} style={{ background: theme.screen }}>
-      <NavigationBar
-        title={{ text: title, subtitle: `#${params.number} · ${params.repository}` }}
-      />
+      <NavigationBar title={{ text: title, subtitle: `${params.repository}#${params.number}` }} />
       <ScrollPage
         lazy
         gap={12}

@@ -29,6 +29,8 @@ import * as PeerLinks from "./PeerLinks.ts";
 /** Long enough for the client to reach the linked environment and redeem it, and no longer. */
 const CLIENT_PAIRING_TTL = Duration.minutes(3);
 const CLIENT_LABEL_MAX_LENGTH = 80;
+/** Older peers and pre-upgrade sessions used a middle dot in the link prefix. */
+const LEGACY_LINK_CLIENT_NAME_PREFIX = "K2 Code · ";
 
 const ClientPairingApi = HttpApi.make(EnvironmentHttpApi.identifier)
   .add(EnvironmentHttpApi.groups.peerLink)
@@ -112,7 +114,9 @@ const makeIssuer = Effect.gen(function* () {
     }
     const via = caller.label.startsWith(PeerLinks.LINK_CLIENT_NAME_PREFIX)
       ? caller.label.slice(PeerLinks.LINK_CLIENT_NAME_PREFIX.length)
-      : caller.label;
+      : caller.label.startsWith(LEGACY_LINK_CLIENT_NAME_PREFIX)
+        ? caller.label.slice(LEGACY_LINK_CLIENT_NAME_PREFIX.length)
+        : caller.label;
     const refusedByPolicy = (error: { readonly message: string }) =>
       Effect.fail(new PeerClientPairingRefused({ reason: "policy", message: error.message }));
     if (request.link !== undefined) {
@@ -122,7 +126,7 @@ const makeIssuer = Effect.gen(function* () {
         .issuePairingCredential({
           access: request.link.access,
           purpose: "peer-link",
-          label: `Link · via ${via}`,
+          label: `Link (via ${via})`,
         })
         .pipe(Effect.catchTags({ ManagedPolicyRefusedError: refusedByPolicy }));
       return { credential: issued.credential, expiresAt: issued.expiresAt };
@@ -140,7 +144,7 @@ const makeIssuer = Effect.gen(function* () {
       .createPairingLink({
         scopes,
         ttl: CLIENT_PAIRING_TTL,
-        label: `${clientLabel} · via ${via}`,
+        label: `${clientLabel} (via ${via})`,
       })
       .pipe(Effect.catchTags({ ManagedPolicyRefusedError: refusedByPolicy }));
     return { credential: issued.credential, expiresAt: issued.expiresAt };

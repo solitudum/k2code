@@ -631,7 +631,7 @@ function UsageSummary({
       </Text>
       <Text className="text-sm text-foreground-muted">
         {sessions}
-        {metric === "cost" ? ` · ${gt`API estimate`}` : null}
+        {metric === "cost" ? ` (${gt`API estimate`})` : null}
       </Text>
     </View>
   );
@@ -762,7 +762,7 @@ function UsageRows({
                   />
                 )}
                 <Text className="shrink text-sm tabular-nums text-foreground-muted">
-                  {[share, detail].filter(Boolean).join(" · ")}
+                  {[share, detail].filter(Boolean).join(", ")}
                 </Text>
               </View>
             </View>
@@ -1052,7 +1052,7 @@ function usageEnvironmentStatus(
       : environment.error;
   if (!environment.isConnected)
     return environment.summary
-      ? resolve(msg("Disconnected · showing saved usage"))
+      ? resolve(msg("Disconnected, showing saved usage"))
       : resolve(msg("Waiting for connection…"));
   const progress = usageEnvironmentProgress(environment, refreshing);
   if (progress.phase === "loading") return resolve(msg("Loading usage…"));

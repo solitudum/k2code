@@ -159,7 +159,7 @@ export function TreeRowBody(
             {props.meta ? (
               <View
                 className={cn(
-                  "min-w-0 flex-row items-center gap-x-1.5",
+                  "min-w-0 flex-row items-center gap-x-2.5",
                   fontScale >= 1.5 && "flex-wrap",
                 )}
               >

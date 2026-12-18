@@ -62,7 +62,7 @@ function SubscriptionUsage(
     noWeeklyLimit: "No weekly limit reported",
     subscriptionRemaining: "Subscription remaining",
     percentLeft: "{remaining}% left",
-    windowPercentLeft: "{window} · {remaining}% left",
+    windowPercentLeft: "{window}: {remaining}% left",
     notApplicable: "N/A",
     openApp: "Open T3",
     noLimits: "No subscription limits available.",
@@ -153,7 +153,7 @@ function SubscriptionUsage(
               ]}
             >
               {provider.name}
-              {tightest ? ` · ${tightest.label}` : ""}
+              {tightest ? `: ${tightest.label}` : ""}
             </Text>
             <Spacer />
             <Text

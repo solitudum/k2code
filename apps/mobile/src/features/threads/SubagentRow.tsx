@@ -65,19 +65,12 @@ export function SubagentRow(props: {
       </View>
       <View className="min-w-0 flex-1 gap-1">
         <View className="min-h-5 flex-row items-center gap-2">
-          <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+          <View className="min-w-0 flex-1 flex-row items-baseline gap-2">
             <Text
               numberOfLines={1}
               className="min-w-0 shrink font-t3-medium text-sm text-foreground"
             >
               {presentation.title}
-            </Text>
-            <Text
-              accessibilityElementsHidden
-              importantForAccessibility="no"
-              className="shrink-0 text-xs text-foreground-muted"
-            >
-              ·
             </Text>
             <Text
               className={cn(
@@ -122,7 +115,7 @@ function SubagentMetadata(props: {
   readonly subagent: SubagentRowSubagent;
 }) {
   return (
-    <View className="min-w-0 flex-row items-center gap-1.5">
+    <View className="min-w-0 flex-row items-center gap-2.5">
       <SubagentMetadataSegments {...props} />
     </View>
   );
@@ -240,7 +233,7 @@ export function SubagentProviderSegment(props: {
     <View className="min-w-0 shrink flex-row items-center gap-1.5">
       <SubagentProviderMark provider={props.provider} size={12} />
       <Text className="min-w-0 shrink text-xs text-foreground-muted" numberOfLines={1}>
-        {[...(name === null ? [] : [name]), ...props.labels].join(" · ")}
+        {[...(name === null ? [] : [name]), ...props.labels].join(", ")}
       </Text>
     </View>
   );
@@ -365,9 +358,8 @@ function ResolvedSubagentMetadataSegments(props: {
           key={label}
           collapsable={false}
           accessibilityLabel={`${label}: ${value}`}
-          className="min-w-0 shrink flex-row items-center gap-1.5"
+          className="min-w-0 shrink flex-row items-center gap-1"
         >
-          <Text className="text-xs text-foreground-muted">·</Text>
           <SymbolView
             name={label === branchLabel ? "arrow.triangle.branch" : "folder"}
             size={11}

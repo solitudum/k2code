@@ -247,7 +247,7 @@ describe("SettingsServerControlsRouteScreen", () => {
     expect(container.textContent).not.toContain("delegate_task");
     act(() => header.click());
     const revoke = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Revoke approval for delegate_task · /work/second-checkout · Codex · Remote"]',
+      'button[aria-label="Revoke approval for delegate_task, /work/second-checkout, Codex, Remote"]',
     )!;
     await act(async () => revoke.click());
 

@@ -43,7 +43,7 @@ export function availableCloudEnvironmentPresentation(
       connectionError: null,
       connectionErrorTraceId: null,
       connectionState: "available",
-      statusText: resolve(msg("Available · Relay online")),
+      statusText: resolve(msg("Available (relay online)")),
     };
   }
 
@@ -74,7 +74,7 @@ export function availableCloudEnvironmentPresentation(
     connectionErrorTraceId: null,
     connectionState: "available",
     statusText: input.isStatusPending
-      ? resolve(msg("Available · Checking relay status..."))
-      : resolve(msg("Available · Relay status unknown")),
+      ? resolve(msg("Available (checking relay status...)"))
+      : resolve(msg("Available (relay status unknown)")),
   };
 }

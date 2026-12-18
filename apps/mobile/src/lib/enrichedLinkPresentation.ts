@@ -37,7 +37,7 @@ export function enrichedContextLinkPresentation(
   return {
     ...(presentation.accent ? { accent: presentation.accent } : {}),
     icon: contextChipIcon(presentation, contextRecordFileName(record)),
-    ...(record && size ? { label: `${record.label} · ${size}` } : {}),
+    ...(record && size ? { label: `${record.label} (${size})` } : {}),
   };
 }
 

@@ -572,7 +572,7 @@ function OptionsCardView(props: { readonly state: OptionsState; readonly bottomI
             ellipsizeMode="tail"
             layout={{ flexShrink: 1 }}
           >
-            {`· ${state.currentModelLabel}`}
+            {state.currentModelLabel}
           </Text>
         ) : null}
       </View>

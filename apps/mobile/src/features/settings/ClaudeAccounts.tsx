@@ -135,7 +135,7 @@ export function ClaudeAccount({
           <Text textRole="footnote" className="text-foreground-muted" numberOfLines={2}>
             {[name === "Claude" ? null : "Claude", status, configDir || gt`Default config folder`]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
           </Text>
         </View>
         {editing ? null : (

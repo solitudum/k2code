@@ -345,7 +345,7 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
               },
             )}`,
             icon: PullRequestGlyph.stack,
-            subtitle: gt`${{ open: linkedPrPlan.openCount }} open · ${{ linked: linkedPrPlan.totalCount }} linked`,
+            subtitle: gt`${{ open: linkedPrPlan.openCount }} open, ${{ linked: linkedPrPlan.totalCount }} linked`,
             onPress: model.openAllLinkedPullRequests,
           },
         ]

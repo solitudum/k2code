@@ -46,7 +46,7 @@ export function TerminalOutputScreen() {
       kind: "terminal",
       contextId: ComposerContextId.make(randomUUID()),
       // oxlint-disable-next-line t3code/no-untranslated-copy -- context label sent to the agent with the terminal text
-      label: `${params.terminalLabel} · visible lines ${range.start + 1}–${range.end + 1}`,
+      label: `${params.terminalLabel} (visible lines ${range.start + 1}–${range.end + 1})`,
       terminalId: params.terminalId,
       // oxlint-disable-next-line t3code/no-untranslated-copy -- context label sent to the agent with the terminal text
       terminalLabel: `${params.terminalLabel} (visible output)`,

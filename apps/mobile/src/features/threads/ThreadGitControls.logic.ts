@@ -73,7 +73,7 @@ export function linkedPullRequestMenuSubtitle(
     return resolve(msg("Waiting for host state"));
   }
   return truncateEnd(
-    `${pullRequestStatus(link.snapshot, resolve).label} · ${link.snapshot.title}`,
+    `${pullRequestStatus(link.snapshot, resolve).label}: ${link.snapshot.title}`,
     MAX_LINKED_PR_SUBTITLE_LENGTH,
   );
 }
@@ -139,5 +139,5 @@ export function compactMenuStatus(
     parts.push(`${shortLabel} #${gitStatus.pr.number}`);
   }
 
-  return parts.join(" · ");
+  return parts.join(", ");
 }

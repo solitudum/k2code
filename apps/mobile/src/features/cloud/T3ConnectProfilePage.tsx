@@ -206,7 +206,7 @@ Trace ID: ${{ traceId }}`
           <ClerkRow
             key={environment.environmentId}
             title={environment.label}
-            subtitle={`${linkedAtLabel(environment.linkedAt, locale, m)} · ${endpointLabel(environment, m)}`}
+            subtitle={`${linkedAtLabel(environment.linkedAt, locale, m)} (${endpointLabel(environment, m)})`}
             accessory={
               deregisteringEnvironmentId === environment.environmentId ? (
                 <AppActivityIndicator

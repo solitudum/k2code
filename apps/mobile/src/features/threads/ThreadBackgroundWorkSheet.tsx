@@ -228,7 +228,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
                         <Text className="min-w-0 flex-1 font-t3-medium text-sm" numberOfLines={2}>
                           {item.needsUserAction ? (
                             <T>
-                              Waiting on you · <Var>{actionLabel}</Var>
+                              Waiting on you: <Var>{actionLabel}</Var>
                             </T>
                           ) : (
                             title

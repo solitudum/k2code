@@ -488,9 +488,9 @@ function PoolWindowRow({
             <Text className="text-sm font-t3-medium tabular-nums text-foreground">
               {usageLimitDisplayPercent(remainingPercent(window), showUsed)}%
             </Text>
-            <View className="flex-row items-center gap-1">
+            <View className="flex-row items-center gap-2.5">
               {resetsIn ? (
-                <>
+                <View className="flex-row items-center gap-1">
                   <SymbolView
                     name="arrow.clockwise"
                     size={12}
@@ -499,16 +499,15 @@ function PoolWindowRow({
                   <Text className="text-xs tabular-nums text-foreground-muted">
                     {reset?.compact}
                   </Text>
-                </>
+                </View>
               ) : null}
               {credits ? (
-                <>
-                  {resetsIn ? <Text className="text-xs text-foreground-tertiary">·</Text> : null}
+                <View className="flex-row items-center gap-1">
                   <SymbolView name="ticket" size={13} tintColorClassName="accent-icon" />
                   <Text className="text-xs font-t3-medium tabular-nums text-foreground">
                     {credits}
                   </Text>
-                </>
+                </View>
               ) : null}
             </View>
           </Pressable>

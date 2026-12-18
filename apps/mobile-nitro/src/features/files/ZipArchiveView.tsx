@@ -577,7 +577,7 @@ function ZipEntryPreview(props: {
             {entry.name}
           </Text>
           <Text fontSize={11} color={theme.muted} numberOfLines={1} iosRenderer="label">
-            {`${props.archiveName} · ${formatAttachmentSize(entry.sizeBytes, m, locale)}`}
+            {`${props.archiveName} (${formatAttachmentSize(entry.sizeBytes, m, locale)})`}
           </Text>
         </View>
         {hasRenderedMode ? (

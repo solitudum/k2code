@@ -531,7 +531,7 @@ function PullRequestArtifacts({
               icon={expandable ? "doc.text" : "arrow.up.right"}
               detail={[item.author && `@${item.author}`, item.commitSha?.slice(0, 7)]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
               expanded={expandable ? open : undefined}
               onPress={expandable ? () => select(page, open ? null : item.number) : openLink}
               last={!open}
@@ -1028,7 +1028,7 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
         <AppBar
           title={`#${params.number}`}
           subtitle={
-            connected ? params.repository : gt`${{ repository: params.repository }} · Offline`
+            connected ? params.repository : gt`${{ repository: params.repository }} (Offline)`
           }
           onBack={layout.usesSplitView ? undefined : returnToList}
           menus={verticalControls ? undefined : [pullRequestMenu]}
@@ -1616,7 +1616,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
     <View className="flex-1 android:bg-header ios:bg-screen">
       <AppBar
         title={title}
-        subtitle={`${commit ? commit.slice(0, 7) : `#${route.params.number}`} · ${gt`${plural(
+        subtitle={`${commit ? commit.slice(0, 7) : `#${route.params.number}`}: ${gt`${plural(
           { count: Math.max(reportedFileCount ?? 0, data.files.length) },
           {
             one: part`${{ count: Math.max(reportedFileCount ?? 0, data.files.length) }} file`,
@@ -1624,7 +1624,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
           },
         )}`}${
           filter.hideTestFiles && filter.hiddenCount
-            ? ` · ${gt`${plural(
+            ? `, ${gt`${plural(
                 { count: filter.hiddenCount },
                 {
                   one: part`${{ count: filter.hiddenCount }} test hidden`,
@@ -1634,7 +1634,7 @@ function PullRequestFileRouteContent({ route }: PullRequestFileRouteProps) {
             : ""
         }${
           filter.hiddenViewedCount
-            ? ` · ${gt`${plural(
+            ? `, ${gt`${plural(
                 { count: filter.hiddenViewedCount },
                 {
                   one: part`${{ count: filter.hiddenViewedCount }} viewed hidden`,

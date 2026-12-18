@@ -247,7 +247,7 @@ function LinkedThreadComposer(props: {
           </Text>
           <Text numberOfLines={1} className="font-sans text-xs text-foreground-secondary">
             {props.working
-              ? gt`On ${{ label }} via ${{ via }} · Working`
+              ? gt`On ${{ label }} via ${{ via }} (Working)`
               : gt`On ${{ label }} via ${{ via }}`}
           </Text>
         </View>

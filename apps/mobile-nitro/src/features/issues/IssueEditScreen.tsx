@@ -77,7 +77,7 @@ export function IssueEditScreen() {
       <NavigationBar
         title={{
           text: isTitle ? m(msg("Edit title")) : m(msg("Edit description")),
-          subtitle: `${detail?.displayKey ?? params.issueKey} · ${params.scope}`,
+          subtitle: `${detail?.displayKey ?? params.issueKey} (${params.scope})`,
         }}
       />
       <ScrollPage lazy gap={16} paddingTop={16} paddingBottom={24} paddingHorizontal={16}>

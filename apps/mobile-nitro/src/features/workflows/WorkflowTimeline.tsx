@@ -411,9 +411,9 @@ export function WorkflowTimeline(props: {
             tone="done"
             name={
               names.length <= 2
-                ? names.join(" · ")
+                ? names.join(", ")
                 : m(
-                    msg`${{ names: names.slice(0, 2).join(" · ") }} and ${{ count: names.length - 2 }} more`,
+                    msg`${{ names: names.slice(0, 2).join(", ") }} and ${{ count: names.length - 2 }} more`,
                   )
             }
             aside={null}
@@ -422,7 +422,7 @@ export function WorkflowTimeline(props: {
             onPress={() =>
               props.onOpenStep(
                 names[0] ?? "",
-                names.length > 1 ? names.join(" · ") : (names[0] ?? ""),
+                names.length > 1 ? names.join(", ") : (names[0] ?? ""),
               )
             }
           />

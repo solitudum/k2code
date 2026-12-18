@@ -223,9 +223,7 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                   {thread.isResolved
                     ? gt({ context: "review thread state" })`Resolved`
                     : gt({ context: "review thread state" })`Unresolved`}
-                  {thread.isOutdated
-                    ? ` · ${gt({ context: "review thread state" })`Outdated`}`
-                    : ""}
+                  {thread.isOutdated ? `, ${gt({ context: "review thread state" })`Outdated`}` : ""}
                 </Text>
                 {filePath === null ? null : (
                   <Button

@@ -178,10 +178,10 @@ function WindowBar({
             <span className="text-foreground">
               {showUsed
                 ? timeLeft !== null
-                  ? gt`${{ used: displayed }}% used · ${{ timeLeft }}% of the window left`
+                  ? gt`${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
                   : gt`${{ used: displayed }}% used`
                 : timeLeft !== null
-                  ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
+                  ? gt`${{ remaining }}% left, ${{ timeLeft }}% of the window left`
                   : gt`${{ remaining }}% left`}
             </span>
             {timeLeft !== null ? (
@@ -192,7 +192,7 @@ function WindowBar({
             {resetsAt ? (
               <span className="text-muted-foreground">
                 {resetsIn
-                  ? gt`Resets ${{ resetsAt }} · ${{ resetsIn }}`
+                  ? gt`Resets ${{ resetsAt }} (${{ resetsIn }})`
                   : gt`Resets ${{ resetsAt }}`}
               </span>
             ) : null}

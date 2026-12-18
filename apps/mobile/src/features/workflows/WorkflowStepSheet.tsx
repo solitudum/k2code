@@ -70,9 +70,7 @@ export function WorkflowStepSheet({ route }: StaticScreenProps<WorkflowStepParam
     <View collapsable={false} className="flex-1 bg-sheet">
       <SheetHeader
         title={
-          quickSteps.length > 1
-            ? quickSteps.map((step) => step.name).join(" · ")
-            : route.params.step
+          quickSteps.length > 1 ? quickSteps.map((step) => step.name).join(", ") : route.params.step
         }
         onClose={() => navigation.goBack()}
       />

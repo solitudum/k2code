@@ -2122,7 +2122,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
           Dialog.choose(
             title,
             snoozePresetActions.map((item) => ({
-              text: [item.title, item.subtitle].filter(Boolean).join(" · "),
+              text: item.subtitle ? `${item.title} (${item.subtitle})` : item.title,
               onPress: () => handleMenuAction({ nativeEvent: { event: item.id } }),
             })),
           ),

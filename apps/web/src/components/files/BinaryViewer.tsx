@@ -339,7 +339,7 @@ export default function BinaryViewer(props: {
           </span>
           <span className="shrink-0 text-muted-foreground">
             {entriesLabel(archive.entries.length, gt, numberFormat)}
-            {sizeBytes !== null ? ` · ${formatAttachmentSize(sizeBytes, messages, locale)}` : ""}
+            {sizeBytes !== null ? `, ${formatAttachmentSize(sizeBytes, messages, locale)}` : ""}
           </span>
         </div>
       ) : null}
@@ -398,9 +398,9 @@ export default function BinaryViewer(props: {
             className="border-b border-border/60 px-3 py-2 text-xs text-muted-foreground tabular-nums"
             role="status"
           >
-            {rowsLabel(table.count, gt, numberFormat)} ·{" "}
+            {rowsLabel(table.count, gt, numberFormat)},{" "}
             {rows ? columnsLabel(rows.columns.length, gt, numberFormat) : gt`… columns`}
-            {sizeBytes !== null ? ` · ${formatAttachmentSize(sizeBytes, messages, locale)}` : ""}
+            {sizeBytes !== null ? `, ${formatAttachmentSize(sizeBytes, messages, locale)}` : ""}
           </div>
           <FileSurfaceNotice>
             <T>

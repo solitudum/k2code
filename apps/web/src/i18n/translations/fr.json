@@ -161,19 +161,19 @@
   "4f7ce0311aa2eebb": "Résultat attendu",
   "1e2bc318e2c6a87e": "Résultat obtenu",
   "5c8950f0d328c8dd": "Solution de repli",
-  "e8dda92caec01b81": [
+  "c93f9a77421f08ff": [
     [
       "count",
       "plural",
       {
-        "one": [["speaker"], " · ", ["count"], " caractère"],
-        "other": [["speaker"], " · ", ["count"], " caractères"]
+        "one": [["speaker"], " (", ["count"], " caractère)"],
+        "other": [["speaker"], " (", ["count"], " caractères)"]
       }
     ]
   ],
   "aafff7419638bdb2": "Vous",
+  "de5ac655ed87d755": ["Tour ", ["turn"], ": ", ["what"]],
   "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Tour ", ["turn"], " · ", ["what"]],
   "002e57c78faf6dad": [
     "Résumé de ",
     [
@@ -276,8 +276,8 @@
   "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
   "c2214771bde36125": "Machine associée",
   "2cf067643b7be5e5": [["target"], " associé"],
-  "19b00cde38765136": ["Machine associée · ", ["access"]],
-  "e6555a3c44282e13": [["target"], " associé · ", ["access"]],
+  "4bc0be7d3509d267": ["Machine associée (", ["access"], ")"],
+  "2c73f77c37201125": [["target"], " associé (", ["access"], ")"],
   "20f581223726cde5": "Association impossible : l’autre environnement a refusé",
   "d68415f421614d0b": ["Association impossible : ", ["failure"]],
   "008aed57fa05dfe6": "Demande terminée",
@@ -487,9 +487,9 @@
   "5b9acf8a434c232e": "Enregistré de façon sécurisée et gardé privé",
   "383ec0d25615ca90": ["Utilisez une référence 1Password comme ", ["example"], "."],
   "6e0ac92f285866e9": ["Indisponible sur ce serveur : ", ["hint"]],
-  "a033a865a7861bfe": ["Authentifié en tant que ", ["account"], " · ", ["detail"]],
+  "e4597ca7d2460e07": ["Authentifié en tant que ", ["account"], " (", ["detail"], ")"],
   "c0012a8eed24d513": ["Authentifié en tant que ", ["account"]],
-  "2dd1b3ac133792fd": ["Authentifié · ", ["detail"]],
+  "af94fabf4bd11cc6": ["Authentifié (", ["detail"], ")"],
   "ba513bd51a61d626": "Authentifié",
   "c00323370f90cbca": ["Disponible. ", ["hint"]],
   "42ea98e35c9634c1": ["Tous les hôtes ", ["provider"], " sont désactivés."],
@@ -3358,23 +3358,23 @@
   "bee6095ec0820dd2": "Non connecté. Ajoutez votre clé d’API personnelle pour lister ses tickets.",
   "6c9e9697e0097edd": "Non connecté. Ajoutez votre jeton d’API pour lister ses tickets.",
   "15054a99a0bf2e22": "L’identifiant enregistré a été refusé.",
-  "d1b3f4aa69283c36": [
+  "94603a2444b1c538": [
     "Connecté en tant que ",
     ["account"],
-    " · aucun projet associé pour l’instant. Associez-en un à une équipe Linear pour lister ses tickets."
+    ". aucun projet associé pour l’instant. Associez-en un à une équipe Linear pour lister ses tickets."
   ],
-  "020ad88a80ac8aa5": [
+  "830c274765f1f174": [
     "Connecté en tant que ",
     ["account"],
-    " · aucun projet associé pour l’instant. Associez-en un à un projet Jira pour lister ses tickets."
+    ". aucun projet associé pour l’instant. Associez-en un à un projet Jira pour lister ses tickets."
   ],
-  "38eeb45ad3f80152": [
+  "49450000e99943f1": [
     [
       "count",
       "plural",
       {
-        "one": ["Connecté en tant que ", ["account"], " · ", ["count"], " projet associé"],
-        "other": ["Connecté en tant que ", ["account"], " · ", ["count"], " projets associés"]
+        "one": ["Connecté en tant que ", ["account"], " (", ["count"], " projet associé)"],
+        "other": ["Connecté en tant que ", ["account"], " (", ["count"], " projets associés)"]
       }
     ]
   ],
@@ -3597,13 +3597,11 @@
     ]
   ],
   "e9f7bbee69f6ff6b": [["items"], " et ", ["last"]],
-  "6c9cb181dee397d3": ["En attente · ", ["label"]],
-  "d6e16bc660376879": ["En cours · ", ["label"]],
   "82aeb2358dc16045": ["En attente de ", ["groups"]],
   "1bd9dfcadea4c554": ["Exécution de ", ["groups"]],
+  "05b8b547e1f5c033": ["En attente de toi: ", ["tasks"]],
   "4b4347a583a51a97": "Attend ton action",
   "2b33fbdee40824e8": "Attend ton action",
-  "94d9357656f20c22": ["En attente de toi · ", ["tasks"]],
   "d0a56145cb89b208": "En attente d’un sous-agent",
   "b20c254fc4f4c948": "Exécution d’un sous-agent",
   "70e182db5b885c48": "En attente d’une commande",
@@ -3913,16 +3911,16 @@
   "9993eae2878cea04": "Compactage du contexte",
   "652d49a870f94e28": ["Contexte compacté de ", ["before"], " → ", ["after"], " tokens"],
   "16c02d4e869171fd": "Contexte compacté",
-  "5ef0f0c490befdec": ["Refusé · ", ["label"]],
-  "dd7a0e610bf902ea": ["Arrêté · ", ["label"]],
-  "9853fc48123a72bc": ["Échec · ", ["label"]],
+  "c0438895e6ec3b2a": ["Refusé: ", ["label"]],
+  "1b17aeda401b7b0f": ["Arrêté: ", ["label"]],
+  "b2e2d396e7807ddc": ["Échec: ", ["label"]],
   "72161971be7a78f6": "Exécution de la commande",
   "0ab0a23e9ef2d537": "Commande en échec",
   "f1a5c9265c6696b0": "Commande refusée",
   "0e2fac3a29f00795": "Commande arrêtée",
   "88a050751d858e0e": "Commande exécutée",
-  "07376fb60aafbb40": ["Refusé · ", ["path"]],
-  "fab434b13ad60559": ["Arrêté · ", ["path"]],
+  "0c42a0765f7886c3": ["Refusé: ", ["path"]],
+  "ef54518bacd3b469": ["Arrêté: ", ["path"]],
   "ab679a5ba95bf9b2": ["Échec de la création de ", ["label"]],
   "ff98175d9ea0ed3b": ["Échec de la modification de ", ["label"]],
   "2c35be7a859941f0": ["Création de ", ["label"]],
@@ -5942,26 +5940,26 @@
   ],
   "ae26cde57e70ff51": [["source"], " : aucun compte signalé."],
   "b8b564f4038a8c82": [["days"], " j ", ["hours"], " h"],
-  "f721d8b0131c9d36": [["label"], " · ", ["count"], " restants · expire dans ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · ", ["count"], " restants"],
+  "a7a1f49dc6e224bc": [["label"], ": ", ["count"], " restants, expire dans ", ["expires"]],
+  "3519a2f9ea94d31b": [["label"], ": ", ["count"], " restants"],
   "f9caec72d5132aad": "Utiliser",
   "ba8e8fdf3b1af88d": [["label"], " : ", ["description"], " Cette action est irréversible."],
   "749971a0806cfceb": "Aucun crédit de réinitialisation en réserve",
-  "aabca63ff16b7016": [["count"], " en réserve · expire dans ", ["expires"]],
+  "3bd56bc2aa5e6d29": [["count"], " en réserve, expire dans ", ["expires"]],
   "3ad4d91af683023d": [["count"], " en réserve"],
-  "b0c838db2850912e": [
+  "50027cf5eef3e014": [
     [
       "count",
       "plural",
       {
         "one": [
           ["count"],
-          " crédit de réinitialisation en réserve · le prochain expire dans ",
+          " crédit de réinitialisation en réserve, le prochain expire dans ",
           ["expires"]
         ],
         "other": [
           ["count"],
-          " crédits de réinitialisation en réserve · le prochain expire dans ",
+          " crédits de réinitialisation en réserve, le prochain expire dans ",
           ["expires"]
         ]
       }
@@ -6150,7 +6148,7 @@
   "c88c197f21703ff3": "Recherche web",
   "35856b73c20c09cc": "Appel d’outil",
   "2f0365a92862cf13": "Outil",
-  "9d13b8d79d337e93": ["Tâches ", ["done"], "/", ["total"], " · ", ["current"]],
+  "90b87c156fb88661": ["Tâches ", ["done"], "/", ["total"], ": ", ["current"]],
   "3eea9d71e49b0c3f": ["Tâches ", ["done"], "/", ["total"]],
   "2f4fd2c1c3dd6a80": "Questions répondues",
   "e3da1d6d6694b748": "Regrouper par dépôt",
@@ -7677,24 +7675,23 @@
   "409d4e3b30b7277b": "Local",
   "114edde9e2c5b90c": "Préparation du worktree...",
   "c9f1f42e42062d68": "Worktree",
-  "342fce3f0f370020": [
+  "92a3b182e2c73ad5": [
     "#",
     {
       "i": 1,
       "v": "v"
     },
-    " ·",
-    " ",
+    " (",
     {
       "i": 2,
       "v": "v"
     },
-    " vers",
-    " ",
+    " vers ",
     {
       "i": 3,
       "v": "v"
-    }
+    },
+    ")"
   ],
   "cdf3e0b86fa4f6c9": ["Maintenez ", ["shortcut"], " ou appuyez deux fois pour quitter"],
   "d71dae2d1974f886": ["Appuyez à nouveau sur ", ["shortcut"], " pour quitter"],
@@ -7910,7 +7907,7 @@
   "58be89b53188dea6": "Cela efface définitivement l’historique de conversation de ce fil.",
   "2713f967f437f01d": "Échec de la suppression du fil",
   "2a75a0477e58f02c": ["Projets : ", ["projects"]],
-  "055d31a92a3431ab": [["projects"], " · ", ["environments"]],
+  "3b68129cacff3d84": [["projects"], " (", ["environments"], ")"],
   "985e9f1dac7c604e": "Rechercher des projets",
   "c5411f9b4e5753a8": "Rechercher des projets...",
   "a39800db88f2d5c6": ["Paramètres du projet ", ["project"]],
@@ -9250,7 +9247,7 @@
     "."
   ],
   "06c894eff8be1d35": "App",
-  "121e7b3031ae44fc": [
+  "5bf6c5861c57ab4a": [
     {
       "i": 1,
       "v": "v"
@@ -9259,7 +9256,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": "· nom défini par l’app"
+      "c": "(nom défini par l’app)"
     }
   ],
   "47d3ba1a39016131": "L’accès est accordé à",
@@ -9274,7 +9271,7 @@
       "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
     }
   ],
-  "d45fa27e38818ed1": [
+  "5511923e3a74f7b2": [
     {
       "i": 1,
       "v": "v"
@@ -9282,7 +9279,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quiconque l’exécute obtient cet accès"]
+      "c": [" ", "(quiconque l’exécute obtient cet accès)"]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -9773,7 +9770,7 @@
   "053874d81eaeaa89": "Limites d’utilisation",
   "3cf5edff32d8b019": "Masquer les limites d’utilisation",
   "08f979c38ed4282d": ["Utilisation de ", ["model"]],
-  "895bec2dd692227a": [["provider"], " a épuisé son quota · réinitialisation ", ["time"]],
+  "ddbb07ed74c0b535": [["provider"], " a épuisé son quota, réinitialisation ", ["time"]],
   "617eacd73691e907": [["provider"], " a épuisé son quota"],
   "8e06c110d8bdbf7b": ["Utiliser ", ["model"]],
   "2609a5de095121e5": "Masquer l’avis de modèle de secours",
@@ -9955,7 +9952,7 @@
   ],
   "000b0df227182d39": "Autre adresse…",
   "02a9a9ff42e37247": "un environnement associé",
-  "4004d4b5a854dac4": ["Sur ", ["label"], " via ", ["via"], " · En cours"],
+  "5bb01c356e593c9b": ["Sur ", ["label"], " via ", ["via"], ", En cours"],
   "bff148052d4f9ff3": ["Sur ", ["label"], " via ", ["via"]],
   "6e7b13e85e075f50": ["Connecté à ", ["label"]],
   "1c2c38af6c109fe0": "Cet appareil y est appairé et peut utiliser ses fils.",
@@ -10421,15 +10418,15 @@
   "e9d48e7c2bae2f68": "Arrêt forcé...",
   "b9a547b1936fb658": "Forcer l’arrêt",
   "b1ce6149856a7fd3": "En attente de toi",
-  "3ec95125ff90f5aa": [
-    "En attente · ",
+  "2f42fc328395b153": [
+    "En attente: ",
     {
       "i": 1,
       "v": "v"
     }
   ],
-  "9c5f184018ed82ab": [
-    "En cours · ",
+  "3ad5c9011ea2ccf4": [
+    "En cours: ",
     {
       "i": 1,
       "v": "v"
@@ -10820,10 +10817,9 @@
   "3e43ba38dc317506": ["Fusionner cette conversation dans ", ["parentTitle"]],
   "74a75caba8d196d3": "Fusionner cette conversation dans sa source",
   "70072b424c800470": ["Arrêter le sous-agent ", ["threadTitle"]],
-  "010274c4de338057": ["Lignée · ", ["runningCount"], " en cours"],
   "205aebd39280171b": "Lignée",
   "e9cc11706d0f04d4": "Plus d’actions sur le fil",
-  "e570baebc968676c": ["Discussions annexes · ", ["runningSideChats"], " en cours"],
+  "8f64ca8da73ff76f": ["Discussions annexes (", ["runningSideChats"], " en cours)"],
   "f3867dc4375508d8": "Discussions annexes",
   "89dbdb4e59a009c0": [
     "Échec de ",
@@ -10931,7 +10927,7 @@
   "2f61fd8d7d7dc60d": "En attente de lecture par l’agent. Il lit les réorientations entre deux étapes, une fois la commande en cours terminée.",
   "90005ecaf617a07c": "Initialement en file d’attente, puis promu pour réorienter le tour actif",
   "ad7ed8b0d622f0f2": "A réorienté le tour actif",
-  "5661986afecc9e5e": "Réorientation · en attente de lecture",
+  "a5547ff6b9235703": "Réorientation, en attente de lecture",
   "7aed2deab99c1f43": "Réorientation",
   "6e597eeb80483dda": "Modifier à partir d’ici",
   "5b30ae788fdc4fd0": "Envoi…",
@@ -11148,7 +11144,7 @@
   "61ec59d311a6d89f": "En file d’attente",
   "faafe7a671300409": "En cours",
   "38d6f9a6c39ef905": "En attente",
-  "e4e61dce3e545e64": "Inactif · peut reprendre",
+  "dd71ad767202a685": "Inactif (peut reprendre)",
   "3dd89098d00a2a94": "Terminé",
   "af243337a4545a6c": "Échec",
   "857c2e071f7d14c7": "Arrêté",
@@ -11164,8 +11160,8 @@
   "173bb3a942561a0e": "Nouvelle session",
   "e068ab7312d3a55a": "Transfert de contexte en attente",
   "50f167ba2a9765f4": "Transfert de contexte",
-  "37c5c772522019f5": [
-    "Fil créé · ",
+  "78d6fb199d249aa5": [
+    "Fil créé: ",
     {
       "i": 1,
       "v": "v"
@@ -11344,8 +11340,8 @@
   "8adb8d5bf0dd8021": "Charge de la machine",
   "65ffeb57c792abf4": "Lignée et discussions annexes",
   "be81ceabbb653b72": ["Modification de ", ["label"]],
-  "0f8f5455c3cd666f": ["Fichier créé · ", ["label"]],
-  "e33b2780c2056117": ["Fichier modifié · ", ["label"]],
+  "0f8f5455c3cd666f": ["Fichier créé : ", ["label"]],
+  "e33b2780c2056117": ["Fichier modifié : ", ["label"]],
   "42f51f3ddf0d05fa": ["Recherche web de ", ["label"]],
   "d5e49858274cf431": ["Recherche de ", ["label"]],
   "d68b45e475008816": [["text"], " Plus de détails dans le fil."],
@@ -11420,9 +11416,9 @@
   ],
   "d4e09351930b6f94": ["'", ["name"], "' est vide ou illisible."],
   "c6ccb0295c76cfbb": ["Long collage joint sous le nom ", ["name"]],
-  "e21de5544877528d": [
+  "dd81b1a1a1603d69": [
     ["size"],
-    " · Utilisez ",
+    ". Utilisez ",
     ["shortcut"],
     " pour garder un long collage dans le texte."
   ],
@@ -11759,29 +11755,27 @@
   "924e0352121dc0b3": "Dissocier",
   "e544353b2d8a5979": "Ouverture…",
   "7a4db055ee56bc24": "Associer T3 Chat",
-  "047c980f665d118c": [
-    "Premier · jusqu’à ",
+  "defbf7a2203e270e": [
+    "Premier: jusqu’à ",
     {
       "i": 1,
       "v": "v"
     },
     " tunnels"
   ],
-  "4b8588ed7561704f": [
-    "Pro · jusqu’à ",
+  "42c584635e8dec95": [
+    "Pro: jusqu’à ",
     {
       "i": 1,
       "v": "v"
     },
-    " tunnels.",
-    " ",
+    " tunnels. ",
     {
       "t": "a",
       "i": 2,
       "c": "Passez à Premier sur T3 Chat"
     },
-    " ",
-    "pour en avoir ",
+    " pour en avoir ",
     {
       "i": 3,
       "v": "v"
@@ -12913,7 +12907,7 @@
   "0a4bbc41d13b74eb": "Obtenir un code",
   "376ea36e2bc8b32e": "Nouveau code",
   "1b458234866646f0": "Code",
-  "dc6557ee6c13281b": ["Expire ", ["time"], " · usage unique"],
+  "7a79514c0c8c176d": ["Expire ", ["time"], " (usage unique)"],
   "a25aa3b0fd78e5ae": ["Copier ", ["label"]],
   "af036929f69c9eca": ["Associé : ", ["environments"]],
   "9ec433045537acfc": "Vérifier à nouveau",
@@ -13010,18 +13004,18 @@
   "148cf2b3cf1dc68a": "L’API du presse-papiers est indisponible lors de la copie du code de connexion.",
   "462408c0af7ee994": "Impossible de copier le code de connexion dans le presse-papiers.",
   "9b69b797e414b981": ["Impossible de lancer la connexion à ", ["agent"], "."],
-  "4591b4cd227d043e": "Installé · ensuite",
   "0275eb1124b6ad4a": "Ensuite",
   "8eacea665a81477b": "Non configuré",
   "2fd5c6bab62300f4": "Mettre à jour",
   "c1e424b1544bf550": "Détails",
   "5104a3fd52b9baa2": ["Configurer ", ["agent"]],
-  "263bbf1f89b24081": ["Installation · ", ["downloaded"], " sur ", ["total"], " Mo"],
+  "4e16a6be59fb5277": ["Installation: ", ["downloaded"], " sur ", ["total"], " Mo"],
   "dda722035074c27b": ["Étape ", ["step"], " sur ", ["total"]],
   "b7a51955fca275ca": ["Annuler la configuration : ", ["agent"]],
   "c870f332717d2183": "Impossible de se connecter. Réessayez.",
+  "87b9a460d4b86815": "Installé, ensuite",
   "8301f8ff80b05204": "Impossible d’ouvrir la page de connexion. Copiez le lien et ouvrez-le dans votre navigateur.",
-  "fca4fee455eb9f83": ["Installé · ", ["version"]],
+  "ffdd7ebdb8daeab7": ["Installé (", ["version"], ")"],
   "621605b2a21e3ef5": "Installé",
   "f05e14274ba999ff": ["Installer ", ["agent"]],
   "b9c52595a28114dd": "Impossible d’installer.",
@@ -13084,8 +13078,8 @@
   ],
   "b56e9401514cd4dd": "Impossible de terminer la configuration",
   "33d42c9d59f5feb3": "Impossible d’enregistrer vos paramètres. Réessayez.",
+  "5fb302eec1c9e8ed": "Projets (après votre premier agent prêt)",
   "271368293f28803c": "Bienvenue",
-  "6736fa884520a914": "Projets · après votre premier agent prêt",
   "20ef7845b99603bb": "Import…",
   "e15b25bd53fb80a4": [
     [
@@ -13316,7 +13310,7 @@
   "98c9f3d1f5e50064": "Annoter des éléments, des zones et des dessins",
   "aff8be65739d9246": "Arrêter l’enregistrement",
   "19cf537d0519677f": "Prendre une capture d’écran",
-  "65e5249652a40535": "Capture d’écran · Shift-clic pour enregistrer",
+  "789200d6c2cf30f7": "Capture d’écran (Shift-clic pour enregistrer)",
   "bdfd50409fc94532": "Fermer l’aperçu flottant",
   "fcb0c27fdfa168c2": "Faire flotter l’aperçu au-dessus de la discussion",
   "7ad96f31631500a0": "Précédent",
@@ -15806,18 +15800,6 @@
   "f0e943bdf993c7da": "Depuis son menu dans la barre latérale.",
   "96e36e0333af5535": "Fils clos",
   "ce399c8daf2eb57c": "Retiré de Clos.",
-  "5792186af998d39a": [
-    "Archivé ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " · Créé ",
-    {
-      "i": 2,
-      "v": "v"
-    }
-  ],
   "71b051cc106b540c": [
     [
       "count",
@@ -16265,7 +16247,7 @@
   "370ab0d10ab2b0a8": ["Téléchargement : ", ["downloaded"], " Mo sur ", ["total"], "."],
   "73e395d4cb08ad28": "Installation de Codex.",
   "2d911c334e9f2a0d": "Vérification de Codex.",
-  "cbbe7293960a5d6f": ["Utilise votre Codex installé · v", ["version"], "."],
+  "5c7dd34224482c8c": ["Utilise votre Codex installé (v", ["version"], ")."],
   "ce84e0c74d921247": "Utilise votre Codex installé.",
   "66f98835467ce801": "Finalisation de la connexion...",
   "222f13f4adfb81ed": ["Continuez en tant que ", ["email"], " sur OpenAI."],
@@ -16319,9 +16301,8 @@
   "a7c971fa72a5be93": "Appareils T3 Connect",
   "9cadf972da80c2d7": ["Révoquer ", ["name"], " ?"],
   "495adccdce09ec07": "Impossible de révoquer l’appareil",
-  "485d8d60c22f0aaa": [
-    "En attente d’approbation ·",
-    " ",
+  "28629ebe60d38639": [
+    "En attente d’approbation: ",
     {
       "t": "span",
       "i": 1,
@@ -17559,6 +17540,11 @@
     " prend fin aussi s’il répond."
   ],
   "0c2beb684fd0c722": [["label"], " n’a pas répondu"],
+  "c5510db923afd69f": [
+    "Révoquez la session K2 Code de cette machine dans Partage et accès sur ",
+    ["label"],
+    " pour y fermer aussi la session."
+  ],
   "135dc50eb50cd920": "Impossible d’oublier l’association",
   "130e51beb6cf5aad": "Associer un environnement",
   "122c3e355699e69d": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
@@ -17699,7 +17685,7 @@
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "Aucune action configurée.",
   "b6153d9339da71e2": "à la clôture",
-  "bb6cd3da051f9de8": "aperçu · bureau uniquement",
+  "61b9531666fe0fcf": "aperçu (bureau uniquement)",
   "53504c3ce6a2d7d3": "Actions par défaut",
   "863dde9b86f04626": "Héritées par chaque projet de cet environnement, sauf si elles y sont remplacées.",
   "eafd7a8385a152ce": "S’exécute dans le checkout ou le worktree de chaque projet, avec un raccourci facultatif.",
@@ -18309,7 +18295,7 @@
   "b2e781a16a10fab0": "Mémoire résidente",
   "ff097ebd905d7fb3": [["bytes"], " de pics cumulés des processus"],
   "89029e4359b769eb": "Nombre de processus",
-  "ecdd00d990af612d": [
+  "688a1ed96b6dabb0": [
     [
       "processStarts",
       "plural",
@@ -18318,7 +18304,7 @@
         "other": [["processStarts"], " démarrages"]
       }
     ],
-    " · ",
+    ", ",
     [
       "processExits",
       "plural",
@@ -18694,8 +18680,8 @@
   ],
   "f2a687289f3b3c81": "Livraisons",
   "fdf273ca647a967f": "Supprimer",
-  "bb8f728be563f991": [
-    "Livraisons · ",
+  "fe3f354f86812209": [
+    "Livraisons: ",
     {
       "i": 1,
       "v": "v"
@@ -18763,7 +18749,7 @@
   "da2f9537da3bbaf5": [["label"], " résolu"],
   "efb19324bb4104ae": ["Référence de ", ["label"]],
   "7b4a7b001b62dc5e": ["Vérifier ", ["label"]],
-  "5207923ffaa3ba45": ["Voix · ", ["provider"]],
+  "9b392767799d21ed": ["Voix: ", ["provider"]],
   "f4c41486b4a774b1": "Aucun fournisseur de secrets configuré.",
   "64f4418aeb64d5dc": "Ajoutez un compte 1Password, puis choisissez-le comme source d’une variable de fournisseur.",
   "89f807b5e63060fe": "Afficher ou masquer le compte",
@@ -18831,9 +18817,9 @@
   "d75009ff8e9d41d5": "Personnalisé",
   "636bd8a40cf879c5": "Hérite",
   "3c99f6570374198e": "Par défaut",
-  "4a83e6aa0f812ca9": [
+  "93fa33c058d62aa0": [
     ["summary"],
-    " · ",
+    ", ",
     [
       "count",
       "plural",
@@ -19351,7 +19337,7 @@
   "d09966287c279086": "Lignes de fil de la barre latérale",
   "7d30d1a52baa9b9e": "Choisissez ce qu’affiche chaque ligne de fil, et où.",
   "6d49999f19231b80": "Réinitialiser",
-  "5a0b65cefe9ba43f": "Disposition · faites glisser les éléments pour les déplacer",
+  "4c53260c3e8183a9": "Disposition: faites glisser les éléments pour les déplacer",
   "7a867ef413c4517b": "Espace",
   "0f7bd4a3bc5eb8e5": "Le statut d'un fil, comme En cours ou Terminé, s'affiche à la place de son heure. Si l'heure est masquée, le statut reste à la fin de la ligne du haut.",
   "53943fffe1a49f5a": "Déposez un élément ici pour le masquer.",
@@ -19363,7 +19349,7 @@
   "7e36fa960692e061": "Modifier l’hôte Simlock",
   "f605747d4ffbc063": "Le serveur de chaque environnement sélectionné loue des appareils à votre passerelle Simlock avec son propre jeton d’agent, et les libère à leur fermeture.",
   "7f192f48583b5dd5": "Le serveur de l’environnement loue des appareils à votre passerelle Simlock et les libère à leur fermeture.",
-  "911b93b1f5237e0a": ["Jeton d’agent · ", ["label"]],
+  "570a9960ece28d82": ["Jeton d’agent (", ["label"], ")"],
   "497919553714c876": "Jeton d’agent",
   "884e8ccb9b7453fb": "Appareils simultanés",
   "39c1d8fd019489ba": "Minutes de location",
@@ -19746,8 +19732,8 @@
     }
   ],
   "a9d6996c73500a5c": "Copier le code et ouvrir GitHub",
-  "31afa371004d5c12": [
-    "En attente d’approbation · le code expire à ",
+  "5325ef5f0d916a4e": [
+    "En attente d’approbation, le code expire à ",
     {
       "i": 1,
       "v": "v"
@@ -20092,8 +20078,8 @@
   "a6fb4a7a5e002875": "Défini par l’environnement",
   "f0381bc9a7b934d9": "Défini par le bureau",
   "af08214326726066": "Désactivé",
-  "c27287920a7628e6": ["Connecté · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Refusé · HTTP ", ["status"]],
+  "a375c83cb2af3f1c": ["Connecté (", ["ms"], " ms)"],
+  "349e5b37400d0533": ["Refusé (HTTP ", ["status"], ")"],
   "1471c1a627424816": "Délai dépassé",
   "ae8232a856c7a755": "Export OpenTelemetry",
   "56658a30ce5e5c0a": "Choisissez un environnement pour configurer ses exports de télémétrie.",
@@ -20145,7 +20131,7 @@
   "59380ed34b3c571f": "Nettoyage des transcriptions vocales",
   "6cb5f2443c1202cc": "Aucun générateur de texte pour l’instant",
   "797a847b60405422": "Ajoutez une API de modèle pour rédiger les titres des fils, les messages de commit et d’autres textes courts sans démarrer d’agent de code.",
-  "6cd8b646b9e46f4f": "Désactivé · ",
+  "9a2049eef341d07f": "Désactivé, ",
   "9f06f839d33cb550": ["Plus d’actions pour ", ["name"]],
   "0faf99576edf98ea": "Ajouter un générateur de texte",
   "cb48e98d00817f82": "Rédige les titres des fils, les messages de commit et d’autres textes courts sans démarrer d’agent de code. Votre clé d’API est stockée dans cet environnement.",
@@ -20324,10 +20310,10 @@
   "bf893040e7e8c981": "Utiliser les couleurs avancées du thème",
   "018b87ec73c21f0c": "Modifier le thème",
   "3fb59c16c7df258b": "Créer un thème",
-  "aa7d39bce794d76c": "Sélectionnez un élément · Esc pour annuler",
-  "4bc9bf76738fd405": [
+  "3886444448bc088d": "Sélectionnez un élément (Esc pour annuler)",
+  "7264f229a9588cf4": [
     ["label"],
-    " · ",
+    " (",
     [
       "count",
       "plural",
@@ -20335,7 +20321,8 @@
         "one": [["count"], " utilisation"],
         "other": [["count"], " utilisations"]
       }
-    ]
+    ],
+    ")"
   ],
   "19c7ec61f092f059": "Sélectionnez une couleur ci-dessous",
   "f370c46f73ef391a": "Annuler l’inspection des couleurs de l’app",
@@ -20639,7 +20626,7 @@
   ],
   "72c93eccca3a0af2": "Aucune source de suivi de l’utilisation configurée.",
   "2a942f0bc16dcc63": "Source de quotas HTTP",
-  "d0c48c036ea14b08": [["name"], " · Désactivé"],
+  "ab2cdb4a3c5ba96e": [["name"], " (Désactivé)"],
   "c792e744936dbe1b": "Ajouter une source HTTP",
   "4032a03ee5301037": "La connexion enregistrée et ses identifiants sont supprimés de cet environnement.",
   "d4d5c3f7ad6081dc": "Auto",
@@ -21927,9 +21914,10 @@
     ["timeLeft"],
     " % de la fenêtre restant"
   ],
-  "6977df3fb154ad9c": [["remaining"], " % restant · ", ["timeLeft"], " % de la fenêtre restant"],
+  "89bf5de66bc543db": [["used"], " % utilisé, ", ["timeLeft"], " % de la fenêtre restant"],
+  "222149e7e6962bd5": [["remaining"], " % restant, ", ["timeLeft"], " % de la fenêtre restant"],
   "b7d2b3e87fd73e81": [["remaining"], " % restant"],
-  "8916271b7399914a": ["Réinitialisation ", ["resetsAt"], " · ", ["resetsIn"]],
+  "e6e1d2904e941e90": ["Réinitialisation ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Réinitialisation ", ["resetsAt"]],
   "c517732cc9303a51": "Utilisation…",
   "59e6cdf357f52c19": "La ligne indique où en serait une consommation régulière.",
@@ -22118,7 +22106,7 @@
   "c5eeb70175e6c20a": "Remettre en automatique",
   "8f20500901849848": "Les tarifs de cache vides utilisent le prix d’entrée. Saisissez 0 pour des tokens gratuits. L’utilisation d’un modèle mis en correspondance est comptée comme celle du modèle cible.",
   "e3b21669ee91d865": "Les cellules mixtes gardent le tarif de chaque environnement jusqu’à ce que vous les modifiiez.",
-  "c85fc464592e4a64": ["Non enregistré · ", ["error"]],
+  "963a30f2d6d247a1": ["Non enregistré: ", ["error"]],
   "a88a5f313dac798f": "Enregistré",
   "842d1da3568f931c": ["Les modifications s’appliquent à ", ["destination"]],
   "e9c2ea712df2dc1c": "Abandonner les modifications en attente",
@@ -22584,15 +22572,13 @@
   "8cebd63fc4c967d5": "Seule l’étape en échec est relancée ; ce qui s’est terminé avant est conservé.",
   "bc1e0a2a0f1e9552": "Vous attendent",
   "baafd874834e2074": "Aller à la décision",
-  "5ff658b6115e1070": [
-    "question posée",
-    " ",
+  "6f1948683e725229": [
+    "question posée ",
     {
       "i": 1,
       "v": "v"
     },
-    " ",
-    "· l’exécution vous attend"
+    ", l’exécution vous attend"
   ],
   "02dfe6c63fd0b8a1": "Ajouter une raison",
   "19abd94828a3bdbc": "Demander d’abord à l’agent",
@@ -22915,10 +22901,8 @@
       }
     ]
   ],
-  "6e3c8364346c2462": ["Espace disque presque plein · ", ["free"], " libres"],
   "dc7dde9e5aa8c55e": "Les agents échouent une fois le disque plein. Libérez de l’espace ou supprimez les worktrees inutilisés.",
-  "58a95270c996a4c9": ["Espace disque faible · ", ["free"], " libres"],
-  "db135655b9ec1f23": [["percent"], " % utilisé · 1 disque · ", ["name"]],
+  "66e2c2d8f670a6a7": ["Espace disque faible (", ["free"], " libres)"],
   "378baf0052fef265": [
     ["free"],
     " libres sur ",
@@ -22933,7 +22917,9 @@
   ],
   "0ac46648469c172c": [["used"], " / ", ["total"], " utilisés (", ["percent"], "%)"],
   "dad537d19fd2b20d": [["free"], " libres sur ", ["total"]],
+  "3df4e5fd3e8fa724": [["percent"], " % utilisé, 1 disque (", ["name"], ")"],
   "5e392fe6184a9cfd": [["percent"], " % utilisé"],
+  "a0794edae6476fde": ["Espace disque presque plein (", ["free"], " libres)"],
   "41301931ddd142c7": [["used"], " sur ", ["total"], " utilisés, ", ["free"], " libres"],
   "1e8399e4f616e26d": "E/S disque",
   "e8b1eff0331c7115": "Attente importante",
@@ -23080,6 +23066,8 @@
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
   "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
   "9cbfb8fc9be6b579": ["Suivi des demandes de fusion ", ["references"]],
+  "1f8cebf79d2fe42e": ["En attente: ", ["label"]],
+  "b15e9b48e5736aef": ["En cours: ", ["label"]],
   "8aa9ad39cfb09049": "Le relais limite les mises à jour d'activité de l'agent provenant de cet environnement.",
   "a00650204a67f954": "Seule une adresse trouvée par T3 Connect peut être associée directement.",
   "3706b4712aa54731": "Connectez-vous à cet environnement avant de l’associer directement.",
@@ -23117,6 +23105,7 @@
   "e7f34f4a3a1ad8ad": "Arrêter le sous-agent",
   "dff03ea9a1e7f90c": "Fermer le panneau de droite",
   "06dea1c0b1c820eb": "Ouvrir les sous-agents dans le panneau",
+  "48b728c0b43c7b7c": ["Lignée (", ["runningCount"], " en cours)"],
   "ab3eb29c2afd79f9": "Réponse requise",
   "bb587c71ad619254": "Impossible de charger les sous-agents",
   "56a3cb02e961194c": "Aucun sous-agent pour le moment",
@@ -23146,7 +23135,6 @@
     ["timeLeft"],
     " % de la fenêtre restant"
   ],
-  "1ce8ed8a85af072d": [["used"], " % utilisé · ", ["timeLeft"], " % de la fenêtre restant"],
   "aaece382549a115a": [["name"], " : ", ["used"], " % utilisé"],
   "ca834f7ebabb9f37": [["label"], " : ", ["used"], " % utilisé sur ", ["accounts"], " comptes"],
   "39b83a62239554fc": "Réinitialiser le sens des barres de limite d’utilisation à la valeur par défaut",
@@ -23278,6 +23266,18 @@
   "7396d44bd1e6a2d7": "Effacer la recherche",
   "17465962a6b31078": "Aucun fil archivé correspondant",
   "bf48d23c0e9359d6": "Essayez un autre titre, projet ou environnement.",
+  "6dfe4e11919a5cad": [
+    "Archivé ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", Créé ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "50423d47fe8e463f": "Cette copie ne peut pas installer les mises à jour. Lancez directement l’AppImage ou installez le paquet .deb sous Ubuntu ou Debian.",
   "c38ec1ad5100c82e": "Mise à jour manuelle requise",
   "bfd4ecb7c3b3287e": "Voir les téléchargements",
@@ -23462,7 +23462,6 @@
   "7617d40445b3d64c": "Utiliser la même largeur de panneau de droite dans chaque fil",
   "ecc1823f3b7b99dc": ["Compte ", ["label"], " pour ", ["owner"], " sur ", ["host"]],
   "371d90deafc56de4": ["Compte ", ["label"], " pour ", ["repository"], " sur ", ["host"]],
-  "54603e12d94d2b7d": ["Compte ", ["label"], " · ", ["environment"]],
   "d9d03bb9f1e156ab": ["Compte ", ["label"]],
   "639231705b9eebf8": "L’identifiant choisi n’est plus connecté, le compte par défaut est donc utilisé.",
   "cdea84304882e4b6": [
@@ -23473,6 +23472,7 @@
     " dans les réglages de Gestion de versions."
   ],
   "a21254b9f28477f8": ["Compte ", ["label"], " pour ", ["repository"]],
+  "a6cfb65c007a1121": ["Compte ", ["label"], " (", ["environment"], ")"],
   "ee6b90e6f14ca6b5": [
     "Par défaut (",
     {
@@ -23872,11 +23872,6 @@
     ". Une version alpha susceptible de changer ou de casser. K2 Code n’installe jamais Simlock."
   ],
   "3190fd23d9f2e43b": "Associez une autre machine qui exécute K2 Code, comme un VPS, pour que les agents d’ici puissent y lancer et piloter des fils.",
-  "dd98204f58ec1560": [
-    "Révoquez « K2 Code · … » dans Partage et accès sur ",
-    ["label"],
-    " pour y fermer aussi la session."
-  ],
   "07f5beed937b28d4": "Exécute des agents sur cet ordinateur. Désactivez l’option pour utiliser K2 Code uniquement avec des environnements distants.",
   "31ef47499a88012e": "K2 Code va redémarrer sans exécuter de serveur sur cet ordinateur. Les agents et terminaux en cours ici s’arrêteront, et les autres appareils ne pourront plus se connecter à cet ordinateur. Vos projets, votre historique et vos environnements distants ne sont pas affectés.",
   "68fcb287ee1f3242": "K2 Code va redémarrer et exécuter à nouveau un serveur sur cet ordinateur.",

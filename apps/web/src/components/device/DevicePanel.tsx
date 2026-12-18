@@ -335,7 +335,7 @@ export function DevicePanel(props: {
               name={pendingDevice?.name ?? gt`Devices`}
               description={
                 pendingDevice
-                  ? `${state.hosts.find((host) => host.id === pendingDevice.hostId)?.label ?? gt`Device host`} · ${pendingDevice.version}`
+                  ? `${state.hosts.find((host) => host.id === pendingDevice.hostId)?.label ?? gt`Device host`}, ${pendingDevice.version}`
                   : ""
               }
               stage="opening"
@@ -407,12 +407,26 @@ export function DevicePanel(props: {
                                 <span className="truncate text-sm font-medium text-foreground">
                                   {device.name}
                                 </span>
-                                <span className="flex min-w-0 gap-1 text-xs text-muted-foreground">
-                                  <span className="truncate">
-                                    {state.hosts.find((host) => host.id === device.hostId)?.label}
-                                  </span>
+                                <span className="flex min-w-0 gap-2 text-xs text-muted-foreground">
+                                  {state.hosts.find((host) => host.id === device.hostId)?.label ? (
+                                    <span className="truncate">
+                                      {state.hosts.find((host) => host.id === device.hostId)?.label}
+                                    </span>
+                                  ) : null}
                                   <span className="shrink-0">
-                                    {`· ${device.version} ${device.physical ? `· ${gt({ context: "physical device, not a simulator" })`Physical`} ` : ""}· ${device.booted ? gt({ context: "device state" })`Running` : gt({ context: "device state" })`Stopped`}`}
+                                    {[
+                                      device.version,
+                                      device.physical
+                                        ? gt({
+                                            context: "physical device, not a simulator",
+                                          })`Physical`
+                                        : null,
+                                      device.booted
+                                        ? gt({ context: "device state" })`Running`
+                                        : gt({ context: "device state" })`Stopped`,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(", ")}
                                   </span>
                                 </span>
                               </div>

@@ -57,7 +57,7 @@ function FileCardHeader(props: PreviewProps) {
         </Text>
         <Text className="text-xs text-foreground-muted" numberOfLines={1}>
           {props.sizeBytes !== undefined
-            ? gt`Audio · ${{ size: formatAttachmentSize(props.sizeBytes, messages, locale) }}`
+            ? gt`Audio (${{ size: formatAttachmentSize(props.sizeBytes, messages, locale) }})`
             : gt`Audio`}
         </Text>
       </View>
@@ -347,7 +347,7 @@ function InlineAudio(
           </View>
           <Text className="text-xs text-foreground-muted" numberOfLines={1}>
             {error || status.error
-              ? gt`Unavailable · tap play to retry`
+              ? gt`Unavailable. Tap play to retry`
               : busy
                 ? gt`Loading…`
                 : `${timestamp(status.currentTime)} / ${status.isLoaded ? timestamp(status.duration) : "--:--"}`}

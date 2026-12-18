@@ -333,7 +333,7 @@ function MachinesDetails(props: {
             </Text>
             {kinds.length > 1 ? (
               <Text fontSize={12} color={theme.muted}>
-                {entry.kinds.map((kind) => m(hostPressureTitle(kind, null))).join(" · ")}
+                {entry.kinds.map((kind) => m(hostPressureTitle(kind, null))).join(", ")}
               </Text>
             ) : null}
           </View>

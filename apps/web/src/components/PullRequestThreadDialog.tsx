@@ -316,9 +316,9 @@ export function PullRequestThreadDialog({
                   </p>
                   <p className="truncate text-muted-foreground text-xs">
                     <T>
-                      #<Var>{resolvedPullRequest.number}</Var> ·{" "}
+                      #<Var>{resolvedPullRequest.number}</Var> (
                       <Var>{resolvedPullRequest.headBranch}</Var> to{" "}
-                      <Var>{resolvedPullRequest.baseBranch}</Var>
+                      <Var>{resolvedPullRequest.baseBranch}</Var>)
                     </T>
                   </p>
                 </div>

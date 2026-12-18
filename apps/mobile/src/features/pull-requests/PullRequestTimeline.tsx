@@ -273,9 +273,9 @@ export function pullRequestTimelineRows(
                 ? resolve(msg({ context: "review thread state" })`Resolved`)
                 : resolve(msg({ context: "review thread state" })`Unresolved`)}
               {thread.isOutdated
-                ? ` · ${resolve(msg({ context: "review thread state" })`Outdated`)}`
-                : ""}{" "}
-              ·{" "}
+                ? `, ${resolve(msg({ context: "review thread state" })`Outdated`)}`
+                : ""}
+              {", "}
               {discussionCommentCountLabel(thread.commentCount ?? thread.comments.length, resolve)}
             </Text>
           </Pressable>

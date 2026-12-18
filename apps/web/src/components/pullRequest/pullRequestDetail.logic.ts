@@ -367,7 +367,7 @@ export function describePullRequestChecks(
       ? resolve(msg("All checks passed"))
       : resolve(msg`${{ passed }} of ${{ total }} passing`);
   }
-  return parts.join(" · ");
+  return parts.join(", ");
 }
 
 export function groupPullRequestChecks(checks: ReadonlyArray<PullRequestCheck>) {

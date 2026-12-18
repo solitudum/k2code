@@ -176,7 +176,7 @@ export function usePullRequestListActions(
       sourceControlClients.get(entry.provider).changeRequest,
       m,
     );
-    Dialog.alert(gt`${{ action: label }}?`, `#${entry.number} · ${entry.title}`, [
+    Dialog.alert(gt`${{ action: label }}?`, `#${entry.number}: ${entry.title}`, [
       { text: gt`Cancel`, style: "cancel" },
       {
         text: label,

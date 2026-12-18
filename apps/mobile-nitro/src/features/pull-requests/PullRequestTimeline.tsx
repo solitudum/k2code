@@ -407,7 +407,7 @@ export const TimelineDiscussionRow = memo(function TimelineDiscussionRow(props: 
             ),
           ]
             .filter(Boolean)
-            .join(" · ")}
+            .join(", ")}
         </Text>
       </Pressable>
     </TimelineEvent>

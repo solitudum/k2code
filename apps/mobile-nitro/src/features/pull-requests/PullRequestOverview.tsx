@@ -922,7 +922,7 @@ export function PullRequestStackCard(props: { readonly number: number }) {
           value={
             state.isFresh
               ? m(msg`${{ position }} of ${{ total: stack.layers.length }}`)
-              : m(msg`${{ position }} of ${{ total: stack.layers.length }} · saved`)
+              : m(msg`${{ position }} of ${{ total: stack.layers.length }} (saved)`)
           }
           expanded={open}
           onPress={() => toggleExpanded("stack")}
@@ -943,9 +943,9 @@ export function PullRequestStackCard(props: { readonly number: number }) {
                   value={
                     selected ? m(msg({ context: "current stack layer" })`Current`) : m(status.label)
                   }
-                  detail={`#${layer.number} · ${m(
+                  detail={`#${layer.number} (${m(
                     msg`${{ position: index + 1 }} of ${{ total: stack.layers.length }}`,
-                  )}`}
+                  )})`}
                   {...(selected
                     ? {}
                     : {

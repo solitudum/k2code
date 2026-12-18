@@ -724,14 +724,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
       params: { environmentId: String(environmentId), threadId: String(threadId) },
     });
   };
-  const androidHeaderSubtitle = [
-    selectedSection?.title,
-    selectedRepository?.name,
-    headerDiffSummary.additions,
-    headerDiffSummary.deletions,
-  ]
+  const headerDiffText = [headerDiffSummary.additions, headerDiffSummary.deletions]
     .filter((part): part is string => Boolean(part))
-    .join(" · ");
+    .join(" ");
+  const androidHeaderSubtitle = [selectedSection?.title, selectedRepository?.name, headerDiffText]
+    .filter((part): part is string => Boolean(part))
+    .join(", ");
 
   const showChangedFilesPane =
     !showConnectionNotice &&
@@ -794,8 +792,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   })();
   const headerSubtitle = [
     selectedRepository?.name,
-    headerDiffSummary.additions,
-    headerDiffSummary.deletions,
+    headerDiffText,
     pendingReviewCommentCount > 0
       ? gt`${plural(
           { count: pendingReviewCommentCount },
@@ -807,7 +804,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
       : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
   const headerTitleText = selectedSection?.title ?? gt`Review changes`;
 
   return (

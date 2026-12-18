@@ -414,18 +414,17 @@ function RecentThreadRow(props: {
             )}
           </span>
         </span>
-        <span className="flex h-4 min-w-0 items-center gap-1.5 text-secondary-label text-xs">
+        <span className="flex h-4 min-w-0 items-center gap-2 text-secondary-label text-xs">
           {project ? <span className="max-w-[40%] shrink-0 truncate">{project.title}</span> : null}
           {environmentLabel !== null ? (
-            <>
-              {project ? <span className="shrink-0 text-muted-foreground/70">·</span> : null}
+            <span className="inline-flex min-w-0 flex-1 items-center gap-1">
               <EnvironmentMachineIcon
                 aria-hidden
                 kind={props.environmentMachineById.get(thread.environmentId) ?? "server"}
                 className="size-3.5 shrink-0 text-icon-muted"
               />
-              <span className="min-w-0 flex-1 truncate">{environmentLabel}</span>
-            </>
+              <span className="min-w-0 truncate">{environmentLabel}</span>
+            </span>
           ) : (
             <span className="flex-1" />
           )}

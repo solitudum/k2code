@@ -1123,7 +1123,7 @@ const RunFold = memo(function RunFold(props: {
       )
     : error === null
       ? entry.label
-      : `${entry.label} · ${error}`;
+      : `${entry.label}: ${error}`;
   return (
     <View layout={RUN_FOLD_OUTER}>
       <View layout={RUN_FOLD_ROW}>
@@ -2060,7 +2060,7 @@ const ActivityGroup = memo(function ActivityGroup(props: {
       <ContextDivider
         label={
           failure
-            ? `${first.summary} · ${failure}`
+            ? `${first.summary}: ${failure}`
             : props.row.compactionActive
               ? m(msg("Compacting context"))
               : first.summary

@@ -229,7 +229,7 @@ export function GitCommitScreen() {
               {hasCurrentFiles ? (
                 <Text fontSize={12} color={theme.secondary}>
                   {m(
-                    msg`${{ selected: selected.length }} of ${{ total: files.length }} selected · +${{ insertions: formatDiffCount(insertions) }} −${{ deletions: formatDiffCount(deletions) }}`,
+                    msg`${{ selected: selected.length }} of ${{ total: files.length }} selected (+${{ insertions: formatDiffCount(insertions) }} −${{ deletions: formatDiffCount(deletions) }})`,
                   )}
                 </Text>
               ) : null}

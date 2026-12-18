@@ -130,7 +130,7 @@ export function ClaudeAccount(props: {
               configDir || m(msg("Default config folder")),
             ]
               .filter(Boolean)
-              .join(" · ")}
+              .join(", ")}
           </Text>
         </View>
         {editing ? null : (

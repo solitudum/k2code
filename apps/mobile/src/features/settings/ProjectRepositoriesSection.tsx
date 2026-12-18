@@ -177,7 +177,7 @@ export function ProjectRepositoriesSection(props: {
           key={folder.path}
           icon="plus"
           label={gt`Add ${{ name: folder.name }}`}
-          description={gt`Listed in the workspace file · ${{ path: folder.path }}`}
+          description={gt`Listed in the workspace file: ${{ path: folder.path }}`}
           disabled={!canEdit || isBusy}
           onPress={() => add(folder)}
         />

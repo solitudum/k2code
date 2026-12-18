@@ -154,7 +154,7 @@ export function ConnectionEnvironmentRow(props: {
               <Text className="text-xs text-danger-foreground">{diagnosis.headline}</Text>
               {diagnosis.retryAttempt !== null ? (
                 <Text className="text-xs text-foreground-muted">
-                  {gt`Retrying · attempt ${{ attempt: diagnosis.retryAttempt }}`}
+                  {gt`Retrying (attempt ${{ attempt: diagnosis.retryAttempt }})`}
                 </Text>
               ) : null}
             </>

@@ -395,7 +395,7 @@ export function ProviderModelsSection({
               },
             )}`}
             {favoriteCount > 0
-              ? ` · ${gt`${plural(
+              ? `, ${gt`${plural(
                   { count: favoriteCount },
                   {
                     one: part`${{ count: favoriteCount }} favorite`,
@@ -404,7 +404,7 @@ export function ProviderModelsSection({
                 )}`}`
               : ""}
             {hiddenCount > 0
-              ? ` · ${gt`${plural(
+              ? `, ${gt`${plural(
                   { count: hiddenCount },
                   {
                     other: part`${{ count: hiddenCount }} hidden`,
@@ -627,7 +627,7 @@ const ProviderModelRow = memo(function ProviderModelRow({
       </span>
       <span className="text-2xs text-muted-foreground/70">
         {capLabels.length > 0 ? (
-          <span className="hidden sm:inline">{capLabels.join(" · ")}</span>
+          <span className="hidden sm:inline">{capLabels.join(", ")}</span>
         ) : null}
       </span>
       <span className="flex shrink-0 items-center justify-end gap-0.5">

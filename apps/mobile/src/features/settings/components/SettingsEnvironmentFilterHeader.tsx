@@ -68,7 +68,7 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
           },
           ...selectableProjectGroups.map((group) => ({
             id: `project:${group.key}`,
-            title: group.archived ? gt`${{ project: group.label }} · Archived` : group.label,
+            title: group.archived ? gt`${{ project: group.label }} (Archived)` : group.label,
             selected: selectedProjectKey === group.key,
             onPress: () => selectProject(group.key),
           })),

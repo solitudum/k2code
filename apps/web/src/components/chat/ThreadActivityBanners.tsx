@@ -52,7 +52,7 @@ export function extensionStatusBannerItem(
     id: "pi-extension-status",
     variant: "default",
     icon: <span>▸</span>,
-    title: <output>{`Pi · ${statuses.map((status) => status.text).join(" · ")}`}</output>,
+    title: <output>{`Pi: ${statuses.map((status) => status.text).join(", ")}`}</output>,
   };
 }
 
@@ -147,7 +147,7 @@ export function goalNowItem(
       <Popover>
         <PopoverTrigger openOnHover render={<InlineButton />}>
           {presentation.title}
-          {presentation.usage === null ? null : ` · ${presentation.usage}`}
+          {presentation.usage === null ? null : ` (${presentation.usage})`}
         </PopoverTrigger>
         <PopoverPopup
           side="top"
@@ -163,16 +163,13 @@ export function goalNowItem(
     actions: controls.canClear ? (
       <>
         {controls.canResume ? (
-          <>
-            <InlineButton
-              onClick={() =>
-                void onSendCommand("/goal resume", resolve(msg("Failed to resume goal.")))
-              }
-            >
-              <T context="verb, resumes the goal">Resume</T>
-            </InlineButton>
-            <span aria-hidden>·</span>
-          </>
+          <InlineButton
+            onClick={() =>
+              void onSendCommand("/goal resume", resolve(msg("Failed to resume goal.")))
+            }
+          >
+            <T context="verb, resumes the goal">Resume</T>
+          </InlineButton>
         ) : null}
         <InlineButton
           tone="muted"
@@ -320,11 +317,11 @@ function backgroundWorkNowItem(
       <>
         {presentation.waiting ? (
           <T>
-            Waiting · <Var>{only.label}</Var>
+            Waiting: <Var>{only.label}</Var>
           </T>
         ) : (
           <T>
-            Running · <Var>{only.label}</Var>
+            Running: <Var>{only.label}</Var>
           </T>
         )}
       </>

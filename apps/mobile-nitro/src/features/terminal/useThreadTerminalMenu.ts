@@ -131,7 +131,7 @@ export function useThreadTerminalMenu(input: {
         basename(session.cwd),
       ]
         .filter(Boolean)
-        .join(" · "),
+        .join(", "),
       onPress: () => open(session.terminalId),
     })),
     menuSessions.length === 0 && !canOperate

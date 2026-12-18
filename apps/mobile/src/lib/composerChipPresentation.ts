@@ -104,7 +104,7 @@ export function contextChipLabel(
     : resolve(
         msg({
           context: "composer chip whose attached context is missing",
-        })`${{ label }} · unavailable`,
+        })`${{ label }} (unavailable)`,
       );
 }
 

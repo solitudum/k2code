@@ -886,7 +886,7 @@ it.each([
   const status = () => screen.container.querySelector('[role="status"]')?.textContent ?? "";
   // A cold large-text worker can take longer than waitFor's default to boot on CI.
   await vi.waitFor(() => expect(status()).toMatch(/ [KM]?B$/), { timeout: 10_000 });
-  expect(status()).toContain("2 rows · 2 columns ·");
+  expect(status()).toContain("2 rows, 2 columns,");
 });
 
 it.each(["archive"] as const)("reauthorizes and retries a failed %s attachment", async (kind) => {

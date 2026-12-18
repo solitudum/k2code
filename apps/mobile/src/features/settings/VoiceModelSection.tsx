@@ -16,7 +16,7 @@ import {
 import { chooseSetupSpeechModel, speechModelDownloadPercent } from "@t3tools/shared/speech";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactNode, useEffect, useState } from "react";
-import { Platform, Text as NativeText, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -197,15 +197,13 @@ function ModelStats(props: { readonly model: EnvironmentSpeechModel; readonly la
     ["size", formatBytes(model.size)],
   ];
   return (
-    <Text textRole="footnote" className="text-foreground-muted tabular-nums">
-      {parts.map(([key, part], index) => (
-        // Plain Text inherits the muted footnote style; AppText would reset it.
-        <NativeText key={key}>
-          {index > 0 ? " · " : null}
+    <View className="flex-row flex-wrap items-center gap-x-3 gap-y-0.5">
+      {parts.map(([key, part]) => (
+        <Text key={key} textRole="footnote" className="text-foreground-muted tabular-nums">
           {part}
-        </NativeText>
+        </Text>
       ))}
-    </Text>
+    </View>
   );
 }
 
@@ -268,7 +266,7 @@ export function VoiceModelRow(props: {
           description={
             model.state === "verifying"
               ? gt`Verifying download…`
-              : gt`${{ percent: percent ?? 0 }}% downloaded · Tap to cancel`
+              : gt`${{ percent: percent ?? 0 }}% downloaded. Tap to cancel`
           }
           disabled={!voice.canManage || voice.busy}
           onPress={() => voice.cancel(model)}
@@ -333,11 +331,11 @@ export function LocalModelChoice(props: {
         pending
           ? pending.state === "verifying"
             ? gt`Verifying ${{ model: pending.name }}…`
-            : gt`Downloading ${{ model: pending.name }} · ${{ percent: speechModelDownloadPercent(pending.downloaded ?? 0, pending.size) }}%`
+            : gt`Downloading ${{ model: pending.name }} (${{ percent: speechModelDownloadPercent(pending.downloaded ?? 0, pending.size) }}%)`
           : active
-            ? gt`Local model · ${{ size: formatBytes(active.size) }}`
+            ? gt`Local model (${{ size: formatBytes(active.size) }})`
             : voice.canManage
-              ? gt`No model installed · Choose one to download`
+              ? gt`No model installed. Choose one to download`
               : gt`No model installed. Add one using ${{ product: "K2 Code" }} on ${{ environment: props.label }}.`
       }
       selected={props.selected}
@@ -451,7 +449,7 @@ function RecommendedModelRow(props: {
     return (
       <ListRow
         label={gt`Local model`}
-        description={gt`No model installed · Choose one to download`}
+        description={gt`No model installed. Choose one to download`}
         onPress={props.onChoose}
       />
     );
@@ -462,7 +460,7 @@ function RecommendedModelRow(props: {
       label={gt`Download ${{ model: choice.model.name }}`}
       description={
         choice.language
-          ? gt`Recommended for ${{ language: languageLabel(choice.language, locale) }} · ${{ size }}`
+          ? gt`Recommended for ${{ language: languageLabel(choice.language, locale) }} (${{ size }})`
           : size
       }
       disabled={props.voice.busy || props.voice.downloading}

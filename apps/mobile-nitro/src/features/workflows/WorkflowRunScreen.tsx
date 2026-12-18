@@ -332,7 +332,7 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
             iosRenderer="label"
             layout={{ flexShrink: 1 }}
           >
-            {m(msg`${{ workflow: run.workflow }} · started ${{ time: timeAgo(run.startedAt, m) }}`)}
+            {m(msg`${{ workflow: run.workflow }}, started ${{ time: timeAgo(run.startedAt, m) }}`)}
           </Text>
         </View>
         {run.subject === undefined ? null : (

@@ -164,7 +164,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     await click("Show more");
     await click("Use Kilo Code");
 
-    expect(document.body.textContent).toContain("v4.2.0 · binary");
+    expect(document.body.textContent).toContain("v4.2.0 (binary)");
     await click("Continue to sign-in");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",

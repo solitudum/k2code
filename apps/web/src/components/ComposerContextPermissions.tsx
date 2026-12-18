@@ -73,7 +73,7 @@ export function ComposerContextPermissions(props: {
         label={
           <>
             <T>Permissions</T>
-            {shortcutLabel ? ` · ${shortcutLabel}` : null}
+            {shortcutLabel ? ` (${shortcutLabel})` : null}
           </>
         }
       >

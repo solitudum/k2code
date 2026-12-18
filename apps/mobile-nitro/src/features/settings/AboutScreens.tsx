@@ -278,7 +278,7 @@ export function LicensesScreen() {
                       numberOfLines={1}
                       iosRenderer="core-text"
                     >
-                      {`${m(entry.version)} · ${entry.license}`}
+                      {`${m(entry.version)} (${entry.license})`}
                     </Text>
                   </View>
                   <Icon name="chevron.right" size={14} color={theme.tertiary} />
@@ -315,7 +315,7 @@ export function LicenseDetailScreen() {
           {entry.name}
         </Text>
         <Text fontSize={15} color={theme.secondary} numberOfLines={0}>
-          {`${m(entry.version)} · ${entry.license}`}
+          {`${m(entry.version)} (${entry.license})`}
         </Text>
         {sourceUrl === null ? null : (
           <Pressable

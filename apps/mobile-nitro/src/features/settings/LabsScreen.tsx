@@ -324,7 +324,7 @@ function AgentFeedbackSection(props: {
       title={
         props.single
           ? m(msg("Beta: Agent feedback"))
-          : m(msg`Beta: Agent feedback · ${{ label: environment.label }}`)
+          : m(msg`Beta: Agent feedback (${{ label: environment.label }})`)
       }
       {...(managed
         ? { footer: m(msg`Managed by ${{ organization: policy?.organization }}.`) }

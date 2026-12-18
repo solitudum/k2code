@@ -359,7 +359,7 @@ Trace ID: ${{ traceId }}`)
         <ClerkRow
           key={environment.environmentId}
           title={environment.label}
-          subtitle={`${linkedAtLabel(environment.linkedAt, m)} · ${endpointLabel(environment, m)}`}
+          subtitle={`${linkedAtLabel(environment.linkedAt, m)}, ${endpointLabel(environment, m)}`}
           accessory={
             busy ? (
               <Text fontSize={14} color={theme.clerkForegroundMuted}>

@@ -826,7 +826,7 @@ export function transcriptToSubagentEntries(
         entries.push({
           kind: "reasoning",
           itemId: `${prefix}step:${step.step_index}:thinking`,
-          title: label ? `${label} · Thinking` : "Thinking",
+          title: label ? `${label}: Thinking` : "Thinking",
           text: capText(thinking, REASONING_TEXT_CAP),
           status: running ? "running" : "completed",
           createdAt,

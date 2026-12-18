@@ -44,9 +44,9 @@ describe("threadTeamBrief", () => {
     const brief = threadTeamBrief({ team, lineage: rootLineage }, names);
     assert.include(
       brief,
-      '- Antigravity - Work · gemini-carbon: {"providerInstanceId":"antigravity_work","model":"gemini-carbon","options":[{"id":"thinkingLevel","value":"high"}]}',
+      '- Antigravity - Work (gemini-carbon): {"providerInstanceId":"antigravity_work","model":"gemini-carbon","options":[{"id":"thinkingLevel","value":"high"}]}',
     );
-    assert.include(brief, '- codex · gpt-5.4: {"providerInstanceId":"codex","model":"gpt-5.4"}');
+    assert.include(brief, '- codex (gpt-5.4): {"providerInstanceId":"codex","model":"gpt-5.4"}');
   });
 
   it("leaves out threads without a team and the agents a lead starts", () => {
@@ -144,7 +144,7 @@ it.effect("briefs the team lead for work but not when recovering a cross-review 
     assert.match(turn?.text ?? "", /^Build the login page\.\n\n<k2_team>\n/);
     assert.include(
       turn?.text,
-      '- codex · gpt-5.4: {"providerInstanceId":"codex","model":"gpt-5.4"}',
+      '- codex (gpt-5.4): {"providerInstanceId":"codex","model":"gpt-5.4"}',
     );
   }),
 );

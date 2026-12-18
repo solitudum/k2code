@@ -198,7 +198,7 @@ function TerminalHeader(props: {
                       basename(session.cwd),
                     ]
                       .filter(Boolean)
-                      .join(" · "),
+                      .join(", "),
                     selected: session.terminalId === props.terminalId,
                     onPress: () => props.onSelectTerminal(session.terminalId),
                   })),

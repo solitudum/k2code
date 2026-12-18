@@ -27,8 +27,8 @@ export function PullRequestStackLayerContent({
           {layer.title || layer.headBranch}
         </span>
         <span className="block truncate text-xs font-normal text-muted-foreground">
-          #{layer.number} · {compact ? null : `${layer.headBranch} · `}
-          {state.label}
+          #{layer.number}
+          {compact ? null : `, ${layer.headBranch}`} ({state.label})
         </span>
       </span>
     </>

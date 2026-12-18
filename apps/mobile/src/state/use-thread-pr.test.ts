@@ -179,10 +179,10 @@ describe("git menu linked pull requests", () => {
 
     expect(linkedPullRequestMenuTitle(open)).toBe("PR #42");
     expect(linkedPullRequestMenuIcon(open)).toBe(PullRequestGlyph.pullRequest);
-    expect(linkedPullRequestMenuSubtitle(open)).toBe("Open · Change 42");
+    expect(linkedPullRequestMenuSubtitle(open)).toBe("Open: Change 42");
 
     expect(linkedPullRequestMenuIcon(merged)).toBe(PullRequestGlyph.merged);
-    expect(linkedPullRequestMenuSubtitle(merged)).toBe("Merged · Shipped fix");
+    expect(linkedPullRequestMenuSubtitle(merged)).toBe("Merged: Shipped fix");
 
     expect(
       linkedPullRequestMenuIcon(linkedPr(46, { snapshot: { ...open.snapshot!, isDraft: true } })),

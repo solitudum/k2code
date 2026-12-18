@@ -631,7 +631,7 @@ describe("pools", () => {
     [
       "a loopback quota source per environment",
       "http://localhost:8320/quota",
-      ["Laptop · Gateway", "Desktop · Gateway"],
+      ["Gateway (Laptop)", "Gateway (Desktop)"],
     ],
   ] as const)("shows %s", (_, endpoint, labels) => {
     const quota = (at: string) => ({
@@ -1265,7 +1265,7 @@ describe("/usage-limits", () => {
       limits: { resetCredits: { availableCount: 2 } },
     });
     expect(report?.accounts[2]).toMatchObject({
-      label: "Accounts · oss",
+      label: "Accounts: oss",
       sourceLabel: "CLI Proxy",
       plan: "Codex OSS",
     });

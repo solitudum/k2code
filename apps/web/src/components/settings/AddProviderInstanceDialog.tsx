@@ -651,7 +651,7 @@ export function AddProviderInstanceDialog({
                       {selectedAcp.name}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      v{selectedAcp.version} · {selectedAcp.distribution}
+                      v{selectedAcp.version} ({selectedAcp.distribution})
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-2 text-2xs">

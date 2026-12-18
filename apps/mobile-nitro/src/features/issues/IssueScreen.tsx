@@ -438,7 +438,7 @@ function LinkedPullRequests(props: Rows["linkedPullRequests"]) {
             icon={status.icon}
             iconColor={toneColor(theme, status.tone)}
             title={link.title}
-            subtitle={`${link.repository}#${link.number}${link.closesIssue ? ` · ${m(msg({ context: "the pull request closes this issue" })`closes`)}` : ""}`}
+            subtitle={`${link.repository}#${link.number}${link.closesIssue ? ` (${m(msg({ context: "the pull request closes this issue" })`closes`)})` : ""}`}
             onPress={() =>
               sameHost
                 ? navigation.push("PullRequest", {
@@ -841,7 +841,7 @@ function IssueRoute(props: { readonly params: IssueParams }) {
           title:
             detail.commentCount > 0
               ? m(
-                  msg`${plural({ count: detail.commentCount }, { one: part`Activity · ${{ count: detail.commentCount }} comment`, other: part`Activity · ${{ count: detail.commentCount }} comments` })}`,
+                  msg`${plural({ count: detail.commentCount }, { one: part`Activity (${{ count: detail.commentCount }} comment)`, other: part`Activity (${{ count: detail.commentCount }} comments)` })}`,
                 )
               : m(msg("Activity")),
         },
@@ -1015,7 +1015,7 @@ function IssueRoute(props: { readonly params: IssueParams }) {
         <NavigationBar
           title={{
             text: detail?.displayKey ?? params.issueKey,
-            subtitle: connected ? params.scope : m(msg`${{ scope: params.scope }} · Offline`),
+            subtitle: connected ? params.scope : m(msg`${{ scope: params.scope }} (offline)`),
           }}
           {...(canUseInspector && detail !== null
             ? {

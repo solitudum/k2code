@@ -394,7 +394,7 @@ function RemoteSubagentRow(props: {
             </span>
           </span>
           <span
-            className={`flex max-w-1/2 shrink-0 gap-1 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
+            className={`flex max-w-1/2 shrink-0 gap-1.5 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
           >
             <span className="truncate">
               <T>
@@ -402,7 +402,6 @@ function RemoteSubagentRow(props: {
               </T>
             </span>
             <span className="shrink-0 tabular-nums">
-              ·{" "}
               {showElapsed ? (
                 <AgentElapsed agent={timing} compact />
               ) : (
@@ -1210,7 +1209,7 @@ export function ThreadRelationshipsPanel(props: {
           headingId="thread-details-lineage-heading"
           title={
             runningCount > 0
-              ? gt`Lineage · ${{ runningCount }} running`
+              ? gt`Lineage (${{ runningCount }} running)`
               : gt({ context: "thread details section: parent and child agents" })`Lineage`
           }
           // A lone "Previous agents" row names itself; the heading returns for status or actions.
@@ -1318,7 +1317,7 @@ export function ThreadRelationshipsPanel(props: {
         <ThreadDetailsSection
           headingId="thread-details-side-chats-heading"
           title={
-            runningSideChats > 0 ? gt`Side chats · ${{ runningSideChats }} running` : gt`Side chats`
+            runningSideChats > 0 ? gt`Side chats (${{ runningSideChats }} running)` : gt`Side chats`
           }
           data-thread-side-chats-panel
         >

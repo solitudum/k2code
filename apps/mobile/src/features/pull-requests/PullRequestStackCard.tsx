@@ -68,7 +68,7 @@ export function PullRequestStackCard(props: {
                   icon={status.icon}
                   tint={status.tint}
                   value={selected ? gt({ context: "current stack layer" })`Current` : status.label}
-                  detail={`#${layer.number} · ${gt`${{ position: index + 1 }} of ${{ total: stack.layers.length }}`}`}
+                  detail={`#${layer.number} (${gt`${{ position: index + 1 }} of ${{ total: stack.layers.length }}`})`}
                   onPress={
                     selected
                       ? undefined

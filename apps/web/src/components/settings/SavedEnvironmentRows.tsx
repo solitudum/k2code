@@ -255,7 +255,7 @@ export function SavedBackendListRow({
     enabled && versionMismatch ? serverVersion : null,
   ]
     .filter((value): value is string => value !== null)
-    .join(" · ");
+    .join(", ");
 
   const showUpdateAction =
     enabled &&
@@ -282,7 +282,7 @@ export function SavedBackendListRow({
       label={environment.label}
       dimmed={!enabled}
       subtitle={
-        <span className="flex min-w-0 items-center gap-1">
+        <span className="flex min-w-0 items-center gap-2">
           <Tooltip>
             {/* The status can change while the tooltip is open, and base-ui only
                 re-measures the popup when the trigger's payload changes. */}
@@ -307,9 +307,6 @@ export function SavedBackendListRow({
               {statusTooltip}
             </TooltipPopup>
           </Tooltip>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
           <button
             type="button"
             aria-expanded={routesOpen}
@@ -333,9 +330,6 @@ export function SavedBackendListRow({
               )}
             />
           </button>
-          <span aria-hidden className="shrink-0">
-            ·
-          </span>
           <button
             type="button"
             aria-expanded={permissionsOpen}

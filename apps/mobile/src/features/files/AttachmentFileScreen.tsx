@@ -222,8 +222,8 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
   const subtitle =
     sizeBytes > 0
       ? draftKey
-        ? gt`Draft attachment · ${{ size: formatAttachmentSize(sizeBytes, messages, locale) }}`
-        : gt`Attachment · ${{ size: formatAttachmentSize(sizeBytes, messages, locale) }}`
+        ? gt`Draft attachment (${{ size: formatAttachmentSize(sizeBytes, messages, locale) }})`
+        : gt`Attachment (${{ size: formatAttachmentSize(sizeBytes, messages, locale) }})`
       : draftKey
         ? gt`Draft attachment`
         : gt`Attachment`;

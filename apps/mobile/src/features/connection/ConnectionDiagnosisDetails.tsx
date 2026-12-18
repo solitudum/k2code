@@ -70,9 +70,9 @@ export function ConnectionDiagnosisDetails(props: {
             )}
           >
             {hop.result === "failed"
-              ? gt`${{ mark: HOP_MARK[hop.result] }}  ${{ hop: hop.label }} · Failed`
+              ? gt`${{ mark: HOP_MARK[hop.result] }}  ${{ hop: hop.label }}: Failed`
               : hop.result === "unchecked"
-                ? gt`${{ mark: HOP_MARK[hop.result] }}  ${{ hop: hop.label }} · Not checked`
+                ? gt`${{ mark: HOP_MARK[hop.result] }}  ${{ hop: hop.label }}: Not checked`
                 : `${HOP_MARK[hop.result]}  ${hop.label}`}
           </Text>
         ))}

@@ -385,9 +385,9 @@ function RouteRow(props: {
           {address !== null ? (
             <Text numberOfLines={1} className="text-sm text-foreground-muted">
               {isLearned(route)
-                ? gt`${{ address }} · found automatically`
+                ? gt`${{ address }} (found automatically)`
                 : isPairedOverConnect(route)
-                  ? gt`${{ address }} · paired directly`
+                  ? gt`${{ address }} (paired directly)`
                   : address}
             </Text>
           ) : null}

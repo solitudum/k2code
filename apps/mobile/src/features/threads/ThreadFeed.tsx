@@ -990,7 +990,7 @@ function MessageAttachmentFile(props: {
               {attachment.name}
             </Text>
             <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-              {fileTypeLabel} · {sizeLabel}
+              {fileTypeLabel} ({sizeLabel})
             </Text>
           </View>
           <SymbolView
@@ -2091,7 +2091,7 @@ function RunFoldButton({
             className="shrink font-t3-medium text-sm tabular-nums text-foreground-muted"
           >
             {entry.label}
-            {error ? ` · ${error}` : ""}
+            {error ? `: ${error}` : ""}
           </Text>
         )}
         <ThreadDisclosureChevron
@@ -2603,7 +2603,7 @@ function renderFeedEntry(
       <ThreadContextDivider
         label={
           failure
-            ? `${label} · ${failure}`
+            ? `${label}: ${failure}`
             : active && labels
               ? labels.compacting
               : compactionLabel(label, labels?.title, item, m, props.locale)
@@ -3001,7 +3001,7 @@ function renderFeedEntry(
             </View>
           ) : null}
           {bubbleBodyVisible ? (
-            <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
+            <View className="mt-1 flex-row items-center justify-end gap-2 pr-0.5">
               {foldRowId !== null && senderRef ? (
                 <OpenSenderThreadButton
                   environmentId={senderRef.environmentId}
@@ -3020,16 +3020,6 @@ function renderFeedEntry(
                     {intentBadge.label}
                   </Text>
                 </View>
-              ) : null}
-              {intentBadge ? (
-                <Text
-                  accessible={false}
-                  accessibilityElementsHidden
-                  importantForAccessibility="no"
-                  className="font-t3-medium text-xs text-foreground-secondary"
-                >
-                  ·
-                </Text>
               ) : null}
               <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
                 {entry.pendingMessage &&

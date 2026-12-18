@@ -52,7 +52,7 @@ export function IssueLabelsScreen() {
   return (
     <IssueCandidatesScreen
       title={m(msg("Labels"))}
-      subtitle={`${detail?.displayKey ?? params.issueKey} · ${params.scope}`}
+      subtitle={`${detail?.displayKey ?? params.issueKey} (${params.scope})`}
       noun="labels"
       query={query}
       onQueryChange={setQuery}
@@ -104,7 +104,7 @@ export function IssueAssigneesScreen() {
   return (
     <IssueCandidatesScreen
       title={m(msg("Assignees"))}
-      subtitle={`${detail?.displayKey ?? params.issueKey} · ${params.scope}`}
+      subtitle={`${detail?.displayKey ?? params.issueKey} (${params.scope})`}
       noun="people"
       query={query}
       onQueryChange={setQuery}

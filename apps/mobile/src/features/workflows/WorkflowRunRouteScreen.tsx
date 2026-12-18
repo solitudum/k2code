@@ -327,7 +327,7 @@ function RunBody(props: { readonly environmentId: EnvironmentId; readonly node: 
           <WorkflowChip name={run.workflow} />
           <Text className="text-xs text-foreground-muted">
             <T>
-              <Var>{run.workflow}</Var> · started{" "}
+              <Var>{run.workflow}</Var>, started{" "}
               <Var>
                 <RelativeTime timestamp={run.startedAt} />
               </Var>
