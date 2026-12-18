@@ -131,6 +131,9 @@ const REQUEST_EOF_ERROR = Buffer.from(
 const STREAM_UNEXPECTED_EOF_ERROR = Buffer.from(
   "API error (attempt 1): stream reading error: unexpected EOF2'778b0295-6b4e-4b03-b65f-932f3d10dc43-72",
 );
+const PROXY_BAD_GATEWAY_ERROR = Buffer.from(
+  'API error (attempt 1): request failed: Post "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse": proxyconnect tcp: Bad Gateway2&419c72e6-5854-4d01-8691-a181bc37a8e0-2',
+);
 const STREAM_IDLE_TIMEOUT_ERROR = Buffer.from(
   "API error (attempt 1): request failed: stream idle timeout (5m0s): context deadline exceeded2(5a73b415-4a99-488e-8134-6f9bbc556d6f-213",
 );
@@ -348,6 +351,7 @@ describe("watchAntigravityPromptOutcome", () => {
         NETWORK_BANNER_EOF_ERROR,
         REQUEST_EOF_ERROR,
         STREAM_UNEXPECTED_EOF_ERROR,
+        PROXY_BAD_GATEWAY_ERROR,
       ]) {
         assert.deepEqual(
           yield* turn([
