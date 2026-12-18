@@ -32,7 +32,6 @@ import {
   buildAntigravityModelsFromSession,
   makeAntigravityProvider,
 } from "./AntigravityProvider.ts";
-import type { AntigravityUsageProbeResult } from "./antigravityUsageLimits.ts";
 import { mergeProviderSnapshot } from "./ProviderRegistry.ts";
 
 const decodeSettings = Schema.decodeSync(AntigravitySettings);
@@ -138,9 +137,10 @@ type ProbeError = EffectAcpErrors.AcpError | ProviderSetupError;
 const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
   options: {
     readonly auth?: { readonly type: string; readonly label: string };
+    readonly readAccountEmail?: Effect.Effect<string | undefined>;
     readonly enabled?: boolean;
     readonly safe?: boolean;
-    readonly probeUsage?: Effect.Effect<AntigravityUsageProbeResult>;
+    readonly probeUsage?: Effect.Effect<ServerProviderUsageLimits>;
     readonly usageAccess?: Effect.Effect<boolean>;
     readonly rememberedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   } = {},
@@ -158,6 +158,7 @@ const makeHarness = Effect.fn("makeAntigravityProviderHarness")(function* (
     {
       stampIdentity: (snapshot) => Effect.succeed({ ...snapshot, instanceId, driver }),
       ...(options.auth ? { auth: options.auth } : {}),
+      ...(options.readAccountEmail ? { readAccountEmail: options.readAccountEmail } : {}),
       ...(options.probeUsage ? { probeUsage: options.probeUsage } : {}),
       usageAccess: options.usageAccess ?? Effect.succeed(true),
       ...(options.rememberedRuntimeModes
@@ -783,10 +784,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
             },
           ],
         };
-        const usage = yield* Ref.make<AntigravityUsageProbeResult>({
-          limits,
-          accountKind: "personal",
-        });
+        const usage = yield* Ref.make(limits);
         const reads = yield* Ref.make(0);
         const harness = yield* makeHarness({
           probeUsage: Ref.update(reads, (count) => count + 1).pipe(Effect.andThen(Ref.get(usage))),
@@ -813,11 +811,9 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         );
 
         yield* Ref.set(usage, {
-          limits: {
-            checkedAt: "2026-10-09T12:01:00.000Z",
-            windows: [],
-            unavailable: { reason: "probeFailed" },
-          },
+          checkedAt: "2026-10-09T12:01:00.000Z",
+          windows: [],
+          unavailable: { reason: "probeFailed" },
         });
         yield* harness.provider.snapshot.refresh;
         yield* Deferred.await(failedReadApplied);
@@ -831,11 +827,9 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         // Subscribers see the old account's limits removed too, not only getSnapshot.
         expect((yield* cleared)?.usageLimits).toBeUndefined();
         yield* Ref.set(usage, {
-          limits: {
-            checkedAt: "2026-10-09T12:02:00.000Z",
-            windows: [],
-            unavailable: { reason: "unsupported" },
-          },
+          checkedAt: "2026-10-09T12:02:00.000Z",
+          windows: [],
+          unavailable: { reason: "unsupported" },
         });
         const unsupported = yield* harness.nextPublish(
           (snapshot) => snapshot.usageLimits?.unavailable?.reason === "unsupported",
@@ -853,8 +847,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
           windows: [{ id: "gemini-weekly", kind: "weekly", label: "Gemini · Weekly", usedPercent }],
         }) satisfies ServerProviderUsageLimits;
       const reads = yield* Ref.make(0);
-      const usage = yield* Ref.make<Effect.Effect<AntigravityUsageProbeResult>>(
-        Effect.succeed({ limits: limits(99), accountKind: "personal" }),
+      const usage = yield* Ref.make<Effect.Effect<ServerProviderUsageLimits>>(
+        Effect.succeed(limits(99)),
       );
       const harness = yield* makeHarness({
         probeUsage: Ref.update(reads, (count) => count + 1).pipe(
@@ -881,7 +875,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       yield* expectReads(1);
 
       const readStarted = yield* Deferred.make<void>();
-      const readResult = yield* Deferred.make<AntigravityUsageProbeResult>();
+      const readResult = yield* Deferred.make<ServerProviderUsageLimits>();
       yield* Ref.set(
         usage,
         Deferred.succeed(readStarted, undefined).pipe(Effect.andThen(Deferred.await(readResult))),
@@ -896,7 +890,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
       yield* Deferred.await(readStarted);
       yield* refreshUsage({ fresh: true });
       yield* expectReads(2);
-      yield* Deferred.succeed(readResult, { limits: limits(100), accountKind: "personal" });
+      yield* Deferred.succeed(readResult, limits(100));
       expect((yield* refreshed)?.usageLimits).toEqual(limits(100));
       // Failed turns and health checks keep the interval after the user's read.
       yield* refreshUsage();
@@ -909,7 +903,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
     Effect.gen(function* () {
       const reads = yield* Ref.make(0);
       const readStarted = yield* Deferred.make<void>();
-      const readResult = yield* Deferred.make<AntigravityUsageProbeResult>();
+      const readResult = yield* Deferred.make<ServerProviderUsageLimits>();
       const harness = yield* makeHarness({
         probeUsage: Ref.update(reads, (count) => count + 1).pipe(
           Effect.andThen(Deferred.succeed(readStarted, undefined)),
@@ -929,7 +923,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         checkedAt: "2026-10-09T12:00:00.000Z",
         windows: [{ id: "gemini-5h", kind: "session", label: "Gemini · 5-hour", usedPercent: 10 }],
       } satisfies ServerProviderUsageLimits;
-      yield* Deferred.succeed(readResult, { limits, accountKind: "personal" });
+      yield* Deferred.succeed(readResult, limits);
       expect((yield* published)?.usageLimits).toEqual(limits);
     }),
   );
@@ -947,8 +941,8 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
           }) satisfies ServerProviderUsageLimits;
         let allowed = true;
         const reads = yield* Ref.make(0);
-        const usage = yield* Ref.make<Effect.Effect<AntigravityUsageProbeResult>>(
-          Effect.succeed({ limits: limits(10), accountKind: "personal" }),
+        const usage = yield* Ref.make<Effect.Effect<ServerProviderUsageLimits>>(
+          Effect.succeed(limits(10)),
         );
         const harness = yield* makeHarness({
           usageAccess: Effect.sync(() => allowed),
@@ -964,7 +958,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         // Past the throttle, a health check starts a read that is still running at revocation.
         yield* TestClock.adjust("5 minutes");
         const readStarted = yield* Deferred.make<void>();
-        const readResult = yield* Deferred.make<AntigravityUsageProbeResult>();
+        const readResult = yield* Deferred.make<ServerProviderUsageLimits>();
         yield* Ref.set(
           usage,
           Deferred.succeed(readStarted, undefined).pipe(Effect.andThen(Deferred.await(readResult))),
@@ -987,7 +981,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
         yield* refreshUsage({ fresh: true }).pipe(Effect.forkChild);
         expect((yield* denied)?.usageLimits?.windows).toEqual([]);
         // Neither the read nor the check from before the revocation can restore limits.
-        yield* Deferred.succeed(readResult, { limits: limits(20), accountKind: "personal" });
+        yield* Deferred.succeed(readResult, limits(20));
         yield* Deferred.succeed(hungCheck, initializeResult);
         expect((yield* Fiber.join(hungRefresh)).usageLimits).toMatchObject({
           windows: [],
@@ -1001,7 +995,7 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
 
         // Still inside the throttle of the last read, a new grant reads again.
         allowed = true;
-        yield* Ref.set(usage, Effect.succeed({ limits: limits(30), accountKind: "personal" }));
+        yield* Ref.set(usage, Effect.succeed(limits(30)));
         const fresh = yield* harness.nextPublish(
           (snapshot) => snapshot.usageLimits?.windows[0]?.usedPercent === 30,
         );
@@ -1016,74 +1010,157 @@ it.layer(layerTest)("Antigravity provider snapshots", (it) => {
   );
 
   it.effect(
-    "labels oauth-personal Google Workspace accounts from usage reads and resets on sign-in change, sign-out, or revoked access",
+    "sets auth.label from session tier metadata and auth.email from the reader, and clears both on sign-out",
     () =>
       Effect.gen(function* () {
-        const workspaceResult: AntigravityUsageProbeResult = {
-          limits: {
-            checkedAt: "2026-10-09T12:00:00.000Z",
-            windows: [],
-            unavailable: {
-              reason: "unsupported",
-              message:
-                "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.",
+        const email = yield* Ref.make<string | undefined>("workspace@corp.example");
+        const harness = yield* makeHarness({
+          auth: { type: "oauth-personal", label: "Google account" },
+          readAccountEmail: Ref.get(email),
+        });
+        yield* harness.initialize;
+
+        const withMeta = (meta: NonNullable<EffectAcpSchema.NewSessionResponse["_meta"]>) => ({
+          ...started,
+          sessionSetupResult: { ...sessionSetupResult, _meta: meta },
+        });
+
+        yield* harness.provider.onSessionStarted(
+          withMeta({
+            antigravity: {
+              tier: {
+                name: "Gemini Teams Premium",
+                id: "ws-gemini-teams-premium-tier",
+                upgradeUri: "https://example.invalid/upgrade",
+              },
             },
+          }),
+          "/workspace",
+        );
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Gemini Teams Premium",
+          email: "workspace@corp.example",
+        });
+
+        yield* Ref.set(email, "personal@example.com");
+        yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
+        yield* harness.provider.onSignedIn;
+        yield* harness.provider.onSessionStarted(
+          withMeta({
+            antigravity: {
+              tier: {
+                name: "Google AI Pro",
+                id: "g1-pro-tier",
+                upgradeUri: "https://example.invalid/pro",
+              },
+            },
+          }),
+          "/workspace",
+        );
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Google AI Pro",
+          email: "personal@example.com",
+        });
+
+        yield* Ref.set(email, undefined);
+        yield* harness.provider.onSessionStarted(started, "/workspace");
+        expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "oauth-personal",
+          label: "Google account",
+        });
+
+        yield* harness.provider.onSessionStarted(
+          withMeta({ antigravity: { tier: { name: "   " } } }),
+          "/workspace",
+        );
+        expect((yield* harness.provider.snapshot.getSnapshot).auth.label).toBe("Google account");
+
+        yield* Ref.set(email, "personal@example.com");
+        for (const clear of [harness.provider.onSignedOut, harness.provider.onAuthRequired]) {
+          yield* harness.provider.onSessionStarted(
+            withMeta({ antigravity: { tier: { name: "Google AI Pro" } } }),
+            "/workspace",
+          );
+          yield* clear;
+          expect((yield* harness.provider.snapshot.getSnapshot).auth).toEqual({
+            status: "unauthenticated",
+          });
+        }
+
+        const apiKey = yield* makeHarness({
+          auth: { type: "gemini-api-key", label: "Gemini API key" },
+          readAccountEmail: Effect.succeed("ignored@example.com"),
+        });
+        yield* apiKey.initialize;
+        yield* apiKey.provider.onSessionStarted(started, "/workspace");
+        expect((yield* apiKey.provider.snapshot.getSnapshot).auth).toEqual({
+          status: "authenticated",
+          type: "gemini-api-key",
+          label: "Gemini API key",
+        });
+      }),
+  );
+
+  it.effect(
+    "skips re-reading unsupported usage on session start but re-reads on sign-in and runtime updates",
+    () =>
+      Effect.gen(function* () {
+        const workspaceLimits: ServerProviderUsageLimits = {
+          checkedAt: "2026-10-09T12:00:00.000Z",
+          windows: [],
+          unavailable: {
+            reason: "unsupported",
+            message:
+              "Your Google Workspace administrator manages this account's quota, so Google does not report limits for it.",
           },
-          accountKind: "workspace",
         };
-        let allowed = true;
         const reads = yield* Ref.make(0);
         const harness = yield* makeHarness({
           auth: { type: "oauth-personal", label: "Google account" },
-          usageAccess: Effect.sync(() => allowed),
-          probeUsage: Ref.update(reads, (count) => count + 1).pipe(Effect.as(workspaceResult)),
+          probeUsage: Ref.update(reads, (count) => count + 1).pipe(Effect.as(workspaceLimits)),
         });
-        const labeled = yield* harness.nextPublish(
-          (snapshot) => snapshot.auth.label === "Google Workspace",
-        );
+        const initialLimits = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
         yield* harness.initialize;
-        expect((yield* labeled)?.auth.label).toBe("Google Workspace");
+        yield* initialLimits;
+        expect(yield* Ref.get(reads)).toBe(1);
 
         yield* harness.provider.onSessionStarted(started, "/workspace");
-        expect((yield* harness.provider.snapshot.getSnapshot).auth.label).toBe("Google Workspace");
+        yield* harness.provider.onSessionStarted(started, "/other");
+        yield* Effect.yieldNow;
         expect(yield* Ref.get(reads)).toBe(1);
 
         yield* Ref.set(harness.probe, Effect.succeed(initializeResult));
         yield* harness.provider.onSignedIn;
-        expect((yield* harness.provider.snapshot.getSnapshot).auth.label).toBe("Google account");
-
-        const relabeled = yield* harness.nextPublish(
-          (snapshot) => snapshot.auth.label === "Google Workspace",
-        );
+        const afterSignIn = yield* harness.nextPublish((snapshot) => !!snapshot.usageLimits);
         yield* harness.provider.onSessionStarted(started, "/workspace");
-        expect((yield* relabeled)?.auth.label).toBe("Google Workspace");
+        yield* afterSignIn;
+        expect(yield* Ref.get(reads)).toBe(2);
 
-        allowed = false;
-        const revoked = yield* harness.nextPublish(
-          (snapshot) => snapshot.usageLimits?.needsUsageAccess === true,
+        const managedUpdated = {
+          ...initializeResult,
+          agentInfo: { ...initializeResult.agentInfo, version: "1.6.0" },
+        } satisfies EffectAcpSchema.InitializeResponse;
+        yield* Ref.set(harness.probe, Effect.succeed(managedUpdated));
+        yield* harness.provider.onSessionStarted(
+          { ...started, initializeResult: managedUpdated },
+          "/workspace",
         );
-        yield* harness.provider.snapshot.refreshUsage!({ fresh: true });
-        expect((yield* revoked)?.auth.label).toBe("Google account");
-        expect((yield* harness.provider.snapshot.getSnapshot).auth.label).toBe("Google account");
+        yield* Effect.yieldNow;
+        expect(yield* Ref.get(reads)).toBe(3);
 
-        yield* harness.provider.onSignedOut;
-        yield* harness.provider.onSessionStarted(started, "/workspace");
-        expect((yield* harness.provider.snapshot.getSnapshot).auth.label).toBe("Google account");
-
-        // Gemini Enterprise keeps its own label even when usage returns empty buckets.
-        const enterprise = yield* makeHarness({
-          auth: { type: "oauth-business", label: "Gemini Enterprise" },
-          probeUsage: Effect.succeed(workspaceResult),
-        });
-        const enterpriseLimits = yield* enterprise.nextPublish(
-          (snapshot) => !!snapshot.usageLimits,
-        );
-        yield* enterprise.initialize;
-        yield* enterpriseLimits;
-        yield* enterprise.provider.onSessionStarted(started, "/workspace");
-        expect((yield* enterprise.provider.snapshot.getSnapshot).auth.label).toBe(
-          "Gemini Enterprise",
-        );
+        const pathUpdated = {
+          ...initializeResult,
+          agentInfo: { ...initializeResult.agentInfo, version: "1.6.1" },
+        } satisfies EffectAcpSchema.InitializeResponse;
+        yield* Ref.set(harness.probe, Effect.succeed(pathUpdated));
+        yield* harness.provider.snapshot.refresh;
+        yield* Effect.yieldNow;
+        expect(yield* Ref.get(reads)).toBe(4);
       }),
   );
 });

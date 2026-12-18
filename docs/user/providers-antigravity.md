@@ -31,7 +31,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 ## Models, planning, and goals
 
-- Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account.
+- Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account. The account card shows the signed-in email and the plan Antigravity reports, for example Google AI Pro or Gemini Teams Premium.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
 - **Auto-compact**: To choose when Antigravity summarizes a long conversation, set **Auto-compact after** in the account's **Runtime** settings to a token count of 50,000 or more, or to a share of the model's context window such as `80%`.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
