@@ -3,7 +3,7 @@ import type { McpToolExposureMode } from "./mcpSession.ts";
 
 // In the evals only an OpenAI model (GPT-6 Luna) edited files when asked to restyle T3 Code, so
 // only Codex carries this line.
-const THEME_ROUTING = `- A user who asks by name to restyle T3 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on T3 Code's source, or on a project's own styles, wants a file edit.
+const THEME_ROUTING = `- A user who asks by name to restyle K2 Code itself means the app they run: \`t3_theme_read\`, then \`t3_theme_set\`. One who says they are working on K2 Code's source, or on a project's own styles, wants a file edit.
 `;
 
 // Without it Haiku wrote WidgetKit code into an empty project. Only servers with the
@@ -47,9 +47,9 @@ Ordinary coding tasks need no T3 tools.
 ${widgetRouting ? WIDGET_ROUTING : ""}${themeRouting ? THEME_ROUTING : ""}- ${
     // Leading with the tool makes a harness that reads its description peek at T3's theme before a project edit.
     themeRouting
-      ? `Asked by name to change what T3 Code's own sidebar thread rows show: \`t3_theme_set\` does that too`
-      : `\`t3_theme_set\` also arranges T3 Code's own sidebar thread rows. Asked by name to change what they show: use it`
-  }, never settings.json, and T3's source only when asked to edit it. Any other sidebar is the project's: edit its files.
+      ? `Asked by name to change what K2 Code's own sidebar thread rows show: \`t3_theme_set\` does that too`
+      : `\`t3_theme_set\` also arranges K2 Code's own sidebar thread rows. Asked by name to change what they show: use it`
+  }, never settings.json, and K2's source only when asked to edit it. Any other sidebar is the project's: edit its files.
 - T3 tools may load late. Try the name once before you call it absent.`,
   `### Visuals and preview
 

@@ -1159,7 +1159,7 @@ if [ -z "$REMOTE_PORT" ]; then
   fi
   if ! wait_for_new_server; then
     if server_migrating; then
-      printf 'The remote T3 server is still upgrading its database. It was left running. Retry the connection later.\\n' >&2
+      printf 'The remote K2 Code server is still upgrading its database. It was left running. Retry the connection later.\\n' >&2
       exit 1
     fi
     printf 'Remote T3 server did not become ready on 127.0.0.1:%s.\\n' "$REMOTE_PORT" >&2
