@@ -57,7 +57,10 @@ const layerIntakeTest = ServerConfig.layerTest(process.cwd(), {
   Layer.provideMerge(ServerSettings.layerTest()),
 );
 
-function makeIntakeRuntime(captured: Array<OrchestrationV2ServerCommand>) {
+function makeIntakeRuntime(
+  captured: Array<OrchestrationV2ServerCommand>,
+  dispatch?: ThreadManagementService.ThreadManagementService["Service"]["dispatch"],
+) {
   const baseRuntime = ProviderReplayHarness.layerWithRegistry(
     { name: "thread-message-intake" },
     ProviderAdapterRegistry.layerFromAdapters([]),
@@ -69,16 +72,18 @@ function makeIntakeRuntime(captured: Array<OrchestrationV2ServerCommand>) {
       const threads = yield* ThreadManagementService.ThreadManagementService;
       return ThreadManagementService.ThreadManagementService.of({
         ...threads,
-        dispatch: (command) => {
-          captured.push(command);
-          return Effect.fail(
-            new OrchestratorDispatchError({
-              commandId: command.commandId,
-              commandType: command.type,
-              cause: "Stop after intake",
-            }),
-          );
-        },
+        dispatch:
+          dispatch ??
+          ((command) => {
+            captured.push(command);
+            return Effect.fail(
+              new OrchestratorDispatchError({
+                commandId: command.commandId,
+                commandType: command.type,
+                cause: "Stop after intake",
+              }),
+            );
+          }),
       });
     }),
   ).pipe(Layer.provide(baseRuntime));
@@ -99,22 +104,21 @@ it.effect("distinguishes a disabled provider from a lost hands-free response", (
       attachments: [],
       dispatchMode: { type: "start_immediately" },
     } as const;
-    const disabled = Layer.mock(ThreadManagementService.ThreadManagementService)({
-      dispatch: () =>
-        Effect.fail(
-          new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
-            instanceId: ProviderInstanceId.make("disabled"),
-            projectId: ProjectId.make("project"),
-          }),
-        ),
-    });
+    const disabled = makeIntakeRuntime([], () =>
+      Effect.fail(
+        new ThreadManagementService.ThreadManagementProviderInstanceDisabledError({
+          instanceId: ProviderInstanceId.make("disabled"),
+          projectId: ProjectId.make("project"),
+        }),
+      ),
+    );
     const rejected = yield* dispatchCommand(speech).pipe(Effect.provide(disabled), Effect.flip);
     expect(rejected).toMatchObject({
       _tag: "hands_free_attention_required",
       reason: "provider_disabled",
     });
     const unknown = yield* dispatchCommand(speech).pipe(
-      Effect.provide(layerFailingDispatch([])),
+      Effect.provide(makeIntakeRuntime([])),
       Effect.flip,
     );
     expect(unknown._tag).toBe("OrchestratorDispatchError");

@@ -184,7 +184,7 @@ const defaultEnvironmentDescriptor: ExecutionEnvironmentDescriptor = {
   capabilities: { repositoryIdentity: false },
 };
 
-export const makeMcpTestBaseLayer = (options?: {
+type McpTestBaseLayerOptions = {
   readonly prefix?: string;
   readonly name?: string;
   readonly baseDir?: string;
@@ -196,7 +196,9 @@ export const makeMcpTestBaseLayer = (options?: {
   readonly databaseLayer?: ProviderReplayHarness.ProviderReplayLayerOptions["databaseLayer"];
   readonly adapterRegistry?: Layer.Layer<ProviderAdapterRegistry.ProviderAdapterRegistryV2>;
   readonly providerRegistry?: Layer.Layer<ProviderRegistry.ProviderRegistry>;
-}) => {
+};
+
+const makeMcpTestDependencies = (options?: McpTestBaseLayerOptions) => {
   const descriptor = options?.environmentDescriptor ?? defaultEnvironmentDescriptor;
   const layerConfig = ServerConfig.layerTest(options?.baseDir ?? process.cwd(), {
     prefix: options?.prefix ?? "t3-mcp-test-",
@@ -251,6 +253,29 @@ export const makeMcpTestBaseLayer = (options?: {
     Layer.provideMerge(PeerLinks.layer),
     Layer.provide(FetchHttpClient.layer),
   );
+  return { layerAdapters, layerEnv, layerPeerLinks, layerThreads };
+};
+
+export const makeMcpTestSupportLayer = (options?: McpTestBaseLayerOptions) => {
+  const { layerAdapters, layerEnv, layerPeerLinks, layerThreads } =
+    makeMcpTestDependencies(options);
+  const layerBase = layerProjectOrchestration.pipe(
+    Layer.provideMerge(layerPeerLinks),
+    Layer.provideMerge(layerEnv),
+    Layer.provideMerge(layerThreads),
+    Layer.provide(FetchHttpClient.layer),
+    Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
+  return Layer.mergeAll(
+    layerBase,
+    layerAdapters,
+    ...(options?.providerRegistry === undefined ? [] : [options.providerRegistry]),
+  );
+};
+
+export const makeMcpTestBaseLayer = (options?: McpTestBaseLayerOptions) => {
+  const { layerAdapters, layerEnv, layerPeerLinks, layerThreads } =
+    makeMcpTestDependencies(options);
   const layerBase = layerMcpToolkitSupport.pipe(
     Layer.provideMerge(layerPeerLinks),
     Layer.provideMerge(layerEnv),

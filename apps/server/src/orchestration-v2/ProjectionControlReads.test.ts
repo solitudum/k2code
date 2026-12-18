@@ -1,3 +1,5 @@
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
   EventId,
@@ -28,13 +30,46 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
+import * as Standards from "../project/ProjectStandardsService.ts";
+import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as AgentSourceControlEnvironment from "../sourceControl/AgentSourceControlEnvironment.ts";
+import * as Groups from "../threadGroup/ThreadGroupInstructions.ts";
 import * as EventSink from "./EventSink.ts";
+import * as ProjectStore from "./ProjectStore.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import * as RuntimeRequestService from "./RuntimeRequestService.ts";
+import { workspaceFoldersTestLayer } from "../../testkit/CheckpointFixtures.ts";
 import { makePersistenceLayers, makeProviderSession } from "../../testkit/PersistenceFixtures.ts";
+
+const makeRuntimePolicyLayer = (
+  sql: SqlClient.SqlClient,
+  overrides?: Partial<RuntimePolicy.RuntimePolicyV2["Service"]>,
+) => {
+  const base = RuntimePolicy.layerFromProjectStore.pipe(
+    Layer.provide(Groups.layer),
+    Layer.provide(Standards.layer),
+    Layer.provide(ProjectStore.layer),
+    Layer.provide(ProviderInstanceRegistry.layerEmpty),
+    Layer.provide(ServerSettings.layerTest({ threadGroupsEnabled: true })),
+    Layer.provide(AgentSourceControlEnvironment.layerNone),
+    Layer.provide(workspaceFoldersTestLayer()),
+    Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+    Layer.provide(NodeCrypto.layer),
+    Layer.provide(NodeServices.layer),
+  );
+  return overrides === undefined
+    ? base
+    : Layer.effect(
+        RuntimePolicy.RuntimePolicyV2,
+        Effect.map(RuntimePolicy.RuntimePolicyV2, (policy) =>
+          RuntimePolicy.RuntimePolicyV2.of({ ...policy, ...overrides }),
+        ),
+      ).pipe(Layer.provide(base));
+};
 
 const threadId = ThreadId.make("thread:control-reads");
 const providerThreadId = ProviderThreadId.make("provider-thread:control-reads");
@@ -488,10 +523,7 @@ it.effect("controls and replies read only their exact durable targets", () =>
               layerSessions,
               layerEvents,
               McpAppModelContext.layerEmpty,
-              Layer.mock(RuntimePolicy.RuntimePolicyV2)({
-                resolveGroupInstructions: () => Effect.undefined,
-                resolveStandards: () => Effect.undefined,
-              }),
+              makeRuntimePolicyLayer(sql),
             ),
           ),
         ),
@@ -506,6 +538,7 @@ it.effect(
     Effect.gen(function* () {
       const store = yield* ProjectionStore.ProjectionStoreV2;
       const eventSink = yield* EventSink.EventSinkV2;
+      const sql = yield* SqlClient.SqlClient;
       const now = yield* DateTime.now;
       const group = { id: "release", name: "Release" };
       const senderThreadId = ThreadId.make("thread:steer-sender");
@@ -575,7 +608,7 @@ it.effect(
                 layerSessions,
                 Layer.succeed(EventSink.EventSinkV2, eventSink),
                 McpAppModelContext.layerEmpty,
-                Layer.mock(RuntimePolicy.RuntimePolicyV2)({
+                makeRuntimePolicyLayer(sql, {
                   resolveGroupInstructions: (input) =>
                     Effect.succeed(
                       input.threadId === threadId && input.group?.id === "release"

@@ -1,6 +1,5 @@
 import { assert, it } from "@effect/vitest";
 import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
   CommandId,
@@ -40,16 +39,11 @@ import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as Recipes from "../recipes/RecipeService.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
-import * as Scheduler from "../scheduling/Scheduler.ts";
-import * as SecretRequests from "../secrets/SecretRequests.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
@@ -60,7 +54,6 @@ import {
   type TaskFoldersTestState,
 } from "../workspace/TaskFolders.testkit.ts";
 import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
-import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import { continueRestartedRun } from "./RestartContinuation.ts";
@@ -935,64 +928,11 @@ function scheduledTaskInput(id: string, targetProjectId: ProjectId) {
 }
 
 function recipeLayer(remoteHead: string | null = "main") {
-  const layerDatabase = SqlitePersistence.layerMemory;
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([codexAdapter]);
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
-    { name: "thread-launch-recipes" },
-    layerRegistry,
-    { databaseLayer: layerDatabase, runEffectWorker: false },
-  );
-  const layerServerSettings = ServerSettings.layerTest();
-  const layerReceipts = CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase));
-  const layerThreadManagement = ThreadManagement.layer.pipe(
-    Layer.provide(layerOrchestrator),
-    Layer.provide(layerServerSettings),
-    Layer.provide(layerReceipts),
-  );
-  const layerOutbox = EffectOutbox.layer.pipe(Layer.provide(layerDatabase));
-  const layerExternal = Layer.mergeAll(
-    Layer.mock(ProjectService.ProjectService)({
-      getById: (requestedId) =>
-        Effect.succeed(
-          requestedId === projectId
-            ? Option.some(recipeProject)
-            : requestedId === otherProjectId
-              ? Option.some(otherRecipeProject)
-              : Option.none(),
-        ),
-    }),
-    Layer.mock(CheckpointStore.CheckpointStore)({
-      isGitRepository: () => Effect.succeed(true),
-    }),
-    Layer.mock(GitWorkflow.GitWorkflowService)({
-      repositoryRoot: () => Effect.succeed(recipeProject.workspaceRoot),
-      createWorktree: (input) =>
-        Effect.succeed({
-          worktree: { path: "/repo-worktrees/feature", refName: input.newRefName, headSha: "abc" },
-        } as never),
-      renameBranch: (input) => Effect.succeed({ branch: input.newBranch }),
-      fetchWorktreeBaseCommit: () =>
-        Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
-      hasCommit: () => Effect.succeed(true),
-      currentBranch: () => Effect.succeed(null),
-      resolveWorktreeBaseRemote: () => Effect.succeed({ remoteName: "origin", branchName: "main" }),
-      resolvePrimaryRemoteName: () => Effect.succeed("origin"),
-      resolveDefaultBranchName: () => Effect.succeed("main"),
-      remoteExists: () => Effect.succeed(true),
-      remoteBranchExists: () => Effect.succeed(true),
-      listLocalBranchNames: () => Effect.succeed([]),
-      removeWorktree: () => Effect.void,
-      deleteLocalBranch: () => Effect.void,
-    }),
-    Layer.succeed(ProjectSetupScriptRunner.ProjectSetupScriptRunner, {
-      runForThread: () => Effect.succeed({ status: "no-script" as const }),
-    }),
-    Layer.mock(TextGeneration.TextGeneration)({
-      generateThreadTitle: () => Effect.succeed({ title: "Generated title" }),
-      generateBranchName: () => Effect.succeed({ branch: "generated-branch" }),
-    }),
-    layerServerSettings,
-    ProviderRegistryMock.layer([
+  const base = McpToolkitSupport.makeMcpTestSupportLayer({
+    prefix: "t3-launch-recipes-",
+    name: "thread-launch-recipes",
+    adapterRegistry: ProviderAdapterRegistry.layerFromAdapters([codexAdapter]),
+    providerRegistry: ProviderRegistryMock.layer([
       {
         instanceId: modelSelection.instanceId,
         driver: codexAdapter.driver,
@@ -1025,47 +965,116 @@ function recipeLayer(remoteHead: string | null = "main") {
         slashCommands: [],
       },
     ]),
-    Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
-    Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-      namedProjectsRoot: "/projects",
-      isScratchProject: () => Effect.succeed(false),
-      folderForThread: () => Effect.succeedNone,
-    }),
-  );
-  const layerLaunch = ThreadLaunch.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        layerExternal,
-        layerThreadManagement,
-        layerReceipts,
-        layerOrchestrator,
-        ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
-        NodeServices.layer,
-        IdAllocator.layer,
+  });
+  const overrides = Layer.mergeAll(
+    Layer.effect(
+      ProjectService.ProjectService,
+      Effect.map(ProjectService.ProjectService, (service) =>
+        ProjectService.ProjectService.of({
+          ...service,
+          getById: (requestedId) =>
+            Effect.succeed(
+              requestedId === projectId
+                ? Option.some(recipeProject)
+                : requestedId === otherProjectId
+                  ? Option.some(otherRecipeProject)
+                  : Option.none(),
+            ),
+        }),
       ),
     ),
-  );
-  const dependencies = Layer.mergeAll(
-    layerLaunch,
-    layerRegistry,
-    layerThreadManagement,
-    layerOutbox,
-    layerDatabase,
-    layerExternal,
-    Layer.mock(GitVcsDriver.GitVcsDriver)({
-      resolvePrimaryRemoteName: () => Effect.succeed("origin"),
-      readRemoteHead: () => Effect.succeed(remoteHead),
-      fetchWorktreeBaseCommit: () =>
-        Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
+    Layer.effect(
+      CheckpointStore.CheckpointStore,
+      Effect.map(CheckpointStore.CheckpointStore, (service) =>
+        CheckpointStore.CheckpointStore.of({
+          ...service,
+          isGitRepository: () => Effect.succeed(true),
+        }),
+      ),
+    ),
+    Layer.effect(
+      GitWorkflow.GitWorkflowService,
+      Effect.map(GitWorkflow.GitWorkflowService, (service) =>
+        GitWorkflow.GitWorkflowService.of({
+          ...service,
+          repositoryRoot: () => Effect.succeed(recipeProject.workspaceRoot),
+          createWorktree: (input) =>
+            Effect.succeed({
+              worktree: {
+                path: "/repo-worktrees/feature",
+                refName: input.newRefName,
+                headSha: "abc",
+              },
+            } as never),
+          renameBranch: (input) => Effect.succeed({ branch: input.newBranch }),
+          fetchWorktreeBaseCommit: () =>
+            Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
+          hasCommit: () => Effect.succeed(true),
+          currentBranch: () => Effect.succeed(null),
+          resolveWorktreeBaseRemote: () =>
+            Effect.succeed({ remoteName: "origin", branchName: "main" }),
+          resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+          resolveDefaultBranchName: () => Effect.succeed("main"),
+          remoteExists: () => Effect.succeed(true),
+          remoteBranchExists: () => Effect.succeed(true),
+          listLocalBranchNames: () => Effect.succeed([]),
+          removeWorktree: () => Effect.void,
+          deleteLocalBranch: () => Effect.void,
+        }),
+      ),
+    ),
+    Layer.effect(
+      GitVcsDriver.GitVcsDriver,
+      Effect.map(GitVcsDriver.GitVcsDriver, (service) =>
+        GitVcsDriver.GitVcsDriver.of({
+          ...service,
+          resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+          readRemoteHead: () => Effect.succeed(remoteHead),
+          fetchWorktreeBaseCommit: () =>
+            Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" }),
+        }),
+      ),
+    ),
+    Layer.succeed(ProjectSetupScriptRunner.ProjectSetupScriptRunner, {
+      runForThread: () => Effect.succeed({ status: "no-script" as const }),
     }),
-    NodeCrypto.layer,
-    Scheduler.layer,
-    Layer.mock(SecretRequests.SecretRequests)({}),
-    ManagedPolicy.layerTest(),
-  );
-  return ScheduledTasks.layer.pipe(
-    Layer.provideMerge(Recipes.layer),
-    Layer.provideMerge(dependencies),
+    Layer.effect(
+      TextGeneration.TextGeneration,
+      Effect.map(TextGeneration.TextGeneration, (service) =>
+        TextGeneration.TextGeneration.of({
+          ...service,
+          generateThreadTitle: () => Effect.succeed({ title: "Generated title" }),
+          generateBranchName: () => Effect.succeed({ branch: "generated-branch" }),
+        }),
+      ),
+    ),
+    Layer.effect(
+      TaskFolders.TaskFolders,
+      Effect.map(TaskFolders.TaskFolders, (service) =>
+        TaskFolders.TaskFolders.of({
+          ...service,
+          plan: () => Effect.succeed(null),
+        }),
+      ),
+    ),
+    Layer.effect(
+      ManagedProjectFolders.ManagedProjectFolders,
+      Effect.map(ManagedProjectFolders.ManagedProjectFolders, (service) =>
+        ManagedProjectFolders.ManagedProjectFolders.of({
+          ...service,
+          namedProjectsRoot: "/projects",
+          isScratchProject: () => Effect.succeed(false),
+          folderForThread: () => Effect.succeedNone,
+        }),
+      ),
+    ),
+  ).pipe(Layer.provideMerge(base));
+  const layerLaunch = Layer.fresh(ThreadLaunch.layer).pipe(Layer.provideMerge(overrides));
+  const layerRecipes = Layer.fresh(Recipes.layer).pipe(Layer.provideMerge(layerLaunch));
+  const layerOutbox = EffectOutbox.layer.pipe(Layer.provide(overrides));
+  return Layer.merge(
+    Layer.fresh(ScheduledTasks.layer).pipe(Layer.provideMerge(layerRecipes)),
+    layerOutbox,
   );
 }
 it.effect(

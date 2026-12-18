@@ -68,7 +68,7 @@ const make = Effect.gen(function* () {
     set: Effect.fn("ThreadGroupInstructions.set")(function* (input) {
       if (!(yield* enabled)) return yield* new GroupInstructionsError({ reason: "disabled" });
       const { groupId, text } = yield* decode(input).pipe(
-        Effect.mapError(() => new GroupInstructionsError({ reason: "invalid" })),
+        Effect.mapError((cause) => new GroupInstructionsError({ reason: "invalid", cause })),
       );
       yield* (
         text

@@ -680,7 +680,7 @@ describe("Regressions: Provider Switch & Fork Recovery", () => {
             code: "usage_limit",
           }),
         ),
-        Story.runs(t1, ["failed", "queued:held"]),
+        Story.runs(t1, ["failed", "queued"]),
         Story.when(Thread.continue(t1, { modelSelection: altSelection })),
         Story.call(primary.unloadThread, { threadId: t1 }),
         Story.succeed(primary.unloadThread),

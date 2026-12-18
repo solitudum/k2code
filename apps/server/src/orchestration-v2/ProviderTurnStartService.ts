@@ -491,7 +491,6 @@ export const layer: Layer.Layer<
     const projects = yield* ProjectStore.ProjectStoreV2;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
     const providerAuth = yield* ProviderAuthService.ProviderAuthService;
-    const serverSettings = yield* ServerSettings.ServerSettingsService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
@@ -796,7 +795,7 @@ export const layer: Layer.Layer<
       readonly providerThread: OrchestrationV2ProviderThread;
       readonly projection: Pick<
         OrchestrationV2ThreadProjection,
-        "runs" | "attempts" | "providerTurns" | "turnItems" | "contextHandoffs"
+        "thread" | "runs" | "attempts" | "providerTurns" | "turnItems" | "contextHandoffs"
       >;
       readonly driver: OrchestrationV2ProviderThread["driver"];
     }) {

@@ -104,7 +104,10 @@ const delegatedTask = (
 interface SendOptions {
   readonly attachments?: ReadonlyArray<ChatAttachment>;
   readonly modelSelection?: ModelSelection;
-  readonly outputSchema?: Record<string, unknown>;
+  readonly outputSchema?: Extract<
+    OrchestrationV2Command,
+    { readonly type: "message.dispatch" }
+  >["outputSchema"];
   readonly createdBy?: "user" | "agent" | "system";
   readonly creationSource?: "web" | "mcp" | "provider" | "server";
   readonly senderThreadId?: ThreadId;

@@ -168,16 +168,24 @@ const layerWithPolicy = (
 ) =>
   RuntimePolicy.layerFromProjectStore.pipe(
     Layer.provideMerge(Groups.layer),
+    Layer.provide(
+      options?.resolveStandards === undefined
+        ? Standards.layer
+        : Layer.effect(
+            Standards.ProjectStandardsService,
+            Effect.map(Standards.ProjectStandardsService, (service) =>
+              Standards.ProjectStandardsService.of({
+                ...service,
+                resolve: options.resolveStandards!,
+              }),
+            ),
+          ).pipe(Layer.provide(Standards.layer)),
+    ),
     Layer.provide(NodeCrypto.layer),
     Layer.provide(NodeServices.layer),
     Layer.provide(ServerSettings.layerTest(options?.settings ?? {}, policy)),
     Layer.provide(options?.agentEnvironment ?? AgentSourceControlEnvironment.layerNone),
     Layer.provide(options?.workspaceFolders ?? layerWorkspaceFoldersTest()),
-    Layer.provide(
-      Layer.mock(Standards.ProjectStandardsService)({
-        resolve: options?.resolveStandards ?? (() => Effect.undefined),
-      }),
-    ),
     Layer.provide(
       Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
         getInstance: (instanceId) => Effect.succeed(providerInstanceFor(instanceId)),

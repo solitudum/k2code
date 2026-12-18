@@ -2562,6 +2562,7 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
       const { harness, thread } = yield* openCodexHarness({
         scenario: "native-compaction",
         client: {
+          userAgent: "T3 Code/0.156.1",
           onRequest: (method, reqParams, ctrl, fallback) => {
             if (method === "thread/inject_items") {
               return Deferred.succeed(restored, reqParams).pipe(Effect.as({}));

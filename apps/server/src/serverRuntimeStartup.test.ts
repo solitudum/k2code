@@ -285,6 +285,8 @@ const layerStartupDependencies = (options: {
         Layer.succeed(
           RuntimePolicy.RuntimePolicyV2,
           RuntimePolicy.RuntimePolicyV2.of({
+            resolveGroupInstructions: () => Effect.undefined,
+            resolveStandards: () => Effect.undefined,
             resolve: (input) =>
               Effect.succeed({
                 runtimeMode: input.thread.runtimeMode,

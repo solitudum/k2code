@@ -1673,14 +1673,17 @@ export function quietMaintenanceRun(
   }
 }
 
+function isMaintenanceRunQuiet(
+  outcome: OrchestrationV2Run["maintenanceOutcome"] | null | undefined,
+  notify: OrchestrationV2Run["maintenanceNotify"] | null | undefined,
+): boolean {
+  return Boolean(notify && outcome !== "completed" && outcome !== "failed");
+}
+
 function maintenanceShellFields(
-  outcome: OrchestrationV2Run["maintenanceOutcome"] | null,
-  notify: OrchestrationV2Run["maintenanceNotify"] | null,
+  outcome: OrchestrationV2Run["maintenanceOutcome"] | null | undefined,
 ) {
-  return {
-    ...(outcome ? { latestMaintenanceOutcome: outcome } : {}),
-    ...(notify && outcome !== "completed" && outcome !== "failed" ? { latestRunQuiet: true } : {}),
-  };
+  return outcome ? { latestMaintenanceOutcome: outcome } : {};
 }
 
 export type AgentAwarenessThread = ProjectThreadAwarenessV2Input["thread"] &
@@ -2486,7 +2489,7 @@ export function threadShellFromProjection(
     latestRunRequestedAt: latestRun?.requestedAt ?? null,
     latestRunStartedAt: latestRun?.startedAt ?? null,
     latestRunCompletedAt: latestRun?.completedAt ?? null,
-    ...maintenanceShellFields(latestRun?.maintenanceOutcome, latestRun?.maintenanceNotify),
+    ...maintenanceShellFields(latestRun?.maintenanceOutcome),
     latestRunStopRequested:
       latestRun != null &&
       projection.turnItems.some(
@@ -2497,7 +2500,10 @@ export function threadShellFromProjection(
       ),
     latestRunBackgroundWake:
       latestRun != null && isBackgroundWakeRunForShell(latestRun, projection),
-    latestRunQuiet: latestRun != null && isQuietRunForShell(latestRun, projection),
+    latestRunQuiet:
+      latestRun != null &&
+      (isQuietRunForShell(latestRun, projection) ||
+        isMaintenanceRunQuiet(latestRun.maintenanceOutcome, latestRun.maintenanceNotify)),
     activeRunId: activeRun?.id ?? null,
     blockedOnThreadWait: deriveBlockedOnThreadWait({ activeRun, turnItems: projection.turnItems }),
     // Every run, silent and held ones too, as ThreadHandoff.start checks them.
@@ -2705,7 +2711,6 @@ type ShellThreadState = {
   readonly latestRunStartedAt: DateTime.Utc | null;
   readonly latestRunCompletedAt: DateTime.Utc | null;
   readonly latestMaintenanceOutcome?: OrchestrationV2Run["maintenanceOutcome"];
-  readonly latestRunQuiet?: boolean;
   readonly latestRunStopRequested: boolean;
   readonly latestRunBackgroundWake: boolean;
   readonly latestRunQuiet: boolean;
@@ -2806,7 +2811,6 @@ function shellFromState(input: {
     ...(input.state.latestMaintenanceOutcome
       ? { latestMaintenanceOutcome: input.state.latestMaintenanceOutcome }
       : {}),
-    ...(input.state.latestRunQuiet ? { latestRunQuiet: true } : {}),
     latestRunStopRequested: input.state.latestRunStopRequested,
     latestRunBackgroundWake: input.state.latestRunBackgroundWake,
     latestRunQuiet: input.state.latestRunQuiet,
@@ -12747,7 +12751,9 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
             : DateTime.makeUnsafe(row.latest_run_completed_at);
         let latestRunStopRequested = row.latest_run_stop_requested === 1;
         let latestRunBackgroundWake = row.latest_run_background_wake === 1;
-        let latestRunQuiet = yield* quietRunFromToolsJson(row.latest_run_quiet_tools_json);
+        let latestRunQuiet =
+          isMaintenanceRunQuiet(row.maintenance_outcome, row.maintenance_notify) ||
+          (yield* quietRunFromToolsJson(row.latest_run_quiet_tools_json));
         if (row.blocking_run_id !== null && row.blocking_failure_payload_json !== null) {
           const blockingFailure = yield* decodeTurnItemPayload(
             row.blocking_failure_payload_json,
@@ -12811,7 +12817,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
           latestRunRequestedAt,
           latestRunStartedAt,
           latestRunCompletedAt,
-          ...maintenanceShellFields(row.maintenance_outcome, row.maintenance_notify),
+          ...maintenanceShellFields(row.maintenance_outcome),
           latestRunStopRequested,
           latestRunBackgroundWake,
           latestRunQuiet,
@@ -13233,7 +13239,6 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
               ...(state.latestMaintenanceOutcome
                 ? { latestMaintenanceOutcome: state.latestMaintenanceOutcome }
                 : {}),
-              ...(state.latestRunQuiet ? { latestRunQuiet: true } : {}),
               latestRunStopRequested: state.latestRunStopRequested,
               latestRunBackgroundWake: state.latestRunBackgroundWake,
               latestRunQuiet: state.latestRunQuiet,

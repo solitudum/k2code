@@ -49,7 +49,7 @@ import * as WorkspaceEntries from "../src/workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../src/workspace/WorkspaceFileSystem.ts";
 import * as McpToolkitSupport from "../testkit/McpToolkitSupport.ts";
 import * as ProviderReplayHarness from "../testkit/ProviderReplayHarness.ts";
-import { Provider, Story, type StoryProviderConfig, Thread } from "../testkit/story/Story.ts";
+import { Provider, Story, Thread } from "../testkit/story/Story.ts";
 
 const decodeProvider = Schema.decodeEffect(ServerProvider);
 
@@ -475,15 +475,7 @@ describe("Spec: Usage-Limit Lead Handoff & Member Reporting", () => {
     const team = [peer ?? claudeModel];
     let leadUsed = used === "queued" ? 90 : used;
     const outputSchema = { type: "object", properties: { ok: { type: "boolean" } } };
-    const providers: Record<string, StoryProviderConfig> = {
-      codex: { driver: "codex" },
-      claudeAgent: {
-        driver: "claudeAgent",
-        capabilities: ClaudeAdapterSupport.ClaudeProviderCapabilities,
-      },
-    };
-    if (alt) providers["codex-alternate"] = { driver: "codex" };
-    const story = Story.make({
+    const baseOptions = {
       name: "lead-handoff",
       defaultModel: alt ? selectedCodex : codexModel,
       autoHandoffLimitedLeads: enabled,
@@ -492,11 +484,29 @@ describe("Spec: Usage-Limit Lead Handoff & Member Reporting", () => {
         otherUsed: other,
         alternate: alt,
       }),
-      providers,
-    });
-    const codex = story.providers.codex!;
-    const claude = story.providers.claudeAgent!;
-    const alternate = story.providers["codex-alternate"];
+    };
+    const baseProviders = {
+      codex: { driver: "codex" as const },
+      claudeAgent: {
+        driver: "claudeAgent" as const,
+        capabilities: ClaudeAdapterSupport.ClaudeProviderCapabilities,
+      },
+    };
+    const run = alt
+      ? (() => {
+          const story = Story.make({
+            ...baseOptions,
+            providers: { ...baseProviders, "codex-alternate": { driver: "codex" as const } },
+          });
+          const { codex, claudeAgent: claude, "codex-alternate": alternate } = story.providers;
+          return { story, codex, claude, alternate };
+        })()
+      : (() => {
+          const story = Story.make({ ...baseOptions, providers: baseProviders });
+          const { codex, claudeAgent: claude } = story.providers;
+          return { story, codex, claude, alternate: undefined };
+        })();
+    const { story, codex, claude, alternate } = run;
     const t1 = Thread.ref("team-lead");
     const child = Thread.ref("team-lead-child");
     const finalDriver = expected.at(-1)!;

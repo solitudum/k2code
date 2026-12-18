@@ -335,7 +335,6 @@ const layerCrossReviewProvided = CrossReviewService.layer.pipe(
       layerThreadLaunchProvided,
       layerThreadManagementProvided,
       layerOrchestratorProvided,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
 );

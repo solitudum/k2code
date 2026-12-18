@@ -5008,7 +5008,13 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
     "refreshes Claude's recorded instructions once per change, including after restart",
     () =>
       Effect.gen(function* () {
-        let h = yield* makeClaudeHarness();
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const configDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-claude-instructions-",
+        });
+        const environment = { CLAUDE_CONFIG_DIR: configDir };
+        let h = yield* makeClaudeHarness({ environment });
         let providerThread = h.providerThread;
         const runTurn = Effect.fnUntraced(function* (
           ordinal: number,
@@ -5040,7 +5046,14 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         assert.equal(yield* runTurn(3, group), plain);
 
         const persisted = h.lastProviderThread();
-        h = yield* makeClaudeHarness();
+        const nativeId = persisted.nativeThreadRef!.nativeId;
+        const projectDir = path.join(configDir, "projects", "-workspace");
+        yield* fileSystem.makeDirectory(projectDir, { recursive: true });
+        yield* fileSystem.writeFileString(
+          path.join(projectDir, `${nativeId}.jsonl`),
+          `{"type":"user","message":{"role":"user","content":"Hello"},"sessionId":${JSON.stringify(nativeId)}}\n`,
+        );
+        h = yield* makeClaudeHarness({ environment });
         providerThread = yield* h.runtime.resumeThread({
           providerThread: yield* decodeProviderThreadJson(
             yield* encodeProviderThreadJson(persisted),

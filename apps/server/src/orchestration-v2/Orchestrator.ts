@@ -42,7 +42,6 @@ import {
   isCompactionCommandMessage,
   isDelegatedAppThread,
   isDeliveredProviderTurn,
-  isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   canJoinThreadGroup,
   isProviderNativeSubagentThread,
@@ -8641,6 +8640,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
 
     if (projection.thread.deletedAt !== null || projection.thread.archivedAt !== null) {
+      if (command.handsFree) {
+        return yield* new HandsFreeAttentionRequired({
+          threadId: command.threadId,
+          reason: "inactive",
+        });
+      }
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
@@ -18549,7 +18554,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         // latestExecutedRun skips a continuation cancelled by another restart before it started.
         if (
           latest !== null &&
-          (yield* restartBlocksAutoSettlement(latestRestartContinuation(runs, latest)).pipe(
+          (yield* restartBlocksAutoSettlement(latestAutomaticContinuation(runs, latest)).pipe(
             mapDispatchError(command),
           ))
         ) {
@@ -20175,9 +20180,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               .getThreadRecords(threadId, ["runs"], { runStatuses: ["queued", "running"] })
               .pipe(
                 Effect.catchTags({
-                  ProjectionStoreThreadNotFoundError: () => Effect.succeed({ runs: [] }),
+                  ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
                 }),
               );
+            if (projection === null) return;
             const run = projection.runs.find(
               (candidate) =>
                 candidate.activeAttemptId === turn.runAttemptId && candidate.status === "running",

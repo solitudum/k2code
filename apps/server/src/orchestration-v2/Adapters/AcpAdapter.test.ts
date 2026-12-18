@@ -7,6 +7,7 @@ import {
   CheckpointId,
   EnvironmentId,
   McpServerName,
+  MessageId,
   type ModelSelection,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2TurnItem,
@@ -5016,7 +5017,7 @@ describe("AcpAdapter", () => {
           steersWithPrompt: () => true,
           registerExtensions: ({ markSessionCompacted }) =>
             Effect.sync(() => {
-              compact = markSessionCompacted(ACP_SESSION_ID);
+              compact = markSessionCompacted(SESSION_ID);
             }),
           watchPromptOutcome: (_, turnStart) =>
             turnStart ? compact.pipe(Effect.as(turnStart)) : Effect.succeed(() => Effect.undefined),

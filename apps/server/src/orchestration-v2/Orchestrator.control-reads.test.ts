@@ -38,6 +38,8 @@ import {
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpClientOAuth from "../mcp/McpClientOAuth.ts";
 import * as DateTime from "effect/DateTime";
@@ -45,7 +47,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -90,6 +94,10 @@ const makeTestLayer = (
   wrapProjectionStore?: (
     store: ProjectionStore.ProjectionStoreV2Shape,
   ) => ProjectionStore.ProjectionStoreV2Shape,
+  options?: Pick<
+    ProviderReplayHarness.ProviderReplayLayerOptions,
+    "settings" | "serverSettingsLayer"
+  >,
 ) =>
   Layer.mergeAll(
     layerDatabase,
@@ -102,6 +110,10 @@ const makeTestLayer = (
         databaseLayer: layerDatabase,
         runEffectWorker: false,
         ...(wrapProjectionStore ? { wrapProjectionStore } : {}),
+        ...(options?.settings ? { settings: options.settings } : {}),
+        ...(options?.serverSettingsLayer
+          ? { serverSettingsLayer: options.serverSettingsLayer }
+          : {}),
       },
     ),
   );
@@ -3705,32 +3717,46 @@ it.effect(
       yield* orchestrator.dispatch(speech);
     }).pipe(
       Effect.provide(
-        layerTest.pipe(
-          Layer.provide(
-            Layer.mock(McpClientOAuth.McpClientOAuth)({
-              withGrantSnapshot: (_, use) => use(Infinity),
-            }),
-          ),
-          Layer.provide(
-            ServerSettings.ServerSettingsService.layerTest({
-              mcpGatewayEnabled: true,
-              dismissedMcpSignIns: ["logs"],
-              mcpServers: {
-                logs: {
-                  enabled: true,
-                  transport: {
-                    type: "http",
-                    url: "https://logs.test/mcp",
-                    headers: [],
-                    oauth: { clientId: "logs-client" },
-                  },
-                },
-                local: {
-                  enabled: true,
-                  transport: { type: "stdio", command: "logs", args: [], env: [] },
+        makeTestLayer(undefined, {
+          settings: {
+            mcpGatewayEnabled: true,
+            dismissedMcpSignIns: ["logs"],
+            mcpServers: {
+              logs: {
+                enabled: true,
+                transport: {
+                  type: "http",
+                  url: "https://logs.test/mcp",
+                  headers: [],
+                  oauth: { clientId: "logs-client" },
                 },
               },
-            }),
+              local: {
+                enabled: true,
+                transport: { type: "stdio", command: "logs", args: [], env: [] },
+              },
+            },
+          },
+        }).pipe(
+          Layer.provide(
+            Layer.effect(
+              McpClientOAuth.McpClientOAuth,
+              Effect.map(McpClientOAuth.McpClientOAuth, (oauth) =>
+                McpClientOAuth.McpClientOAuth.of({
+                  ...oauth,
+                  withGrantSnapshot: (_, use) => use(Infinity),
+                }),
+              ),
+            ).pipe(
+              Layer.provide(McpClientOAuth.layer),
+              Layer.provide(ServerSecretStore.layer),
+              Layer.provide(
+                ServerConfig.layerTest(process.cwd(), { prefix: "t3-control-reads-oauth-" }),
+              ),
+              Layer.provide(FetchHttpClient.layer),
+              Layer.provide(NodeCrypto.layer),
+              Layer.provide(NodeServices.layer),
+            ),
           ),
         ),
       ),
@@ -3760,7 +3786,13 @@ it.effect(
       yield* orchestrator.dispatch(speech);
     }).pipe(
       Effect.provide(
-        layerTest.pipe(Layer.provideMerge(ServerSettings.ServerSettingsService.layerTest())),
+        (() => {
+          const settingsLayer = ServerSettings.layerTest().pipe(Layer.orDie);
+          return Layer.merge(
+            makeTestLayer(undefined, { serverSettingsLayer: settingsLayer }),
+            settingsLayer,
+          );
+        })(),
       ),
     ),
 );

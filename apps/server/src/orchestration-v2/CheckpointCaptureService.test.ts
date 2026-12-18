@@ -298,27 +298,38 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           Layer.provide(
             Layer.mergeAll(
               IdAllocator.layer,
-              Layer.mock(Standards.ProjectStandardsService)({
-                get: () =>
-                  Effect.succeed({
-                    revision: "1",
-                    rules: [],
-                    verification: {
-                      strict: true,
-                      retryLimit: 0,
-                      checks: [
-                        {
-                          name: "unit",
-                          command: "npm test",
-                          cwd: ".",
-                          phase: "fast",
-                          required: true,
-                          timeoutSeconds: 300,
+              Layer.effect(
+                Standards.ProjectStandardsService,
+                Effect.map(Standards.ProjectStandardsService, (service) =>
+                  Standards.ProjectStandardsService.of({
+                    ...service,
+                    get: () =>
+                      Effect.succeed({
+                        revision: "1",
+                        rules: [],
+                        verification: {
+                          strict: true,
+                          retryLimit: 0,
+                          checks: [
+                            {
+                              name: "unit",
+                              command: "npm test",
+                              cwd: ".",
+                              phase: "fast",
+                              required: true,
+                              timeoutSeconds: 300,
+                            },
+                          ],
                         },
-                      ],
-                    },
+                      }),
                   }),
-              }),
+                ),
+              ).pipe(
+                Layer.provide(Standards.layer),
+                Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+                Layer.provide(NodeCrypto.layer),
+                Layer.provide(NodeServices.layer),
+              ),
               decoratedCheckpointServiceLayer({
                 materializeBaselineCheckpoint: () =>
                   Effect.die("baseline materialization must be skipped when ordinal 0 is ready"),
