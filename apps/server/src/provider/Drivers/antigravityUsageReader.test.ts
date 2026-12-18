@@ -231,6 +231,15 @@ describe("readAntigravityUsage", () => {
               ]),
             ),
           ]);
+          yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
+            6,
+            new Uint8Array(
+              protoBytes(1, [
+                ...protoText(19, "gemini-4-hydrogen-tiered-high"),
+                ...protoBytes(4, [...protoNumber(2, 10), ...protoText(11, "response-tiered")]),
+              ]),
+            ),
+          ]);
         }),
       );
       const result = yield* readAntigravityUsage(dir, 0);
@@ -243,6 +252,7 @@ describe("readAntigravityUsage", () => {
           ["gemini-3.5-flash-high", "gemini-3.5-flash"],
           ["gemini-3.8-flash-high", "gemini-3.8-flash"],
           ["gemini-4-neon-h", "gemini-4-neon"],
+          ["gemini-4-hydrogen-tiered-high", "gemini-4-hydrogen"],
         ],
       );
       const table = parseRateTable({
@@ -250,16 +260,60 @@ describe("readAntigravityUsage", () => {
         "gemini-3.8-flash": { input_cost_per_token: 0.75e-6, output_cost_per_token: 3.75e-6 },
         "gemini-3.5-flash": { input_cost_per_token: 0.5e-6, output_cost_per_token: 3e-6 },
         "gemini-4-neon": { input_cost_per_token: 2e-6, output_cost_per_token: 12e-6 },
+        "gemini-4-hydrogen": { input_cost_per_token: 1.5e-6, output_cost_per_token: 7.5e-6 },
       });
       const priced = records(result).map((record) => priceUsage(table, record));
       assert.deepStrictEqual(
         priced.map(({ costSource }) => costSource),
-        Array(5).fill("modelPriced"),
+        Array(6).fill("modelPriced"),
       );
-      for (const [index, expected] of [7.5e-6, 8.25e-6, 6e-6, 75e-6, 40e-6].entries()) {
+      for (const [index, expected] of [7.5e-6, 8.25e-6, 6e-6, 75e-6, 40e-6, 15e-6].entries()) {
         assert.closeTo(priced[index]!.costUsd, expected, 1e-12);
       }
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "names and prices unnamed steps when agy names their model with and without xhigh",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const dir = yield* tempDir;
+        const usage = (tokens: number, key: string) => [
+          ...protoNumber(1, 1535),
+          ...protoNumber(2, tokens),
+          ...protoText(11, key),
+        ];
+        yield* seedDatabase(path.join(dir, "xhigh.db"), (db) =>
+          Effect.gen(function* () {
+            yield* createTables(db);
+            for (const [idx, name] of ["gemini-4-neon", "gemini-4-neon-xhigh"].entries()) {
+              yield* db.run("INSERT INTO gen_metadata VALUES (?, ?)", [
+                idx,
+                new Uint8Array(
+                  protoBytes(1, [...protoText(19, name), ...protoBytes(4, usage(10, name))]),
+                ),
+              ]);
+            }
+            yield* db.run("INSERT INTO steps VALUES (?, ?)", [
+              7,
+              new Uint8Array(protoBytes(9, usage(30, "unnamed"))),
+            ]);
+          }),
+        );
+        const result = yield* readAntigravityUsage(dir, 0);
+        assert.deepStrictEqual(result.errors, []);
+        assert.deepStrictEqual(
+          records(result)
+            .map((record) => [record.model, record.rateModel ?? record.model])
+            .toSorted(),
+          [
+            ["gemini-4-neon", "gemini-4-neon"],
+            ["gemini-4-neon", "gemini-4-neon"],
+            ["gemini-4-neon-xhigh", "gemini-4-neon"],
+          ],
+        );
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.effect(
