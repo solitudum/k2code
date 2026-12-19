@@ -38,6 +38,7 @@ import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import * as EstimatedUsageLimits from "../usage/EstimatedUsageLimits.ts";
 import { refreshPathFromLoginShell, refreshWindowsPath } from "../os-jank.ts";
 import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
@@ -402,9 +403,11 @@ const carrySavedAntigravityAccount = (
   }
   const status =
     nextProvider.installed && nextProvider.status === "warning" ? "ready" : nextProvider.status;
-  const auth = nextProvider.usageLimits
-    ? { ...previousProvider.auth, email: nextProvider.auth.email }
-    : previousProvider.auth;
+  const auth =
+    nextProvider.usageLimits &&
+    !(nextProvider.usageLimits.workspaceManaged === true && nextProvider.auth.email === undefined)
+      ? { ...previousProvider.auth, email: nextProvider.auth.email }
+      : previousProvider.auth;
   return { auth, status };
 };
 
@@ -556,7 +559,11 @@ export const layer = Layer.effect(
       yield* ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator;
     const manifestService = yield* ModelManifest.ModelManifest;
     const latestVersions = yield* ProviderLatestVersions.ProviderLatestVersions;
-    const updateChecksEnabled = (yield* ServerSettings.ServerSettingsService).getSettings.pipe(
+    const serverSettings = yield* ServerSettings.ServerSettingsService;
+    const estimatedUsageLimits = yield* Effect.serviceOption(
+      EstimatedUsageLimits.EstimatedUsageLimits,
+    );
+    const updateChecksEnabled = serverSettings.getSettings.pipe(
       Effect.map((settings) => settings.enableProviderUpdateChecks),
       Effect.orElseSucceed(() => false),
     );
@@ -647,9 +654,13 @@ export const layer = Layer.effect(
         manifest.compatibility,
         ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
       );
-    const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>(
-      bootProviders.map((provider) => classifyCompatibility(provider, initialManifest)),
+    const bootProvidersWithCompatibility = bootProviders.map((provider) =>
+      classifyCompatibility(provider, initialManifest),
     );
+    const initialProviders = Option.isSome(estimatedUsageLimits)
+      ? yield* estimatedUsageLimits.value.enrichProviders(bootProvidersWithCompatibility)
+      : bootProvidersWithCompatibility;
+    const providersRef = yield* Ref.make<ReadonlyArray<ServerProvider>>(initialProviders);
     const workspaceRefreshesRef = yield* Ref.make<
       ReadonlyMap<ProviderInstance, ReadonlyMap<string, Deferred.Deferred<void>>>
     >(new Map());
@@ -682,7 +693,16 @@ export const layer = Layer.effect(
         workspaceRescannedAt: _workspaceRescannedAt,
         ...machineProvider
       } = provider;
-      yield* writeProviderStatusCache({ filePath, provider: machineProvider }).pipe(
+      const persistableProvider =
+        machineProvider.usageLimits?.estimate === undefined
+          ? machineProvider
+          : {
+              ...machineProvider,
+              usageLimits: EstimatedUsageLimits.unwrapEstimatedUsageLimits(
+                machineProvider.usageLimits,
+              ),
+            };
+      yield* writeProviderStatusCache({ filePath, provider: persistableProvider }).pipe(
         Effect.provideService(FileSystem.FileSystem, fileSystem),
         Effect.provideService(Path.Path, path),
         Effect.tapError(Effect.logError),
@@ -711,6 +731,7 @@ export const layer = Layer.effect(
         readonly publish?: boolean;
         readonly persist?: boolean;
         readonly replace?: boolean;
+        readonly freshUsageEstimate?: boolean;
       },
     ) {
       const manifest = yield* manifestService.current;
@@ -721,6 +742,26 @@ export const layer = Layer.effect(
           concurrency: "unbounded",
         },
       );
+      const enrichedLimitsByKey = new Map<ProviderInstanceId, ServerProvider["usageLimits"]>();
+      if (Option.isSome(estimatedUsageLimits) && nextProvidersWithUpdateState.length > 0) {
+        const currentByKey = new Map(
+          (yield* Ref.get(providersRef)).map(
+            (provider) => [snapshotInstanceKey(provider), provider] as const,
+          ),
+        );
+        const candidates = nextProvidersWithUpdateState.map((provider) =>
+          options?.replace === true
+            ? provider
+            : mergeProviderSnapshot(currentByKey.get(snapshotInstanceKey(provider)), provider),
+        );
+        const enriched = yield* estimatedUsageLimits.value.enrichProviders(
+          candidates,
+          options?.freshUsageEstimate === true ? { fresh: true } : undefined,
+        );
+        for (const provider of enriched) {
+          enrichedLimitsByKey.set(snapshotInstanceKey(provider), provider.usageLimits);
+        }
+      }
       const [previousProviders, providers, providersToPersist] = yield* Ref.modify(
         providersRef,
         (previousProviders) => {
@@ -732,12 +773,21 @@ export const layer = Layer.effect(
           for (const provider of nextProvidersWithUpdateState) {
             const key = snapshotInstanceKey(provider);
             updatedKeys.add(key);
-            mergedProviders.set(
-              key,
+            const merged =
               options?.replace === true
                 ? provider
-                : mergeProviderSnapshot(mergedProviders.get(key), provider),
-            );
+                : mergeProviderSnapshot(mergedProviders.get(key), provider);
+            const enrichedLimits = enrichedLimitsByKey.get(key);
+            const withEstimate =
+              enrichedLimits === undefined ||
+              EstimatedUsageLimits.hasLiveUsageLimits(merged.usageLimits) ||
+              (enrichedLimits.estimate !== undefined &&
+                (!EstimatedUsageLimits.isAuthenticatedForEstimate(merged, merged.usageLimits) ||
+                  merged.usageLimits?.needsUsageAccess === true ||
+                  merged.usageLimits?.unavailable?.reason === "probeFailed"))
+                ? merged
+                : { ...merged, usageLimits: enrichedLimits };
+            mergedProviders.set(key, withEstimate);
           }
 
           const providers = orderProviderSnapshots(
@@ -768,6 +818,54 @@ export const layer = Layer.effect(
       return providers;
     });
 
+    const reenrichCurrentProviders = Effect.fn("ProviderRegistry.reenrichCurrentProviders")(
+      function* (input?: { readonly instanceId?: ProviderInstanceId; readonly fresh?: boolean }) {
+        if (Option.isNone(estimatedUsageLimits)) {
+          return;
+        }
+        const current = yield* Ref.get(providersRef);
+        const targets =
+          input?.instanceId === undefined
+            ? current
+            : current.filter((provider) => provider.instanceId === input.instanceId);
+        if (targets.length === 0) {
+          return;
+        }
+        const enriched = yield* estimatedUsageLimits.value.enrichProviders(
+          targets,
+          input?.fresh === true ? { fresh: true } : undefined,
+        );
+        const enrichedByKey = new Map(
+          enriched.map((provider) => [snapshotInstanceKey(provider), provider] as const),
+        );
+        const [previousProviders, nextProviders] = yield* Ref.modify(providersRef, (existing) => {
+          const updated = existing.map((provider) => {
+            const candidate = enrichedByKey.get(snapshotInstanceKey(provider));
+            if (
+              candidate === undefined ||
+              candidate.usageLimits === undefined ||
+              candidate.usageLimits === provider.usageLimits
+            ) {
+              return provider;
+            }
+            if (
+              EstimatedUsageLimits.hasLiveUsageLimits(provider.usageLimits) ||
+              !EstimatedUsageLimits.isAuthenticatedForEstimate(provider, provider.usageLimits) ||
+              provider.usageLimits?.needsUsageAccess === true ||
+              provider.usageLimits?.unavailable?.reason === "probeFailed"
+            ) {
+              return provider;
+            }
+            return { ...provider, usageLimits: candidate.usageLimits };
+          });
+          return [[existing, updated] as const, updated];
+        });
+        if (haveProvidersChanged(previousProviders, nextProviders)) {
+          yield* PubSub.publish(changesPubSub, yield* Ref.get(providersRef));
+        }
+      },
+    );
+
     const compatibilityRefreshRunning = yield* Ref.make(false);
     // Reclassify the current model after fetch; republishing the old probe could overwrite newer health results.
     const refreshCompatibility = Effect.gen(function* () {
@@ -783,6 +881,7 @@ export const layer = Layer.effect(
       provider: ServerProvider,
       options?: {
         readonly publish?: boolean;
+        readonly freshUsageEstimate?: boolean;
       },
     ) {
       // Latest-version status cannot resolve a failed recommended-version install.
@@ -1331,6 +1430,33 @@ export const layer = Layer.effect(
       () => syncLiveSourcesAndContinue,
     ).pipe(Effect.forkScoped);
 
+    if (Option.isSome(estimatedUsageLimits)) {
+      const settingsChanges = yield* serverSettings.subscribeChanges;
+      let previousEstimateSettings = yield* serverSettings.getSettings.pipe(
+        Effect.map((settings) => ({
+          usageLimitEstimates: settings.usageLimitEstimates,
+          usagePriceOverrides: settings.usagePriceOverrides,
+          usageModelAliases: settings.usageModelAliases,
+        })),
+        Effect.orElseSucceed(() => undefined),
+      );
+      yield* Stream.runForEach(settingsChanges, (current) => {
+        const nextEstimateSettings = {
+          usageLimitEstimates: current.usageLimitEstimates,
+          usagePriceOverrides: current.usagePriceOverrides,
+          usageModelAliases: current.usageModelAliases,
+        };
+        const changed =
+          previousEstimateSettings === undefined ||
+          !Equal.equals(previousEstimateSettings, nextEstimateSettings);
+        previousEstimateSettings = nextEstimateSettings;
+        if (!changed) {
+          return Effect.void;
+        }
+        return reenrichCurrentProviders().pipe(Effect.ignoreCause({ log: true }));
+      }).pipe(Effect.forkScoped);
+    }
+
     const recoverRefreshFailure = Effect.fn("recoverRefreshFailure")(function* (
       cause: Cause.Cause<unknown>,
     ) {
@@ -1629,7 +1755,11 @@ export const layer = Layer.effect(
       instance: ProviderInstance,
       fresh: boolean,
     ) {
-      if (!instance.enabled || !instance.snapshot.refreshUsage) return;
+      if (!instance.enabled) return;
+      if (!instance.snapshot.refreshUsage) {
+        yield* reenrichCurrentProviders({ instanceId: instance.instanceId, fresh });
+        return;
+      }
       const providerSource = buildSnapshotSource(instance);
       const result = yield* instance.snapshot
         .refreshUsage({ fresh })
@@ -1646,7 +1776,9 @@ export const layer = Layer.effect(
         return;
       }
       yield* correlateSnapshotWithSource(providerSource, result.value).pipe(
-        Effect.flatMap(syncProvider),
+        Effect.flatMap((provider) =>
+          syncProvider(provider, fresh ? { freshUsageEstimate: true } : undefined),
+        ),
       );
     });
 

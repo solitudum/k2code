@@ -3,6 +3,8 @@ import { minuteTick } from "@t3tools/client-runtime/clock";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { themeColorWithAlpha } from "@t3tools/shared/mobileTheme";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import {
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -28,7 +30,7 @@ import { useNavigation } from "nitro-ui-navigation";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 import { Text, View } from "nitro-ui-renderer";
 
-import { type MessageResolver, useMessages } from "../../i18n/messages.ts";
+import { type MessageResolver, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import type { UsageRoutes } from "../../routes.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
@@ -173,6 +175,27 @@ function CreditCount(props: { readonly account: LimitAccount }) {
   );
 }
 
+function EstimatedBadge() {
+  const theme = useTheme();
+  const m = useMessages();
+  return (
+    <View
+      layout={{
+        paddingLeft: 6,
+        paddingRight: 6,
+        paddingTop: 2,
+        paddingBottom: 2,
+        borderWidth: 1,
+      }}
+      style={{ background: theme.subtle, borderColor: theme.border, cornerRadius: 999 }}
+    >
+      <Text fontSize={11} fontWeight="medium" color={theme.secondary}>
+        {m(msg({ context: "short usage limit estimate badge" })`Est.`)}
+      </Text>
+    </View>
+  );
+}
+
 function PoolWindowRow(props: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
@@ -186,6 +209,7 @@ function PoolWindowRow(props: {
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
   const theme = useTheme();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const navigation = useNavigation<StackNavigationProp<UsageRoutes>>();
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   const refill = nextRefill
@@ -201,19 +225,40 @@ function PoolWindowRow(props: {
 
   const single = pool.columns.length === 1 ? pool.members[0] : undefined;
   const resetDetail = refill ?? (single && resetLabels(single.window, now, m)?.full);
+  const spendCaption =
+    pool.estimated && pool.estimatedSpentUsd !== null && pool.estimatedBudgetUsd !== null
+      ? `${formatUsd(pool.estimatedSpentUsd, locale)} / ${formatUsd(pool.estimatedBudgetUsd, locale)}`
+      : null;
   const summary = (
     <View layout={{ gap: 6 }}>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         {props.heading ??
           (props.label !== null ? (
-            <Text fontSize={14} color={theme.foreground} layout={{ flex: 1 }} numberOfLines={0}>
-              {props.label ?? pool.label}
-            </Text>
+            <View layout={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text
+                fontSize={14}
+                color={theme.foreground}
+                layout={{ flexShrink: 1 }}
+                numberOfLines={0}
+              >
+                {props.label ?? pool.label}
+              </Text>
+              {pool.estimated ? <EstimatedBadge /> : null}
+            </View>
+          ) : pool.estimated ? (
+            <View layout={{ flex: 1, flexDirection: "row", alignItems: "center" }}>
+              <EstimatedBadge />
+            </View>
           ) : null)}
+        {props.heading && pool.estimated ? <EstimatedBadge /> : null}
         <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
           {showUsed
-            ? m(msg`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`)
-            : m(msg`${{ remaining: pool.remainingPercent }}% left`)}
+            ? pool.estimated
+              ? m(msg`~${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`)
+              : m(msg`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`)
+            : pool.estimated
+              ? m(msg`~${{ remaining: pool.remainingPercent }}% left`)
+              : m(msg`${{ remaining: pool.remainingPercent }}% left`)}
         </Text>
         {single ? <Icon name="chevron.right" size={12} color={theme.tertiary} /> : null}
       </View>
@@ -228,6 +273,7 @@ function PoolWindowRow(props: {
             return <View key={member.account.key} layout={{ flex: 1, height: 28 }} />;
           }
           const { account, window } = member;
+          const segmentEstimated = window.estimated === true;
           const remaining = remainingPercent(window);
           const displayed = usageLimitDisplayPercent(remaining, showUsed);
           const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
@@ -241,7 +287,10 @@ function PoolWindowRow(props: {
                 <View layout={{ ...FILL, flexDirection: "row" }} isUserInteractionEnabled={false}>
                   <View
                     layout={{ flex: displayed }}
-                    style={{ background: color, opacity: single ? 0.85 : 0.35 }}
+                    style={{
+                      background: color,
+                      opacity: segmentEstimated ? (single ? 0.5 : 0.22) : single ? 0.85 : 0.35,
+                    }}
                   />
                   {displayed < 100 ? <View layout={{ flex: 100 - displayed }} /> : null}
                 </View>
@@ -279,8 +328,17 @@ function PoolWindowRow(props: {
             return (
               <View
                 key={account.key}
-                layout={{ flex: 1, height: 8, overflow: "hidden" }}
-                style={{ background: theme.subtle, cornerRadius: 4 }}
+                layout={{
+                  flex: 1,
+                  height: 8,
+                  overflow: "hidden",
+                  ...(segmentEstimated ? { borderWidth: 1 } : {}),
+                }}
+                style={{
+                  background: theme.subtle,
+                  cornerRadius: 4,
+                  ...(segmentEstimated ? { borderColor: themeColorWithAlpha(color, 0.45) } : {}),
+                }}
               >
                 {fill}
               </View>
@@ -290,8 +348,17 @@ function PoolWindowRow(props: {
             <Pressable
               key={account.key}
               onPress={() => openAccount(account)}
-              layout={{ flex: 1, height: 28, overflow: "hidden" }}
-              style={{ background: theme.subtle, cornerRadius: 6 }}
+              layout={{
+                flex: 1,
+                height: 28,
+                overflow: "hidden",
+                ...(segmentEstimated ? { borderWidth: 1 } : {}),
+              }}
+              style={{
+                background: theme.subtle,
+                cornerRadius: 6,
+                ...(segmentEstimated ? { borderColor: themeColorWithAlpha(color, 0.45) } : {}),
+              }}
             >
               {fill}
               <View
@@ -306,14 +373,33 @@ function PoolWindowRow(props: {
           );
         })}
       </View>
-      {resetDetail || pool.pace ? (
+      {spendCaption || resetDetail || pool.pace ? (
         <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          {refill === null ? null : (
-            <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
-          )}
-          <Text fontSize={12} color={theme.secondary} layout={{ flex: 1 }} numberOfLines={0}>
-            {resetDetail ?? ""}
-          </Text>
+          <View
+            layout={{
+              flex: 1,
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            {spendCaption ? (
+              <Text fontSize={12} color={theme.secondary}>
+                {spendCaption}
+              </Text>
+            ) : null}
+            {resetDetail ? (
+              <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                {refill === null ? null : (
+                  <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
+                )}
+                <Text fontSize={12} color={theme.secondary} numberOfLines={0}>
+                  {resetDetail}
+                </Text>
+              </View>
+            ) : null}
+          </View>
           {pool.pace ? (
             <Text fontSize={12} color={theme.secondary}>
               {m(PACE_LABEL[pool.pace])}
@@ -339,6 +425,7 @@ function PoolWindowRow(props: {
         {pool.columns.map(({ account, window }, index) => {
           if (!window) return null;
           const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
+          const segmentEstimated = window.estimated === true;
           const reset = resetLabels(window, now, m);
           return (
             <Pressable
@@ -353,10 +440,18 @@ function PoolWindowRow(props: {
                   justifyContent: "center",
                   alignItems: "center",
                   overflow: "hidden",
+                  ...(segmentEstimated ? { borderWidth: 1 } : {}),
                 }}
-                style={{ background: theme.subtle, cornerRadius: 6 }}
+                style={{
+                  background: theme.subtle,
+                  cornerRadius: 6,
+                  ...(segmentEstimated ? { borderColor: themeColorWithAlpha(color, 0.45) } : {}),
+                }}
               >
-                <View layout={FILL} style={{ background: color, opacity: 0.35 }} />
+                <View
+                  layout={FILL}
+                  style={{ background: color, opacity: segmentEstimated ? 0.22 : 0.35 }}
+                />
                 <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
                   {String(index + 1)}
                 </Text>
@@ -373,7 +468,7 @@ function PoolWindowRow(props: {
                 {accountName(account, m)}
               </Text>
               <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                {`${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`}
+                {`${segmentEstimated ? "~" : ""}${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`}
               </Text>
               {reset ? (
                 <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -439,7 +534,7 @@ const LimitPoolCard = memo(function LimitPoolCard(props: {
         {inlineHeading ? null : <View layout={{ flexDirection: "row" }}>{heading}</View>}
         {rows.map(({ window, details }) => (
           <PoolWindowRow
-            key={`${window.kind}:${window.id}`}
+            key={`${window.estimated ? "estimated:" : ""}${window.kind}:${window.id}`}
             pool={window}
             color={colors[usageProviderKind(pool.driver) ?? "codex"]}
             now={now}

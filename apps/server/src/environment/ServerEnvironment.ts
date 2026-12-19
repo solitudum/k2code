@@ -273,6 +273,7 @@ export const make = Effect.gen(function* () {
       modelCatalogRefresh: true,
       usagePriceOverrides: true,
       usageModelAliases: true,
+      usageLimitEstimates: true,
       threadUsageReport: true,
       threadUsageSummary: true,
       threadPinning: true,

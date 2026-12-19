@@ -232,6 +232,16 @@
     ]
   ],
   "3625dcd6c3fe7c45": "Inga gränser tillgängliga",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " uppskattat konto"],
+        "other": [["count"], " uppskattade konton"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -242,6 +252,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Uppskattat kvar",
+  "060e906bb8ee0f97": [["label"], " (Uppsk.)"],
   "4254e3d054697333": ["Nästa återställning ", ["time"]],
   "d476966d0432c477": ["Återställning ", ["time"]],
   "d4111b58decfa721": "Återställningstiden är inte tillgänglig",
@@ -3490,6 +3502,8 @@
   "6cd96f5df77bdddd": "under takten",
   "0d005f86cce397b6": "Leverantören rapporterar för närvarande inga gränser.",
   "809a44f7d19a7a67": "Hantera användning",
+  "8ba4d210280707c9": "Uppsk.",
+  "5f44173c99942d94": ["~", ["used"], " % använt"],
   "6742616f8bdf1698": ["Fork av ", ["title"]],
   "df92dd799e6892c1": "Kunde inte bekräfta forken",
   "56ecc44609d48e5f": "Återanslut och kontrollera trådlistan innan du försöker igen.",
@@ -3987,6 +4001,10 @@
   "4a026afae5f2ff86": "Inget att återställa just nu.",
   "31f9b9adac633168": "Ingen återställningskredit kvar.",
   "24b652dda26e8062": "Krediten har redan lösts in.",
+  "95fa13043fa9b26d": "Det gick inte att uppdatera uppskattningsinställningarna.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Förval för uppskattning",
+  "4d17fd10b36f5b42": "Återställningscykel",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -4007,9 +4025,36 @@
   "29178d667d6088bb": "Använd kredit",
   "b7a969be583e9bde": "Den här anslutningen kan inte hantera leverantörskonton.",
   "f4371ee0a9c00c07": "Kontot rapporterar inte längre gränser i de valda miljöerna.",
+  "e893475b1fee1f40": "Uppskattad",
   "48ccf4190b671dc7": ["Återställs ", ["time"]],
   "5b31351313f09d8a": ["Jämn takt: ", ["evenPace"], " % kvar vid det här laget"],
   "2de85d59e0eebe92": ["Återställer ", ["percent"], " % av poolen"],
+  "c62a81788c91c5bb": "Plan",
+  "6d6cac48ab4d4ff3": [["preset"], " (Härledd)"],
+  "143b7be8536f3301": "Förbrukning",
+  "a1218bf2ef33a2a7": "Senaste 5 tim.",
+  "1a93cb9eff3e4069": "Aktivitet",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " anrop"],
+        "other": [["formatted"], " anrop"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "other": [["tokens"], " tokens"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Återställningscykel",
+  "e03142020a6270fa": "Lokal uppskattning. Växlar automatiskt till livegränser om de rapporteras.",
   "fb2fe827fc0ce688": "Inloggad",
   "689e6589f69aad05": "Källa",
   "70fa821e7d835c51": "Återställningskrediter",
@@ -10298,6 +10343,7 @@
   "897828fd7229e34a": "Grok, Composer och Auto använder den här kvoten.",
   "d434264a12bbb47c": "Andra modeller",
   "8fd193dc021bfb86": "Användningskvot för tredjepartsmodeller som Claude, GPT och Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], " % kvar (uppsk.)"],
   "0f3a7823d6ec8641": [["provider"], " på ", ["environment"]],
   "bab82f0afb2e27af": "Tillåt användningsåtkomst för att visa agentens gränser.",
   "8d4299c18369f2e4": "Det här kontot har inga prenumerationsgränser.",
@@ -10343,6 +10389,13 @@
   "83f1507db48c66df": "återställs nu",
   "39adbae8d6cc5a6e": ["om ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Anpassad",
+  "cb8e46b272d75660": "Av",
+  "17eabaaddb03ca6a": "Veckovis (sön 00:00 PT)",
+  "39177c8038793172": "Rullande 7 dagar",
   "5a9071da109c45cb": "Temafilen är inte giltig JSON.",
   "891e0ec4c7b45484": "VS Code-tema",
   "a7bcc4ed3e4e3383": "VS Code-temat har ingen ”editor.background”-färg, så det finns inget att bygga en palett från.",
@@ -13125,6 +13178,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "Rullande 7 d",
+  "da3116b86db4629b": "Sön PT",
   "d0fa717d49d42313": "Dölj kontots e-postadress",
   "9028c87074e02483": "Visa kontots e-postadress",
   "ef6f24ec951d5f6b": [
@@ -13134,7 +13189,17 @@
     },
     " kunde inte uppdatera gränserna. Visar de senast kända värdena."
   ],
+  "4c5788b991b3376d": "Förval för uppskattning",
+  "f45227b70baa4c94": "Återställningscykel",
   "726ece0c7139ce8a": "Kontot rapporterar inte längre gränser i de valda miljöerna.",
+  "9e2aa856b21349b7": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % använt"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13166,9 +13231,11 @@
     },
     " % av poolen"
   ],
+  "47fd930174f400a5": "Lokal uppskattning. Växlar automatiskt till livegränser om de rapporteras.",
   "427c46cf712e8cb6": "Återställningskrediter",
   "79846f578813afa9": "Dölj kontoetikett",
   "405bf172f0f71621": "Visa kontoetikett",
+  "507f644c26c9c995": "Uppsk.",
   "fd121a8a212b5242": "Den här anslutningen kan inte hantera leverantörskonton.",
   "808c9b0a602e6e89": "Senaste 24 timmarna",
   "dffc5fdf9ef947ab": "Senaste 7 dagarna",
@@ -13946,6 +14013,14 @@
     },
     "% använt"
   ],
+  "d00e0ce0ee6fb698": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % kvar"
+  ],
   "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], " % använt"],
   "97ae0f5d60afd341": [
     "Segment ",
@@ -14012,6 +14087,7 @@
   "60c30249e2f08911": "kvot",
   "d3763974939986f2": "procent",
   "0f31682a17c49180": [["used"], " % använt"],
+  "217a33be25fcd37f": ["~", ["remaining"], " % kvar"],
   "c7f781342da64658": ["Jämn takt: ", ["elapsed"], " % använt vid det här laget"],
   "e38451cf750023a4": [
     "Jämn takt: ",

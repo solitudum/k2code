@@ -65,6 +65,7 @@ function WindowRow(props: {
 }) {
   const { window, now } = props;
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const estimated = window.estimated === true;
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
@@ -79,7 +80,11 @@ function WindowRow(props: {
       : Math.min(Math.max((barWidth * tick) / 100, 3), barWidth - 3);
   const bar = (
     <View
-      className="h-1.5 flex-row overflow-hidden rounded-full bg-subtle"
+      className={
+        estimated
+          ? "h-1.5 flex-row overflow-hidden rounded-full border border-dashed border-border bg-subtle"
+          : "h-1.5 flex-row overflow-hidden rounded-full bg-subtle"
+      }
       style={barWidth > 0 ? { width: barWidth } : undefined}
     >
       <View
@@ -93,6 +98,7 @@ function WindowRow(props: {
         style={[
           { flex: displayed },
           remaining > 30 && props.color ? { backgroundColor: props.color } : null,
+          estimated ? { opacity: 0.6 } : null,
         ]}
       />
       <View style={{ flex: 100 - displayed }} />
@@ -100,12 +106,31 @@ function WindowRow(props: {
   );
   return (
     <View className="gap-1">
-      <View className="flex-row items-baseline justify-between gap-3">
-        <Text className="text-sm text-foreground">{window.label}</Text>
+      <View className="flex-row items-center justify-between gap-3">
+        <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+          <Text className="shrink text-sm text-foreground">{window.label}</Text>
+          {estimated ? (
+            <View className="rounded-full border border-dashed border-border bg-subtle px-1.5 py-0.5">
+              <Text className="text-3xs font-t3-medium text-foreground-muted">
+                <T context="short usage limit estimate badge">Est.</T>
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text className="text-sm font-t3-medium tabular-nums text-foreground">
           {showUsed ? (
+            estimated ? (
+              <T>
+                ~<Var>{displayed}</Var>% used
+              </T>
+            ) : (
+              <T>
+                <Var>{displayed}</Var>% used
+              </T>
+            )
+          ) : estimated ? (
             <T>
-              <Var>{displayed}</Var>% used
+              ~<Var>{remaining}</Var>% left
             </T>
           ) : (
             <T>
@@ -230,7 +255,12 @@ export function AccountLimits(props: {
       ) : (
         <View className="gap-3">
           {limits.windows.map((window) => (
-            <WindowRow key={window.id} window={window} color={color} now={now} />
+            <WindowRow
+              key={`${window.estimated ? "estimated:" : ""}${window.id}`}
+              window={window}
+              color={color}
+              now={now}
+            />
           ))}
         </View>
       )}

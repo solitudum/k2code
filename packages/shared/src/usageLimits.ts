@@ -24,6 +24,11 @@ import { isLocalLoopbackHost, isWildcardHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
 
+/** Empirically calibrated API-equivalent weekly USD baselines for Antigravity Gemini Team tiers. */
+export const ANTIGRAVITY_TEAM_STANDARD_WEEKLY_USD = 120;
+export const ANTIGRAVITY_TEAM_PREMIUM_WEEKLY_USD = 600;
+export const ANTIGRAVITY_TEAM_PREMIUM_INFER_THRESHOLD_USD = 135;
+
 /** `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets. */
 export function antigravityWindowMeters(provider: Pick<ServerProvider, "models">, model: string) {
   // A saved default is an alias of the model the instance advertises as its default.
@@ -86,6 +91,8 @@ export function usageWindowAtThreshold(
     windows.some((window) => window.id === "five_hour" || window.id === "seven_day");
   const matching = windows.filter(
     (window) =>
+      // Local usage estimates are advisory only and must never block or hand off sessions.
+      window.estimated !== true &&
       !(hasClaudePlanWindows && window.id === "monthly_spend") &&
       window.usedPercent != null &&
       window.usedPercent >= usedPercent &&
@@ -383,6 +390,7 @@ function hubIdentity(environmentId: EnvironmentId, source: UsageLimitSourceSnaps
 export interface LimitAccount {
   readonly key: string;
   readonly driver: ServerProvider["driver"];
+  readonly instanceId: ProviderInstanceId | null;
   readonly displayName: string | null;
   readonly email: string | undefined;
   readonly plan: string | undefined;
@@ -397,6 +405,60 @@ export interface LimitAccount {
     readonly input: ProviderConsumeResetCreditInput;
   } | null;
   readonly limits: ServerProviderUsageLimits;
+}
+
+export interface EstimatableLimitAccount {
+  readonly key: string;
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly instanceId: ProviderInstanceId;
+  readonly driver: ServerProvider["driver"];
+  readonly displayName: string;
+  readonly email: string | undefined;
+  readonly plan: string | undefined;
+  readonly workspaceManaged: boolean;
+  readonly notice: string | undefined;
+}
+
+export function collectEstimatableAccounts(
+  presentations: LimitPresentations,
+): readonly EstimatableLimitAccount[] {
+  const result: EstimatableLimitAccount[] = [];
+  for (const [environmentId, presentation] of presentations) {
+    const environmentLabel = presentation.entry.target.label;
+    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
+      const limits = provider.usageLimits;
+      const authenticatedForEstimate =
+        provider.auth.status === "authenticated" ||
+        (provider.auth.status === "unknown" && limits?.workspaceManaged === true);
+      if (
+        !limits ||
+        limits.needsUsageAccess ||
+        limits.estimate ||
+        limits.windows.length > 0 ||
+        limits.unavailable?.reason !== "unsupported" ||
+        !authenticatedForEstimate
+      ) {
+        continue;
+      }
+      result.push({
+        key: `${environmentId}:${provider.instanceId}`,
+        environmentId,
+        environmentLabel,
+        instanceId: provider.instanceId,
+        driver: provider.driver,
+        displayName:
+          provider.displayName?.trim() ||
+          PROVIDER_DISPLAY_NAMES[provider.driver] ||
+          String(provider.driver),
+        email: provider.auth.email,
+        plan: provider.auth.label,
+        workspaceManaged: limits.workspaceManaged === true,
+        notice: limits.unavailable.message,
+      });
+    }
+  }
+  return result;
 }
 
 export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
@@ -464,7 +526,13 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       accounts.set(key, next);
       return;
     }
-    const fresher = Date.parse(next.limits.checkedAt) > Date.parse(previous.limits.checkedAt);
+    const previousEstimated = previous.limits.estimate !== undefined;
+    const nextEstimated = next.limits.estimate !== undefined;
+    // Live upstream limits always take precedence over local estimates.
+    const fresher =
+      previousEstimated !== nextEstimated
+        ? !nextEstimated
+        : Date.parse(next.limits.checkedAt) > Date.parse(previous.limits.checkedAt);
     const environments = [
       ...previous.environments,
       ...next.environments.filter(
@@ -481,6 +549,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
     const displayName = previous.displayName ?? next.displayName;
     accounts.set(key, {
       ...previous,
+      instanceId: previous.instanceId ?? next.instanceId,
       displayName:
         hubEmail &&
         displayName?.toLowerCase() === PROVIDER_DISPLAY_NAMES[previous.driver]?.toLowerCase()
@@ -509,6 +578,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
       merge(nativeRowKey(resolveKey, environmentId, provider), {
         key: `${environmentId}:${provider.instanceId}`,
         driver: provider.driver,
+        instanceId: provider.instanceId,
         displayName: provider.displayName?.trim() || null,
         email: provider.auth.email,
         plan: provider.auth.label,
@@ -535,6 +605,7 @@ export function collectLimitAccounts(presentations: LimitPresentations): readonl
         merge(hubRowKey(resolveKey, environmentId, source, account), {
           key,
           driver: account.driver,
+          instanceId: null,
           displayName: account.email ? null : hubAccountName(account),
           email: account.email,
           plan: account.plan,
@@ -604,6 +675,9 @@ export interface LimitPoolWindow {
   readonly id: string;
   readonly kind: ServerProviderUsageWindow["kind"];
   readonly label: string;
+  readonly estimated: boolean;
+  readonly estimatedSpentUsd: number | null;
+  readonly estimatedBudgetUsd: number | null;
   readonly members: readonly LimitPoolMember[];
   readonly columns: ReadonlyArray<
     LimitPoolMember | { readonly account: LimitAccount; readonly window: null }
@@ -710,9 +784,11 @@ export function antigravityWindowFamily(
 
 function compareUsageWindows(
   driver: ServerProvider["driver"] | undefined,
-  left: Pick<ServerProviderUsageWindow, "id" | "kind" | "label">,
-  right: Pick<ServerProviderUsageWindow, "id" | "kind" | "label">,
+  left: Pick<ServerProviderUsageWindow, "id" | "kind" | "label" | "estimated">,
+  right: Pick<ServerProviderUsageWindow, "id" | "kind" | "label" | "estimated">,
 ): number {
+  const estimatedOrder = Number(left.estimated === true) - Number(right.estimated === true);
+  if (estimatedOrder !== 0) return estimatedOrder;
   if (driver === "antigravity") {
     const leftGroup = antigravityWindowGroup(left);
     const rightGroup = antigravityWindowGroup(right);
@@ -799,9 +875,9 @@ function planCapacity(account: LimitAccount, kind: ServerProviderUsageWindow["ki
 
 // Codex primary/secondary ids name slots; its individual credit cap is a separate allowance.
 function poolKey(driver: ServerProvider["driver"], window: ServerProviderUsageWindow): string {
-  return driver === "codex" && window.id !== "individual"
-    ? window.kind
-    : `${window.kind}:${window.id}`;
+  const base =
+    driver === "codex" && window.id !== "individual" ? window.kind : `${window.kind}:${window.id}`;
+  return window.estimated === true ? `estimated:${base}` : base;
 }
 
 function poolMember(account: LimitAccount, reported: ServerProviderUsageWindow, now: number) {
@@ -879,13 +955,27 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
     const memberByAccount = new Map(members.map((member) => [member.account.key, member]));
     const first = members[0]!.window;
     const id = members[0]!.account.driver === "codex" ? key : first.id;
+    const estimated = members.every((member) => member.window.estimated === true);
+    const estimatedBudgets = estimated
+      ? members.map((member) => member.account.limits.estimate?.weeklyBudgetUsd)
+      : [];
+    const hasAllEstimatedBudgets =
+      estimated &&
+      estimatedBudgets.length > 0 &&
+      estimatedBudgets.every((budget): budget is number => budget !== undefined && budget > 0);
     // One unknown plan makes the pool incomparable by plan, so every member then counts once.
     const capacities = members.map((m) => planCapacity(m.account, first.kind));
-    const weights = capacities.every((capacity) => capacity !== undefined)
-      ? capacities
-      : members.map(() => 1);
+    const weights = hasAllEstimatedBudgets
+      ? estimatedBudgets
+      : capacities.every((capacity) => capacity !== undefined)
+        ? capacities
+        : members.map(() => 1);
     const weightOf = new Map(members.map((m, index) => [m, weights[index]!]));
     const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+    const estimatedSpentUsd = hasAllEstimatedBudgets
+      ? compensatedSum(members.map((member) => member.account.limits.estimate?.spentUsd ?? 0))
+      : null;
+    const estimatedBudgetUsd = hasAllEstimatedBudgets ? compensatedSum(estimatedBudgets) : null;
     // Sum in value order so reset order cannot change the rounded result.
     const usedPercent =
       compensatedSum(
@@ -921,14 +1011,21 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       })
       .sort((left, right) => left.at - right.at);
     const clampedUsed = Math.max(0, Math.min(100, usedPercent));
+    // Estimated pools only include their own member accounts so they stay uncluttered alongside real pools.
+    const poolColumns = estimated
+      ? members
+      : accounts
+          .filter((account) => account.limits.estimate === undefined)
+          .map((account) => memberByAccount.get(account.key) ?? { account, window: null });
     return {
       id,
       kind: first.kind,
       label: first.label,
+      estimated,
+      estimatedSpentUsd,
+      estimatedBudgetUsd,
       members,
-      columns: accounts.map(
-        (account) => memberByAccount.get(account.key) ?? { account, window: null },
-      ),
+      columns: poolColumns.length > 0 ? poolColumns : members,
       usedPercent: Math.round(clampedUsed),
       remainingPercent: Math.round(100 - clampedUsed),
       pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),

@@ -228,6 +228,16 @@
     ]
   ],
   "3625dcd6c3fe7c45": "No limits available",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " estimated account"],
+        "other": [["count"], " estimated accounts"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -238,6 +248,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Estimated remaining",
+  "060e906bb8ee0f97": [["label"], " (Est.)"],
   "4254e3d054697333": ["Next reset ", ["time"]],
   "d476966d0432c477": ["Reset ", ["time"]],
   "d4111b58decfa721": "Reset time unavailable",
@@ -3464,6 +3476,8 @@
   "6cd96f5df77bdddd": "under pace",
   "0d005f86cce397b6": "This provider does not currently report limits.",
   "809a44f7d19a7a67": "Manage usage",
+  "8ba4d210280707c9": "Est.",
+  "5f44173c99942d94": ["~", ["used"], "% used"],
   "6742616f8bdf1698": [["title"], " fork"],
   "df92dd799e6892c1": "Could not confirm fork",
   "56ecc44609d48e5f": "Reconnect and check the thread list before trying again.",
@@ -3955,6 +3969,10 @@
   "4a026afae5f2ff86": "Nothing to reset right now.",
   "31f9b9adac633168": "No reset credit left.",
   "24b652dda26e8062": "That credit was already redeemed.",
+  "95fa13043fa9b26d": "Could not update estimate settings.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Estimate preset",
+  "4d17fd10b36f5b42": "Reset cadence",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -3984,9 +4002,36 @@
   "29178d667d6088bb": "Use credit",
   "b7a969be583e9bde": "This connection cannot manage provider accounts.",
   "f4371ee0a9c00c07": "This account is no longer reporting limits on the selected environments.",
+  "e893475b1fee1f40": "Estimated",
   "48ccf4190b671dc7": ["Resets ", ["time"]],
   "5b31351313f09d8a": ["Even pace: ", ["evenPace"], "% left by now"],
   "2de85d59e0eebe92": ["Restores ", ["percent"], "% of the pool"],
+  "c62a81788c91c5bb": "Plan",
+  "6d6cac48ab4d4ff3": [["preset"], " (Inferred)"],
+  "143b7be8536f3301": "Spend",
+  "a1218bf2ef33a2a7": "Last 5h",
+  "1a93cb9eff3e4069": "Activity",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " call"],
+        "other": [["formatted"], " calls"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "other": [["tokens"], " tokens"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Reset cadence",
+  "e03142020a6270fa": "Local estimate. Switches to live limits automatically if reported.",
   "fb2fe827fc0ce688": "Signed in",
   "689e6589f69aad05": "Source",
   "70fa821e7d835c51": "Reset credits",
@@ -10206,6 +10251,7 @@
   "897828fd7229e34a": "Grok, Composer, and Auto use this allowance.",
   "d434264a12bbb47c": "Other Models",
   "8fd193dc021bfb86": "Usage allowance for third-party models such as Claude, GPT, and Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], "% left (est.)"],
   "0f3a7823d6ec8641": [["provider"], " on ", ["environment"]],
   "bab82f0afb2e27af": "Allow usage access to show this agent's limits.",
   "8d4299c18369f2e4": "This account has no subscription limits.",
@@ -10251,6 +10297,13 @@
   "83f1507db48c66df": "resets now",
   "39adbae8d6cc5a6e": ["in ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Custom",
+  "cb8e46b272d75660": "Off",
+  "17eabaaddb03ca6a": "Weekly (Sun 00:00 PT)",
+  "39177c8038793172": "Rolling 7 days",
   "5a9071da109c45cb": "That theme file is not valid JSON.",
   "891e0ec4c7b45484": "VS Code theme",
   "a7bcc4ed3e4e3383": "That VS Code theme has no \"editor.background\" color, so there is nothing to build a palette from.",
@@ -13036,6 +13089,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "Rolling 7d",
+  "da3116b86db4629b": "Sun PT",
   "d0fa717d49d42313": "Hide account email",
   "9028c87074e02483": "Reveal account email",
   "ef6f24ec951d5f6b": [
@@ -13045,7 +13100,17 @@
     },
     " could not refresh limits. Showing the last known values."
   ],
+  "4c5788b991b3376d": "Estimate preset",
+  "f45227b70baa4c94": "Reset cadence",
   "726ece0c7139ce8a": "This account is no longer reporting limits on the selected environments.",
+  "9e2aa856b21349b7": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% used"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13077,9 +13142,11 @@
     },
     "% of the pool"
   ],
+  "47fd930174f400a5": "Local estimate. Switches to live limits automatically if reported.",
   "427c46cf712e8cb6": "Reset credits",
   "79846f578813afa9": "Hide account label",
   "405bf172f0f71621": "Reveal account label",
+  "507f644c26c9c995": "Est.",
   "fd121a8a212b5242": "This connection cannot manage provider accounts.",
   "808c9b0a602e6e89": "Past 24 hours",
   "dffc5fdf9ef947ab": "Past 7 days",
@@ -13866,6 +13933,14 @@
     },
     "% used"
   ],
+  "d00e0ce0ee6fb698": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% left"
+  ],
   "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], "% used"],
   "97ae0f5d60afd341": [
     "Segment ",
@@ -13932,6 +14007,7 @@
   "60c30249e2f08911": "quota",
   "d3763974939986f2": "percent",
   "0f31682a17c49180": [["used"], "% used"],
+  "217a33be25fcd37f": ["~", ["remaining"], "% left"],
   "c7f781342da64658": ["Even pace: ", ["elapsed"], "% used by now"],
   "e38451cf750023a4": [
     "Even pace: ",

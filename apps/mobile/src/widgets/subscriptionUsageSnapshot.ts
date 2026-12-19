@@ -7,6 +7,7 @@ import {
   type LimitPoolWindow,
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
+import { formatEstimateResetModeLabel } from "@t3tools/shared/usageLimitsCopy";
 import { type M, mSource, msg, plural, part } from "gt-react-native";
 
 import type { MessageResolver } from "../i18n/messages";
@@ -62,6 +63,7 @@ export interface SubscriptionUsageSnapshot {
       remaining: number;
       reset: string;
       accounts?: WidgetLimitAccount[];
+      estimated?: boolean;
     }>;
     expiresAt: number;
     totalWindows: number;
@@ -251,8 +253,11 @@ function subscriptionUsageProps(
           ),
         );
         const fresh = Number.isFinite(expiresAt) && expiresAt > now;
+        const allEstimated =
+          pool.windows.length > 0 && pool.windows.every((window) => window.estimated);
         const sortedWindows = [...pool.windows].sort(
-          (a, b) => a.remainingPercent - b.remainingPercent,
+          (a, b) =>
+            Number(a.estimated) - Number(b.estimated) || a.remainingPercent - b.remainingPercent,
         );
         const selectedWindows = [
           ...new Set([
@@ -263,36 +268,59 @@ function subscriptionUsageProps(
         ]
           .filter((window) => window !== undefined)
           .slice(0, maxWindowsPerProvider)
-          .sort((a, b) => a.remainingPercent - b.remainingPercent);
+          .sort(
+            (a, b) =>
+              Number(a.estimated) - Number(b.estimated) || a.remainingPercent - b.remainingPercent,
+          );
         return {
           name,
           colors,
           detail: !fresh
             ? resolve(msg`Open ${{ app: "K2" }} to refresh`)
             : pool.accounts.length > 1
-              ? resolve(
-                  msg`${plural(
-                    { count: pool.accounts.length },
-                    {
-                      one: part`${{ count: pool.accounts.length }} pooled account`,
-                      other: part`${{ count: pool.accounts.length }} pooled accounts`,
-                    },
-                  )}`,
-                )
-              : resolve(msg("Subscription remaining")),
+              ? allEstimated
+                ? resolve(
+                    msg`${plural(
+                      { count: pool.accounts.length },
+                      {
+                        one: part`${{ count: pool.accounts.length }} estimated account`,
+                        other: part`${{ count: pool.accounts.length }} estimated accounts`,
+                      },
+                    )}`,
+                  )
+                : resolve(
+                    msg`${plural(
+                      { count: pool.accounts.length },
+                      {
+                        one: part`${{ count: pool.accounts.length }} pooled account`,
+                        other: part`${{ count: pool.accounts.length }} pooled accounts`,
+                      },
+                    )}`,
+                  )
+              : allEstimated
+                ? resolve(msg("Estimated remaining"))
+                : resolve(msg("Subscription remaining")),
           expiresAt: fresh ? expiresAt : 0,
           totalWindows: fresh ? pool.windows.length : 0,
           windows: fresh
             ? selectedWindows.map((window) => ({
                 kind: window.kind,
-                label: window.label,
+                label: window.estimated
+                  ? resolve(msg`${{ label: window.label }} (Est.)`)
+                  : window.label,
                 remaining: Math.round(window.remainingPercent),
                 reset: window.resets[0]
                   ? isUpcoming(window.resets[0])
                     ? resolve(msg`Next reset ${{ time: resetTime(window.resets[0].at) }}`)
                     : resolve(msg`Reset ${{ time: resetTime(window.resets[0].at) }}`)
-                  : resolve(msg("Reset time unavailable")),
+                  : window.estimated &&
+                      window.members.some(
+                        (member) => member.account.limits.estimate?.resetMode === "rolling-7d",
+                      )
+                    ? formatEstimateResetModeLabel("rolling-7d", resolve)
+                    : resolve(msg("Reset time unavailable")),
                 accounts: widgetAccounts(window, resolve),
+                ...(window.estimated ? { estimated: true } : {}),
               }))
             : [],
         };

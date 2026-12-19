@@ -155,6 +155,7 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   modelCatalogRefresh: Schema.optionalKey(Schema.Boolean),
   usagePriceOverrides: Schema.optionalKey(Schema.Boolean),
   usageModelAliases: Schema.optionalKey(Schema.Boolean),
+  usageLimitEstimates: Schema.optionalKey(Schema.Boolean),
   /** Serves `server.getThreadUsageReport`; hide Thread usage where it is absent. */
   threadUsageReport: Schema.optionalKey(Schema.Boolean),
   threadUsageSummary: Schema.optionalKey(Schema.Boolean),

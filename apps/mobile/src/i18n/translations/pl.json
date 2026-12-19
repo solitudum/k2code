@@ -242,6 +242,18 @@
     ]
   ],
   "3625dcd6c3fe7c45": "Brak dostępnych limitów",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " szacowane konto"],
+        "few": [["count"], " szacowane konta"],
+        "many": [["count"], " szacowanych kont"],
+        "other": [["count"], " szacowanych kont"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -254,6 +266,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Szacowane pozostałe",
+  "060e906bb8ee0f97": [["label"], " (Szac.)"],
   "4254e3d054697333": ["Następny reset ", ["time"]],
   "d476966d0432c477": ["Reset ", ["time"]],
   "d4111b58decfa721": "Czas resetu niedostępny",
@@ -3637,6 +3651,8 @@
   "6cd96f5df77bdddd": "poniżej tempa",
   "0d005f86cce397b6": "Ten dostawca obecnie nie zgłasza limitów.",
   "809a44f7d19a7a67": "Zarządzaj użyciem",
+  "8ba4d210280707c9": "Szac.",
+  "5f44173c99942d94": ["Wykorzystano ~", ["used"], "%"],
   "6742616f8bdf1698": ["Fork: ", ["title"]],
   "df92dd799e6892c1": "Nie udało się potwierdzić forka",
   "56ecc44609d48e5f": "Połącz się ponownie i sprawdź listę wątków przed kolejną próbą.",
@@ -4131,6 +4147,10 @@
   "4a026afae5f2ff86": "Nie ma teraz czego resetować.",
   "31f9b9adac633168": "Brak kredytów resetu.",
   "24b652dda26e8062": "Ten kredyt został już wykorzystany.",
+  "95fa13043fa9b26d": "Nie udało się zaktualizować ustawień szacowania.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Ustawienie szacowania",
+  "4d17fd10b36f5b42": "Cykl resetu",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -4164,9 +4184,40 @@
   "29178d667d6088bb": "Użyj kredytu",
   "b7a969be583e9bde": "To połączenie nie może zarządzać kontami dostawców.",
   "f4371ee0a9c00c07": "To konto nie zgłasza już limitów w wybranych środowiskach.",
+  "e893475b1fee1f40": "Szacowane",
   "48ccf4190b671dc7": ["Reset o ", ["time"]],
   "5b31351313f09d8a": ["Even pace: ", ["evenPace"], "% left by now"],
   "2de85d59e0eebe92": ["Restores ", ["percent"], "% of the pool"],
+  "c62a81788c91c5bb": "Plan",
+  "6d6cac48ab4d4ff3": [["preset"], " (Wywnioskowany)"],
+  "143b7be8536f3301": "Wydatki",
+  "a1218bf2ef33a2a7": "Ostatnie 5 godz.",
+  "1a93cb9eff3e4069": "Aktywność",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " wywołanie"],
+        "few": [["formatted"], " wywołania"],
+        "many": [["formatted"], " wywołań"],
+        "other": [["formatted"], " wywołań"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "few": [["tokens"], " tokeny"],
+        "many": [["tokens"], " tokenów"],
+        "other": [["tokens"], " tokenów"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Cykl resetu",
+  "e03142020a6270fa": "Lokalne szacowanie. Automatycznie przełącza się na limity na żywo, gdy zostaną zgłoszone.",
   "fb2fe827fc0ce688": "Zalogowano",
   "689e6589f69aad05": "Źródło",
   "70fa821e7d835c51": "Kredyty resetu",
@@ -11157,6 +11208,7 @@
   "897828fd7229e34a": "Grok, Composer i Auto korzystają z tego limitu.",
   "d434264a12bbb47c": "Inne modele",
   "8fd193dc021bfb86": "Limit użycia dla modeli firm trzecich, takich jak Claude, GPT i Gemini.",
+  "dad37c1e14e00615": [["label"], ": zostało ~", ["remaining"], "% (szac.)"],
   "0f3a7823d6ec8641": [["provider"], " na ", ["environment"]],
   "bab82f0afb2e27af": "Zezwól na dostęp do użycia, aby zobaczyć limity tego agenta.",
   "8d4299c18369f2e4": "To konto nie ma limitów subskrypcji.",
@@ -11206,6 +11258,13 @@
   "83f1507db48c66df": "resetuje się teraz",
   "39adbae8d6cc5a6e": ["za ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Własny",
+  "cb8e46b272d75660": "Wył.",
+  "17eabaaddb03ca6a": "Co tydzień (nd. 00:00 PT)",
+  "39177c8038793172": "Kroczące 7 dni",
   "5a9071da109c45cb": "Ten plik motywu nie jest prawidłowym formatem JSON.",
   "891e0ec4c7b45484": "Motyw VS Code",
   "a7bcc4ed3e4e3383": "Ten motyw VS Code nie ma koloru \"editor.background\", więc nie ma z czego zbudować palety.",
@@ -14316,6 +14375,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "Kroczące 7 d",
+  "da3116b86db4629b": "Nd. PT",
   "d0fa717d49d42313": "Ukryj adres e-mail konta",
   "9028c87074e02483": "Odkryj adres e-mail konta",
   "ef6f24ec951d5f6b": [
@@ -14325,7 +14386,17 @@
     },
     " nie udało się odświeżyć limitów. Wyświetlam ostatnie znane wartości."
   ],
+  "4c5788b991b3376d": "Ustawienie szacowania",
+  "f45227b70baa4c94": "Cykl resetu",
   "726ece0c7139ce8a": "To konto nie zgłasza już limitów w wybranych środowiskach.",
+  "9e2aa856b21349b7": [
+    "Wykorzystano ~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -14357,9 +14428,11 @@
     },
     "% puli"
   ],
+  "47fd930174f400a5": "Lokalne szacowanie. Automatycznie przełącza się na limity na żywo, gdy zostaną zgłoszone.",
   "427c46cf712e8cb6": "Kredyty resetu",
   "79846f578813afa9": "Ukryj etykietę konta",
   "405bf172f0f71621": "Odkryj etykietę konta",
+  "507f644c26c9c995": "Szac.",
   "fd121a8a212b5242": "To połączenie nie może zarządzać kontami dostawców.",
   "808c9b0a602e6e89": "Ostatnie 24 godziny",
   "dffc5fdf9ef947ab": "Ostatnie 7 dni",
@@ -15180,6 +15253,14 @@
     },
     "% wykorzystano"
   ],
+  "d00e0ce0ee6fb698": [
+    "Zostało ~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
   "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", wykorzystano ", ["used"], "%"],
   "97ae0f5d60afd341": [
     "Segment ",
@@ -15250,6 +15331,7 @@
   "60c30249e2f08911": "limit",
   "d3763974939986f2": "procent",
   "0f31682a17c49180": ["wykorzystano ", ["used"], "%"],
+  "217a33be25fcd37f": ["Zostało ~", ["remaining"], "%"],
   "c7f781342da64658": ["Równe tempo: do tej pory wykorzystano ", ["elapsed"], "%"],
   "e38451cf750023a4": [
     "Równe tempo: ",

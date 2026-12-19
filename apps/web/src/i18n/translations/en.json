@@ -5800,6 +5800,7 @@
   "897828fd7229e34a": "Grok, Composer, and Auto use this allowance.",
   "d434264a12bbb47c": "Other Models",
   "8fd193dc021bfb86": "Usage allowance for third-party models such as Claude, GPT, and Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], "% left (est.)"],
   "0f3a7823d6ec8641": [["provider"], " on ", ["environment"]],
   "bab82f0afb2e27af": "Allow usage access to show this agent's limits.",
   "8d4299c18369f2e4": "This account has no subscription limits.",
@@ -5847,6 +5848,13 @@
   "39adbae8d6cc5a6e": ["in ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["resets in ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Custom",
+  "cb8e46b272d75660": "Off",
+  "17eabaaddb03ca6a": "Weekly (Sun 00:00 PT)",
+  "39177c8038793172": "Rolling 7 days",
   "57b9b005b24f55c5": "Plain text",
   "d09775b3946ffc98": "Assembly",
   "2e90146a23faa738": "Ask anything. @ files, $ skills, / commands",
@@ -9557,6 +9565,8 @@
   "5050d02bde9c371f": "Toggle account label visibility",
   "5c40f1cc9782862d": "Click to reveal account",
   "e8077c880effb48e": "Click to hide account",
+  "d5a4e1ce18db7c60": [["preset"], " (Inferred), ", ["spent"], " / ", ["budget"]],
+  "bd9a93f56e6e51cf": [["preset"], ", ", ["spent"], " / ", ["budget"]],
   "6df4c22a9ae17336": "Manage usage",
   "afdcf9a76edcdcff": [["additions"], " additions, ", ["deletions"], " deletions"],
   "4c363d865e9f082e": "Choose a project",
@@ -9952,6 +9962,8 @@
   "c4c0a9a5a182aa6b": [["label"], ": Not ready."],
   "c77fb2068a5a56ec": "Providers",
   "3b205a1c17c06fbd": "Favorites",
+  "0c46efdbafc099ca": [["spent"], " / ", ["budget"]],
+  "cb86d2d12e291849": "Est.",
   "d567966a45ff32be": "Subagent work",
   "4740c38b2edd194d": "Read only. These subagents cannot take messages.",
   "5a0125dd9241cdec": "Loading…",
@@ -10480,6 +10492,7 @@
   "b2623d5adf5b4887": [["label"], ": ", ["left"], "% left"],
   "8e3bdf76bd97ef90": "Signed-in accounts",
   "cc79e9adf707d227": ["From ", ["sources"]],
+  "e03142020a6270fa": "Local estimate. Switches to live limits automatically if reported.",
   "bdcef6cf8a531442": [["label"], ": ", ["left"], "% left across ", ["accounts"], " accounts"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "Clipboard API is unavailable while copying admin request.",
@@ -21497,6 +21510,60 @@
   "4e3651869ea68676": "Setup progress",
   "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", step ", ["number"]],
+  "8daed5d6684821b5": "Connect to this environment to configure estimated limits.",
+  "213fd4fe98d8f5ae": "Update K2 Code on this environment to configure estimated limits.",
+  "29fe4686334c2a7b": ["Enter a weekly budget between ", ["min"], " and ", ["max"], "."],
+  "dca186176e0a6af6": "Could not save estimated limit settings. Try again.",
+  "258544e15cbf2083": "Weekly budget preset",
+  "a1a5927935f7ef61": "Reset cycle",
+  "4b4eaaacba6ca983": "Estimated usage limit",
+  "bbf31a8ed488efb8": "Estimate weekly allowance from locally recorded usage when the provider does not report live limits.",
+  "2197b9739509c605": "Weekly budget preset",
+  "5fefea2ed071ef52": [
+    "Infers Team Standard (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/wk) or Team Premium (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "/wk) from plan and spend."
+  ],
+  "4df370ee7ed0cf5f": "Infers the weekly tier automatically from plan and recorded spend.",
+  "f05f4577aacfd1e7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / week"
+  ],
+  "bc5a032120fec8bb": "5× Team Standard allowance",
+  "58a218d51a2af569": "Baseline weekly allowance (~1× Pro)",
+  "fb9418437a1790ba": "Set a custom API-equivalent weekly USD budget.",
+  "5ac948855dcd9461": "Weekly budget (USD)",
+  "91d773fc53d15b21": "/ week",
+  "61916db2dbff0d2c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " –",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " / week"
+  ],
+  "122b808698157061": "Disable local estimation and show the upstream notice only.",
+  "d0c1fa0b142003fd": "Reset cycle",
+  "5d24e79c66a26e8e": "From first activity in cycle",
+  "9880405403e34eca": "Fixed weekly calendar reset",
+  "494a4ff17d363c15": "Real upstream limits always take precedence automatically if the provider begins reporting them.",
+  "baeb10ac496fa3f5": "Save estimate",
   "8d802467f2a7f93b": "Show agent usage?",
   "d0eb90f0a42166b7": "Don't allow",
   "c23c1f8ee3808edb": "Allow",
@@ -21511,6 +21578,44 @@
   "4a026afae5f2ff86": "Nothing to reset right now.",
   "31f9b9adac633168": "No reset credit left.",
   "24b652dda26e8062": "That credit was already redeemed.",
+  "877eda8798780bd7": [["label"], ": ~", ["used"], "% used (estimated), ", ["resetsIn"]],
+  "bbe54d2e208d588a": [["label"], ": ~", ["used"], "% used (estimated)"],
+  "8483bbb4c4803452": [
+    ["label"],
+    ": ~",
+    ["used"],
+    "% used (estimated), ",
+    ["timeLeft"],
+    "% of the window left, ",
+    ["resetsIn"]
+  ],
+  "ccacfd9834333663": [
+    ["label"],
+    ": ~",
+    ["used"],
+    "% used (estimated), ",
+    ["timeLeft"],
+    "% of the window left"
+  ],
+  "34343e0c99733ae4": [["label"], ": ~", ["remaining"], "% left (estimated), ", ["resetsIn"]],
+  "70157bc8126bb1d7": [["label"], ": ~", ["remaining"], "% left (estimated)"],
+  "a250ebdf91070faf": [
+    ["label"],
+    ": ~",
+    ["remaining"],
+    "% left (estimated), ",
+    ["timeLeft"],
+    "% of the window left, ",
+    ["resetsIn"]
+  ],
+  "0859985f8d053d1b": [
+    ["label"],
+    ": ~",
+    ["remaining"],
+    "% left (estimated), ",
+    ["timeLeft"],
+    "% of the window left"
+  ],
   "db30cb90467b0d08": [["label"], ": ", ["remaining"], "% left, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], ": ", ["remaining"], "% left"],
   "c87fc6747c147890": [
@@ -21530,18 +21635,54 @@
     ["timeLeft"],
     "% of the window left"
   ],
+  "5e987b8203dd9407": ["~", ["used"], "% used, ", ["timeLeft"], "% of the window left"],
+  "5f44173c99942d94": ["~", ["used"], "% used"],
+  "c715f1ad3652c168": ["~", ["remaining"], "% left, ", ["timeLeft"], "% of the window left"],
+  "217a33be25fcd37f": ["~", ["remaining"], "% left"],
   "89bf5de66bc543db": [["used"], "% used, ", ["timeLeft"], "% of the window left"],
   "222149e7e6962bd5": [["remaining"], "% left, ", ["timeLeft"], "% of the window left"],
   "b7d2b3e87fd73e81": [["remaining"], "% left"],
+  "1116e0e64268a6bc": ["Estimated spend: ", ["spent"], " / ", ["budget"]],
   "e6e1d2904e941e90": ["Resets ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Resets ", ["resetsAt"]],
   "c517732cc9303a51": "Using…",
   "59e6cdf357f52c19": "The line is where even spending would be.",
+  "47fd930174f400a5": "Local estimate. Switches to live limits automatically if reported.",
   "82f94ffdb2c10992": "Use a reset credit?",
   "2ddc8e12899a5f25": "Use credit",
   "41f3328940bf1211": ["Account ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
+  "2fb76dcd33bcbeb8": "Tier",
+  "6d6cac48ab4d4ff3": [["preset"], " (Inferred)"],
   "542b6cc324265cb6": "Via",
+  "fac3489b47f23fa6": "Spend",
+  "7fe8fbfdfb9fd23e": [["spent"], " / ", ["budget"], " (API-eq)"],
+  "4e02ea5dabf918a0": "Last 5h",
+  "282578e9a38a375b": "Activity",
+  "686a0a8b66b2bd87": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " call"],
+        "other": [["formatted"], " calls"]
+      }
+    ],
+    ", ",
+    ["tokens"],
+    " tokens"
+  ],
+  "6f4b4908bd29b565": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " unpriced"],
+        "other": [["formatted"], " unpriced"]
+      }
+    ]
+  ],
+  "18925dda63ca91fb": "Window",
   "b542cf2e60ab1a0a": "Left",
   "d842db45f35ec58e": "Resets",
   "e686e0ac1986b577": "Even pace",
@@ -21549,10 +21690,18 @@
   "1c882890d60a10ff": "Restores",
   "978ddc74c8ebe025": ["+", ["percent"], "% of pool"],
   "1d276746d73a51bd": "Using reset credit…",
+  "105c91ba5b35f4e6": [["name"], ": ~", ["used"], "% used (estimated)"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "$0 cap",
   "809a44f7d19a7a67": "Manage usage",
+  "3e8c1094920d7dee": ["Estimate ", ["name"]],
+  "8adfce00811e0b0d": "Estimate usage",
+  "4c0964aa81b43628": [
+    ["subject"],
+    ": Live usage limits are not reported for this workspace account."
+  ],
+  "fd3ccb9d2b968dbc": "Configure estimate",
   "a00e74aaa421c524": "left",
   "79dc57b3b1a40f91": [
     {
@@ -21575,6 +21724,7 @@
     }
   ],
   "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
+  "c19e26dbf8b99d08": "Estimate usage",
   "d57eef71f53204b9": "Cost",
   "794c799ae95f95cd": "Unpriced",
   "f22f04439026c7a9": "Tokens",
@@ -22736,6 +22886,7 @@
   ],
   "10751469b037b920": [["label"], ": ", ["used"], "% used, ", ["timeLeft"], "% of the window left"],
   "aaece382549a115a": [["name"], ": ", ["used"], "% used"],
+  "fd656f86b50a3642": [["name"], ": ~", ["remaining"], "% left (estimated)"],
   "ca834f7ebabb9f37": [["label"], ": ", ["used"], "% used across ", ["accounts"], " accounts"],
   "39b83a62239554fc": "Reset usage limit bar direction to default",
   "1d28859f957f9a4b": "Used",

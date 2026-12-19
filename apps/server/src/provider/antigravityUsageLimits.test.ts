@@ -339,11 +339,18 @@ describe("Antigravity usage limits", () => {
     it.effect("identifies Google Workspace accounts whose groups report no buckets", () =>
       Effect.gen(function* () {
         if (yield* HostProcess.isWindows) return;
-        const workspace = yield* (yield* probeWith({
+        const workspaceProbe = yield* probeWith({
           version: "1.6.0",
-          script: `printf '%s' ${shellQuote(JSON.stringify(WORKSPACE_USAGE_OUTPUT))}`,
-        })).probe;
+          script: [
+            `echo 'I1213 18:43:30.899282       1 server_oauth.go:314] applyAuthResult: email=worker@company.com, authMethod=workspace, quotaProject=' > "$2"`,
+            `printf '%s' ${shellQuote(JSON.stringify(WORKSPACE_USAGE_OUTPUT))}`,
+          ].join("\n"),
+        });
+        const workspace = yield* workspaceProbe.probe;
         expect(workspace.windows).toEqual([]);
+        expect(workspace.workspaceManaged).toBe(true);
+        expect("cliEmail" in workspace ? workspace.cliEmail : undefined).toBe("worker@company.com");
+        expect(yield* workspaceProbe.accountEmail).toBe("worker@company.com");
         expect(workspace.unavailable).toEqual({
           reason: "unsupported",
           message:
@@ -360,6 +367,7 @@ describe("Antigravity usage limits", () => {
           )}`,
         })).probe;
         expect(structural.unavailable?.reason).toBe("unsupported");
+        expect(structural.workspaceManaged).toBe(true);
 
         const emptyGroups = yield* (yield* probeWith({
           version: "1.6.0",
@@ -371,6 +379,7 @@ describe("Antigravity usage limits", () => {
           )}`,
         })).probe;
         expect(emptyGroups.unavailable?.reason).toBe("probeFailed");
+        expect(emptyGroups.workspaceManaged).toBeUndefined();
       }).pipe(Effect.scoped),
     );
 

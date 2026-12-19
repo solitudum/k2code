@@ -6620,6 +6620,7 @@
   "897828fd7229e34a": "Grok, Composer i Auto korzystają z tego limitu.",
   "d434264a12bbb47c": "Inne modele",
   "8fd193dc021bfb86": "Limit użycia dla modeli zewnętrznych, takich jak Claude, GPT i Gemini.",
+  "dad37c1e14e00615": [["label"], ": zostało ~", ["remaining"], "% (szac.)"],
   "0f3a7823d6ec8641": [["provider"], " na ", ["environment"]],
   "bab82f0afb2e27af": "Zezwól na dostęp do użycia, aby zobaczyć limity tego agenta.",
   "8d4299c18369f2e4": "To konto nie ma limitów subskrypcji.",
@@ -6671,6 +6672,13 @@
   "39adbae8d6cc5a6e": ["za ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["resetuje się za ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Własny",
+  "cb8e46b272d75660": "Wył.",
+  "17eabaaddb03ca6a": "Co tydzień (nd. 00:00 PT)",
+  "39177c8038793172": "Kroczące 7 dni",
   "57b9b005b24f55c5": "Zwykły tekst",
   "d09775b3946ffc98": "Asembler",
   "2e90146a23faa738": "Zapytaj o cokolwiek. @ pliki, $ umiejętności, / polecenia",
@@ -10713,6 +10721,8 @@
   "5050d02bde9c371f": "Przełącz widoczność etykiety konta",
   "5c40f1cc9782862d": "Kliknij, aby pokazać konto",
   "e8077c880effb48e": "Kliknij, aby ukryć konto",
+  "d5a4e1ce18db7c60": [["preset"], " (Wywnioskowany), ", ["spent"], " / ", ["budget"]],
+  "bd9a93f56e6e51cf": [["preset"], ", ", ["spent"], " / ", ["budget"]],
   "6df4c22a9ae17336": "Zarządzaj użyciem",
   "afdcf9a76edcdcff": [["additions"], " dodanych, ", ["deletions"], " usuniętych"],
   "4c363d865e9f082e": "Wybierz projekt",
@@ -11116,6 +11126,8 @@
   "c4c0a9a5a182aa6b": [["label"], ": Nie gotowe."],
   "c77fb2068a5a56ec": "Dostawcy",
   "3b205a1c17c06fbd": "Ulubione",
+  "0c46efdbafc099ca": [["spent"], " / ", ["budget"]],
+  "cb86d2d12e291849": "Szac.",
   "d567966a45ff32be": "Praca subagenta",
   "4740c38b2edd194d": "Tylko do odczytu. Te subagenty nie mogą przyjmować wiadomości.",
   "5a0125dd9241cdec": "Wczytywanie…",
@@ -11660,6 +11672,7 @@
   "b2623d5adf5b4887": [["label"], ": pozostało ", ["left"], "%"],
   "8e3bdf76bd97ef90": "Zalogowane konta",
   "cc79e9adf707d227": ["Źródła: ", ["sources"]],
+  "e03142020a6270fa": "Lokalne szacowanie. Automatycznie przełącza się na limity na żywo, gdy zostaną zgłoszone.",
   "bdcef6cf8a531442": [["label"], ": pozostało ", ["left"], "% na ", ["accounts"], " kontach"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "Clipboard API jest niedostępne podczas kopiowania żądania do administratora.",
@@ -23441,6 +23454,60 @@
   "4e3651869ea68676": "Postęp konfiguracji",
   "e7bc1ae8c3cc7ad1": [["step"], ", krok ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", krok ", ["number"]],
+  "8daed5d6684821b5": "Połącz się z tym środowiskiem, aby skonfigurować szacowane limity.",
+  "213fd4fe98d8f5ae": "Zaktualizuj K2 Code w tym środowisku, aby skonfigurować szacowane limity.",
+  "29fe4686334c2a7b": ["Wpisz tygodniowy budżet od ", ["min"], " do ", ["max"], "."],
+  "dca186176e0a6af6": "Nie udało się zapisać ustawień szacowanego limitu. Spróbuj ponownie.",
+  "258544e15cbf2083": "Ustawienie tygodniowego budżetu",
+  "a1a5927935f7ef61": "Cykl resetu",
+  "4b4eaaacba6ca983": "Szacowany limit użycia",
+  "bbf31a8ed488efb8": "Szacuje tygodniowy przydział na podstawie lokalnie zapisanego użycia, gdy dostawca nie raportuje limitów na żywo.",
+  "2197b9739509c605": "Ustawienie tygodniowego budżetu",
+  "5fefea2ed071ef52": [
+    "Wnioskuje Team Standard (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/tydz.) lub Team Premium (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "/tydz.) z planu i wydatków."
+  ],
+  "4df370ee7ed0cf5f": "Automatycznie wnioskuje tygodniowy poziom na podstawie planu i zapisanych wydatków.",
+  "f05f4577aacfd1e7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / tydzień"
+  ],
+  "bc5a032120fec8bb": "5× przydział Team Standard",
+  "58a218d51a2af569": "Podstawowy tygodniowy przydział (~1× Pro)",
+  "fb9418437a1790ba": "Ustaw własny tygodniowy budżet w USD odpowiadający stawkom API.",
+  "5ac948855dcd9461": "Budżet tygodniowy (USD)",
+  "91d773fc53d15b21": "/ tydzień",
+  "61916db2dbff0d2c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " –",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " / tydzień"
+  ],
+  "122b808698157061": "Wyłącz lokalne szacowanie i pokazuj tylko komunikat dostawcy.",
+  "d0c1fa0b142003fd": "Cykl resetu",
+  "5d24e79c66a26e8e": "Od pierwszej aktywności w cyklu",
+  "9880405403e34eca": "Stały cotygodniowy reset kalendarzowy",
+  "494a4ff17d363c15": "Rzeczywiste limity dostawcy zawsze automatycznie mają pierwszeństwo, gdy tylko zacznie je raportować.",
+  "baeb10ac496fa3f5": "Zapisz szacunek",
   "8d802467f2a7f93b": "Pokazać użycie agentów?",
   "d0eb90f0a42166b7": "Nie zezwalaj",
   "c23c1f8ee3808edb": "Zezwól",
@@ -23455,6 +23522,44 @@
   "4a026afae5f2ff86": "Obecnie nie ma czego resetować.",
   "31f9b9adac633168": "Brak pozostałego kredytu resetu.",
   "24b652dda26e8062": "Ten kredyt został już wykorzystany.",
+  "877eda8798780bd7": [["label"], ": wykorzystano ~", ["used"], "% (szac.), ", ["resetsIn"]],
+  "bbe54d2e208d588a": [["label"], ": wykorzystano ~", ["used"], "% (szac.)"],
+  "8483bbb4c4803452": [
+    ["label"],
+    ": wykorzystano ~",
+    ["used"],
+    "% (szac.), okna zostało ",
+    ["timeLeft"],
+    "%, ",
+    ["resetsIn"]
+  ],
+  "ccacfd9834333663": [
+    ["label"],
+    ": wykorzystano ~",
+    ["used"],
+    "% (szac.), okna zostało ",
+    ["timeLeft"],
+    "%"
+  ],
+  "34343e0c99733ae4": [["label"], ": zostało ~", ["remaining"], "% (szac.), ", ["resetsIn"]],
+  "70157bc8126bb1d7": [["label"], ": zostało ~", ["remaining"], "% (szac.)"],
+  "a250ebdf91070faf": [
+    ["label"],
+    ": zostało ~",
+    ["remaining"],
+    "% (szac.), okna zostało ",
+    ["timeLeft"],
+    "%, ",
+    ["resetsIn"]
+  ],
+  "0859985f8d053d1b": [
+    ["label"],
+    ": zostało ~",
+    ["remaining"],
+    "% (szac.), okna zostało ",
+    ["timeLeft"],
+    "%"
+  ],
   "db30cb90467b0d08": [["label"], ": zostało ", ["remaining"], "%, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], ": zostało ", ["remaining"], "%"],
   "c87fc6747c147890": [
@@ -23474,18 +23579,58 @@
     ["timeLeft"],
     "%"
   ],
+  "5e987b8203dd9407": ["Wykorzystano ~", ["used"], "%, okna zostało ", ["timeLeft"], "%"],
+  "5f44173c99942d94": ["Wykorzystano ~", ["used"], "%"],
+  "c715f1ad3652c168": ["Zostało ~", ["remaining"], "%, okna zostało ", ["timeLeft"], "%"],
+  "217a33be25fcd37f": ["Zostało ~", ["remaining"], "%"],
   "89bf5de66bc543db": ["Wykorzystano ", ["used"], "%, okna zostało ", ["timeLeft"], "%"],
   "222149e7e6962bd5": ["Zostało ", ["remaining"], "%, okna zostało ", ["timeLeft"], "%"],
   "b7d2b3e87fd73e81": ["Zostało ", ["remaining"], "%"],
+  "1116e0e64268a6bc": ["Szacowany wydatek: ", ["spent"], " / ", ["budget"]],
   "e6e1d2904e941e90": ["Resetuje się ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Resetuje się ", ["resetsAt"]],
   "c517732cc9303a51": "Używanie…",
   "59e6cdf357f52c19": "Linia pokazuje, gdzie byłoby zużycie w równym tempie.",
+  "47fd930174f400a5": "Lokalne szacowanie. Automatycznie przełącza się na limity na żywo, gdy zostaną zgłoszone.",
   "82f94ffdb2c10992": "Wykorzystać kredyt resetu?",
   "2ddc8e12899a5f25": "Wykorzystaj kredyt",
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Plan",
+  "2fb76dcd33bcbeb8": "Poziom",
+  "6d6cac48ab4d4ff3": [["preset"], " (Wywnioskowany)"],
   "542b6cc324265cb6": "Przez",
+  "fac3489b47f23fa6": "Wydatki",
+  "7fe8fbfdfb9fd23e": [["spent"], " / ", ["budget"], " (ekw. API)"],
+  "4e02ea5dabf918a0": "Ostatnie 5 godz.",
+  "282578e9a38a375b": "Aktywność",
+  "686a0a8b66b2bd87": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " wywołanie"],
+        "few": [["formatted"], " wywołania"],
+        "many": [["formatted"], " wywołań"],
+        "other": [["formatted"], " wywołań"]
+      }
+    ],
+    ", ",
+    ["tokens"],
+    " tokenów"
+  ],
+  "6f4b4908bd29b565": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " bez ceny"],
+        "few": [["formatted"], " bez ceny"],
+        "many": [["formatted"], " bez ceny"],
+        "other": [["formatted"], " bez ceny"]
+      }
+    ]
+  ],
+  "18925dda63ca91fb": "Okno",
   "b542cf2e60ab1a0a": "Zostało",
   "d842db45f35ec58e": "Resetuje się",
   "e686e0ac1986b577": "Równe tempo",
@@ -23493,10 +23638,18 @@
   "1c882890d60a10ff": "Przywraca",
   "978ddc74c8ebe025": ["+", ["percent"], "% puli"],
   "1d276746d73a51bd": "Wykorzystywanie kredytu resetu…",
+  "105c91ba5b35f4e6": [["name"], ": wykorzystano ~", ["used"], "% (szac.)"],
   "06ec0d8964fa64d8": [["name"], ": zostało ", ["remaining"], "%"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "Limit $0",
   "809a44f7d19a7a67": "Zarządzaj użyciem",
+  "3e8c1094920d7dee": ["Szacuj ", ["name"]],
+  "8adfce00811e0b0d": "Szacuj użycie",
+  "4c0964aa81b43628": [
+    ["subject"],
+    ": Dla tego konta Workspace limity użycia na żywo nie są raportowane."
+  ],
+  "fd3ccb9d2b968dbc": "Konfiguruj szacunek",
   "a00e74aaa421c524": "zostało",
   "79dc57b3b1a40f91": [
     {
@@ -23519,6 +23672,7 @@
     }
   ],
   "8bd6f07136317c8f": "Żaden dostawca w wybranych środowiskach nie raportuje limitów subskrypcji.",
+  "c19e26dbf8b99d08": "Szacuj użycie",
   "d57eef71f53204b9": "Koszt",
   "794c799ae95f95cd": "Bez ceny",
   "f22f04439026c7a9": "Tokeny",
@@ -24702,6 +24856,7 @@
     "%"
   ],
   "aaece382549a115a": [["name"], ": wykorzystano ", ["used"], "%"],
+  "fd656f86b50a3642": [["name"], ": zostało ~", ["remaining"], "% (szac.)"],
   "ca834f7ebabb9f37": [["label"], ": wykorzystano ", ["used"], "% na ", ["accounts"], " kontach"],
   "39b83a62239554fc": "Zresetuj kierunek pasków limitów użycia do domyślnego",
   "1d28859f957f9a4b": "Wykorzystano",

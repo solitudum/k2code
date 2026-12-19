@@ -443,13 +443,21 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
             const { cliEmail, ...probed } = result;
             const { draft } = state;
             const cliRead = "cliEmail" in result && draft.auth.status !== "unauthenticated";
+            const nextEmail =
+              probed.workspaceManaged === true ? (cliEmail ?? draft.auth.email) : cliEmail;
+            const { email: _previousEmail, ...authWithoutEmail } = draft.auth;
             return {
               ...state,
               // An older health check or session must not relabel these windows.
               authRevision: cliRead ? state.authRevision + 1 : state.authRevision,
               draft: {
                 ...draft,
-                auth: cliRead ? { ...draft.auth, email: cliEmail } : draft.auth,
+                auth: cliRead
+                  ? {
+                      ...authWithoutEmail,
+                      ...(nextEmail ? { email: nextEmail } : {}),
+                    }
+                  : draft.auth,
                 usageLimits: cliRead
                   ? probed
                   : resolveUsageLimitsAfterProbe({
@@ -752,6 +760,8 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
         (before.draft.version !== null && nextVersion !== before.draft.version))
     ) {
       yield* refreshUsage();
+    } else if (!accountChanged && before.draft.usageLimits?.workspaceManaged === true) {
+      yield* refreshUsage(true);
     }
   });
 
@@ -898,9 +908,18 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       }: { readonly fresh?: boolean } = {}) {
         if (!settings.enabled || !options.probeUsage || usesCredentials) return;
         if (!(yield* usageAccess)) return yield* denyUsage;
-        if (!fresh) return yield* managed.refreshUsage?.() ?? Effect.void;
-        // The managed refresh skips unsupported or missing limits, including after CLI logout.
         const { draft } = yield* SubscriptionRef.get(metadata);
+        if (!fresh) {
+          if (
+            draft.installed &&
+            draft.auth.status !== "unauthenticated" &&
+            draft.usageLimits?.workspaceManaged === true
+          ) {
+            return yield* refreshUsage(true);
+          }
+          return yield* managed.refreshUsage?.() ?? Effect.void;
+        }
+        // The managed refresh skips unsupported or missing limits, including after CLI logout.
         if (draft.installed && draft.auth.status !== "unauthenticated") yield* refreshUsage();
       }),
     } satisfies ManagedServerProvider,

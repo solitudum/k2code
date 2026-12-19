@@ -1,4 +1,6 @@
 import type {
+  EstimatedUsageLimitPreset,
+  EstimatedUsageLimitResetMode,
   ProviderConsumeResetCreditInput,
   ServerProvider,
   ServerProviderResetCredits,
@@ -74,13 +76,19 @@ export function pickerQuotaDetails(
     const label =
       family === undefined || families.size < 2 ? windowLabel : `${family} ${windowLabel}`;
     const remaining = remainingPercent(window);
+    const estimated = window.estimated === true;
+    const estimate = estimated ? provider?.usageLimits?.estimate : undefined;
     return {
       window,
       label,
       family,
       windowLabel,
       remaining,
-      description: resolve(msg`${{ label }}: ${{ remaining }}% left`),
+      estimated,
+      estimate,
+      description: estimated
+        ? resolve(msg`${{ label }}: ~${{ remaining }}% left (est.)`)
+        : resolve(msg`${{ label }}: ${{ remaining }}% left`),
     };
   });
   const limiting = windows.reduce<(typeof windows)[number] | undefined>(
@@ -352,4 +360,33 @@ export function formatResetsIn(
   }
   if (style === "refill") return resolve(msg`↻ ${{ duration }}`);
   return resolve(msg`resets in ${{ duration }}`);
+}
+
+/** @public */
+export function formatEstimatePresetLabel(
+  preset: EstimatedUsageLimitPreset,
+  resolve: M = mSource,
+): string {
+  switch (preset) {
+    case "auto":
+      return resolve(msg({ context: "automatic estimated limit tier" })`Auto`);
+    case "team-premium":
+      return resolve(msg("Team Premium"));
+    case "team-standard":
+      return resolve(msg("Team Standard"));
+    case "custom":
+      return resolve(msg({ context: "custom estimated limit budget" })`Custom`);
+    case "off":
+      return resolve(msg({ context: "estimated limit disabled" })`Off`);
+  }
+}
+
+/** @public */
+export function formatEstimateResetModeLabel(
+  resetMode: EstimatedUsageLimitResetMode,
+  resolve: M = mSource,
+): string {
+  return resetMode === "weekly-sunday-pt"
+    ? resolve(msg("Weekly (Sun 00:00 PT)"))
+    : resolve(msg("Rolling 7 days"));
 }

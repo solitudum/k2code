@@ -164,6 +164,14 @@ const MODEL_IDS: Record<number, string> = {
   1681: "gemini-pro-orchestrator-argon",
 };
 
+const GEMINI_4_SHORT_ALIASES = new Map<string, string>([
+  ["gemini-neon", "gemini-4-neon"],
+  ["gemini-carbon", "gemini-4-carbon"],
+  ["gemini-hydrogen", "gemini-4-hydrogen"],
+  ["gemini-helium", "gemini-4-helium"],
+  ["gemini-argon", "gemini-4-argon"],
+]);
+
 // Effort and routing variants share the base model's price. `-h` is
 // Gemini-only: LiteLLM prices other `-h` ids (e.g. glm-4.7-h) separately.
 export const antigravityRateModel = (model: string) => {
@@ -186,7 +194,7 @@ export const antigravityRateModel = (model: string) => {
             ? "gemini-4-carbon"
             : base === "gemini-3-flash"
               ? "gemini-3-flash-preview"
-              : base;
+              : (GEMINI_4_SHORT_ALIASES.get(base) ?? base);
 };
 
 function withRateModel(record: UsageRecord): UsageRecord {
@@ -1021,6 +1029,7 @@ export const readAntigravityUsage = Effect.fn("readAntigravityUsage")(function* 
   conversationsDirectories: string | readonly string[],
   sinceMs: number,
   cache?: AntigravityUsageCache,
+  options?: { readonly partial?: boolean },
 ) {
   const fileSystem = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -1136,7 +1145,7 @@ export const readAntigravityUsage = Effect.fn("readAntigravityUsage")(function* 
 
   const statted = yield* Effect.promise(() => statDatabases(discovered));
 
-  if (cache !== undefined) {
+  if (cache !== undefined && options?.partial !== true) {
     for (const key of cache.databases.keys()) {
       if (!visited.has(key)) {
         cache.databases.delete(key);

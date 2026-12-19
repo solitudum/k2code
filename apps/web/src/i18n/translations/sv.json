@@ -5869,6 +5869,7 @@
   "897828fd7229e34a": "Grok, Composer och Auto använder den här kvoten.",
   "d434264a12bbb47c": "Andra modeller",
   "8fd193dc021bfb86": "Användningskvot för tredjepartsmodeller som Claude, GPT och Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], " % kvar (uppsk.)"],
   "0f3a7823d6ec8641": [["provider"], " på ", ["environment"]],
   "bab82f0afb2e27af": "Tillåt användningsåtkomst för att visa den här agentens gränser.",
   "8d4299c18369f2e4": "Det här kontot har inga prenumerationsgränser.",
@@ -5916,6 +5917,13 @@
   "39adbae8d6cc5a6e": ["om ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["återställs om ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Anpassad",
+  "cb8e46b272d75660": "Av",
+  "17eabaaddb03ca6a": "Veckovis (sön 00:00 PT)",
+  "39177c8038793172": "Rullande 7 dagar",
   "57b9b005b24f55c5": "Oformaterad text",
   "d09775b3946ffc98": "Assembly",
   "2e90146a23faa738": "Fråga vad som helst. @ filer, $ färdigheter, / kommandon",
@@ -9663,6 +9671,8 @@
   "5050d02bde9c371f": "Växla synlighet för kontoetikett",
   "5c40f1cc9782862d": "Klicka för att visa kontot",
   "e8077c880effb48e": "Klicka för att dölja kontot",
+  "d5a4e1ce18db7c60": [["preset"], " (Härledd), ", ["spent"], " / ", ["budget"]],
+  "bd9a93f56e6e51cf": [["preset"], ", ", ["spent"], " / ", ["budget"]],
   "6df4c22a9ae17336": "Hantera användning",
   "afdcf9a76edcdcff": [["additions"], " tillägg, ", ["deletions"], " borttagningar"],
   "4c363d865e9f082e": "Välj ett projekt",
@@ -10061,6 +10071,8 @@
   "c4c0a9a5a182aa6b": [["label"], ": Inte redo."],
   "c77fb2068a5a56ec": "Leverantörer",
   "3b205a1c17c06fbd": "Favoriter",
+  "0c46efdbafc099ca": [["spent"], " / ", ["budget"]],
+  "cb86d2d12e291849": "Uppsk.",
   "d567966a45ff32be": "Subagentarbete",
   "4740c38b2edd194d": "Endast läsning. De här subagenterna kan inte ta emot meddelanden.",
   "5a0125dd9241cdec": "Läser in…",
@@ -10597,6 +10609,7 @@
   "b2623d5adf5b4887": [["label"], ": ", ["left"], " % kvar"],
   "8e3bdf76bd97ef90": "Inloggade konton",
   "cc79e9adf707d227": ["Från ", ["sources"]],
+  "e03142020a6270fa": "Lokal uppskattning. Växlar automatiskt till livegränser om de rapporteras.",
   "bdcef6cf8a531442": [["label"], ": ", ["left"], " % kvar över ", ["accounts"], " konton"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "Urklipps-API:t är inte tillgängligt vid kopiering av administratörsbegäran.",
@@ -21656,6 +21669,60 @@
   "4e3651869ea68676": "Konfigurationsförlopp",
   "e7bc1ae8c3cc7ad1": [["step"], ", steg ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", steg ", ["number"]],
+  "8daed5d6684821b5": "Anslut till den här miljön för att konfigurera uppskattade gränser.",
+  "213fd4fe98d8f5ae": "Uppdatera K2 Code i den här miljön för att konfigurera uppskattade gränser.",
+  "29fe4686334c2a7b": ["Ange en veckobudget mellan ", ["min"], " och ", ["max"], "."],
+  "dca186176e0a6af6": "Det gick inte att spara inställningarna för uppskattad gräns. Försök igen.",
+  "258544e15cbf2083": "Förval för veckobudget",
+  "a1a5927935f7ef61": "Återställningscykel",
+  "4b4eaaacba6ca983": "Uppskattad användningsgräns",
+  "bbf31a8ed488efb8": "Uppskattar veckotilldelningen utifrån lokalt registrerad användning när leverantören inte rapporterar livegränser.",
+  "2197b9739509c605": "Förval för veckobudget",
+  "5fefea2ed071ef52": [
+    "Härleder Team Standard (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/v.) eller Team Premium (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "/v.) från plan och förbrukning."
+  ],
+  "4df370ee7ed0cf5f": "Härleder veckonivån automatiskt från plan och registrerad förbrukning.",
+  "f05f4577aacfd1e7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / vecka"
+  ],
+  "bc5a032120fec8bb": "5× tilldelningen för Team Standard",
+  "58a218d51a2af569": "Grundläggande veckotilldelning (~1× Pro)",
+  "fb9418437a1790ba": "Ange en egen API-motsvarande veckobudget i USD.",
+  "5ac948855dcd9461": "Veckobudget (USD)",
+  "91d773fc53d15b21": "/ vecka",
+  "61916db2dbff0d2c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " –",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " / vecka"
+  ],
+  "122b808698157061": "Inaktivera lokal uppskattning och visa endast leverantörens meddelande.",
+  "d0c1fa0b142003fd": "Återställningscykel",
+  "5d24e79c66a26e8e": "Från första aktiviteten i cykeln",
+  "9880405403e34eca": "Fast veckovis kalenderåterställning",
+  "494a4ff17d363c15": "Leverantörens verkliga gränser har alltid automatiskt företräde om de börjar rapporteras.",
+  "baeb10ac496fa3f5": "Spara uppskattning",
   "8d802467f2a7f93b": "Visa agenternas användning?",
   "d0eb90f0a42166b7": "Tillåt inte",
   "c23c1f8ee3808edb": "Tillåt",
@@ -21670,6 +21737,44 @@
   "4a026afae5f2ff86": "Inget att återställa just nu.",
   "31f9b9adac633168": "Ingen återställningskredit kvar.",
   "24b652dda26e8062": "Krediten har redan lösts in.",
+  "877eda8798780bd7": [["label"], ": ~", ["used"], " % använt (uppskattat), ", ["resetsIn"]],
+  "bbe54d2e208d588a": [["label"], ": ~", ["used"], " % använt (uppskattat)"],
+  "8483bbb4c4803452": [
+    ["label"],
+    ": ~",
+    ["used"],
+    " % använt (uppskattat), ",
+    ["timeLeft"],
+    " % av fönstret kvar, ",
+    ["resetsIn"]
+  ],
+  "ccacfd9834333663": [
+    ["label"],
+    ": ~",
+    ["used"],
+    " % använt (uppskattat), ",
+    ["timeLeft"],
+    " % av fönstret kvar"
+  ],
+  "34343e0c99733ae4": [["label"], ": ~", ["remaining"], " % kvar (uppskattat), ", ["resetsIn"]],
+  "70157bc8126bb1d7": [["label"], ": ~", ["remaining"], " % kvar (uppskattat)"],
+  "a250ebdf91070faf": [
+    ["label"],
+    ": ~",
+    ["remaining"],
+    " % kvar (uppskattat), ",
+    ["timeLeft"],
+    " % av fönstret kvar, ",
+    ["resetsIn"]
+  ],
+  "0859985f8d053d1b": [
+    ["label"],
+    ": ~",
+    ["remaining"],
+    " % kvar (uppskattat), ",
+    ["timeLeft"],
+    " % av fönstret kvar"
+  ],
   "db30cb90467b0d08": [["label"], ": ", ["remaining"], " % kvar, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], ": ", ["remaining"], " % kvar"],
   "c87fc6747c147890": [
@@ -21689,18 +21794,54 @@
     ["timeLeft"],
     " % av fönstret kvar"
   ],
+  "5e987b8203dd9407": ["~", ["used"], " % använt, ", ["timeLeft"], " % av fönstret kvar"],
+  "5f44173c99942d94": ["~", ["used"], " % använt"],
+  "c715f1ad3652c168": ["~", ["remaining"], " % kvar, ", ["timeLeft"], " % av fönstret kvar"],
+  "217a33be25fcd37f": ["~", ["remaining"], " % kvar"],
   "89bf5de66bc543db": [["used"], " % använt, ", ["timeLeft"], " % av fönstret kvar"],
   "222149e7e6962bd5": [["remaining"], " % kvar, ", ["timeLeft"], " % av fönstret kvar"],
   "b7d2b3e87fd73e81": [["remaining"], " % kvar"],
+  "1116e0e64268a6bc": ["Uppskattad förbrukning: ", ["spent"], " / ", ["budget"]],
   "e6e1d2904e941e90": ["Återställs ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Återställs ", ["resetsAt"]],
   "c517732cc9303a51": "Använder…",
   "59e6cdf357f52c19": "Linjen visar var jämn förbrukning skulle ligga.",
+  "47fd930174f400a5": "Lokal uppskattning. Växlar automatiskt till livegränser om de rapporteras.",
   "82f94ffdb2c10992": "Använda en återställningskredit?",
   "2ddc8e12899a5f25": "Använd kredit",
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Abonnemang",
+  "2fb76dcd33bcbeb8": "Nivå",
+  "6d6cac48ab4d4ff3": [["preset"], " (Härledd)"],
   "542b6cc324265cb6": "Via",
+  "fac3489b47f23fa6": "Förbrukning",
+  "7fe8fbfdfb9fd23e": [["spent"], " / ", ["budget"], " (API-ekv.)"],
+  "4e02ea5dabf918a0": "Senaste 5 tim.",
+  "282578e9a38a375b": "Aktivitet",
+  "686a0a8b66b2bd87": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " anrop"],
+        "other": [["formatted"], " anrop"]
+      }
+    ],
+    ", ",
+    ["tokens"],
+    " tokens"
+  ],
+  "6f4b4908bd29b565": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " utan pris"],
+        "other": [["formatted"], " utan pris"]
+      }
+    ]
+  ],
+  "18925dda63ca91fb": "Fönster",
   "b542cf2e60ab1a0a": "Kvar",
   "d842db45f35ec58e": "Återställs",
   "e686e0ac1986b577": "Jämn takt",
@@ -21708,10 +21849,18 @@
   "1c882890d60a10ff": "Återställer",
   "978ddc74c8ebe025": ["+", ["percent"], " % av poolen"],
   "1d276746d73a51bd": "Använder återställningskredit…",
+  "105c91ba5b35f4e6": [["name"], ": ~", ["used"], " % använt (uppskattat)"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % kvar"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "Tak på 0 $",
   "809a44f7d19a7a67": "Hantera användning",
+  "3e8c1094920d7dee": ["Uppskatta ", ["name"]],
+  "8adfce00811e0b0d": "Uppskatta användning",
+  "4c0964aa81b43628": [
+    ["subject"],
+    ": Livegränser för användning rapporteras inte för detta Workspace-konto."
+  ],
+  "fd3ccb9d2b968dbc": "Konfigurera uppskattning",
   "a00e74aaa421c524": "kvar",
   "79dc57b3b1a40f91": [
     {
@@ -21734,6 +21883,7 @@
     }
   ],
   "8bd6f07136317c8f": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
+  "c19e26dbf8b99d08": "Uppskatta användning",
   "d57eef71f53204b9": "Kostnad",
   "794c799ae95f95cd": "Utan pris",
   "f22f04439026c7a9": "Token",
@@ -22892,6 +23042,7 @@
     " % av fönstret kvar"
   ],
   "aaece382549a115a": [["name"], ": ", ["used"], " % använt"],
+  "fd656f86b50a3642": [["name"], ": ~", ["remaining"], " % kvar (uppskattat)"],
   "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % använt över ", ["accounts"], " konton"],
   "39b83a62239554fc": "Återställ riktning för användningsgränsstaplar till standard",
   "1d28859f957f9a4b": "Använt",

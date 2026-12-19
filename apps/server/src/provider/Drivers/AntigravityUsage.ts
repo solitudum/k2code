@@ -30,6 +30,8 @@ import {
   makeAntigravityUsageCache,
   readAntigravityUsage,
   readAntigravityUsageFromCache,
+  type AntigravityUsageCache,
+  type AntigravityUsageFile,
 } from "./antigravityUsageReader.ts";
 
 const PERSIST_DEBOUNCE_MS = 2_000;
@@ -48,6 +50,11 @@ export class AntigravityUsage extends Context.Service<
       readonly fromMemory?: boolean;
       readonly maxStaleMs?: number;
     }) => Effect.Effect<ReadonlyArray<ProviderUsageScan>, UsageReadError>;
+    readonly scanProfile: (input: {
+      readonly instanceId: ProviderInstanceId;
+      readonly windowStartMs: number;
+      readonly maxStaleMs?: number;
+    }) => Effect.Effect<readonly AntigravityUsageFile[], UsageReadError>;
     readonly awaitPersisted: Effect.Effect<void>;
   }
 >()("t3/provider/Drivers/AntigravityUsage") {}
@@ -58,6 +65,21 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path;
   const host = yield* ProviderHost.ProviderHost;
   const cache = makeAntigravityUsageCache();
+  const profileCaches = new Map<ProviderInstanceId, AntigravityUsageCache>();
+  const getProfileCache = (instanceId: ProviderInstanceId): AntigravityUsageCache => {
+    let entry = profileCaches.get(instanceId);
+    if (entry === undefined) {
+      entry = {
+        databases: cache.databases,
+        resolved: undefined,
+        provisional: undefined,
+        lastScannedAtMs: 0,
+        dirty: false,
+      };
+      profileCaches.set(instanceId, entry);
+    }
+    return entry;
+  };
   const cachePath = path.join(host.paths.stateDir, ANTIGRAVITY_CACHE_FILE_NAME);
   const scanLock = yield* Semaphore.make(1);
   const persistLock = yield* Semaphore.make(1);
@@ -302,7 +324,80 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return AntigravityUsage.of({ scan, awaitPersisted });
+  const resolveConversationDirectory = Effect.fn("AntigravityUsage.resolveConversationDirectory")(
+    function* (root: string) {
+      const resolvedRoot = yield* fileSystem.realPath(root).pipe(Effect.orElseSucceed(() => root));
+      const nested = path.join(resolvedRoot, "conversations");
+      const dir = (yield* fileSystem
+        .exists(nested)
+        .pipe(Effect.catchCause(() => Effect.succeed(false))))
+        ? nested
+        : resolvedRoot;
+      return yield* fileSystem.realPath(dir).pipe(Effect.orElseSucceed(() => dir));
+    },
+  );
+
+  const scanProfile: AntigravityUsage["Service"]["scanProfile"] = Effect.fn(
+    "AntigravityUsage.scanProfile",
+  )(function* ({ instanceId, windowStartMs, maxStaleMs }) {
+    yield* ensureLoaded;
+    const acpRoot = path.join(yield* profileDirectory(instanceId), "antigravity-acp");
+    const dir = yield* resolveConversationDirectory(acpRoot);
+    const dirs = [dir];
+    const profileCache = getProfileCache(instanceId);
+
+    const nowMs = yield* Clock.currentTimeMillis;
+    if (
+      maxStaleMs !== undefined &&
+      maxStaleMs > 0 &&
+      profileCache.resolved?.rootsKey === dir &&
+      profileCache.lastScannedAtMs > 0 &&
+      nowMs - profileCache.lastScannedAtMs <= maxStaleMs
+    ) {
+      const cachedResult = yield* readAntigravityUsageFromCache(
+        dirs,
+        windowStartMs,
+        profileCache,
+      ).pipe(Effect.provideService(Path.Path, path));
+      return cachedResult.files;
+    }
+
+    return yield* scanLock.withPermit(
+      Effect.gen(function* () {
+        const insideNowMs = yield* Clock.currentTimeMillis;
+        if (
+          maxStaleMs !== undefined &&
+          maxStaleMs > 0 &&
+          profileCache.resolved?.rootsKey === dir &&
+          profileCache.lastScannedAtMs > 0 &&
+          insideNowMs - profileCache.lastScannedAtMs <= maxStaleMs
+        ) {
+          const cachedResult = yield* readAntigravityUsageFromCache(
+            dirs,
+            windowStartMs,
+            profileCache,
+          ).pipe(Effect.provideService(Path.Path, path));
+          return cachedResult.files;
+        }
+        const result = yield* readAntigravityUsage(dirs, windowStartMs, profileCache, {
+          partial: true,
+        }).pipe(
+          Effect.provideService(FileSystem.FileSystem, fileSystem),
+          Effect.provideService(Path.Path, path),
+        );
+        profileCache.lastScannedAtMs =
+          result.errors.length === 0 ? yield* Clock.currentTimeMillis : 0;
+        if (profileCache.dirty) {
+          profileCache.dirty = false;
+          cache.dirty = true;
+          yield* schedulePersist;
+        }
+        return result.files;
+      }),
+    );
+  });
+
+  return AntigravityUsage.of({ scan, scanProfile, awaitPersisted });
 });
 
 export const layer = Layer.effect(AntigravityUsage, make);

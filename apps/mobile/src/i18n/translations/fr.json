@@ -236,6 +236,16 @@
     ]
   ],
   "3625dcd6c3fe7c45": "Aucune limite disponible",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " compte estimé"],
+        "other": [["count"], " comptes estimés"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -246,6 +256,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Restant estimé",
+  "060e906bb8ee0f97": [["label"], " (Est.)"],
   "4254e3d054697333": ["Prochaine réinitialisation ", ["time"]],
   "d476966d0432c477": ["Réinitialisation ", ["time"]],
   "d4111b58decfa721": "Heure de réinitialisation indisponible",
@@ -3536,6 +3548,8 @@
   "6cd96f5df77bdddd": "en dessous du rythme",
   "0d005f86cce397b6": "Ce fournisseur ne signale pas de limites actuellement.",
   "809a44f7d19a7a67": "Gérer l’utilisation",
+  "8ba4d210280707c9": "Est.",
+  "5f44173c99942d94": ["~", ["used"], " % utilisé"],
   "6742616f8bdf1698": ["Fork de ", ["title"]],
   "df92dd799e6892c1": "Impossible de confirmer la duplication",
   "56ecc44609d48e5f": "Reconnectez-vous et vérifiez la liste des fils avant de réessayer.",
@@ -4034,6 +4048,10 @@
   "4a026afae5f2ff86": "Rien à réinitialiser pour le moment.",
   "31f9b9adac633168": "Plus aucun crédit de réinitialisation.",
   "24b652dda26e8062": "Ce crédit a déjà été utilisé.",
+  "95fa13043fa9b26d": "Impossible de mettre à jour les paramètres d'estimation.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Préréglage d'estimation",
+  "4d17fd10b36f5b42": "Cycle de réinitialisation",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -4063,9 +4081,36 @@
   "29178d667d6088bb": "Utiliser le crédit",
   "b7a969be583e9bde": "Cette connexion ne peut pas gérer les comptes des fournisseurs.",
   "f4371ee0a9c00c07": "Ce compte ne signale plus de limites dans les environnements sélectionnés.",
+  "e893475b1fee1f40": "Estimé",
   "48ccf4190b671dc7": ["Réinitialisation ", ["time"]],
   "5b31351313f09d8a": ["Rythme régulier : ", ["evenPace"], " % restants à ce stade"],
   "2de85d59e0eebe92": ["Rétablit ", ["percent"], " % du pool"],
+  "c62a81788c91c5bb": "Forfait",
+  "6d6cac48ab4d4ff3": [["preset"], " (Déduit)"],
+  "143b7be8536f3301": "Dépense",
+  "a1218bf2ef33a2a7": "5 dern. h",
+  "1a93cb9eff3e4069": "Activité",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " appel"],
+        "other": [["formatted"], " appels"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " jeton"],
+        "other": [["tokens"], " jetons"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Cycle de réinitialisation",
+  "e03142020a6270fa": "Estimation locale. Bascule automatiquement sur les limites en direct si elles sont signalées.",
   "fb2fe827fc0ce688": "Connecté",
   "689e6589f69aad05": "Source",
   "70fa821e7d835c51": "Crédits de réinitialisation",
@@ -10419,6 +10464,7 @@
   "897828fd7229e34a": "Grok, Composer et Auto utilisent ce quota.",
   "d434264a12bbb47c": "Autres modèles",
   "8fd193dc021bfb86": "Quota d’utilisation des modèles tiers comme Claude, GPT et Gemini.",
+  "dad37c1e14e00615": [["label"], " : ~", ["remaining"], " % restant (est.)"],
   "0f3a7823d6ec8641": [["provider"], " sur ", ["environment"]],
   "bab82f0afb2e27af": "Autorisez l'accès à l'utilisation pour afficher les limites de cet agent.",
   "8d4299c18369f2e4": "Ce compte n’a pas de limites d’abonnement.",
@@ -10472,6 +10518,13 @@
   "83f1507db48c66df": "réinitialisation maintenant",
   "39adbae8d6cc5a6e": ["dans ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Personnalisé",
+  "cb8e46b272d75660": "Désactivé",
+  "17eabaaddb03ca6a": "Hebdomadaire (dim. 00:00 PT)",
+  "39177c8038793172": "7 jours glissants",
   "5a9071da109c45cb": "Ce fichier de thème n’est pas un JSON valide.",
   "891e0ec4c7b45484": "Thème VS Code",
   "a7bcc4ed3e4e3383": "Ce thème VS Code n’a pas de couleur « editor.background » ; impossible d’en dériver une palette.",
@@ -13292,6 +13345,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "7 j glissants",
+  "da3116b86db4629b": "Dim. PT",
   "d0fa717d49d42313": "Masquer l’e-mail du compte",
   "9028c87074e02483": "Afficher l’e-mail du compte",
   "ef6f24ec951d5f6b": [
@@ -13301,7 +13356,17 @@
     },
     " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
   ],
+  "4c5788b991b3376d": "Préréglage d'estimation",
+  "f45227b70baa4c94": "Cycle de réinitialisation",
   "726ece0c7139ce8a": "Ce compte ne signale plus de limites dans les environnements sélectionnés.",
+  "9e2aa856b21349b7": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % utilisé"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13333,9 +13398,11 @@
     },
     " % du quota"
   ],
+  "47fd930174f400a5": "Estimation locale. Bascule automatiquement sur les limites en direct si elles sont signalées.",
   "427c46cf712e8cb6": "Crédits de réinitialisation",
   "79846f578813afa9": "Masquer le libellé du compte",
   "405bf172f0f71621": "Afficher le libellé du compte",
+  "507f644c26c9c995": "Est.",
   "fd121a8a212b5242": "Cette connexion ne peut pas gérer les comptes des fournisseurs.",
   "808c9b0a602e6e89": "Dernières 24 heures",
   "dffc5fdf9ef947ab": "7 derniers jours",
@@ -14125,6 +14192,14 @@
     },
     "% utilisés"
   ],
+  "d00e0ce0ee6fb698": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % restant"
+  ],
   "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], " % utilisé"],
   "97ae0f5d60afd341": [
     "Segment ",
@@ -14191,6 +14266,7 @@
   "60c30249e2f08911": "quota",
   "d3763974939986f2": "pourcentage",
   "0f31682a17c49180": [["used"], " % utilisé"],
+  "217a33be25fcd37f": ["~", ["remaining"], " % restant"],
   "c7f781342da64658": ["Rythme régulier : ", ["elapsed"], " % utilisés à ce stade"],
   "e38451cf750023a4": [
     "Rythme régulier : ",

@@ -232,6 +232,16 @@
     ]
   ],
   "3625dcd6c3fe7c45": "No hay límites disponibles",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " cuenta estimada"],
+        "other": [["count"], " cuentas estimadas"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -242,6 +252,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Restante estimado",
+  "060e906bb8ee0f97": [["label"], " (Est.)"],
   "4254e3d054697333": ["Próximo restablecimiento ", ["time"]],
   "d476966d0432c477": ["Restablecimiento ", ["time"]],
   "d4111b58decfa721": "Hora de restablecimiento no disponible",
@@ -3519,6 +3531,8 @@
   "6cd96f5df77bdddd": "por debajo del ritmo",
   "0d005f86cce397b6": "Este proveedor no informa de límites actualmente.",
   "809a44f7d19a7a67": "Gestionar uso",
+  "8ba4d210280707c9": "Est.",
+  "5f44173c99942d94": ["~", ["used"], "% usado"],
   "6742616f8bdf1698": ["Bifurcación de ", ["title"]],
   "df92dd799e6892c1": "No se pudo confirmar la bifurcación",
   "56ecc44609d48e5f": "Vuelve a conectarte y revisa la lista de hilos antes de intentarlo de nuevo.",
@@ -4016,6 +4030,10 @@
   "4a026afae5f2ff86": "Ahora mismo no hay nada que restablecer.",
   "31f9b9adac633168": "No quedan créditos de restablecimiento.",
   "24b652dda26e8062": "Ese crédito ya se canjeó.",
+  "95fa13043fa9b26d": "No se pudo actualizar la configuración de estimación.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Preajuste de estimación",
+  "4d17fd10b36f5b42": "Ciclo de reinicio",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -4045,9 +4063,36 @@
   "29178d667d6088bb": "Usar crédito",
   "b7a969be583e9bde": "Esta conexión no puede gestionar las cuentas de proveedores.",
   "f4371ee0a9c00c07": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
+  "e893475b1fee1f40": "Estimado",
   "48ccf4190b671dc7": ["Se restablece ", ["time"]],
   "5b31351313f09d8a": ["Ritmo uniforme: ", ["evenPace"], "% restante a estas alturas"],
   "2de85d59e0eebe92": ["Restablece el ", ["percent"], "% del grupo"],
+  "c62a81788c91c5bb": "Plan",
+  "6d6cac48ab4d4ff3": [["preset"], " (Inferido)"],
+  "143b7be8536f3301": "Gasto",
+  "a1218bf2ef33a2a7": "Últimas 5 h",
+  "1a93cb9eff3e4069": "Actividad",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " llamada"],
+        "other": [["formatted"], " llamadas"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "other": [["tokens"], " tokens"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Ciclo de reinicio",
+  "e03142020a6270fa": "Estimación local. Cambia automáticamente a límites en tiempo real si se informan.",
   "fb2fe827fc0ce688": "Sesión iniciada",
   "689e6589f69aad05": "Origen",
   "70fa821e7d835c51": "Créditos de restablecimiento",
@@ -10370,6 +10415,7 @@
   "897828fd7229e34a": "Grok, Composer y Auto usan esta asignación.",
   "d434264a12bbb47c": "Otros modelos",
   "8fd193dc021bfb86": "Asignación de uso para modelos de terceros como Claude, GPT y Gemini.",
+  "dad37c1e14e00615": [["label"], ": queda ~", ["remaining"], "% (est.)"],
   "0f3a7823d6ec8641": [["provider"], " en ", ["environment"]],
   "bab82f0afb2e27af": "Permite el acceso al uso para mostrar los límites de este agente.",
   "8d4299c18369f2e4": "Esta cuenta no tiene límites de suscripción.",
@@ -10423,6 +10469,13 @@
   "83f1507db48c66df": "se restablece ahora",
   "39adbae8d6cc5a6e": ["en ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Personalizado",
+  "cb8e46b272d75660": "Desactivado",
+  "17eabaaddb03ca6a": "Semanal (Dom 00:00 PT)",
+  "39177c8038793172": "7 días corridos",
   "5a9071da109c45cb": "Ese archivo de tema no es un JSON válido.",
   "891e0ec4c7b45484": "Tema de VS Code",
   "a7bcc4ed3e4e3383": "Ese tema de VS Code no tiene el color \"editor.background\", así que no hay nada a partir de lo que crear una paleta.",
@@ -13246,6 +13299,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "7 d corridos",
+  "da3116b86db4629b": "Dom PT",
   "d0fa717d49d42313": "Ocultar el correo de la cuenta",
   "9028c87074e02483": "Mostrar el correo de la cuenta",
   "ef6f24ec951d5f6b": [
@@ -13255,7 +13310,17 @@
     },
     " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
   ],
+  "4c5788b991b3376d": "Preajuste de estimación",
+  "f45227b70baa4c94": "Ciclo de reinicio",
   "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
+  "9e2aa856b21349b7": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% usado"
+  ],
   "3ef5c308620f2dd2": [
     "Queda un ",
     {
@@ -13288,9 +13353,11 @@
     },
     "% del total"
   ],
+  "47fd930174f400a5": "Estimación local. Cambia automáticamente a límites en tiempo real si se informan.",
   "427c46cf712e8cb6": "Créditos de restablecimiento",
   "79846f578813afa9": "Ocultar la etiqueta de la cuenta",
   "405bf172f0f71621": "Mostrar la etiqueta de la cuenta",
+  "507f644c26c9c995": "Est.",
   "fd121a8a212b5242": "Esta conexión no puede gestionar las cuentas de proveedores.",
   "808c9b0a602e6e89": "Últimas 24 horas",
   "dffc5fdf9ef947ab": "Últimos 7 días",
@@ -14076,6 +14143,14 @@
     },
     "% usado"
   ],
+  "d00e0ce0ee6fb698": [
+    "Queda ~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
   "38d68ba0b865e92e": ["Segmento ", ["index"], ", ", ["account"], ", ", ["used"], " % usado"],
   "97ae0f5d60afd341": [
     "Segmento ",
@@ -14142,6 +14217,7 @@
   "60c30249e2f08911": "cuota",
   "d3763974939986f2": "porcentaje",
   "0f31682a17c49180": [["used"], "% usado"],
+  "217a33be25fcd37f": ["Queda ~", ["remaining"], "%"],
   "c7f781342da64658": ["Ritmo uniforme: ", ["elapsed"], "% usado a estas alturas"],
   "e38451cf750023a4": [
     "Ritmo uniforme: debería haberse usado un ",

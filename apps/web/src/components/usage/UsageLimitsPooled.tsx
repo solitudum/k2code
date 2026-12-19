@@ -1,9 +1,20 @@
 import {
+  AuthSettingsWriteScope,
+  type EnvironmentId,
+  type EstimatedUsageLimitBasis,
+  type ProviderDriverKind,
+  type ProviderInstanceId,
+  type ServerProvider,
+  type UsageLimitSourceSnapshots,
+} from "@t3tools/contracts";
+import {
   CHATGPT_USAGE_URL,
+  collectEstimatableAccounts,
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
   displayLimitWindows,
+  type EstimatableLimitAccount,
   type LimitAccount,
   type LimitPool,
   type LimitPoolMember,
@@ -13,10 +24,17 @@ import {
   usageLimitDisplayPercent,
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
-import { T, Var, useGT, useMessages, plural, part } from "gt-react";
+import { formatCount, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
+import { T, Var, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { AlertTriangleIcon, ExternalLinkIcon, InfoIcon, TicketIcon } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  ExternalLinkIcon,
+  InfoIcon,
+  SlidersHorizontalIcon,
+  TicketIcon,
+} from "lucide-react";
 import {
   createContext,
   Fragment,
@@ -31,24 +49,58 @@ import {
 import { ensureLocalApi } from "../../localApi";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
+import { useEnvironmentsWithScope } from "../../state/session";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
+import { EstimatedLimitConfigDialog } from "./EstimatedLimitConfigDialog";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
   formatDuration,
+  formatEstimatePresetLabel,
+  formatEstimateResetModeLabel,
   formatResetsIn,
   type LimitNotice,
   resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
+
+interface EstimateDialogTarget {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly accountLabel: string;
+  readonly email?: string | undefined;
+  readonly driver: ProviderDriverKind;
+  readonly workspaceManaged?: boolean | undefined;
+  readonly currentEstimate?: EstimatedUsageLimitBasis | undefined;
+  readonly preferEnabled?: boolean | undefined;
+}
+
+type PooledLimitPresentations = ReadonlyMap<
+  EnvironmentId,
+  {
+    readonly entry: { readonly target: { readonly label: string } };
+    readonly serverConfig: {
+      readonly providers: readonly ServerProvider[];
+      readonly usageLimitSources?: UsageLimitSourceSnapshots | undefined;
+      readonly environment?:
+        | {
+            readonly capabilities?:
+              | { readonly usageLimitEstimates?: boolean | undefined }
+              | undefined;
+          }
+        | undefined;
+    } | null;
+  }
+>;
 
 export function accountInitials(email: string): string {
   const [local = "", domain = ""] = email.split("@");
@@ -143,6 +195,9 @@ function SegmentPopover({
   now,
   redeem,
   onRedeem,
+  canConfigureEstimate,
+  canWriteSettings,
+  onConfigureEstimate,
 }: {
   readonly account: LimitAccount;
   readonly window: LimitPoolMember["window"];
@@ -150,13 +205,19 @@ function SegmentPopover({
   readonly now: number;
   readonly redeem: ReturnType<typeof useResetCredit> | null;
   readonly onRedeem: (choice: ResetCreditChoice) => void;
+  readonly canConfigureEstimate: boolean;
+  readonly canWriteSettings: boolean;
+  readonly onConfigureEstimate: () => void;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
+  const estimated = window.estimated === true;
+  const estimate = account.limits.estimate;
   const timeLeft = paceRemainingPercent(window, now);
   const resetsIn = formatResetsIn(window, now, m, "in");
   const where =
@@ -190,6 +251,13 @@ function SegmentPopover({
         {account.plan ? (
           <Row label={gt({ context: "subscription plan" })`Plan`}>{account.plan}</Row>
         ) : null}
+        {estimate ? (
+          <Row label={gt({ context: "estimated usage limit tier" })`Tier`}>
+            {estimate.inferred
+              ? gt`${{ preset: formatEstimatePresetLabel(estimate.preset, m) }} (Inferred)`
+              : formatEstimatePresetLabel(estimate.preset, m)}
+          </Row>
+        ) : null}
         {where ? (
           <Row
             label={
@@ -210,9 +278,51 @@ function SegmentPopover({
               : gt({ context: "remaining usage" })`Left`
           }
         >
-          {displayed}%
+          {estimated ? `~${displayed}%` : `${displayed}%`}
         </Row>
-        {window.resetsAt ? (
+        {estimate ? (
+          <>
+            <Row label={gt({ context: "estimated API-equivalent spend" })`Spend`}>
+              {gt`${{ spent: formatUsd(estimate.spentUsd, locale) }} / ${{ budget: formatUsd(estimate.weeklyBudgetUsd, locale) }} (API-eq)`}
+            </Row>
+            {estimate.recent5hUsd > 0 ? (
+              <Row label={gt`Last 5h`}>{formatUsd(estimate.recent5hUsd, locale)}</Row>
+            ) : null}
+            <Row label={gt({ context: "recorded API calls and tokens in window" })`Activity`}>
+              <span>
+                {gt`${plural(
+                  { count: estimate.windowRecords },
+                  {
+                    one: part`${{ formatted: formatCount(estimate.windowRecords, locale) }} call`,
+                    other: part`${{ formatted: formatCount(estimate.windowRecords, locale) }} calls`,
+                  },
+                )}, ${{ tokens: formatTokens(estimate.windowTokens, locale) }} tokens`}
+              </span>
+              {estimate.unpricedRecords > 0 ? (
+                <span className="block text-2xs text-muted-foreground">
+                  {gt`${plural(
+                    { count: estimate.unpricedRecords },
+                    {
+                      one: part`${{ formatted: formatCount(estimate.unpricedRecords, locale) }} unpriced`,
+                      other: part`${{ formatted: formatCount(estimate.unpricedRecords, locale) }} unpriced`,
+                    },
+                  )}`}
+                </span>
+              ) : null}
+            </Row>
+            <Row label={gt({ context: "estimated usage limit reset window" })`Window`}>
+              {window.resetsAt ? (
+                <span className="block">
+                  {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)}
+                  {resetsIn ? ` (${resetsIn})` : ""}
+                </span>
+              ) : null}
+              <span className={window.resetsAt ? "block text-muted-foreground" : undefined}>
+                {formatEstimateResetModeLabel(estimate.resetMode, m)}
+              </span>
+            </Row>
+          </>
+        ) : window.resetsAt ? (
           <Row label={gt({ context: "when the usage window resets" })`Resets`}>
             {formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)}
             {resetsIn ? ` (${resetsIn})` : ""}
@@ -231,6 +341,26 @@ function SegmentPopover({
           </Row>
         ) : null}
       </dl>
+      {estimate ? (
+        <div className="flex flex-col gap-2 border-t border-border/60 pt-2.5">
+          <p className="text-2xs leading-relaxed text-muted-foreground">
+            <T>Local estimate. Switches to live limits automatically if reported.</T>
+          </p>
+          {canConfigureEstimate ? (
+            <div className="flex justify-end">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!canWriteSettings}
+                onClick={onConfigureEstimate}
+              >
+                <SlidersHorizontalIcon className="size-3.5" aria-hidden="true" />
+                <T>Configure estimate</T>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {choices.length > 0 && redeem ? (
         <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-muted-foreground">
           {choices.map((choice) => (
@@ -260,7 +390,10 @@ function SegmentPopover({
  * segment moves it instead of opening a second one. The payload is the segment
  * it currently describes.
  */
-type SegmentPayload = Omit<Parameters<typeof SegmentPopover>[0], "now" | "onRedeem">;
+type SegmentPayload = Omit<
+  Parameters<typeof SegmentPopover>[0],
+  "now" | "onRedeem" | "canConfigureEstimate" | "canWriteSettings" | "onConfigureEstimate"
+>;
 const SegmentPopoverContext = createContext<ReturnType<
   typeof PopoverCreateHandle<SegmentPayload>
 > | null>(null);
@@ -271,12 +404,18 @@ function ActiveSegmentPopover({
   payload,
   pools,
   now,
+  supportsEstimates,
+  writableEnvironmentIds,
+  onConfigureEstimate,
 }: {
   readonly handle: ReturnType<typeof PopoverCreateHandle<SegmentPayload>>;
   readonly actions: RefObject<PopoverPrimitive.Root.Actions | null>;
   readonly payload: SegmentPayload;
   readonly pools: readonly LimitPool[];
   readonly now: number;
+  readonly supportsEstimates: (environmentId: EnvironmentId) => boolean;
+  readonly writableEnvironmentIds: ReadonlySet<EnvironmentId>;
+  readonly onConfigureEstimate: (target: EstimateDialogTarget) => void;
 }) {
   const available = pools.some((pool) =>
     displayLimitWindows(pool).some((window) =>
@@ -285,6 +424,7 @@ function ActiveSegmentPopover({
           member.account.key === payload.account.key &&
           member.window.id === payload.window.id &&
           member.window.kind === payload.window.kind &&
+          Boolean(member.window.estimated) === Boolean(payload.window.estimated) &&
           Boolean(member.account.redeem) === Boolean(payload.redeem),
       ),
     ),
@@ -298,6 +438,17 @@ function ActiveSegmentPopover({
     handle.close();
     actions.current?.unmount();
   }, [available, handle, actions]);
+
+  const primaryEnv = payload.account.environments[0];
+  const instanceId = payload.account.instanceId;
+  const canConfigureEstimate =
+    payload.account.limits.estimate !== undefined &&
+    instanceId !== null &&
+    primaryEnv !== undefined &&
+    supportsEstimates(primaryEnv.environmentId);
+  const canWriteSettings =
+    primaryEnv !== undefined && writableEnvironmentIds.has(primaryEnv.environmentId);
+
   return (
     <PopoverPopup side="top" sideOffset={6}>
       <SegmentPopover
@@ -306,6 +457,24 @@ function ActiveSegmentPopover({
         onRedeem={(choice) => {
           handle.close();
           payload.redeem?.confirm(choice);
+        }}
+        canConfigureEstimate={canConfigureEstimate}
+        canWriteSettings={canWriteSettings}
+        onConfigureEstimate={() => {
+          handle.close();
+          if (instanceId === null || primaryEnv === undefined) return;
+          onConfigureEstimate({
+            environmentId: primaryEnv.environmentId,
+            instanceId,
+            accountLabel:
+              payload.account.displayName ??
+              providerClients.get(payload.account.driver)?.label ??
+              String(payload.account.driver),
+            email: payload.account.email,
+            driver: payload.account.driver,
+            workspaceManaged: payload.account.limits.workspaceManaged,
+            currentEstimate: payload.account.limits.estimate,
+          });
         }}
       />
     </PopoverPopup>
@@ -387,6 +556,7 @@ function SegmentTriggers({
   const payload: SegmentPayload = { account, window, reset, redeem };
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
+  const estimated = window.estimated === true;
   const timeLeft = paceRemainingPercent(window, now);
   const [segmentRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
@@ -400,8 +570,12 @@ function SegmentTriggers({
     account.displayName ?? (account.email ? accountInitials(account.email) : account.driver);
   const segmentLabel = [
     showUsed
-      ? gt`${{ name }}: ${{ used: displayed }}% used`
-      : gt`${{ name }}: ${{ remaining }}% left`,
+      ? estimated
+        ? gt`${{ name }}: ~${{ used: displayed }}% used (estimated)`
+        : gt`${{ name }}: ${{ used: displayed }}% used`
+      : estimated
+        ? gt`${{ name }}: ~${{ remaining }}% left (estimated)`
+        : gt`${{ name }}: ${{ remaining }}% left`,
     resetsIn,
     timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
     credits
@@ -423,6 +597,10 @@ function SegmentTriggers({
     backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, ${color} 1px 2px, transparent 2px 50%)`,
     backgroundSize: "7px 7px",
   };
+  const estimateStripePattern = {
+    backgroundImage: `repeating-linear-gradient(135deg, transparent 0 3px, ${color} 3px 4px, transparent 4px 50%)`,
+    backgroundSize: "8px 8px",
+  };
   return (
     <>
       <PopoverTrigger
@@ -435,7 +613,10 @@ function SegmentTriggers({
             type="button"
             style={{ gridColumn: index, gridRow: 1, ...paceMark?.gappedTrack }}
             aria-label={segmentLabel}
-            className="relative h-5 min-w-0 cursor-pointer rounded-md bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-8"
+            className={cn(
+              "relative h-5 min-w-0 cursor-pointer rounded-md bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-8",
+              estimated && "border border-dashed border-border/70",
+            )}
           />
         }
       >
@@ -447,7 +628,17 @@ function SegmentTriggers({
               className="absolute inset-y-0 left-0 overflow-hidden rounded-md"
               style={{ width: `${displayed}%` }}
             >
-              <div className="absolute inset-0 opacity-35" style={{ backgroundColor: color }} />
+              <div
+                className={cn("absolute inset-0", estimated ? "opacity-25" : "opacity-35")}
+                style={{ backgroundColor: color }}
+              />
+              {estimated ? (
+                <div
+                  aria-hidden
+                  className="absolute inset-0 opacity-30"
+                  style={estimateStripePattern}
+                />
+              ) : null}
               {showUsed && showRefillHatch && displayed > 0 ? (
                 <div
                   aria-hidden
@@ -494,7 +685,7 @@ function SegmentTriggers({
           {/* A single-account bar repeats the headline percentage. */}
           {showAccountName ? (
             <span className="shrink-0 font-semibold text-foreground tabular-nums">
-              {usageLimitDisplayPercent(remaining, showUsed)}%
+              {estimated ? `~${displayed}%` : `${displayed}%`}
             </span>
           ) : null}
           {resetsIn || credits ? (
@@ -530,6 +721,8 @@ function LegendRow({
   const popover = use(SegmentPopoverContext) ?? undefined;
   const { account, window } = payload;
   const remaining = remainingPercent(window);
+  const displayed = usageLimitDisplayPercent(remaining, showUsed);
+  const estimated = window.estimated === true;
   const m = useMessages();
   const resetsIn = formatResetsIn(window, now, m, "refill");
   const credits = account.limits.resetCredits?.availableCount ?? 0;
@@ -542,10 +735,15 @@ function LegendRow({
       render={<Button variant="ghost" size="compact" />}
       className="min-w-0 @2xl/pool:hidden"
     >
-      <span className="relative inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-3xs leading-none font-semibold text-foreground/80 tabular-nums">
+      <span
+        className={cn(
+          "relative inline-flex size-4 shrink-0 items-center justify-center rounded-sm text-3xs leading-none font-semibold text-foreground/80 tabular-nums",
+          estimated && "border border-dashed border-border/70",
+        )}
+      >
         <span
           aria-hidden
-          className="absolute inset-0 rounded-sm opacity-35"
+          className={cn("absolute inset-0 rounded-sm", estimated ? "opacity-25" : "opacity-35")}
           style={{ backgroundColor: color }}
         />
         <span className="sr-only">{`${gt`Segment`} `}</span>
@@ -553,7 +751,7 @@ function LegendRow({
       </span>
       <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
       <span className="shrink-0 font-semibold text-foreground tabular-nums">
-        {usageLimitDisplayPercent(remaining, showUsed)}%
+        {estimated ? `~${displayed}%` : `${displayed}%`}
       </span>
       <span className="ms-auto flex shrink-0 items-center gap-2 text-2xs text-muted-foreground tabular-nums">
         {resetsIn ?? ""}
@@ -645,17 +843,35 @@ function PoolWindowCard({
   readonly description?: string | undefined;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
+  const displayed = usageLimitDisplayPercent(pool.remainingPercent, showUsed);
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   return (
-    <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
+    <div
+      className={cn(
+        "grid items-center gap-x-6 gap-y-3 rounded-lg border p-4 md:grid-cols-[11rem_minmax(0,1fr)]",
+        pool.estimated ? "border-dashed border-border/80 bg-card/30" : "border-border/60",
+      )}
+    >
       <div className="flex flex-col gap-1">
-        {label !== null ? (
-          <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
+        {label !== null || pool.estimated ? (
+          <span className="flex flex-wrap items-center gap-1.5">
+            {label !== null ? (
+              <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
+            ) : null}
+            {pool.estimated ? (
+              <Badge variant="secondary" size="sm">
+                <SlidersHorizontalIcon aria-hidden="true" />
+                <T context="short label for estimated usage limit">Est.</T>
+              </Badge>
+            ) : null}
+          </span>
         ) : null}
         <span className="flex items-baseline gap-2">
           <span className="text-3xl font-semibold text-foreground tabular-nums">
-            {usageLimitDisplayPercent(pool.remainingPercent, showUsed)}%
+            {pool.estimated ? `~${displayed}%` : `${displayed}%`}
           </span>
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <span>
@@ -668,6 +884,11 @@ function PoolWindowCard({
             {pool.pace ? <PaceIcon pace={pool.pace} /> : null}
           </span>
         </span>
+        {pool.estimated && pool.estimatedSpentUsd !== null && pool.estimatedBudgetUsd !== null ? (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {gt`${{ spent: formatUsd(pool.estimatedSpentUsd, locale) }} / ${{ budget: formatUsd(pool.estimatedBudgetUsd, locale) }}`}
+          </span>
+        ) : null}
         {nextRefill && pool.columns.length > 1 ? (
           <span className="text-xs text-muted-foreground tabular-nums">
             <T context="usage limit refill">
@@ -780,7 +1001,7 @@ function PoolSection({
           pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
         return (
           <PoolWindowCard
-            key={`${window.kind}:${window.id}`}
+            key={`${window.estimated ? "estimated:" : ""}${window.kind}:${window.id}`}
             pool={window}
             color={color}
             now={now}
@@ -793,11 +1014,25 @@ function PoolSection({
   );
 }
 
+function matchesLimitNotice(
+  noticeText: string,
+  account: EstimatableLimitAccount,
+  multiEnvironment: boolean,
+  fallbackMessage: string,
+): boolean {
+  const message = account.notice ?? fallbackMessage;
+  const names = [account.displayName, String(account.driver)];
+  return names.some((name) => {
+    const subject = multiEnvironment ? `${name} (${account.environmentLabel})` : name;
+    return noticeText === `${subject}: ${message}`;
+  });
+}
+
 export function UsageLimitsPooled({
   presentations,
   now,
 }: {
-  readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+  readonly presentations: PooledLimitPresentations;
   readonly now: number;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
@@ -805,17 +1040,50 @@ export function UsageLimitsPooled({
   const m = useMessages();
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
+  const [estimateDialog, setEstimateDialog] = useState<{
+    readonly open: boolean;
+    readonly target: EstimateDialogTarget | null;
+  }>({ open: false, target: null });
+
+  const writableEnvironmentIds = useEnvironmentsWithScope(
+    [...presentations.keys()].map((environmentId) => ({ environmentId })),
+    AuthSettingsWriteScope,
+  );
+  const supportsEstimates = (environmentId: EnvironmentId) =>
+    presentations.get(environmentId)?.serverConfig?.environment?.capabilities
+      ?.usageLimitEstimates === true;
+
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
+  const estimatableAccounts = collectEstimatableAccounts(presentations).filter(
+    (account) =>
+      supportsEstimates(account.environmentId) && writableEnvironmentIds.has(account.environmentId),
+  );
   const externalLinks = collectExternalUsageLinks(presentations, m);
   const unplacedLinks = externalLinks.filter(
     (link) => !pools.some((pool) => pool.driver === link.driver),
   );
+
+  const openEstimateDialog = (target: EstimateDialogTarget) => {
+    setEstimateDialog({ open: true, target });
+  };
+
+  const liveDialogProvider = estimateDialog.target
+    ? presentations
+        .get(estimateDialog.target.environmentId)
+        ?.serverConfig?.providers.find(
+          (provider) => provider.instanceId === estimateDialog.target?.instanceId,
+        )
+    : undefined;
+
+  const hasWorkspaceEstimatable = estimatableAccounts.some((account) => account.workspaceManaged);
+
   return (
     <div className="flex flex-col gap-8">
       {pools.length === 0 &&
       notices.length === 0 &&
+      !hasWorkspaceEstimatable &&
       externalLinks.length === 0 &&
       quotaSources.length === 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -842,6 +1110,9 @@ export function UsageLimitsPooled({
               payload={payload}
               pools={pools}
               now={now}
+              supportsEstimates={supportsEstimates}
+              writableEnvironmentIds={writableEnvironmentIds}
+              onConfigureEstimate={openEstimateDialog}
             />
           ) : null
         }
@@ -895,32 +1166,127 @@ export function UsageLimitsPooled({
           <ManageUsageButton link={link} />
         </section>
       ))}
-      <LimitNotices notices={notices} />
+      <LimitNotices
+        notices={notices}
+        estimatableAccounts={estimatableAccounts}
+        multiEnvironment={presentations.size > 1}
+        onEstimateAccount={(account) =>
+          openEstimateDialog({
+            environmentId: account.environmentId,
+            instanceId: account.instanceId,
+            accountLabel: account.displayName,
+            email: account.email,
+            driver: account.driver,
+            workspaceManaged: account.workspaceManaged,
+            currentEstimate: undefined,
+            preferEnabled: true,
+          })
+        }
+      />
+      {estimateDialog.target ? (
+        <EstimatedLimitConfigDialog
+          open={estimateDialog.open}
+          onOpenChange={(open) => setEstimateDialog((prev) => ({ ...prev, open }))}
+          environmentId={estimateDialog.target.environmentId}
+          instanceId={estimateDialog.target.instanceId}
+          accountLabel={estimateDialog.target.accountLabel}
+          email={estimateDialog.target.email}
+          driver={estimateDialog.target.driver}
+          workspaceManaged={
+            liveDialogProvider?.usageLimits?.workspaceManaged ??
+            estimateDialog.target.workspaceManaged
+          }
+          currentEstimate={
+            liveDialogProvider?.usageLimits?.estimate ?? estimateDialog.target.currentEstimate
+          }
+          preferEnabled={estimateDialog.target.preferEnabled}
+        />
+      ) : null}
     </div>
   );
 }
 
-function LimitNotices({ notices }: { readonly notices: readonly LimitNotice[] }) {
-  if (notices.length === 0) return null;
+function LimitNotices({
+  notices,
+  estimatableAccounts,
+  multiEnvironment,
+  onEstimateAccount,
+}: {
+  readonly notices: readonly LimitNotice[];
+  readonly estimatableAccounts: readonly EstimatableLimitAccount[];
+  readonly multiEnvironment: boolean;
+  readonly onEstimateAccount: (account: EstimatableLimitAccount) => void;
+}) {
+  const gt = useGT();
+  const fallbackUnsupported = gt`This account has no subscription limits.`;
+  const matchedKeys = new Set<string>();
+  const rows = notices.map((notice) => {
+    const matched = estimatableAccounts.filter((account) =>
+      matchesLimitNotice(notice.text, account, multiEnvironment, fallbackUnsupported),
+    );
+    for (const account of matched) matchedKeys.add(account.key);
+    return { notice, matched };
+  });
+  const unmatchedWorkspace = estimatableAccounts.filter(
+    (account) => account.workspaceManaged && !matchedKeys.has(account.key),
+  );
+
+  if (rows.length === 0 && unmatchedWorkspace.length === 0) return null;
   return (
     <Alert variant="warning" controlAlignment="first-line">
       <AlertTriangleIcon />
-      {notices.map((notice) => {
+      {rows.map(({ notice, matched }) => {
         const action = notice.action;
         return (
           <AlertTitle key={notice.text} className="break-words">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <span>{notice.text}</span>
-              {action ? (
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() => void ensureLocalApi().shell.openExternal(action.url)}
-                >
-                  {action.label}
-                  <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
-                </Button>
+              {action || matched.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {matched.map((account) => (
+                    <Button
+                      key={account.key}
+                      variant="outline"
+                      size="xs"
+                      onClick={() => onEstimateAccount(account)}
+                    >
+                      <SlidersHorizontalIcon className="size-3.5" aria-hidden="true" />
+                      {matched.length > 1
+                        ? gt`Estimate ${{ name: account.displayName }}`
+                        : gt`Estimate usage`}
+                    </Button>
+                  ))}
+                  {action ? (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      onClick={() => void ensureLocalApi().shell.openExternal(action.url)}
+                    >
+                      {action.label}
+                      <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
+            </div>
+          </AlertTitle>
+        );
+      })}
+      {unmatchedWorkspace.map((account) => {
+        const subject = multiEnvironment
+          ? `${account.displayName} (${account.environmentLabel})`
+          : account.displayName;
+        const text = account.notice
+          ? `${subject}: ${account.notice}`
+          : gt`${{ subject }}: Live usage limits are not reported for this workspace account.`;
+        return (
+          <AlertTitle key={account.key} className="break-words">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span>{text}</span>
+              <Button variant="outline" size="xs" onClick={() => onEstimateAccount(account)}>
+                <SlidersHorizontalIcon className="size-3.5" aria-hidden="true" />
+                <T>Estimate usage</T>
+              </Button>
             </div>
           </AlertTitle>
         );
