@@ -19,7 +19,7 @@
           "image-name": "nitro-badge.svg",
           "name": "Nitro badge",
           "position": {
-            "scale": 2.3,
+            "scale": 1.95,
             "translation-in-points": [318, 318]
           }
         }
@@ -37,8 +37,8 @@
       "name": "K2",
       "layers": [
         {
-          "image-name": "text.svg",
-          "name": "K2",
+          "image-name": "mark.svg",
+          "name": "Ibex",
           "glass": false
         }
       ],
