@@ -1,5 +1,4 @@
 {
-  "eb7a98801da6a8d7": "Ten katalog domowy T3 jest niedostępny",
   "a296e790f9a214aa": ["Przełączyć na ", ["requestedApp"], "?"],
   "0ce4afa127b42905": [
     "Przełączenie zamknie ",
@@ -163,6 +162,7 @@
   "50423d47fe8e463f": "Ta kopia nie może instalować aktualizacji. Uruchom plik AppImage bezpośrednio lub zainstaluj pakiet .deb w Ubuntu lub Debianie.",
   "9836bb67559ddebc": "Otwórz stronę pobierania",
   "db03dddb62f2d1e3": "Nie udało się uruchomić K2 Code",
+  "f291d679cc9b8804": "Ten katalog domowy K2 jest niedostępny",
   "3782db586a95e16d": "Podaj główny adres URL działającego serwera deweloperskiego K2 Code na tym urządzeniu, w sieci LAN lub w sieci Tailscale.",
   "c465d6c834c76e72": "Zarządzana zasada Twojej organizacji zablokowała uruchomienie K2 Code. Przekaż poniższe szczegóły administratorowi IT.",
   "ad871d97014de34c": "Nie udało się uruchomić K2 Code",
@@ -174,14 +174,14 @@
   ],
   "0d8fe20ef8661a6f": "Przy tym uruchomieniu K2 Code użyje backendu Windows i spróbuje ponownie z WSL przy następnym starcie aplikacji.",
   "92df646b6c13e407": "Przechodzimy na backend Windows, aby K2 Code mógł się otworzyć. Po naprawieniu dystrybucji WSL włącz ponownie backend WSL w Ustawienia > Udostępnianie i dostęp.",
-  "a9e327e299301b40": "Inny serwer K2 Code, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `t3 update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `t3 service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `t3 service install` z aktualnego interfejsu CLI. Użyj `npx t3@latest`, jeśli polecenie `t3` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `--base-dir` z katalogiem domowym T3 usługi. Następnie otwórz K2 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
+  "c84197a817cae102": "Inny serwer K2 Code, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `t3 update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `t3 service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `t3 service install` z aktualnego interfejsu CLI. Użyj `npx t3@latest`, jeśli polecenie `t3` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `--base-dir` z katalogiem domowym K2 usługi. Następnie otwórz K2 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem.",
   "2ef4cd96a3b1123c": [
     "Inny serwer K2 Code, na przykład usługa w tle, korzysta z tego katalogu danych albo jest dla niego skonfigurowana starsza usługa w tle. Zatrzymaj ten serwer lub wykonaj `t3 update`. Jeśli starszy program uruchamiający nie może się zaktualizować, wykonaj `t3 service uninstall`, a opcjonalnie zainstaluj ponownie poleceniem `t3 service install` z aktualnego interfejsu CLI. Użyj `npx t3@latest`, jeśli polecenie `t3` nie istnieje lub jest nieaktualne, i do każdego polecenia przekaż `",
     ["flag"],
     "`. Następnie otwórz K2 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "b17adb269b523252": [
-    "Usługa w tle K2 Code korzysta z tego katalogu domowego T3 (PID ",
+  "dceeec3b4f056252": [
+    "Usługa w tle K2 Code korzysta z tego katalogu domowego K2 (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -191,8 +191,8 @@
     ["command"],
     "`, a następnie otwórz K2 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "a6968c9ca9ea6b9b": [
-    "Usługa w tle K2 Code korzysta z tego katalogu domowego T3 (PID ",
+  "067ce40fc9926f74": [
+    "Usługa w tle K2 Code korzysta z tego katalogu domowego K2 (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -200,8 +200,8 @@
     ["command"],
     "`, a następnie otwórz K2 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "dc9edf2413d17290": [
-    "Inny serwer K2 Code (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
+  "9004005568ae6807": [
+    "Inny serwer K2 Code (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego K2 (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -209,8 +209,8 @@
     ["version"],
     "). Jeśli aplikacja K2 Code na innym komputerze uruchomiła go przez SSH, ta aplikacja zrestartuje go ponownie: usuń lub rozłącz tam to środowisko SSH albo zamknij tę aplikację. Następnie zatrzymaj serwer i otwórz K2 Code ponownie. Możesz też ustawić oddzielne T3CODE_HOME i sparować się z uruchomionym serwerem."
   ],
-  "ba81c9110cd9be68": [
-    "Inny serwer K2 Code (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego T3 (PID ",
+  "6f03227e5373effa": [
+    "Inny serwer K2 Code (na przykład `t3 serve` albo serwer uruchomiony przez SSH) korzysta z tego katalogu domowego K2 (PID ",
     ["pid"],
     ", port ",
     ["port"],

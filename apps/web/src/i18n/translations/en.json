@@ -1326,6 +1326,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Wrote ", ["count"], " K2 feedback report"],
+        "other": ["Wrote ", ["count"], " K2 feedback reports"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to write ", ["count"], " K2 feedback report"],
+        "other": ["Tried to write ", ["count"], " K2 feedback reports"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Searched K2 tools ", ["count"], " time"],
+        "other": ["Searched K2 tools ", ["count"], " times"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to search K2 tools ", ["count"], " time"],
+        "other": ["Tried to search K2 tools ", ["count"], " times"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -3060,7 +3100,7 @@
   "805d4132c9755233": "Versions have not been checked. Reconnect the host and check versions.",
   "ee8f10f9673d9aa2": "Update pending. Required tools will install automatically when next used. The host needs network access; an older install is not used as a fallback.",
   "97ecf466ac79272d": "Required tools are installed automatically when needed. Checking versions does not install or start anything.",
-  "6f99299bcc321604": "This environment's T3 server chooses device tool versions for itself and its SSH hosts. Update that server to receive newer tool versions; updating only your browser or mobile app does not update a remote server.",
+  "a9252162fd9d5a35": "This environment's K2 server chooses device tool versions for itself and its SSH hosts. Update that server to receive newer tool versions; updating only your browser or mobile app does not update a remote server.",
   "eb6ece736b73c30b": "No DPoP signer is available to authorize the environment request.",
   "1cc3606699b32265": "Could not create the environment request authorization proof.",
   "80f2e896f90df81a": "The environment is not connected.",
@@ -4339,87 +4379,87 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
       {
-        "completed": "Created T3 threads",
-        "declined": "Declined to create T3 threads",
-        "failed": "Failed to create T3 threads",
-        "inProgress": "Creating T3 threads",
-        "other": "Creating T3 threads",
-        "stopped": "Stopped creating T3 threads"
+        "completed": "Created K2 threads",
+        "declined": "Declined to create K2 threads",
+        "failed": "Failed to create K2 threads",
+        "inProgress": "Creating K2 threads",
+        "other": "Creating K2 threads",
+        "stopped": "Stopped creating K2 threads"
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
       {
-        "completed": "Started a T3 thread",
-        "declined": "Declined to start a T3 thread",
-        "failed": "Failed to start a T3 thread",
-        "inProgress": "Starting a T3 thread",
-        "other": "Starting a T3 thread",
-        "stopped": "Stopped starting a T3 thread"
+        "completed": "Started a K2 thread",
+        "declined": "Declined to start a K2 thread",
+        "failed": "Failed to start a K2 thread",
+        "inProgress": "Starting a K2 thread",
+        "other": "Starting a K2 thread",
+        "stopped": "Stopped starting a K2 thread"
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
       {
-        "completed": "Listed T3 threads",
-        "declined": "Declined to list T3 threads",
-        "failed": "Failed to list T3 threads",
-        "inProgress": "Listing T3 threads",
-        "other": "Listing T3 threads",
-        "stopped": "Stopped listing T3 threads"
+        "completed": "Listed K2 threads",
+        "declined": "Declined to list K2 threads",
+        "failed": "Failed to list K2 threads",
+        "inProgress": "Listing K2 threads",
+        "other": "Listing K2 threads",
+        "stopped": "Stopped listing K2 threads"
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
       {
-        "completed": "Read a T3 thread",
-        "declined": "Declined to read a T3 thread",
-        "failed": "Failed to read a T3 thread",
-        "inProgress": "Reading a T3 thread",
-        "other": "Reading a T3 thread",
-        "stopped": "Stopped reading a T3 thread"
+        "completed": "Read a K2 thread",
+        "declined": "Declined to read a K2 thread",
+        "failed": "Failed to read a K2 thread",
+        "inProgress": "Reading a K2 thread",
+        "other": "Reading a K2 thread",
+        "stopped": "Stopped reading a K2 thread"
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
       {
-        "completed": "Sent to a T3 thread",
-        "declined": "Declined to send to a T3 thread",
-        "failed": "Failed to send to a T3 thread",
-        "inProgress": "Sending to a T3 thread",
-        "other": "Sending to a T3 thread",
-        "stopped": "Stopped sending to a T3 thread"
+        "completed": "Sent to a K2 thread",
+        "declined": "Declined to send to a K2 thread",
+        "failed": "Failed to send to a K2 thread",
+        "inProgress": "Sending to a K2 thread",
+        "other": "Sending to a K2 thread",
+        "stopped": "Stopped sending to a K2 thread"
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
       {
-        "completed": "Waited for a T3 thread",
-        "declined": "Declined to wait for a T3 thread",
-        "failed": "Failed to wait for a T3 thread",
-        "inProgress": "Waiting for a T3 thread",
-        "other": "Waiting for a T3 thread",
-        "stopped": "Stopped waiting for a T3 thread"
+        "completed": "Waited for a K2 thread",
+        "declined": "Declined to wait for a K2 thread",
+        "failed": "Failed to wait for a K2 thread",
+        "inProgress": "Waiting for a K2 thread",
+        "other": "Waiting for a K2 thread",
+        "stopped": "Stopped waiting for a K2 thread"
       }
     ]
   ],
@@ -4451,17 +4491,17 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
       {
-        "completed": "Requested an interrupt of a T3 thread",
-        "declined": "Declined to interrupt a T3 thread",
-        "failed": "Failed to interrupt a T3 thread",
-        "inProgress": "Interrupting a T3 thread",
-        "other": "Interrupting a T3 thread",
-        "stopped": "Stopped interrupting a T3 thread"
+        "completed": "Requested an interrupt of a K2 thread",
+        "declined": "Declined to interrupt a K2 thread",
+        "failed": "Failed to interrupt a K2 thread",
+        "inProgress": "Interrupting a K2 thread",
+        "other": "Interrupting a K2 thread",
+        "stopped": "Stopped interrupting a K2 thread"
       }
     ]
   ],
@@ -5109,17 +5149,17 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
       {
-        "completed": "Updated T3 thread metadata",
-        "declined": "Declined to update T3 thread metadata",
-        "failed": "Failed to update T3 thread metadata",
-        "inProgress": "Updating T3 thread metadata",
-        "other": "Updating T3 thread metadata",
-        "stopped": "Stopped updating T3 thread metadata"
+        "completed": "Updated K2 thread metadata",
+        "declined": "Declined to update K2 thread metadata",
+        "failed": "Failed to update K2 thread metadata",
+        "inProgress": "Updating K2 thread metadata",
+        "other": "Updating K2 thread metadata",
+        "stopped": "Stopped updating K2 thread metadata"
       }
     ]
   ],
@@ -5487,6 +5527,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Wrote K2 feedback",
+        "declined": "Declined to write K2 feedback",
+        "failed": "Failed to write K2 feedback",
+        "inProgress": "Writing K2 feedback",
+        "other": "Writing K2 feedback",
+        "stopped": "Stopped writing K2 feedback"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Searched K2 tools",
+        "declined": "Declined to search K2 tools",
+        "failed": "Failed to search K2 tools",
+        "inProgress": "Searching K2 tools",
+        "other": "Searching K2 tools",
+        "stopped": "Stopped searching K2 tools"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Thinking",
   "e9425ec49c42b470": "Thought",
   "547f96861c267f10": "Read file",
@@ -5613,11 +5681,6 @@
   "28876a1af0f91aaf": [["name"], " (setup)"],
   "88cabe9d3d76aa3c": [["name"], " (on settle)"],
   "7e2a2a42f64ae9aa": "This link has no prompt.",
-  "f6dd82054d2c8b75": [
-    "After you stop, ",
-    ["environment"],
-    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
-  ],
   "3dddfb8a85fbfab9": [
     "After you stop, ",
     ["environment"],
@@ -5661,15 +5724,15 @@
   "40c8e225eed10ca7": "Update a scheduled task",
   "0e50139ae52e8574": "Delete a scheduled task",
   "426e688beafeafb5": "Ask for a secret",
-  "65c6ae1b8c479bd9": "Create T3 threads",
-  "0bf893cf81f4d690": "Start a T3 thread",
-  "991645bf3b64de7e": "List T3 threads",
-  "fd3ad10da61be23e": "Read a T3 thread",
-  "a4ec28193a956093": "Send to a T3 thread",
-  "aff5dac41c1f2c66": "Wait for a T3 thread",
+  "f578cf4f2de48817": "Create K2 threads",
+  "b63b1ebe3615adc7": "Start a K2 thread",
+  "6e9e66d39187961b": "List K2 threads",
+  "d5e9699e82bd7b77": "Read a K2 thread",
+  "0666343ce83a8a43": "Send to a K2 thread",
+  "ddad77f6497f2cbc": "Wait for a K2 thread",
   "6c0f36e93d8e8707": "Stop a workflow",
   "ad9eee7524568002": "Update background waits",
-  "19b48fcc52328f1a": "Interrupt a T3 thread",
+  "948a5216cf4394af": "Interrupt a K2 thread",
   "c2df5bdda884d8bc": "Hand off thread to a git worktree",
   "d27ed5407327d529": "Get thread worktree status",
   "fc504215ae399b8d": "Get preview browser status",
@@ -5716,7 +5779,7 @@
   "b8f026420851a65e": "Search thread content",
   "5f92fd5ae0997594": "Read thread transfers",
   "51dba0dc3fafe4af": "Organize a thread",
-  "aabc7679b1936396": "Update T3 thread metadata",
+  "7a4a031c12a7bf90": "Update K2 thread metadata",
   "bfe15d7f26aa7012": "List workspace branches",
   "509b376752a0aaac": "List preview tabs",
   "289a225a6b746ff3": "Close a preview tab",
@@ -8485,6 +8548,18 @@
     ["label"],
     ", a different machine. Add it as its own environment instead."
   ],
+  "3f8d9a1f6b5ae4d8": [
+    ["label"],
+    " runs K2 Code ",
+    ["serverVersion"],
+    ", but this desktop is ",
+    ["appVersion"],
+    ", and that server could not accept its pairing. Restart the K2 server on ",
+    ["label"],
+    " so it runs ",
+    ["appVersion"],
+    ", then retry."
+  ],
   "c491de1edb2de01a": "Sign in to T3 Connect to connect this environment.",
   "1ffd2114f5398807": "The T3 Connect session is unavailable.",
   "584160a2f4e6cbc8": ["Could not load the desktop primary credential: ", ["cause"]],
@@ -8954,8 +9029,6 @@
   "1b97c33e42a717f1": "The draft's environment is unavailable for transcript cleanup.",
   "1db011556ef33d67": "The original transcript was added.",
   "6efe47ed9a984825": "Transcript cleanup failed",
-  "148bdf408bc16284": "The t3 command is unavailable.",
-  "1fd1fd941607f813": "Failed to load the t3 command state.",
   "9b0bc9933df21dd0": "Desktop network access is unavailable.",
   "cd762e21e23327b2": "Failed to load desktop server exposure state.",
   "fdc822182cb2f080": "Failed to load advertised desktop endpoints.",
@@ -15335,7 +15408,7 @@
   "20f3cb39c1f669d7": "Could not disable ACP provider",
   "47d6ece51d3ebbb2": "Could not log out of ACP agent",
   "d625821545e3ae43": "Native sessions",
-  "d92270ccb20ba9fd": "Resume agent-owned conversations as T3 threads.",
+  "e8e10ef4d50870f7": "Resume agent-owned conversations as K2 threads.",
   "e516960215bf709e": "Add a project before importing sessions.",
   "8b3cdd5bc557db66": "Logging out",
   "5271f62a8c9e39ef": "Log out",
@@ -16036,7 +16109,7 @@
   "90f46dbf8782cfde": "Connect",
   "2c2103f711ffceb5": "Try sign-in in your browser",
   "f2400365e53495c3": "Other ways to connect",
-  "90ad13e5c4703e22": "Use T3 desktop for automatic return",
+  "8ea3240ea6e181c9": "Use K2 desktop for automatic return",
   "ee07cdc25d1562d0": "Update Codex",
   "c4e68ca143d1cb28": "Change account",
   "d356add77d113720": "Disconnect",
@@ -16391,7 +16464,7 @@
   "e2ac02a6e1c73828": ["Failed to send ", ["signal"], "."],
   "ce6972cd8f367f64": ["Could not send ", ["signal"]],
   "ffdd21efa04271ce": "Process already exited",
-  "9dc8e988e685158a": "The process is not a child of the T3 Server. It might already have exited.",
+  "91cc4d6e4272eadf": "The process is not a child of the K2 Server. It might already have exited.",
   "ed33043f6024489c": "Connect an environment to see diagnostics.",
   "09dcfad3da6317c4": "Checking diagnostics access…",
   "3eb589386105b027": "Live Processes",
@@ -16406,7 +16479,7 @@
   "d489f6ab9a0ef0cd": "Resource History",
   "2f19f17367b3ab23": "Refresh resource history",
   "cb4cf9fd738f6d4d": "CPU Time",
-  "4721d7f4ca1f7953": "Approximate active CPU time for the T3 server root process and its descendants during the selected window. It grows only while sampled processes use CPU and older samples leave as the window moves.",
+  "7747d1dbff5ce22f": "Approximate active CPU time for the K2 server root process and its descendants during the selected window. It grows only while sampled processes use CPU and older samples leave as the window moves.",
   "683c45c1912cd9de": "Samples",
   "c3b9d0afcb711282": "In-memory process samples retained by the server. The server samples only while diagnostics is open, and this resets when the server restarts.",
   "6fc1033f8bf7f4ed": "Interval",
@@ -17126,8 +17199,8 @@
   "0fe6e693462795bc": "beta thread group tint colour background highlight sidebar",
   "53d1365efb943e75": "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
   "8d64869059ad6f90": "Guest links",
+  "03ccaf4572b44e1d": "Run multi-step workflows from files in the workflows folder of this server's K2 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
   "1c1929d5704758d3": "Linked environments",
-  "612cd1682e2c6ea7": "Run multi-step workflows from files in the workflows folder of this server's T3 home. Open them from the command palette. While off, nothing in that folder runs; runs wait until it is on again.",
   "b43641ed4dc3539a": "Workflows",
   "1740c3938dd7faa9": "How many skipped runs each workflow keeps in its history. Older skipped runs are deleted; runs that did something are always kept.",
   "a8db80235fa5f820": "Reset skipped runs kept to default",
@@ -17138,7 +17211,7 @@
   "bfe8496c33b2169d": "Background compaction",
   "889c35cc22f62748": "MCP gateway",
   "a9a30551ce8c448f": "Simlock device hosts",
-  "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
+  "4091fca708f389df": "On a Mac, clone new worktrees from a checkout cached in the K2 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "eaa192350a5a77de": "Fast worktree checkout",
   "c883c4e2a030429c": "The selected machines use different agent feedback modes.",
   "81db114dcfa23e26": "Agent feedback",
@@ -17963,7 +18036,7 @@
   "400a0f9306c4cf67": "Renderer",
   "c087e1da0dc9378b": "Electron utility",
   "3cbac41eddac50a5": "Monitor",
-  "82d18b1120d49c38": "T3 process",
+  "997c52b27e604f8f": "K2 process",
   "addc78bb457301d6": "Storage bytes",
   "dbcb24b060cb8669": "Logical bytes",
   "002cdca641ce0cb6": "All I/O bytes",
@@ -18099,7 +18172,7 @@
   "cd6fd6913adfa373": "Count",
   "4d05417a58dd4fc2": "No instrumented application I/O has been recorded yet.",
   "ca04162de1fbce83": "Refresh telemetry snapshot",
-  "2b067fba95e3312b": "T3 system footprint",
+  "4c05b599eb50950f": "K2 system footprint",
   "68adbf70a881158a": "Live native counters for the server, providers, terminals, desktop processes, and the monitor itself.",
   "d8aa38c63052c605": "Retry monitor",
   "1486685f8451aff4": "Host state",
@@ -18116,7 +18189,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Logical bytes by operation",
-  "1f9cf5bf4b81c465": "Native counters identify which process is reading or writing. These application-level counters identify known T3 operations so process spikes can be correlated with specific persistence and logging paths.",
+  "24e6c5a199cd1d7f": "Native counters identify which process is reading or writing. These application-level counters identify known K2 operations so process spikes can be correlated with specific persistence and logging paths.",
   "e3349eb2353ee27c": "Approval for new devices is off, so a revoked device signed in to your T3 Connect account can connect again on its own.",
   "080160002915c666": "Require approval for new devices",
   "73dd0f86f5363431": "The device has to be approved here before it can connect again.",
@@ -18142,7 +18215,7 @@
       }
     ]
   ],
-  "356a351409aa54b5": [["label"], " server"],
+  "6ffb482161fc7f13": [["label"], " server"],
   "7c16da895b8f6c2a": "Update",
   "b0c86b3130480d20": ["Switch off ", ["label"]],
   "84cc62623bcaa084": ["Switch on ", ["label"]],
@@ -19664,7 +19737,7 @@
   "4d6851557ad60082": "Uncommitted changes",
   "768b9a26068535b1": "Edited tracked files",
   "80efb3b748eec039": [["counts"], " on every machine"],
-  "a075d846d0c9faef": "Folder where new worktrees are created, on any drive, such as D:\\worktrees or ~/worktrees. Existing worktrees stay where they are. Leave empty to use the T3 home folder.",
+  "fc82704129b1e972": "Folder where new worktrees are created, on any drive, such as D:\\worktrees or ~/worktrees. Existing worktrees stay where they are. Leave empty to use the K2 home folder.",
   "d8db23c37e3b4683": "Reset worktree location to default",
   "06488e13efb35ebc": "Worktree location",
   "95e2dbc011342486": ["Decrease ", ["label"]],
@@ -23055,74 +23128,6 @@
   "f98a3eced4876b0c": "Fun and life",
   "99787fcc8906b220": "Emoji",
   "9f218771174cc38d": "Monogram",
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Wrote ", ["count"], " T3 feedback report"],
-        "other": ["Wrote ", ["count"], " T3 feedback reports"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to write ", ["count"], " T3 feedback report"],
-        "other": ["Tried to write ", ["count"], " T3 feedback reports"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Wrote T3 feedback",
-        "declined": "Declined to write T3 feedback",
-        "failed": "Failed to write T3 feedback",
-        "inProgress": "Writing T3 feedback",
-        "other": "Writing T3 feedback",
-        "stopped": "Stopped writing T3 feedback"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Searched T3 tools ", ["count"], " time"],
-        "other": ["Searched T3 tools ", ["count"], " times"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to search T3 tools ", ["count"], " time"],
-        "other": ["Tried to search T3 tools ", ["count"], " times"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Searched T3 tools",
-        "declined": "Declined to search T3 tools",
-        "failed": "Failed to search T3 tools",
-        "inProgress": "Searching T3 tools",
-        "other": "Searching T3 tools",
-        "stopped": "Stopped searching T3 tools"
-      }
-    ]
-  ],
   "b4ed5e8267765416": [
     [
       "count",
@@ -23309,6 +23314,11 @@
   "02ada4a3ff010363": "This prompt had only hidden characters, so it may be malicious. K2 Code did not open it.",
   "126443032e3b2419": "This link names a pull request K2 Code cannot read.",
   "4a92bbf3ec398b54": "This link names a repository K2 Code cannot read.",
+  "05354f47f9166f2f": [
+    "After you stop, ",
+    ["environment"],
+    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. K2 requests zero data retention; your OpenRouter account may allow safety retention."
+  ],
   "a8dcd3b5b92261e5": "5h",
   "b3f11f03195b5d6b": "Weekly",
   "8b7ef41f1e56a0c1": "Version mismatch. Try syncing the client and server to the same K2 Code version.",
@@ -23347,18 +23357,6 @@
     " and restart K2 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
   ],
   "aeec7043ce95c477": "Install update and restart K2 Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
-  "7a8942345477f680": [
-    ["label"],
-    " runs K2 Code ",
-    ["serverVersion"],
-    ", but this desktop is ",
-    ["appVersion"],
-    ", and that server could not accept its pairing. Restart the T3 server on ",
-    ["label"],
-    " so it runs ",
-    ["appVersion"],
-    ", then retry."
-  ],
   "8b8e71671c9848dd": "K2 Code could not add the project.",
   "106417e44e6a9f94": "K2 Code could not open a new thread.",
   "745a35e3e5ccb08b": "Open K2 Code in the desktop app to use the in-app preview.",
@@ -23597,7 +23595,7 @@
   "885fa36e559fd414": "Open pull requests in K2 Code",
   "562032864fbee0ce": "K2 Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
   "f267872f679a8e75": "When you ask, agents show you a short report about K2 Code and send it to the T3 team if you approve.",
-  "5f74a9277ddd1350": "Agents also report K2 Code problems they hit on their own, such as a T3 tool that failed.",
+  "6765d00aaa1b6287": "Agents also report K2 Code problems they hit on their own, such as a K2 tool that failed.",
   "545b1269e2fa8ae8": "Ask before each full audit step",
   "03f55c66b8d2f0cb": "Agents reach HTTP MCP servers through K2 Code, which signs them in and keeps the sign-in out of the agent's config. Servers signed in elsewhere sign in again here. Open threads switch over when their agent restarts.",
   "80a27de22930bd0a": [
@@ -23833,6 +23831,8 @@
   "2c58159dcfacddca": "Cross-review done",
   "8745eb49c229b058": "Cross-review…",
   "e9d3530ee617dcc3": "Could not start the cross-review",
+  "08885e572e523e04": "The k2 command is unavailable.",
+  "75f1c57e151d10c0": "Failed to load the k2 command state.",
   "b1589f7faa730c0d": "Could not update the cross-review",
   "0c8ce837097695ac": "Send all",
   "6ff5f9c02b1af3e8": "Review again",

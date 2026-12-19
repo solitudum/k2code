@@ -204,7 +204,7 @@ function formatServiceStatus(
   if (status.otherBaseDir !== undefined) {
     return [
       "K2 Code service",
-      "  Status: installed for another T3 home",
+      "  Status: installed for another K2 home",
       `  Base dir: ${status.otherBaseDir}`,
       `  Next: Pass \`${BootService.formatBootServiceBaseDirOption(status.otherBaseDir)}\` to manage it.`,
     ].join("\n");
@@ -329,7 +329,7 @@ const serviceRestartCommand = Command.make("restart", projectLocationFlags).pipe
               : status.otherBaseDir !== undefined
                 ? `The K2 Code service serves ${status.otherBaseDir}, so it was not restarted. Pass \`${BootService.formatBootServiceBaseDirOption(status.otherBaseDir)}\` to restart it.`
                 : status.installed
-                  ? `A K2 Code service definition was found, but its T3 home could not be determined, so it was not restarted. Check ${status.unitPath}.`
+                  ? `A K2 Code service definition was found, but its K2 home could not be determined, so it was not restarted. Check ${status.unitPath}.`
                   : "K2 Code service is not installed.",
         );
       }),
