@@ -82,7 +82,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | macOS (Apple Silicon) | Download the signed `.dmg` from the [latest K2 Code release](https://github.com/solitudum/k2code/releases/latest). Move K2 Code to Applications.                                                 |
 | Windows x64           | Download the unsigned `.exe` installer from the [latest K2 Code release](https://github.com/solitudum/k2code/releases/latest). Windows SmartScreen may show a warning.                           |
-| iOS                   | If you have an invitation to an internal K2 Code testing group, install the app and updates through TestFlight.                                                                                  |
+| iOS                   | Join the [K2 Code beta on TestFlight](https://testflight.apple.com/join/f61CgPJP) from an iPhone or iPad with TestFlight installed.                                                              |
 | Android               | Download and open the signed `.apk` from the newest [K2 Code Mobile release](https://github.com/solitudum/k2code/releases?q=mobile-v) tagged `mobile-v*`. Install a newer APK over it to update. |
 
 Both desktop apps update automatically and store local data in `~/.k2` by default. If the `k2` command is missing, choose **Settings → About → k2 command → Install**. Follow [remote access](./docs/user/remote-access.md) to connect your phone.
