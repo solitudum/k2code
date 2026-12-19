@@ -41,13 +41,40 @@ export function shouldUseCompactComposerPrimaryActions(
   return width !== null && width < COMPOSER_FOOTER_WIDE_ACTIONS_COMPACT_BREAKPOINT_PX;
 }
 
+export type ComposerQuotaDisplayMode = "full" | "compact" | "hidden";
+
 export interface RestingComposerControlsMeasurement {
   gap: number;
   naturalFixedWidth: number;
   minimumFixedWidth: number;
+  /** Fixed width when the model picker label is truncated to a minimum readable span. */
+  readableFixedWidth?: number;
+  /** Horizontal width saved by switching the effort suffix from full text to compact form. */
+  compactEffortDelta?: number;
+  /** Leading quota chip widths (full description vs compact percent), excluding flex gap. */
+  quotaWidths?: {
+    readonly full: number;
+    readonly compact: number;
+  };
   blockWidths: readonly number[];
   overflowWidth: number;
   iconOnlyBlockWidths?: readonly number[];
+}
+
+export interface RestingComposerControlsLayout {
+  hiddenCount: number;
+  iconOnlyCount?: number;
+  quotaMode?: ComposerQuotaDisplayMode;
+  compactEffort?: boolean;
+  visible: boolean;
+}
+
+interface RestingControlsCandidate {
+  readonly hiddenCount: number;
+  readonly iconOnlyCount: number;
+  readonly quotaMode: ComposerQuotaDisplayMode;
+  readonly compactEffort: boolean;
+  readonly width: number;
 }
 
 function restingComposerControlsWidth(
@@ -80,40 +107,118 @@ const RESTING_CONTROLS_SLACK_PX = 1;
 export function resolveRestingComposerControlsLayout(
   input: RestingComposerControlsMeasurement & {
     hostWidth: number;
-    previous?: { hiddenCount: number; iconOnlyCount?: number; visible: boolean };
+    previous?: RestingComposerControlsLayout;
   },
-): { hiddenCount: number; iconOnlyCount?: number; visible: boolean } {
+): RestingComposerControlsLayout {
   const { blockWidths, hostWidth, previous } = input;
-  const iconSteps = input.iconOnlyBlockWidths ? blockWidths.length : 0;
-  const previousStep = previous
-    ? previous.hiddenCount > 0
-      ? iconSteps + Math.min(previous.hiddenCount, blockWidths.length)
-      : Math.min(previous.iconOnlyCount ?? 0, iconSteps)
-    : 0;
-  let step = 0;
-  const widthAtStep = (candidate: number, fixedWidth = input.naturalFixedWidth) =>
-    restingComposerControlsWidth(
-      input,
-      Math.max(0, candidate - iconSteps),
-      fixedWidth,
-      Math.min(candidate, iconSteps),
-    );
+  const blockCount = blockWidths.length;
+  const iconSteps = input.iconOnlyBlockWidths ? blockCount : 0;
+  const hasQuota = input.quotaWidths !== undefined;
+  const compactEffortDelta = Math.max(0, input.compactEffortDelta ?? 0);
+  const hasCompactEffort = compactEffortDelta > 0;
+  const readableFixedWidth = Math.min(
+    input.naturalFixedWidth,
+    Math.max(input.minimumFixedWidth, input.readableFixedWidth ?? input.naturalFixedWidth),
+  );
+  const quotaContribution = (quotaMode: ComposerQuotaDisplayMode) => {
+    if (!input.quotaWidths || quotaMode === "hidden") return 0;
+    const width = quotaMode === "full" ? input.quotaWidths.full : input.quotaWidths.compact;
+    return width > 0 ? width + input.gap : 0;
+  };
+  const totalWidth = (
+    quotaMode: ComposerQuotaDisplayMode,
+    hiddenCount: number,
+    iconOnlyCount: number,
+    fixedWidth: number,
+  ) =>
+    quotaContribution(quotaMode) +
+    restingComposerControlsWidth(input, hiddenCount, fixedWidth, iconOnlyCount);
+
+  const candidates: RestingControlsCandidate[] = [];
+  if (hasQuota) {
+    candidates.push({
+      hiddenCount: 0,
+      iconOnlyCount: 0,
+      quotaMode: "full",
+      compactEffort: false,
+      width: totalWidth("full", 0, 0, input.naturalFixedWidth),
+    });
+  }
+  const blockQuotaMode: ComposerQuotaDisplayMode = hasQuota ? "compact" : "hidden";
+  for (let blockStep = 0; blockStep <= iconSteps + blockCount; blockStep += 1) {
+    const hiddenCount = Math.max(0, blockStep - iconSteps);
+    const iconOnlyCount = Math.min(blockStep, iconSteps);
+    const fixedWidth =
+      blockStep === iconSteps + blockCount ? readableFixedWidth : input.naturalFixedWidth;
+    candidates.push({
+      hiddenCount,
+      iconOnlyCount,
+      quotaMode: blockQuotaMode,
+      compactEffort: false,
+      width: totalWidth(blockQuotaMode, hiddenCount, iconOnlyCount, fixedWidth),
+    });
+  }
+  if (hasQuota) {
+    candidates.push({
+      hiddenCount: blockCount,
+      iconOnlyCount: iconSteps,
+      quotaMode: "hidden",
+      compactEffort: false,
+      width: totalWidth("hidden", blockCount, iconSteps, readableFixedWidth),
+    });
+  }
+  if (hasCompactEffort) {
+    candidates.push({
+      hiddenCount: blockCount,
+      iconOnlyCount: iconSteps,
+      quotaMode: "hidden",
+      compactEffort: true,
+      width: totalWidth(
+        "hidden",
+        blockCount,
+        iconSteps,
+        Math.max(input.minimumFixedWidth, readableFixedWidth - compactEffortDelta),
+      ),
+    });
+  }
+
+  const previousIndex = previous
+    ? candidates.findIndex(
+        (candidate) =>
+          candidate.hiddenCount === previous.hiddenCount &&
+          candidate.iconOnlyCount === (previous.iconOnlyCount ?? 0) &&
+          (!hasQuota || candidate.quotaMode === (previous.quotaMode ?? "full")) &&
+          (!hasCompactEffort || candidate.compactEffort === (previous.compactEffort ?? false)),
+      )
+    : -1;
+
+  let index = 0;
   // Use 1px slack for natural-width jitter on promotion; demote immediately to avoid clipping or layout
   // flapping.
   while (
-    step < iconSteps + blockWidths.length &&
-    widthAtStep(step) > hostWidth - (step < previousStep ? RESTING_CONTROLS_SLACK_PX : 0)
+    index < candidates.length - 1 &&
+    candidates[index]!.width > hostWidth - (index < previousIndex ? RESTING_CONTROLS_SLACK_PX : 0)
   ) {
-    step += 1;
+    index += 1;
   }
-  const hiddenCount = Math.max(0, step - iconSteps);
-  const iconOnlyCount = Math.min(step, iconSteps);
-  const minimumWidth = widthAtStep(step, input.minimumFixedWidth);
+  const chosen = candidates[index]!;
+  const minimumWidth = totalWidth(
+    chosen.quotaMode,
+    chosen.hiddenCount,
+    chosen.iconOnlyCount,
+    input.minimumFixedWidth,
+  );
   const visible =
     previous && !previous.visible
       ? minimumWidth <= hostWidth - RESTING_CONTROLS_SLACK_PX
       : minimumWidth <= hostWidth;
-  return { hiddenCount, ...(input.iconOnlyBlockWidths ? { iconOnlyCount } : {}), visible };
+  return {
+    hiddenCount: chosen.hiddenCount,
+    ...(input.iconOnlyBlockWidths ? { iconOnlyCount: chosen.iconOnlyCount } : {}),
+    ...(hasQuota ? { quotaMode: chosen.quotaMode } : {}),
+    ...(hasCompactEffort ? { compactEffort: chosen.compactEffort } : {}),
+    visible,
+  };
 }
 
 export function resolveScrollToEndClearance(input: {

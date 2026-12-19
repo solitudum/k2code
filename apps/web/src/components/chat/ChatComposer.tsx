@@ -1624,12 +1624,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     attachControls: attachRestingComposerControls,
     hiddenBlockCount: restingControlsHiddenBlockCount,
     iconOnlyBlockCount: restingControlsIconOnlyBlockCount,
+    quotaMode: restingControlsQuotaMode,
+    compactEffort: restingControlsCompactEffort,
     controlsVisible: restingControlsVisible,
   } = useRestingComposerControlsLayout(inlineRestingControlsHost);
   const {
     attachControls: attachExpandedComposerControls,
     hiddenBlockCount: expandedControlsHiddenBlockCount,
     iconOnlyBlockCount: expandedControlsIconOnlyBlockCount,
+    quotaMode: expandedControlsQuotaMode,
+    compactEffort: expandedControlsCompactEffort,
   } = useRestingComposerControlsLayout(null, true);
   const hasMessageToSend = composerSendState.hasSendableContent || messageHasPreparingImages;
   const showResumeAction =
@@ -3398,6 +3402,16 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
+  const quotaDisplayMode = showInlineRestingControls
+    ? restingControlsQuotaMode
+    : composerControlsCollapsed
+      ? "full"
+      : expandedControlsQuotaMode;
+  const compactEffort = showInlineRestingControls
+    ? restingControlsCompactEffort
+    : composerControlsCollapsed
+      ? false
+      : expandedControlsCompactEffort;
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
@@ -3424,6 +3438,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         composerControlsHidden={composerMenusClosed}
         restingHiddenBlockCount={restingHiddenBlockCount}
         iconOnlyBlockCount={iconOnlyBlockCount}
+        quotaDisplayMode={quotaDisplayMode}
+        compactEffort={compactEffort}
         showProviderUnavailable={showProviderUnavailable}
         providerSetupInstanceId={providerSetupInstanceId}
         onOpenProviderSetup={onOpenProviderSetup}
@@ -5367,7 +5383,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 )}
               >
                 {composerAttachButton || composerContextMeter ? (
-                  <div className="me-2 flex items-center gap-0.5">
+                  <div className="me-2 flex shrink-0 items-center gap-0.5">
                     {composerAttachButton}
                     {composerContextMeter}
                   </div>
@@ -5396,7 +5412,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     ref={attachExpandedComposerControls}
                     data-chat-composer-controls="footer"
                     data-chat-composer-footer-controls="true"
-                    className={cn("relative flex min-w-0 flex-1 items-center justify-end gap-0.5")}
+                    className={cn(
+                      "relative flex min-w-0 flex-1 items-center justify-end-safe gap-0.5 overflow-x-clip",
+                    )}
                   >
                     {composerControls}
                   </div>
@@ -5473,7 +5491,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     aria-hidden={restingControlsVisible ? undefined : true}
                     inert={restingControlsVisible ? undefined : true}
                     className={cn(
-                      "relative flex w-max min-w-0 max-w-full items-center gap-1 text-muted-foreground/70 [&_button]:text-xs!",
+                      "relative flex w-max min-w-0 max-w-full items-center gap-1 overflow-x-clip text-muted-foreground/70 [&_button]:text-xs!",
                       !restingControlsVisible && "invisible",
                     )}
                   >
