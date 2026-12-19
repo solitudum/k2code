@@ -2390,7 +2390,7 @@
   "7649181bd2173f19": "Automatic",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Fast worktree checkout",
-  "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
+  "4091fca708f389df": "On a Mac, clone new worktrees from a checkout cached in the K2 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "bfe8496c33b2169d": "Background compaction",
   "6bcab932555ed08c": "Reports go to the T3 team. A report you ask for is shown to you first in a card, with an outline of recent turns. Turn on Include the conversation there to add the messages of the turns the report is about.",
   "e16a9dad2a2b646f": "Connect an environment to try its betas.",
@@ -5749,6 +5749,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Wrote ", ["count"], " K2 feedback report"],
+        "other": ["Wrote ", ["count"], " K2 feedback reports"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to write ", ["count"], " K2 feedback report"],
+        "other": ["Tried to write ", ["count"], " K2 feedback reports"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Searched K2 tools ", ["count"], " time"],
+        "other": ["Searched K2 tools ", ["count"], " times"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to search K2 tools ", ["count"], " time"],
+        "other": ["Tried to search K2 tools ", ["count"], " times"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -7492,7 +7532,7 @@
   "805d4132c9755233": "Versions have not been checked. Reconnect the host and check versions.",
   "ee8f10f9673d9aa2": "Update pending. Required tools will install automatically when next used. The host needs network access; an older install is not used as a fallback.",
   "97ecf466ac79272d": "Required tools are installed automatically when needed. Checking versions does not install or start anything.",
-  "6f99299bcc321604": "This environment's T3 server chooses device tool versions for itself and its SSH hosts. Update that server to receive newer tool versions; updating only your browser or mobile app does not update a remote server.",
+  "a9252162fd9d5a35": "This environment's K2 server chooses device tool versions for itself and its SSH hosts. Update that server to receive newer tool versions; updating only your browser or mobile app does not update a remote server.",
   "eb6ece736b73c30b": "No DPoP signer is available to authorize the environment request.",
   "1cc3606699b32265": "Could not create the environment request authorization proof.",
   "b99d23b1147d1483": "No relay authorization service is available for the environment request.",
@@ -8742,87 +8782,87 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
       {
-        "completed": "Created T3 threads",
-        "declined": "Declined to create T3 threads",
-        "failed": "Failed to create T3 threads",
-        "inProgress": "Creating T3 threads",
-        "other": "Creating T3 threads",
-        "stopped": "Stopped creating T3 threads"
+        "completed": "Created K2 threads",
+        "declined": "Declined to create K2 threads",
+        "failed": "Failed to create K2 threads",
+        "inProgress": "Creating K2 threads",
+        "other": "Creating K2 threads",
+        "stopped": "Stopped creating K2 threads"
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
       {
-        "completed": "Started a T3 thread",
-        "declined": "Declined to start a T3 thread",
-        "failed": "Failed to start a T3 thread",
-        "inProgress": "Starting a T3 thread",
-        "other": "Starting a T3 thread",
-        "stopped": "Stopped starting a T3 thread"
+        "completed": "Started a K2 thread",
+        "declined": "Declined to start a K2 thread",
+        "failed": "Failed to start a K2 thread",
+        "inProgress": "Starting a K2 thread",
+        "other": "Starting a K2 thread",
+        "stopped": "Stopped starting a K2 thread"
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
       {
-        "completed": "Listed T3 threads",
-        "declined": "Declined to list T3 threads",
-        "failed": "Failed to list T3 threads",
-        "inProgress": "Listing T3 threads",
-        "other": "Listing T3 threads",
-        "stopped": "Stopped listing T3 threads"
+        "completed": "Listed K2 threads",
+        "declined": "Declined to list K2 threads",
+        "failed": "Failed to list K2 threads",
+        "inProgress": "Listing K2 threads",
+        "other": "Listing K2 threads",
+        "stopped": "Stopped listing K2 threads"
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
       {
-        "completed": "Read a T3 thread",
-        "declined": "Declined to read a T3 thread",
-        "failed": "Failed to read a T3 thread",
-        "inProgress": "Reading a T3 thread",
-        "other": "Reading a T3 thread",
-        "stopped": "Stopped reading a T3 thread"
+        "completed": "Read a K2 thread",
+        "declined": "Declined to read a K2 thread",
+        "failed": "Failed to read a K2 thread",
+        "inProgress": "Reading a K2 thread",
+        "other": "Reading a K2 thread",
+        "stopped": "Stopped reading a K2 thread"
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
       {
-        "completed": "Sent to a T3 thread",
-        "declined": "Declined to send to a T3 thread",
-        "failed": "Failed to send to a T3 thread",
-        "inProgress": "Sending to a T3 thread",
-        "other": "Sending to a T3 thread",
-        "stopped": "Stopped sending to a T3 thread"
+        "completed": "Sent to a K2 thread",
+        "declined": "Declined to send to a K2 thread",
+        "failed": "Failed to send to a K2 thread",
+        "inProgress": "Sending to a K2 thread",
+        "other": "Sending to a K2 thread",
+        "stopped": "Stopped sending to a K2 thread"
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
       {
-        "completed": "Waited for a T3 thread",
-        "declined": "Declined to wait for a T3 thread",
-        "failed": "Failed to wait for a T3 thread",
-        "inProgress": "Waiting for a T3 thread",
-        "other": "Waiting for a T3 thread",
-        "stopped": "Stopped waiting for a T3 thread"
+        "completed": "Waited for a K2 thread",
+        "declined": "Declined to wait for a K2 thread",
+        "failed": "Failed to wait for a K2 thread",
+        "inProgress": "Waiting for a K2 thread",
+        "other": "Waiting for a K2 thread",
+        "stopped": "Stopped waiting for a K2 thread"
       }
     ]
   ],
@@ -8854,17 +8894,17 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
       {
-        "completed": "Requested an interrupt of a T3 thread",
-        "declined": "Declined to interrupt a T3 thread",
-        "failed": "Failed to interrupt a T3 thread",
-        "inProgress": "Interrupting a T3 thread",
-        "other": "Interrupting a T3 thread",
-        "stopped": "Stopped interrupting a T3 thread"
+        "completed": "Requested an interrupt of a K2 thread",
+        "declined": "Declined to interrupt a K2 thread",
+        "failed": "Failed to interrupt a K2 thread",
+        "inProgress": "Interrupting a K2 thread",
+        "other": "Interrupting a K2 thread",
+        "stopped": "Stopped interrupting a K2 thread"
       }
     ]
   ],
@@ -9512,17 +9552,17 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
       {
-        "completed": "Updated T3 thread metadata",
-        "declined": "Declined to update T3 thread metadata",
-        "failed": "Failed to update T3 thread metadata",
-        "inProgress": "Updating T3 thread metadata",
-        "other": "Updating T3 thread metadata",
-        "stopped": "Stopped updating T3 thread metadata"
+        "completed": "Updated K2 thread metadata",
+        "declined": "Declined to update K2 thread metadata",
+        "failed": "Failed to update K2 thread metadata",
+        "inProgress": "Updating K2 thread metadata",
+        "other": "Updating K2 thread metadata",
+        "stopped": "Stopped updating K2 thread metadata"
       }
     ]
   ],
@@ -9890,6 +9930,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Wrote K2 feedback",
+        "declined": "Declined to write K2 feedback",
+        "failed": "Failed to write K2 feedback",
+        "inProgress": "Writing K2 feedback",
+        "other": "Writing K2 feedback",
+        "stopped": "Stopped writing K2 feedback"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Searched K2 tools",
+        "declined": "Declined to search K2 tools",
+        "failed": "Failed to search K2 tools",
+        "inProgress": "Searching K2 tools",
+        "other": "Searching K2 tools",
+        "stopped": "Stopped searching K2 tools"
+      }
+    ]
+  ],
   "e9425ec49c42b470": "Thought",
   "547f96861c267f10": "Read file",
   "7e2c9d593ebbeb07": [["path"], " +", ["count"], " more"],
@@ -10039,11 +10107,6 @@
   "28876a1af0f91aaf": [["name"], " (setup)"],
   "88cabe9d3d76aa3c": [["name"], " (on settle)"],
   "7e2a2a42f64ae9aa": "This link has no prompt.",
-  "f6dd82054d2c8b75": [
-    "After you stop, ",
-    ["environment"],
-    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
-  ],
   "3dddfb8a85fbfab9": [
     "After you stop, ",
     ["environment"],
@@ -10087,15 +10150,15 @@
   "40c8e225eed10ca7": "Update a scheduled task",
   "0e50139ae52e8574": "Delete a scheduled task",
   "426e688beafeafb5": "Ask for a secret",
-  "65c6ae1b8c479bd9": "Create T3 threads",
-  "0bf893cf81f4d690": "Start a T3 thread",
-  "991645bf3b64de7e": "List T3 threads",
-  "fd3ad10da61be23e": "Read a T3 thread",
-  "a4ec28193a956093": "Send to a T3 thread",
-  "aff5dac41c1f2c66": "Wait for a T3 thread",
+  "f578cf4f2de48817": "Create K2 threads",
+  "b63b1ebe3615adc7": "Start a K2 thread",
+  "6e9e66d39187961b": "List K2 threads",
+  "d5e9699e82bd7b77": "Read a K2 thread",
+  "0666343ce83a8a43": "Send to a K2 thread",
+  "ddad77f6497f2cbc": "Wait for a K2 thread",
   "6c0f36e93d8e8707": "Stop a workflow",
   "ad9eee7524568002": "Update background waits",
-  "19b48fcc52328f1a": "Interrupt a T3 thread",
+  "948a5216cf4394af": "Interrupt a K2 thread",
   "c2df5bdda884d8bc": "Hand off thread to a git worktree",
   "d27ed5407327d529": "Get thread worktree status",
   "fc504215ae399b8d": "Get preview browser status",
@@ -10142,7 +10205,7 @@
   "b8f026420851a65e": "Search thread content",
   "5f92fd5ae0997594": "Read thread transfers",
   "51dba0dc3fafe4af": "Organize a thread",
-  "aabc7679b1936396": "Update T3 thread metadata",
+  "7a4a031c12a7bf90": "Update K2 thread metadata",
   "bfe15d7f26aa7012": "List workspace branches",
   "509b376752a0aaac": "List preview tabs",
   "289a225a6b746ff3": "Close a preview tab",
@@ -14106,74 +14169,6 @@
   "3b2d9ef9d4799c03": "Opening threads",
   "a4b4399b75cd2179": "Show your last message at the top with the reply below it, instead of jumping to the end.",
   "b7a6a8d6c37949f6": ["Move ", ["name"], " to another machine"],
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Wrote ", ["count"], " T3 feedback report"],
-        "other": ["Wrote ", ["count"], " T3 feedback reports"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to write ", ["count"], " T3 feedback report"],
-        "other": ["Tried to write ", ["count"], " T3 feedback reports"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Wrote T3 feedback",
-        "declined": "Declined to write T3 feedback",
-        "failed": "Failed to write T3 feedback",
-        "inProgress": "Writing T3 feedback",
-        "other": "Writing T3 feedback",
-        "stopped": "Stopped writing T3 feedback"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Searched T3 tools ", ["count"], " time"],
-        "other": ["Searched T3 tools ", ["count"], " times"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to search T3 tools ", ["count"], " time"],
-        "other": ["Tried to search T3 tools ", ["count"], " times"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Searched T3 tools",
-        "declined": "Declined to search T3 tools",
-        "failed": "Failed to search T3 tools",
-        "inProgress": "Searching T3 tools",
-        "other": "Searching T3 tools",
-        "stopped": "Stopped searching T3 tools"
-      }
-    ]
-  ],
   "16c8e9fab922a117": "This widget was deleted",
   "78ec8705c8d14b46": "Updated {time}",
   "90edb9eecfedfd91": "Home Screen widgets",
@@ -14396,6 +14391,11 @@
   "02ada4a3ff010363": "This prompt had only hidden characters, so it may be malicious. K2 Code did not open it.",
   "126443032e3b2419": "This link names a pull request K2 Code cannot read.",
   "4a92bbf3ec398b54": "This link names a repository K2 Code cannot read.",
+  "05354f47f9166f2f": [
+    "After you stop, ",
+    ["environment"],
+    " sends the recording to OpenRouter. OpenRouter chooses who runs your model. K2 requests zero data retention; your OpenRouter account may allow safety retention."
+  ],
   "a8dcd3b5b92261e5": "5h",
   "b3f11f03195b5d6b": "Weekly",
   "2e9a6585b67178ab": [["label"], ": ", ["remaining"], "% left"],

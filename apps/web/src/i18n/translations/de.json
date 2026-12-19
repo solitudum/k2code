@@ -1361,6 +1361,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " T3-Feedbackbericht verfasst"],
+        "other": [["count"], " T3-Feedbackberichte verfasst"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, ", ["count"], " T3-Feedbackbericht zu verfassen"],
+        "other": ["Versucht, ", ["count"], " T3-Feedbackberichte zu verfassen"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["T3-Tools ", ["count"], "-mal durchsucht"],
+        "other": ["T3-Tools ", ["count"], "-mal durchsucht"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Versucht, T3-Tools ", ["count"], "-mal zu durchsuchen"],
+        "other": ["Versucht, T3-Tools ", ["count"], "-mal zu durchsuchen"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -3159,7 +3199,7 @@
   "805d4132c9755233": "Die Versionen wurden nicht geprüft. Verbinde den Host neu und prüfe die Versionen.",
   "ee8f10f9673d9aa2": "Update ausstehend. Die erforderlichen Tools werden bei der nächsten Verwendung automatisch installiert. Der Host braucht Netzwerkzugriff; eine ältere Installation wird nicht als Ersatz verwendet.",
   "97ecf466ac79272d": "Erforderliche Tools werden bei Bedarf automatisch installiert. Das Prüfen der Versionen installiert oder startet nichts.",
-  "6f99299bcc321604": "Der T3-Server dieser Umgebung wählt die Versionen der Geräte-Tools für sich und seine SSH-Hosts selbst. Aktualisiere diesen Server, um neuere Tool-Versionen zu erhalten; ein Update nur deines Browsers oder der mobilen App aktualisiert keinen Remote-Server.",
+  "a9252162fd9d5a35": "Der K2-Server dieser Umgebung wählt die Versionen der Geräte-Tools für sich und seine SSH-Hosts selbst. Aktualisiere diesen Server, um neuere Tool-Versionen zu erhalten; ein Update nur deines Browsers oder der mobilen App aktualisiert keinen Remote-Server.",
   "eb6ece736b73c30b": "Kein DPoP-Signierer verfügbar, um die Anfrage an die Umgebung zu autorisieren.",
   "1cc3606699b32265": "Der Autorisierungsnachweis für die Anfrage an die Umgebung konnte nicht erstellt werden.",
   "80f2e896f90df81a": "Die Umgebung ist nicht verbunden.",
@@ -4488,7 +4528,7 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
@@ -4502,7 +4542,7 @@
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
@@ -4516,7 +4556,7 @@
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
@@ -4530,7 +4570,7 @@
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
@@ -4544,7 +4584,7 @@
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
@@ -4558,7 +4598,7 @@
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
@@ -4600,7 +4640,7 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
@@ -5258,7 +5298,7 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
@@ -5636,6 +5676,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Feedback verfasst",
+        "declined": "Verfassen von T3-Feedback abgelehnt",
+        "failed": "T3-Feedback konnte nicht verfasst werden",
+        "inProgress": "T3-Feedback wird verfasst",
+        "other": "T3-Feedback wird verfasst",
+        "stopped": "Verfassen von T3-Feedback abgebrochen"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "T3-Tools durchsucht",
+        "declined": "Durchsuchen von T3-Tools abgelehnt",
+        "failed": "T3-Tools konnten nicht durchsucht werden",
+        "inProgress": "T3-Tools werden durchsucht",
+        "other": "T3-Tools werden durchsucht",
+        "stopped": "Durchsuchen von T3-Tools abgebrochen"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Denkt nach",
   "e9425ec49c42b470": "Gedanke",
   "547f96861c267f10": "Datei gelesen",
@@ -5762,11 +5830,6 @@
   "28876a1af0f91aaf": [["name"], " (Setup)"],
   "88cabe9d3d76aa3c": [["name"], " (beim Erledigen)"],
   "7e2a2a42f64ae9aa": "Dieser Link enthält keinen Prompt.",
-  "f6dd82054d2c8b75": [
-    "Wenn du stoppst, sendet ",
-    ["environment"],
-    " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. T3 fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
-  ],
   "3dddfb8a85fbfab9": [
     "Wenn du stoppst, sendet ",
     ["environment"],
@@ -5810,15 +5873,15 @@
   "40c8e225eed10ca7": "Geplante Aufgabe aktualisieren",
   "0e50139ae52e8574": "Geplante Aufgabe löschen",
   "426e688beafeafb5": "Nach einem Geheimnis fragen",
-  "65c6ae1b8c479bd9": "T3-Threads erstellen",
-  "0bf893cf81f4d690": "T3-Thread starten",
-  "991645bf3b64de7e": "T3-Threads auflisten",
-  "fd3ad10da61be23e": "T3-Thread lesen",
-  "a4ec28193a956093": "An einen T3-Thread senden",
-  "aff5dac41c1f2c66": "Auf einen T3-Thread warten",
+  "f578cf4f2de48817": "K2-Threads erstellen",
+  "b63b1ebe3615adc7": "K2-Thread starten",
+  "6e9e66d39187961b": "K2-Threads auflisten",
+  "d5e9699e82bd7b77": "K2-Thread lesen",
+  "0666343ce83a8a43": "An einen K2-Thread senden",
+  "ddad77f6497f2cbc": "Auf einen K2-Thread warten",
   "6c0f36e93d8e8707": "Workflow stoppen",
   "ad9eee7524568002": "Hintergrund-Wartevorgänge aktualisieren",
-  "19b48fcc52328f1a": "T3-Thread unterbrechen",
+  "948a5216cf4394af": "K2-Thread unterbrechen",
   "c2df5bdda884d8bc": "Thread an einen Git-Worktree übergeben",
   "d27ed5407327d529": "Worktree-Status des Threads abrufen",
   "fc504215ae399b8d": "Status des Vorschaubrowsers abrufen",
@@ -5865,7 +5928,7 @@
   "b8f026420851a65e": "Thread-Inhalte durchsuchen",
   "5f92fd5ae0997594": "Thread-Übertragungen lesen",
   "51dba0dc3fafe4af": "Thread organisieren",
-  "aabc7679b1936396": "Metadaten des T3-Threads aktualisieren",
+  "7a4a031c12a7bf90": "Metadaten des K2-Threads aktualisieren",
   "bfe15d7f26aa7012": "Branches des Arbeitsbereichs auflisten",
   "509b376752a0aaac": "Vorschau-Tabs auflisten",
   "289a225a6b746ff3": "Vorschau-Tab schließen",
@@ -8679,6 +8742,18 @@
     ["label"],
     ", einen anderen Rechner. Füge ihn stattdessen als eigene Umgebung hinzu."
   ],
+  "3f8d9a1f6b5ae4d8": [
+    ["label"],
+    " verwendet K2 Code ",
+    ["serverVersion"],
+    ", dieser Desktop aber ",
+    ["appVersion"],
+    ", und der Server konnte die Kopplung nicht annehmen. Starte den K2-Server auf ",
+    ["label"],
+    " neu, damit er ",
+    ["appVersion"],
+    " verwendet, und versuche es dann erneut."
+  ],
   "c491de1edb2de01a": "Melde dich bei T3 Connect an, um diese Umgebung zu verbinden.",
   "1ffd2114f5398807": "Die T3-Connect-Sitzung ist nicht verfügbar.",
   "584160a2f4e6cbc8": [
@@ -9171,8 +9246,6 @@
   "1b97c33e42a717f1": "Die Umgebung des Entwurfs ist für die Transkriptbereinigung nicht verfügbar.",
   "1db011556ef33d67": "Das ursprüngliche Transkript wurde eingefügt.",
   "6efe47ed9a984825": "Transkriptbereinigung fehlgeschlagen",
-  "148bdf408bc16284": "Der t3-Befehl ist nicht verfügbar.",
-  "1fd1fd941607f813": "Der Status des t3-Befehls konnte nicht geladen werden.",
   "9b0bc9933df21dd0": "Netzwerkzugriff des Desktops ist nicht verfügbar.",
   "cd762e21e23327b2": "Der Freigabestatus des Desktop-Servers konnte nicht geladen werden.",
   "fdc822182cb2f080": "Die angebotenen Desktop-Endpunkte konnten nicht geladen werden.",
@@ -15574,7 +15647,7 @@
   "20f3cb39c1f669d7": "ACP-Anbieter konnte nicht deaktiviert werden",
   "47d6ece51d3ebbb2": "Abmelden vom ACP-Agenten fehlgeschlagen",
   "d625821545e3ae43": "Native Sitzungen",
-  "d92270ccb20ba9fd": "Unterhaltungen des Agenten als T3-Threads fortsetzen.",
+  "e8e10ef4d50870f7": "Unterhaltungen des Agenten als K2-Threads fortsetzen.",
   "e516960215bf709e": "Füge ein Projekt hinzu, bevor du Sitzungen importierst.",
   "8b3cdd5bc557db66": "Wird abgemeldet",
   "5271f62a8c9e39ef": "Abmelden",
@@ -16289,7 +16362,7 @@
   "90f46dbf8782cfde": "Verbinden",
   "2c2103f711ffceb5": "Anmeldung im Browser versuchen",
   "f2400365e53495c3": "Andere Verbindungswege",
-  "90ad13e5c4703e22": "T3 Desktop für automatische Rückkehr verwenden",
+  "8ea3240ea6e181c9": "K2 Desktop für automatische Rückkehr verwenden",
   "ee07cdc25d1562d0": "Codex aktualisieren",
   "c4e68ca143d1cb28": "Konto wechseln",
   "d356add77d113720": "Trennen",
@@ -16651,7 +16724,7 @@
   "e2ac02a6e1c73828": [["signal"], " konnte nicht gesendet werden."],
   "ce6972cd8f367f64": [["signal"], " konnte nicht gesendet werden"],
   "ffdd21efa04271ce": "Prozess wurde bereits beendet",
-  "9dc8e988e685158a": "Der Prozess ist kein Unterprozess des T3-Servers. Er wurde möglicherweise bereits beendet.",
+  "91cc4d6e4272eadf": "Der Prozess ist kein Unterprozess des K2-Servers. Er wurde möglicherweise bereits beendet.",
   "ed33043f6024489c": "Verbinde eine Umgebung, um die Diagnose zu sehen.",
   "09dcfad3da6317c4": "Diagnosezugriff wird geprüft…",
   "3eb589386105b027": "Laufende Prozesse",
@@ -16666,7 +16739,7 @@
   "d489f6ab9a0ef0cd": "Ressourcenverlauf",
   "2f19f17367b3ab23": "Ressourcenverlauf aktualisieren",
   "cb4cf9fd738f6d4d": "CPU-Zeit",
-  "4721d7f4ca1f7953": "Ungefähre aktive CPU-Zeit des T3-Server-Stammprozesses und seiner Unterprozesse im gewählten Zeitraum. Sie wächst nur, solange erfasste Prozesse CPU nutzen, und ältere Messwerte fallen heraus, wenn sich das Zeitfenster verschiebt.",
+  "7747d1dbff5ce22f": "Ungefähre aktive CPU-Zeit des K2-Server-Stammprozesses und seiner Unterprozesse im gewählten Zeitraum. Sie wächst nur, solange erfasste Prozesse CPU nutzen, und ältere Messwerte fallen heraus, wenn sich das Zeitfenster verschiebt.",
   "683c45c1912cd9de": "Messwerte",
   "c3b9d0afcb711282": "Vom Server im Speicher gehaltene Prozessmesswerte. Der Server misst nur, solange die Diagnose geöffnet ist, und die Werte werden beim Neustart des Servers zurückgesetzt.",
   "6fc1033f8bf7f4ed": "Intervall",
@@ -17395,8 +17468,8 @@
   "0fe6e693462795bc": "beta thread gruppe tönung farbe hintergrund hervorhebung seitenleiste tint colour background",
   "53d1365efb943e75": "Teile einen Thread mit einem Gast, der ihn live im Browser verfolgt und Nachrichten sendet, die du genehmigst. Melde dich bei T3 Connect an, um Gastlinks zu nutzen.",
   "8d64869059ad6f90": "Gastlinks",
+  "03ccaf4572b44e1d": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des K2-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
   "1c1929d5704758d3": "Verknüpfte Umgebungen",
-  "612cd1682e2c6ea7": "Führe mehrstufige Workflows aus Dateien im Ordner workflows des T3-Home dieses Servers aus. Öffne sie über die Befehlspalette. Solange es aus ist, läuft nichts aus diesem Ordner; Läufe warten, bis es wieder an ist.",
   "b43641ed4dc3539a": "Workflows",
   "1740c3938dd7faa9": "Wie viele übersprungene Läufe jeder Workflow in seinem Verlauf behält. Ältere übersprungene Läufe werden gelöscht; Läufe, die etwas getan haben, bleiben immer erhalten.",
   "a8db80235fa5f820": "Behaltene übersprungene Läufe auf Standard zurücksetzen",
@@ -17407,7 +17480,7 @@
   "bfe8496c33b2169d": "Komprimierung im Hintergrund",
   "889c35cc22f62748": "MCP-Gateway",
   "a9a30551ce8c448f": "Simlock-Geräte-Hosts",
-  "852caba091be79ab": "Auf einem Mac neue Worktrees aus einem im T3-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
+  "4091fca708f389df": "Auf einem Mac neue Worktrees aus einem im K2-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
   "c883c4e2a030429c": "Die ausgewählten Rechner verwenden unterschiedliche Modi für Agenten-Feedback.",
   "81db114dcfa23e26": "Agenten-Feedback",
@@ -18246,7 +18319,7 @@
   "400a0f9306c4cf67": "Renderer",
   "c087e1da0dc9378b": "Electron Utility",
   "3cbac41eddac50a5": "Monitor",
-  "82d18b1120d49c38": "T3-Prozess",
+  "997c52b27e604f8f": "K2-Prozess",
   "addc78bb457301d6": "Speicher-Bytes",
   "dbcb24b060cb8669": "Logische Bytes",
   "002cdca641ce0cb6": "Alle I/O-Bytes",
@@ -18364,7 +18437,7 @@
   "cd6fd6913adfa373": "Anzahl",
   "4d05417a58dd4fc2": "Es wurden noch keine instrumentierten Anwendungs-I/O erfasst.",
   "ca04162de1fbce83": "Telemetrie-Snapshot aktualisieren",
-  "2b067fba95e3312b": "Systembedarf von T3",
+  "4c05b599eb50950f": "Systembedarf von K2",
   "68adbf70a881158a": "Native Live-Zähler für den Server, Anbieter, Terminals, Desktop-Prozesse und den Monitor selbst.",
   "d8aa38c63052c605": "Monitor erneut versuchen",
   "1486685f8451aff4": "Host-Zustand",
@@ -18381,7 +18454,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Logische Bytes nach Vorgang",
-  "1f9cf5bf4b81c465": "Native Zähler zeigen, welcher Prozess liest oder schreibt. Diese Zähler auf Anwendungsebene identifizieren bekannte T3-Vorgänge, sodass sich Prozessspitzen bestimmten Persistenz- und Logging-Pfaden zuordnen lassen.",
+  "24e6c5a199cd1d7f": "Native Zähler zeigen, welcher Prozess liest oder schreibt. Diese Zähler auf Anwendungsebene identifizieren bekannte K2-Vorgänge, sodass sich Prozessspitzen bestimmten Persistenz- und Logging-Pfaden zuordnen lassen.",
   "e3349eb2353ee27c": "Die Genehmigung neuer Geräte ist aus, daher kann sich ein widerrufenes Gerät, das bei deinem T3-Connect-Konto angemeldet ist, von selbst wieder verbinden.",
   "080160002915c666": "Genehmigung für neue Geräte verlangen",
   "73dd0f86f5363431": "Das Gerät muss hier genehmigt werden, bevor es sich erneut verbinden kann.",
@@ -18410,7 +18483,7 @@
       }
     ]
   ],
-  "356a351409aa54b5": ["Server ", ["label"]],
+  "6ffb482161fc7f13": ["Server ", ["label"]],
   "7c16da895b8f6c2a": "Aktualisieren",
   "b0c86b3130480d20": [["label"], " ausschalten"],
   "84cc62623bcaa084": [["label"], " einschalten"],
@@ -19689,7 +19762,7 @@
   "2cc1ee6977e4b43a": "Genehmige die App auf GitHub, um die Anmeldung abzuschließen.",
   "7979a498bb621ce5": "Ein deutlich höheres GitHub-API-Ratenlimit als ein persönliches Token oder gh login.",
   "f3884f4e29e50718": "Mit GitHub anmelden",
-  "f932a5c20cca3fa7": "Melde dich unten an, um T3 Code optimal zu nutzen",
+  "f932a5c20cca3fa7": "Melde dich unten an, um K2 Code optimal zu nutzen",
   "4ce0ed431793c08c": "Mit Google anmelden",
   "ac1c9d60f51adb0b": "Mit E-Mail anmelden",
   "02b46c0369b573ca": "Mit einem Passkey anmelden",
@@ -19935,7 +20008,7 @@
   "4d6851557ad60082": "Nicht committete Änderungen",
   "768b9a26068535b1": "Bearbeitete versionierte Dateien",
   "80efb3b748eec039": [["counts"], " auf jedem Rechner"],
-  "a075d846d0c9faef": "Ordner, in dem neue Worktrees erstellt werden, auf einem beliebigen Laufwerk, etwa D:\\worktrees oder ~/worktrees. Bestehende Worktrees bleiben, wo sie sind. Leer lassen, um den T3-Home-Ordner zu verwenden.",
+  "fc82704129b1e972": "Ordner, in dem neue Worktrees erstellt werden, auf einem beliebigen Laufwerk, etwa D:\\worktrees oder ~/worktrees. Bestehende Worktrees bleiben, wo sie sind. Leer lassen, um den K2-Home-Ordner zu verwenden.",
   "d8db23c37e3b4683": "Worktree-Speicherort auf Standard zurücksetzen",
   "06488e13efb35ebc": "Worktree-Speicherort",
   "95e2dbc011342486": [["label"], " verringern"],
@@ -23401,74 +23474,6 @@
   "f98a3eced4876b0c": "Freizeit und Leben",
   "99787fcc8906b220": "Emoji",
   "9f218771174cc38d": "Monogramm",
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " T3-Feedbackbericht verfasst"],
-        "other": [["count"], " T3-Feedbackberichte verfasst"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Versucht, ", ["count"], " T3-Feedbackbericht zu verfassen"],
-        "other": ["Versucht, ", ["count"], " T3-Feedbackberichte zu verfassen"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "T3-Feedback verfasst",
-        "declined": "Verfassen von T3-Feedback abgelehnt",
-        "failed": "T3-Feedback konnte nicht verfasst werden",
-        "inProgress": "T3-Feedback wird verfasst",
-        "other": "T3-Feedback wird verfasst",
-        "stopped": "Verfassen von T3-Feedback abgebrochen"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["T3-Tools ", ["count"], "-mal durchsucht"],
-        "other": ["T3-Tools ", ["count"], "-mal durchsucht"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Versucht, T3-Tools ", ["count"], "-mal zu durchsuchen"],
-        "other": ["Versucht, T3-Tools ", ["count"], "-mal zu durchsuchen"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "T3-Tools durchsucht",
-        "declined": "Durchsuchen von T3-Tools abgelehnt",
-        "failed": "T3-Tools konnten nicht durchsucht werden",
-        "inProgress": "T3-Tools werden durchsucht",
-        "other": "T3-Tools werden durchsucht",
-        "stopped": "Durchsuchen von T3-Tools abgebrochen"
-      }
-    ]
-  ],
   "b4ed5e8267765416": [
     [
       "count",
@@ -23617,7 +23622,7 @@
     ["host"],
     ", um dich zu verbinden."
   ],
-  "a87f07b131cda8b3": [["host"], " verwendet eine ältere T3-Code-Version"],
+  "a87f07b131cda8b3": [["host"], " verwendet eine ältere K2-Code-Version"],
   "c9a59821964d32bd": [
     "Der Tunnel funktioniert, aber K2 Code auf ",
     ["host"],
@@ -23650,7 +23655,7 @@
   ],
   "7c52ebea5eaff208": [
     ["host"],
-    " ist nicht mit einer kompatiblen T3-Code-Version zurückgekommen."
+    " ist nicht mit einer kompatiblen K2-Code-Version zurückgekommen."
   ],
   "b19a4fe89a24f30c": "Eine Weile offline, daher wurde der T3-Connect-Tunnel entfernt. Starte K2 Code auf diesem Computer und aktualisiere es auf die neueste Version, um die Verbindung wiederherzustellen.",
   "86aa7ccfb34f5e01": "Diese Threads und alle archivierten Threads werden aus K2 Code gelöscht. Anbietersitzungen bleiben erhalten.",
@@ -23664,9 +23669,14 @@
   "02ada4a3ff010363": "Dieser Prompt enthielt nur unsichtbare Zeichen und ist daher möglicherweise schädlich. K2 Code hat ihn nicht geöffnet.",
   "126443032e3b2419": "Dieser Link verweist auf einen Pull Request, den K2 Code nicht lesen kann.",
   "4a92bbf3ec398b54": "Dieser Link verweist auf ein Repository, das K2 Code nicht lesen kann.",
+  "05354f47f9166f2f": [
+    "Wenn du stoppst, sendet ",
+    ["environment"],
+    " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. K2 fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
+  ],
   "a8dcd3b5b92261e5": "5 Std.",
   "b3f11f03195b5d6b": "Woche",
-  "8b7ef41f1e56a0c1": "Versionskonflikt. Bringe Client und Server auf dieselbe T3-Code-Version.",
+  "8b7ef41f1e56a0c1": "Versionskonflikt. Bringe Client und Server auf dieselbe K2-Code-Version.",
   "0a5858afa953f409": [
     "K2 Code kann den Relay-Client unter ",
     ["platform"],
@@ -23674,22 +23684,22 @@
     ["arch"],
     " nicht automatisch installieren."
   ],
-  "0137ea7ae114fcd2": "Aktualisiere den T3-Code-Server dieser Umgebung, um Nebenchats zu nutzen.",
+  "0137ea7ae114fcd2": "Aktualisiere den K2-Code-Server dieser Umgebung, um Nebenchats zu nutzen.",
   "b7543d66b4a30512": "Ein Agent untersucht ein Problem mit K2 Code und hilft beim Erstellen eines Issues",
   "33752d633414d304": "K2 Code in einer anderen App verwenden (MCP)",
   "0ed4879986a0ea7c": [["provider"], "-Konto hinzufügen"],
-  "76cbcc189ec0ca79": "T3-Code-Umgebung",
+  "76cbcc189ec0ca79": "K2-Code-Umgebung",
   "4b30d4542f1f4575": "Das hilft K2 Code wirklich beim Wachsen.",
   "ce6902bfab530024": "Gefällt dir K2 Code?",
   "3a75b6e4afc63521": "Deine Agenten laufen auf deinem Computer. Starte dort zuerst K2 Code.",
-  "d3e3946833628359": "Browservorschauen sind nur in der T3-Code-Desktop-App verfügbar.",
+  "d3e3946833628359": "Browservorschauen sind nur in der K2-Code-Desktop-App verfügbar.",
   "cc60c3e6ca43710b": [
-    "Die T3-Code-Desktop-Apps auf ",
+    "Die K2-Code-Desktop-Apps auf ",
     ["servers"],
     " aktualisieren? Sie werden auf diesen Rechnern geschlossen und neu gestartet."
   ],
   "255da8aa312f4b9e": [
-    "Die T3-Code-Desktop-App aktualisieren, auf der ",
+    "Die K2-Code-Desktop-App aktualisieren, auf der ",
     ["serverLabel"],
     " läuft? Sie wird auf diesem Rechner geschlossen und neu gestartet."
   ],
@@ -23702,18 +23712,6 @@
     " installieren und K2 Code neu starten?\n\nLaufende Aufgaben werden unterbrochen. Stelle sicher, dass du bereit bist, bevor du fortfährst."
   ],
   "aeec7043ce95c477": "Update installieren und K2 Code neu starten?\n\nLaufende Aufgaben werden unterbrochen. Stelle sicher, dass du bereit bist, bevor du fortfährst.",
-  "7a8942345477f680": [
-    ["label"],
-    " verwendet K2 Code ",
-    ["serverVersion"],
-    ", dieser Desktop aber ",
-    ["appVersion"],
-    ", und der Server konnte die Kopplung nicht annehmen. Starte den T3-Server auf ",
-    ["label"],
-    " neu, damit er ",
-    ["appVersion"],
-    " verwendet, und versuche es dann erneut."
-  ],
   "8b8e71671c9848dd": "K2 Code konnte das Projekt nicht hinzufügen.",
   "106417e44e6a9f94": "K2 Code konnte keinen neuen Thread öffnen.",
   "745a35e3e5ccb08b": "Öffne K2 Code in der Desktop-App, um die App-Vorschau zu nutzen.",
@@ -23729,8 +23727,8 @@
   ],
   "f6ff6f5a7a61971c": [["server"], " braucht eine Anmeldung in K2 Code"],
   "31eaa4936e74dc45": "Von K2 Code gesendet",
-  "a52567fd96eda0f6": "Aktualisiere den T3-Code-Server dieser Umgebung, um Pull Requests zu durchsuchen.",
-  "64c0f202562fd84f": "Aktualisiere den T3-Code-Server dieser Umgebung, um Issues zu durchsuchen.",
+  "a52567fd96eda0f6": "Aktualisiere den K2-Code-Server dieser Umgebung, um Pull Requests zu durchsuchen.",
+  "64c0f202562fd84f": "Aktualisiere den K2-Code-Server dieser Umgebung, um Issues zu durchsuchen.",
   "6f6c59840226ffa7": "Der Agent liest hier die Logs und den Quellcode von K2 Code und fragt nach, bevor er eine Korrektur anwendet oder etwas veröffentlicht.",
   "e40a6d16489f1ec7": "Server",
   "e10e44ec1aadd7bf": "Installiere K2 Code auf deinem Smartphone und melde dich bei T3 Connect an, um Push-Benachrichtigungen und Live-Aktivitäten zu erhalten.",
@@ -23769,7 +23767,7 @@
     " neu."
   ],
   "b311c23321285bf3": "K2 Code konnte diesen Arbeitsbereich nicht bestätigen.",
-  "1a969890f59d8cda": "T3-Code-App für iPhone und Android",
+  "1a969890f59d8cda": "K2-Code-App für iPhone und Android",
   "418fa3003c3b6a43": [
     "K2 Code erfasst pseudonyme Produktnutzungsdaten, um die App zu verbessern. Wie du widersprichst, steht in der",
     " ",
@@ -23789,8 +23787,8 @@
     " Sitzungsverlauf lesen, um die Ordner zu finden, in denen du gearbeitet hast, und ihre Git-Remotes."
   ],
   "51e38ebc868c78e1": "K2 Code auf dem Smartphone nutzen",
-  "70e6c47e60860d2d": "Die Vorschau ist nur in der T3-Code-Desktop-App verfügbar.",
-  "fc6e8b9e0f135424": "Dieser Tab ist in der T3-Code-Desktop-App geöffnet.",
+  "70e6c47e60860d2d": "Die Vorschau ist nur in der K2-Code-Desktop-App verfügbar.",
+  "fc6e8b9e0f135424": "Dieser Tab ist in der K2-Code-Desktop-App geöffnet.",
   "058926780693c644": "Er öffnet sich in K2 Code, wenn du mit dem Rechner verbunden bist, auf dem er läuft.",
   "605155dd775a6f5c": [
     [
@@ -23812,7 +23810,7 @@
   ],
   "6e664cf00a9300cf": "K2 Code holen",
   "4cca0453b1f85fbb": "Dieser Rechner kann nicht über einen Link klonen. Aktualisiere K2 Code darauf oder klone das Repository über die Befehlspalette.",
-  "4a293f720a8e31ac": "Aktualisiere deine T3-Code-Server, um Pull Requests zu durchsuchen.",
+  "4a293f720a8e31ac": "Aktualisiere deine K2-Code-Server, um Pull Requests zu durchsuchen.",
   "98cb7e2d8ef81bd8": "Das Konto konnte nicht hinzugefügt werden",
   "e42d5f05fc3d1eb2": ["Erscheint in der Modellauswahl als ", ["name"], "."],
   "826f0752c48fdf14": [
@@ -23956,7 +23954,7 @@
   "885fa36e559fd414": "Pull Requests in K2 Code öffnen",
   "562032864fbee0ce": "K2 Code erkennt diese Bedingung noch nicht. Sie kann trotzdem gespeichert werden, greift aber möglicherweise nicht, sofern die Laufzeit sie nicht bereitstellt.",
   "f267872f679a8e75": "Wenn du darum bittest, zeigen Agenten dir einen kurzen Bericht über K2 Code und senden ihn mit deiner Zustimmung an das T3-Team.",
-  "5f74a9277ddd1350": "Agenten melden auch selbstständig Probleme mit K2 Code, auf die sie stoßen, etwa ein fehlgeschlagenes T3-Tool.",
+  "6765d00aaa1b6287": "Agenten melden auch selbstständig Probleme mit K2 Code, auf die sie stoßen, etwa ein fehlgeschlagenes K2-Tool.",
   "545b1269e2fa8ae8": "Vor jedem Schritt des vollständigen Audits nachfragen",
   "03f55c66b8d2f0cb": "Agenten erreichen HTTP-MCP-Server über K2 Code, das sie anmeldet und die Anmeldung aus der Konfiguration des Agenten heraushält. Anderswo angemeldete Server werden hier neu angemeldet. Offene Threads wechseln, sobald ihr Agent neu startet.",
   "80a27de22930bd0a": [
@@ -24017,7 +24015,7 @@
   "a4f38876a6be7973": "Prüfe K2 Code SnapShots in GNOME-Erweiterungen und versuch es dann erneut.",
   "4e0b0088ecd400c2": "Mit dem Aufnahme-Hilfsprogramm von K2 Code kannst du andere Apps aufnehmen und zu deinem Entwurf zurückkehren. Es ist in K2 Code enthalten.",
   "235170ffba6e27c1": "In K2 Code enthalten. Kein Download nötig.",
-  "21396dbae3fc6f95": "T3-Code- oder VS-Code-.json-Dateien hier ablegen",
+  "21396dbae3fc6f95": "K2-Code- oder VS-Code-.json-Dateien hier ablegen",
   "05d63da98862c2ed": "Bereits in K2 Code.",
   "5e744d5214d0a98e": "Verwendet SSE, das K2 Code nicht unterstützt.",
   "48e3ea40ee811d0c": "In den Einstellungen deaktiviert. K2 Code ist weiterhin angemeldet.",
@@ -24197,6 +24195,8 @@
   "2c58159dcfacddca": "Cross-Review abgeschlossen",
   "8745eb49c229b058": "Cross-Review…",
   "e9d3530ee617dcc3": "Das Cross-Review konnte nicht gestartet werden",
+  "08885e572e523e04": "Der t3-Befehl ist nicht verfügbar.",
+  "75f1c57e151d10c0": "Der Status des t3-Befehls konnte nicht geladen werden.",
   "b1589f7faa730c0d": "Das Cross-Review konnte nicht aktualisiert werden",
   "0c8ce837097695ac": "Alle senden",
   "6ff5f9c02b1af3e8": "Erneut prüfen",

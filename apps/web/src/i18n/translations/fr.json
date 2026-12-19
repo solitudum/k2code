@@ -1361,6 +1361,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rapport de retour T3 rédigé"],
+        "other": [["count"], " rapports de retour T3 rédigés"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de rédaction de ", ["count"], " rapport de retour T3"],
+        "other": ["Tentative de rédaction de ", ["count"], " rapports de retour T3"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Outils T3 recherchés ", ["count"], " fois"],
+        "other": ["Outils T3 recherchés ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de recherche d’outils T3 ", ["count"], " fois"],
+        "other": ["Tentative de recherche d’outils T3 ", ["count"], " fois"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -3154,7 +3194,7 @@
   "805d4132c9755233": "Les versions n’ont pas été vérifiées. Reconnectez l’hôte et vérifiez les versions.",
   "ee8f10f9673d9aa2": "Mise à jour en attente. Les outils requis s’installeront automatiquement à leur prochaine utilisation. L’hôte doit avoir accès au réseau ; une installation plus ancienne n’est pas utilisée en secours.",
   "97ecf466ac79272d": "Les outils requis s’installent automatiquement quand ils sont nécessaires. Vérifier les versions n’installe ni ne lance rien.",
-  "6f99299bcc321604": "Le serveur T3 de cet environnement choisit les versions des outils d’appareil pour lui-même et ses hôtes SSH. Mettez à jour ce serveur pour recevoir des versions plus récentes ; mettre à jour uniquement votre navigateur ou l’app mobile ne met pas à jour un serveur distant.",
+  "a9252162fd9d5a35": "Le serveur K2 de cet environnement choisit les versions des outils d’appareil pour lui-même et ses hôtes SSH. Mettez à jour ce serveur pour recevoir des versions plus récentes ; mettre à jour uniquement votre navigateur ou l’app mobile ne met pas à jour un serveur distant.",
   "eb6ece736b73c30b": "Aucun signataire DPoP n’est disponible pour autoriser la requête vers l’environnement.",
   "1cc3606699b32265": "Impossible de créer la preuve d’autorisation de la requête vers l’environnement.",
   "80f2e896f90df81a": "L’environnement n’est pas connecté.",
@@ -4463,7 +4503,7 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
@@ -4477,7 +4517,7 @@
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
@@ -4491,7 +4531,7 @@
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
@@ -4505,7 +4545,7 @@
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
@@ -4519,7 +4559,7 @@
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
@@ -4533,7 +4573,7 @@
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
@@ -4575,7 +4615,7 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
@@ -5233,7 +5273,7 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
@@ -5611,6 +5651,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Retour T3 rédigé",
+        "declined": "Refus de rédiger un retour T3",
+        "failed": "Impossible de rédiger un retour T3",
+        "inProgress": "Rédaction d’un retour T3",
+        "other": "Rédaction d’un retour T3",
+        "stopped": "Arrêt de la rédaction d’un retour T3"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Outils T3 recherchés",
+        "declined": "Refus de rechercher des outils T3",
+        "failed": "Impossible de rechercher des outils T3",
+        "inProgress": "Recherche d’outils T3",
+        "other": "Recherche d’outils T3",
+        "stopped": "Arrêt de la recherche d’outils T3"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Réflexion",
   "e9425ec49c42b470": "Réflexion",
   "547f96861c267f10": "Fichier lu",
@@ -5737,11 +5805,6 @@
   "28876a1af0f91aaf": [["name"], " (configuration)"],
   "88cabe9d3d76aa3c": [["name"], " (à la clôture)"],
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
-  "f6dd82054d2c8b75": [
-    "Une fois l’enregistrement arrêté, ",
-    ["environment"],
-    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
-  ],
   "3dddfb8a85fbfab9": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
@@ -5785,15 +5848,15 @@
   "40c8e225eed10ca7": "Mettre à jour une tâche planifiée",
   "0e50139ae52e8574": "Supprimer une tâche planifiée",
   "426e688beafeafb5": "Demander un secret",
-  "65c6ae1b8c479bd9": "Créer des fils T3",
-  "0bf893cf81f4d690": "Démarrer un fil T3",
-  "991645bf3b64de7e": "Lister les fils T3",
-  "fd3ad10da61be23e": "Lire un fil T3",
-  "a4ec28193a956093": "Envoyer vers un fil T3",
-  "aff5dac41c1f2c66": "Attendre un fil T3",
+  "f578cf4f2de48817": "Créer des fils K2",
+  "b63b1ebe3615adc7": "Démarrer un fil K2",
+  "6e9e66d39187961b": "Lister les fils K2",
+  "d5e9699e82bd7b77": "Lire un fil K2",
+  "0666343ce83a8a43": "Envoyer vers un fil K2",
+  "ddad77f6497f2cbc": "Attendre un fil K2",
   "6c0f36e93d8e8707": "Arrêter un workflow",
   "ad9eee7524568002": "Mettre à jour les attentes en arrière-plan",
-  "19b48fcc52328f1a": "Interrompre un fil T3",
+  "948a5216cf4394af": "Interrompre un fil K2",
   "c2df5bdda884d8bc": "Transférer le fil vers un worktree git",
   "d27ed5407327d529": "Récupérer le statut du worktree du fil",
   "fc504215ae399b8d": "Récupérer le statut du navigateur d’aperçu",
@@ -5840,7 +5903,7 @@
   "b8f026420851a65e": "Rechercher dans le contenu des fils",
   "5f92fd5ae0997594": "Lire les transferts de fil",
   "51dba0dc3fafe4af": "Organiser un fil",
-  "aabc7679b1936396": "Mettre à jour les métadonnées d’un fil T3",
+  "7a4a031c12a7bf90": "Mettre à jour les métadonnées d’un fil K2",
   "bfe15d7f26aa7012": "Lister les branches de l’espace de travail",
   "509b376752a0aaac": "Lister les onglets d’aperçu",
   "289a225a6b746ff3": "Fermer un onglet d’aperçu",
@@ -8677,6 +8740,18 @@
     ["label"],
     ", une autre machine. Ajoutez-la plutôt comme environnement à part entière."
   ],
+  "3f8d9a1f6b5ae4d8": [
+    ["label"],
+    " exécute K2 Code ",
+    ["serverVersion"],
+    ", mais cette app desktop est en ",
+    ["appVersion"],
+    ", et ce serveur n’a pas pu accepter l’appairage. Redémarrez le serveur K2 sur ",
+    ["label"],
+    " pour qu’il exécute ",
+    ["appVersion"],
+    ", puis réessayez."
+  ],
   "c491de1edb2de01a": "Connectez-vous à T3 Connect pour connecter cet environnement.",
   "1ffd2114f5398807": "La session T3 Connect est indisponible.",
   "584160a2f4e6cbc8": [
@@ -9154,8 +9229,6 @@
   "1b97c33e42a717f1": "L’environnement du brouillon n’est pas disponible pour nettoyer la transcription.",
   "1db011556ef33d67": "La transcription d’origine a été ajoutée.",
   "6efe47ed9a984825": "Échec du nettoyage de la transcription",
-  "148bdf408bc16284": "La commande t3 n’est pas disponible.",
-  "1fd1fd941607f813": "Échec du chargement de l’état de la commande t3.",
   "9b0bc9933df21dd0": "L’accès réseau de l’app desktop n’est pas disponible.",
   "cd762e21e23327b2": "Échec du chargement de l’état d’exposition du serveur desktop.",
   "fdc822182cb2f080": "Échec du chargement des points de terminaison desktop annoncés.",
@@ -15596,7 +15669,7 @@
   "20f3cb39c1f669d7": "Impossible de désactiver le fournisseur ACP",
   "47d6ece51d3ebbb2": "Impossible de se déconnecter de l’agent ACP",
   "d625821545e3ae43": "Sessions natives",
-  "d92270ccb20ba9fd": "Reprenez les conversations gérées par l’agent sous forme de fils T3.",
+  "e8e10ef4d50870f7": "Reprenez les conversations gérées par l’agent sous forme de fils K2.",
   "e516960215bf709e": "Ajoutez un projet avant d’importer des sessions.",
   "8b3cdd5bc557db66": "Déconnexion",
   "5271f62a8c9e39ef": "Se déconnecter",
@@ -16306,7 +16379,7 @@
   "90f46dbf8782cfde": "Se connecter",
   "2c2103f711ffceb5": "Essayer la connexion dans votre navigateur",
   "f2400365e53495c3": "Autres moyens de connexion",
-  "90ad13e5c4703e22": "Utilisez T3 desktop pour un retour automatique",
+  "8ea3240ea6e181c9": "Utilisez K2 desktop pour un retour automatique",
   "ee07cdc25d1562d0": "Mettre à jour Codex",
   "c4e68ca143d1cb28": "Changer de compte",
   "d356add77d113720": "Déconnecter",
@@ -16670,7 +16743,7 @@
   "e2ac02a6e1c73828": ["Échec de l’envoi de ", ["signal"], "."],
   "ce6972cd8f367f64": ["Impossible d’envoyer ", ["signal"]],
   "ffdd21efa04271ce": "Le processus est déjà terminé",
-  "9dc8e988e685158a": "Le processus n’est pas un enfant du serveur T3. Il est peut-être déjà terminé.",
+  "91cc4d6e4272eadf": "Le processus n’est pas un enfant du serveur K2. Il est peut-être déjà terminé.",
   "ed33043f6024489c": "Connectez un environnement pour voir les diagnostics.",
   "09dcfad3da6317c4": "Vérification de l’accès aux diagnostics…",
   "3eb589386105b027": "Processus actifs",
@@ -16685,7 +16758,7 @@
   "d489f6ab9a0ef0cd": "Historique des ressources",
   "2f19f17367b3ab23": "Actualiser l’historique des ressources",
   "cb4cf9fd738f6d4d": "Temps CPU",
-  "4721d7f4ca1f7953": "Temps CPU actif approximatif du processus racine du serveur T3 et de ses descendants pendant la fenêtre choisie. Il n’augmente que lorsque les processus échantillonnés utilisent le CPU, et les anciens échantillons sortent à mesure que la fenêtre avance.",
+  "7747d1dbff5ce22f": "Temps CPU actif approximatif du processus racine du serveur K2 et de ses descendants pendant la fenêtre choisie. Il n’augmente que lorsque les processus échantillonnés utilisent le CPU, et les anciens échantillons sortent à mesure que la fenêtre avance.",
   "683c45c1912cd9de": "Échantillons",
   "c3b9d0afcb711282": "Échantillons de processus conservés en mémoire par le serveur. Le serveur échantillonne seulement quand les diagnostics sont ouverts, et ils sont réinitialisés au redémarrage du serveur.",
   "6fc1033f8bf7f4ed": "Intervalle",
@@ -17408,8 +17481,8 @@
   "0fe6e693462795bc": "beta groupe fils teinte couleur fond surlignage barre latérale tint colour background",
   "53d1365efb943e75": "Partagez un fil avec un invité qui le suit en direct dans un navigateur et envoie des messages que vous approuvez. Connectez-vous à T3 Connect pour utiliser les liens invités.",
   "8d64869059ad6f90": "Liens invités",
+  "03ccaf4572b44e1d": "Exécutez des workflows en plusieurs étapes à partir des fichiers du dossier workflows du répertoire K2 de ce serveur. Ouvrez-les depuis la palette de commandes. Tant que c'est désactivé, rien dans ce dossier ne s'exécute ; les exécutions attendent sa réactivation.",
   "1c1929d5704758d3": "Environnements associés",
-  "612cd1682e2c6ea7": "Exécutez des workflows en plusieurs étapes à partir des fichiers du dossier workflows du répertoire T3 de ce serveur. Ouvrez-les depuis la palette de commandes. Tant que c'est désactivé, rien dans ce dossier ne s'exécute ; les exécutions attendent sa réactivation.",
   "b43641ed4dc3539a": "Workflows",
   "1740c3938dd7faa9": "Nombre d’exécutions ignorées que chaque workflow conserve dans son historique. Les exécutions ignorées plus anciennes sont supprimées ; celles qui ont fait quelque chose sont toujours conservées.",
   "a8db80235fa5f820": "Rétablir la valeur par défaut des exécutions ignorées conservées",
@@ -17420,7 +17493,7 @@
   "bfe8496c33b2169d": "Compactage en arrière-plan",
   "889c35cc22f62748": "Passerelle MCP",
   "a9a30551ce8c448f": "Hôtes d’appareils Simlock",
-  "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
+  "4091fca708f389df": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier K2 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
   "eaa192350a5a77de": "Checkout rapide des worktrees",
   "c883c4e2a030429c": "Les machines sélectionnées utilisent des modes de retour des agents différents.",
   "81db114dcfa23e26": "Retours des agents",
@@ -18272,7 +18345,7 @@
   "400a0f9306c4cf67": "Renderer",
   "c087e1da0dc9378b": "Utilitaire Electron",
   "3cbac41eddac50a5": "Moniteur",
-  "82d18b1120d49c38": "Processus T3",
+  "997c52b27e604f8f": "Processus K2",
   "addc78bb457301d6": "Octets de stockage",
   "dbcb24b060cb8669": "Octets logiques",
   "002cdca641ce0cb6": "Tous les octets d’E/S",
@@ -18406,7 +18479,7 @@
   "cd6fd6913adfa373": "Nombre",
   "4d05417a58dd4fc2": "Aucune E/S applicative instrumentée n’a encore été enregistrée.",
   "ca04162de1fbce83": "Actualiser l’instantané de télémétrie",
-  "2b067fba95e3312b": "Empreinte système de T3",
+  "4c05b599eb50950f": "Empreinte système de K2",
   "68adbf70a881158a": "Compteurs natifs en direct pour le serveur, les fournisseurs, les terminaux, les processus de bureau et le moniteur lui-même.",
   "d8aa38c63052c605": "Relancer le moniteur",
   "1486685f8451aff4": "État de l’hôte",
@@ -18423,7 +18496,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Octets logiques par opération",
-  "1f9cf5bf4b81c465": "Les compteurs natifs indiquent quel processus lit ou écrit. Ces compteurs applicatifs identifient des opérations T3 connues, pour relier les pics des processus à des chemins de persistance et de journalisation précis.",
+  "24e6c5a199cd1d7f": "Les compteurs natifs indiquent quel processus lit ou écrit. Ces compteurs applicatifs identifient des opérations K2 connues, pour relier les pics des processus à des chemins de persistance et de journalisation précis.",
   "e3349eb2353ee27c": "L’approbation des nouveaux appareils est désactivée : un appareil révoqué connecté à votre compte T3 Connect peut donc se reconnecter de lui-même.",
   "080160002915c666": "Exiger l’approbation des nouveaux appareils",
   "73dd0f86f5363431": "L’appareil doit être approuvé ici avant de pouvoir se reconnecter.",
@@ -18452,7 +18525,7 @@
       }
     ]
   ],
-  "356a351409aa54b5": ["serveur ", ["label"]],
+  "6ffb482161fc7f13": ["serveur ", ["label"]],
   "7c16da895b8f6c2a": "Mettre à jour",
   "b0c86b3130480d20": ["Éteindre ", ["label"]],
   "84cc62623bcaa084": ["Allumer ", ["label"]],
@@ -19977,7 +20050,7 @@
   "4d6851557ad60082": "Modifications non commitées",
   "768b9a26068535b1": "Fichiers suivis modifiés",
   "80efb3b748eec039": [["counts"], " sur chaque machine"],
-  "a075d846d0c9faef": "Dossier où les nouveaux worktrees sont créés, sur n’importe quel disque, comme D:\\worktrees ou ~/worktrees. Les worktrees existants restent où ils sont. Laissez vide pour utiliser le dossier T3 home.",
+  "fc82704129b1e972": "Dossier où les nouveaux worktrees sont créés, sur n’importe quel disque, comme D:\\worktrees ou ~/worktrees. Les worktrees existants restent où ils sont. Laissez vide pour utiliser le dossier K2 home.",
   "d8db23c37e3b4683": "Réinitialiser l’emplacement des worktrees à la valeur par défaut",
   "06488e13efb35ebc": "Emplacement des worktrees",
   "95e2dbc011342486": ["Diminuer ", ["label"]],
@@ -23459,74 +23532,6 @@
   "f98a3eced4876b0c": "Loisirs et vie",
   "99787fcc8906b220": "Emoji",
   "9f218771174cc38d": "Monogramme",
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " rapport de retour T3 rédigé"],
-        "other": [["count"], " rapports de retour T3 rédigés"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de rédaction de ", ["count"], " rapport de retour T3"],
-        "other": ["Tentative de rédaction de ", ["count"], " rapports de retour T3"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Retour T3 rédigé",
-        "declined": "Refus de rédiger un retour T3",
-        "failed": "Impossible de rédiger un retour T3",
-        "inProgress": "Rédaction d’un retour T3",
-        "other": "Rédaction d’un retour T3",
-        "stopped": "Arrêt de la rédaction d’un retour T3"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Outils T3 recherchés ", ["count"], " fois"],
-        "other": ["Outils T3 recherchés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de recherche d’outils T3 ", ["count"], " fois"],
-        "other": ["Tentative de recherche d’outils T3 ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Outils T3 recherchés",
-        "declined": "Refus de rechercher des outils T3",
-        "failed": "Impossible de rechercher des outils T3",
-        "inProgress": "Recherche d’outils T3",
-        "other": "Recherche d’outils T3",
-        "stopped": "Arrêt de la recherche d’outils T3"
-      }
-    ]
-  ],
   "b4ed5e8267765416": [
     [
       "count",
@@ -23715,6 +23720,11 @@
   "02ada4a3ff010363": "Ce prompt ne contenait que des caractères masqués, il est peut-être malveillant. K2 Code ne l’a pas ouvert.",
   "126443032e3b2419": "Ce lien désigne une pull request que K2 Code ne peut pas lire.",
   "4a92bbf3ec398b54": "Ce lien désigne un dépôt que K2 Code ne peut pas lire.",
+  "05354f47f9166f2f": [
+    "Une fois l’enregistrement arrêté, ",
+    ["environment"],
+    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. K2 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
+  ],
   "a8dcd3b5b92261e5": "5 h",
   "b3f11f03195b5d6b": "Semaine",
   "8b7ef41f1e56a0c1": "Versions incompatibles. Essayez d’aligner le client et le serveur sur la même version de K2 Code.",
@@ -23753,18 +23763,6 @@
     " et redémarrer K2 Code ?\n\nToutes les tâches en cours seront interrompues. Assurez-vous d’être prêt avant de continuer."
   ],
   "aeec7043ce95c477": "Installer la mise à jour et redémarrer K2 Code ?\n\nToutes les tâches en cours seront interrompues. Assurez-vous d’être prêt avant de continuer.",
-  "7a8942345477f680": [
-    ["label"],
-    " exécute K2 Code ",
-    ["serverVersion"],
-    ", mais cette app desktop est en ",
-    ["appVersion"],
-    ", et ce serveur n’a pas pu accepter l’appairage. Redémarrez le serveur T3 sur ",
-    ["label"],
-    " pour qu’il exécute ",
-    ["appVersion"],
-    ", puis réessayez."
-  ],
   "8b8e71671c9848dd": "K2 Code n’a pas pu ajouter le projet.",
   "106417e44e6a9f94": "K2 Code n’a pas pu ouvrir de nouveau fil.",
   "745a35e3e5ccb08b": "Ouvrez K2 Code dans l’app desktop pour utiliser l’aperçu intégré.",
@@ -24006,7 +24004,7 @@
   "885fa36e559fd414": "Ouvrir les pull requests dans K2 Code",
   "562032864fbee0ce": "K2 Code ne reconnaît pas encore cette condition. Vous pouvez l’enregistrer, mais elle ne correspondra peut-être pas, sauf si l’environnement d’exécution la fournit.",
   "f267872f679a8e75": "À votre demande, les agents vous présentent un court rapport sur K2 Code et l'envoient à l'équipe T3 si vous l'approuvez.",
-  "5f74a9277ddd1350": "Les agents signalent aussi spontanément les problèmes qu'ils rencontrent dans K2 Code, comme un outil T3 qui échoue.",
+  "6765d00aaa1b6287": "Les agents signalent aussi spontanément les problèmes qu'ils rencontrent dans K2 Code, comme un outil K2 qui échoue.",
   "545b1269e2fa8ae8": "Demander avant chaque étape de l’audit complet",
   "03f55c66b8d2f0cb": "Les agents accèdent aux serveurs MCP HTTP via K2 Code, qui s'y connecte et garde la connexion hors de la configuration de l'agent. Les serveurs connectés ailleurs se reconnectent ici. Les fils ouverts basculent au redémarrage de leur agent.",
   "80a27de22930bd0a": [
@@ -24251,6 +24249,8 @@
   "2c58159dcfacddca": "Revue croisée terminée",
   "8745eb49c229b058": "Revue croisée…",
   "e9d3530ee617dcc3": "Impossible de démarrer la revue croisée",
+  "08885e572e523e04": "La commande k2 n’est pas disponible.",
+  "75f1c57e151d10c0": "Échec du chargement de l’état de la commande t3.",
   "b1589f7faa730c0d": "Impossible de mettre à jour la revue croisée",
   "0c8ce837097695ac": "Tout envoyer",
   "6ff5f9c02b1af3e8": "Relancer la revue",

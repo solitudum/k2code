@@ -631,7 +631,7 @@ it.effect(
       assert.deepEqual(steered[0]?.groupInstructions, groupInstructions);
       assert.equal(
         steered[0]?.message.text,
-        '[K2 Code: the agent in T3 thread "thread:steer-sender" sent this message, not the user.]\n\nWhat did the app report?',
+        '[K2 Code: the agent in K2 thread "thread:steer-sender" sent this message, not the user.]\n\nWhat did the app report?',
       );
     }).pipe(Effect.provide(Layer.fresh(layerPersistence))),
 );

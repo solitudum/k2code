@@ -2415,7 +2415,7 @@
   "7649181bd2173f19": "Automático",
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
   "eaa192350a5a77de": "Checkout rápido de worktrees",
-  "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
+  "4091fca708f389df": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de K2 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "bfe8496c33b2169d": "Compactación en segundo plano",
   "6bcab932555ed08c": "Los informes se envían al equipo de T3. Los que solicitas se te muestran primero en una tarjeta, con un resumen de los turnos recientes. Activa «Incluir la conversación» ahí para añadir los mensajes de los turnos de los que trata el informe.",
   "e16a9dad2a2b646f": "Conecta un entorno para probar sus betas.",
@@ -5843,6 +5843,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Redactó ", ["count"], " informe de comentarios de T3"],
+        "other": ["Redactó ", ["count"], " informes de comentarios de T3"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó redactar ", ["count"], " informe de comentarios de T3"],
+        "other": ["Intentó redactar ", ["count"], " informes de comentarios de T3"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Buscó herramientas de T3 ", ["count"], " vez"],
+        "other": ["Buscó herramientas de T3 ", ["count"], " veces"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Intentó buscar herramientas de T3 ", ["count"], " vez"],
+        "other": ["Intentó buscar herramientas de T3 ", ["count"], " veces"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -7617,7 +7657,7 @@
   "805d4132c9755233": "No se han comprobado las versiones. Vuelve a conectar el host y comprueba las versiones.",
   "ee8f10f9673d9aa2": "Actualización pendiente. Las herramientas requeridas se instalarán automáticamente la próxima vez que se usen. El host necesita acceso a la red; no se usa una instalación anterior como alternativa.",
   "97ecf466ac79272d": "Las herramientas requeridas se instalan automáticamente cuando hacen falta. Comprobar las versiones no instala ni inicia nada.",
-  "6f99299bcc321604": "El servidor T3 de este entorno elige las versiones de las herramientas del dispositivo para sí mismo y sus hosts SSH. Actualiza ese servidor para recibir versiones más recientes; actualizar solo el navegador o la app móvil no actualiza un servidor remoto.",
+  "a9252162fd9d5a35": "El servidor K2 de este entorno elige las versiones de las herramientas del dispositivo para sí mismo y sus hosts SSH. Actualiza ese servidor para recibir versiones más recientes; actualizar solo el navegador o la app móvil no actualiza un servidor remoto.",
   "eb6ece736b73c30b": "No hay ningún firmante DPoP disponible para autorizar la solicitud al entorno.",
   "1cc3606699b32265": "No se pudo crear la prueba de autorización de la solicitud al entorno.",
   "b99d23b1147d1483": "No hay ningún servicio de autorización del relay disponible para la solicitud al entorno.",
@@ -8897,7 +8937,7 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
@@ -8911,7 +8951,7 @@
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
@@ -8925,7 +8965,7 @@
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
@@ -8939,7 +8979,7 @@
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
@@ -8953,7 +8993,7 @@
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
@@ -8967,7 +9007,7 @@
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
@@ -9009,7 +9049,7 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
@@ -9667,7 +9707,7 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
@@ -10045,6 +10085,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Redactó comentarios de T3",
+        "declined": "Se rechazó redactar comentarios de T3",
+        "failed": "No se pudieron redactar comentarios de T3",
+        "inProgress": "Redactando comentarios de T3",
+        "other": "Redactando comentarios de T3",
+        "stopped": "Se dejó de redactar comentarios de T3"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Buscó herramientas de T3",
+        "declined": "Se rechazó buscar herramientas de T3",
+        "failed": "No se pudieron buscar herramientas de T3",
+        "inProgress": "Buscando herramientas de T3",
+        "other": "Buscando herramientas de T3",
+        "stopped": "Se dejó de buscar herramientas de T3"
+      }
+    ]
+  ],
   "e9425ec49c42b470": "Razonamiento",
   "547f96861c267f10": "Archivo leído",
   "7e2c9d593ebbeb07": [["path"], " y ", ["count"], " más"],
@@ -10194,11 +10262,6 @@
   "28876a1af0f91aaf": [["name"], " (configuración)"],
   "88cabe9d3d76aa3c": [["name"], " (al resolver)"],
   "7e2a2a42f64ae9aa": "Este enlace no tiene prompt.",
-  "f6dd82054d2c8b75": [
-    "Cuando te detengas, ",
-    ["environment"],
-    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
-  ],
   "3dddfb8a85fbfab9": [
     "Cuando te detengas, ",
     ["environment"],
@@ -10242,15 +10305,15 @@
   "40c8e225eed10ca7": "Actualizar una tarea programada",
   "0e50139ae52e8574": "Eliminar una tarea programada",
   "426e688beafeafb5": "Pedir un secreto",
-  "65c6ae1b8c479bd9": "Crear hilos de T3",
-  "0bf893cf81f4d690": "Iniciar un hilo de T3",
-  "991645bf3b64de7e": "Listar hilos de T3",
-  "fd3ad10da61be23e": "Leer un hilo de T3",
-  "a4ec28193a956093": "Enviar a un hilo de T3",
-  "aff5dac41c1f2c66": "Esperar a un hilo de T3",
+  "f578cf4f2de48817": "Crear hilos de K2",
+  "b63b1ebe3615adc7": "Iniciar un hilo de K2",
+  "6e9e66d39187961b": "Listar hilos de K2",
+  "d5e9699e82bd7b77": "Leer un hilo de K2",
+  "0666343ce83a8a43": "Enviar a un hilo de K2",
+  "ddad77f6497f2cbc": "Esperar a un hilo de K2",
   "6c0f36e93d8e8707": "Detener un flujo de trabajo",
   "ad9eee7524568002": "Actualizar esperas en segundo plano",
-  "19b48fcc52328f1a": "Interrumpir un hilo de T3",
+  "948a5216cf4394af": "Interrumpir un hilo de K2",
   "c2df5bdda884d8bc": "Traspasar el hilo a un worktree de git",
   "d27ed5407327d529": "Obtener el estado del worktree del hilo",
   "fc504215ae399b8d": "Obtener el estado del navegador de vista previa",
@@ -10297,7 +10360,7 @@
   "b8f026420851a65e": "Buscar en el contenido de los hilos",
   "5f92fd5ae0997594": "Leer las transferencias de hilos",
   "51dba0dc3fafe4af": "Organizar un hilo",
-  "aabc7679b1936396": "Actualizar los metadatos del hilo de T3",
+  "7a4a031c12a7bf90": "Actualizar los metadatos del hilo de K2",
   "bfe15d7f26aa7012": "Listar ramas del espacio de trabajo",
   "509b376752a0aaac": "Listar pestañas de vista previa",
   "289a225a6b746ff3": "Cerrar una pestaña de vista previa",
@@ -14320,74 +14383,6 @@
   "3b2d9ef9d4799c03": "Abrir hilos",
   "a4b4399b75cd2179": "Muestra tu último mensaje arriba con la respuesta debajo, en lugar de saltar al final.",
   "b7a6a8d6c37949f6": ["Mover ", ["name"], " a otra máquina"],
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Redactó ", ["count"], " informe de comentarios de T3"],
-        "other": ["Redactó ", ["count"], " informes de comentarios de T3"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó redactar ", ["count"], " informe de comentarios de T3"],
-        "other": ["Intentó redactar ", ["count"], " informes de comentarios de T3"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Redactó comentarios de T3",
-        "declined": "Se rechazó redactar comentarios de T3",
-        "failed": "No se pudieron redactar comentarios de T3",
-        "inProgress": "Redactando comentarios de T3",
-        "other": "Redactando comentarios de T3",
-        "stopped": "Se dejó de redactar comentarios de T3"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Buscó herramientas de T3 ", ["count"], " vez"],
-        "other": ["Buscó herramientas de T3 ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Intentó buscar herramientas de T3 ", ["count"], " vez"],
-        "other": ["Intentó buscar herramientas de T3 ", ["count"], " veces"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Buscó herramientas de T3",
-        "declined": "Se rechazó buscar herramientas de T3",
-        "failed": "No se pudieron buscar herramientas de T3",
-        "inProgress": "Buscando herramientas de T3",
-        "other": "Buscando herramientas de T3",
-        "stopped": "Se dejó de buscar herramientas de T3"
-      }
-    ]
-  ],
   "16c8e9fab922a117": "Este widget se eliminó",
   "78ec8705c8d14b46": "Actualizado {time}",
   "90edb9eecfedfd91": "Widgets de la pantalla de inicio",
@@ -14619,6 +14614,11 @@
   "02ada4a3ff010363": "Este prompt solo tenía caracteres ocultos, así que puede ser malicioso. K2 Code no lo abrió.",
   "126443032e3b2419": "Este enlace apunta a una pull request que K2 Code no puede leer.",
   "4a92bbf3ec398b54": "Este enlace apunta a un repositorio que K2 Code no puede leer.",
+  "05354f47f9166f2f": [
+    "Cuando te detengas, ",
+    ["environment"],
+    " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. K2 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
+  ],
   "a8dcd3b5b92261e5": "5 h",
   "b3f11f03195b5d6b": "Semanal",
   "2e9a6585b67178ab": [["label"], ": queda un ", ["remaining"], "%"],

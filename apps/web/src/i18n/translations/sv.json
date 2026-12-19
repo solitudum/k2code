@@ -1351,6 +1351,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Skrev ", ["count"], " T3-feedbackrapport"],
+        "other": ["Skrev ", ["count"], " T3-feedbackrapporter"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte skriva ", ["count"], " T3-feedbackrapport"],
+        "other": ["Försökte skriva ", ["count"], " T3-feedbackrapporter"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Sökte bland T3-verktyg ", ["count"], " gång"],
+        "other": ["Sökte bland T3-verktyg ", ["count"], " gånger"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Försökte söka bland T3-verktyg ", ["count"], " gång"],
+        "other": ["Försökte söka bland T3-verktyg ", ["count"], " gånger"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -3108,7 +3148,7 @@
   "805d4132c9755233": "Versionerna har inte kontrollerats. Återanslut värden och kontrollera versionerna.",
   "ee8f10f9673d9aa2": "Uppdatering väntar. Nödvändiga verktyg installeras automatiskt nästa gång de används. Värden behöver nätverksåtkomst; en äldre installation används inte som reserv.",
   "97ecf466ac79272d": "Nödvändiga verktyg installeras automatiskt när de behövs. Att kontrollera versioner installerar eller startar ingenting.",
-  "6f99299bcc321604": "Den här miljöns T3-server väljer versioner av enhetsverktygen för sig själv och sina SSH-värdar. Uppdatera den servern för att få nyare verktygsversioner; att bara uppdatera webbläsaren eller mobilappen uppdaterar inte en fjärrserver.",
+  "a9252162fd9d5a35": "Den här miljöns K2-server väljer versioner av enhetsverktygen för sig själv och sina SSH-värdar. Uppdatera den servern för att få nyare verktygsversioner; att bara uppdatera webbläsaren eller mobilappen uppdaterar inte en fjärrserver.",
   "eb6ece736b73c30b": "Ingen DPoP-signerare finns för att auktorisera miljöbegäran.",
   "1cc3606699b32265": "Kunde inte skapa auktoriseringsbeviset för miljöbegäran.",
   "80f2e896f90df81a": "Miljön är inte ansluten.",
@@ -4405,7 +4445,7 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
@@ -4419,7 +4459,7 @@
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
@@ -4433,7 +4473,7 @@
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
@@ -4447,7 +4487,7 @@
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
@@ -4461,7 +4501,7 @@
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
@@ -4475,7 +4515,7 @@
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
@@ -4517,7 +4557,7 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
@@ -5175,7 +5215,7 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
@@ -5553,6 +5593,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Skrev T3-feedback",
+        "declined": "Avböjde att skriva T3-feedback",
+        "failed": "Kunde inte skriva T3-feedback",
+        "inProgress": "Skriver T3-feedback",
+        "other": "Skriver T3-feedback",
+        "stopped": "Slutade skriva T3-feedback"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Sökte bland T3-verktyg",
+        "declined": "Avböjde att söka bland T3-verktyg",
+        "failed": "Kunde inte söka bland T3-verktyg",
+        "inProgress": "Söker bland T3-verktyg",
+        "other": "Söker bland T3-verktyg",
+        "stopped": "Slutade söka bland T3-verktyg"
+      }
+    ]
+  ],
   "946012c2d263ccd3": "Tänker",
   "e9425ec49c42b470": "Tanke",
   "547f96861c267f10": "Läste fil",
@@ -5679,11 +5747,6 @@
   "28876a1af0f91aaf": [["name"], " (installation)"],
   "88cabe9d3d76aa3c": [["name"], " (när klar)"],
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
-  "f6dd82054d2c8b75": [
-    "När du stoppar skickar ",
-    ["environment"],
-    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. T3 begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
-  ],
   "3dddfb8a85fbfab9": [
     "När du stoppar skickar ",
     ["environment"],
@@ -5727,15 +5790,15 @@
   "40c8e225eed10ca7": "Uppdatera en schemalagd uppgift",
   "0e50139ae52e8574": "Ta bort en schemalagd uppgift",
   "426e688beafeafb5": "Be om en hemlighet",
-  "65c6ae1b8c479bd9": "Skapa T3-trådar",
-  "0bf893cf81f4d690": "Starta en T3-tråd",
-  "991645bf3b64de7e": "Lista T3-trådar",
-  "fd3ad10da61be23e": "Läs en T3-tråd",
-  "a4ec28193a956093": "Skicka till en T3-tråd",
-  "aff5dac41c1f2c66": "Vänta på en T3-tråd",
+  "f578cf4f2de48817": "Skapa K2-trådar",
+  "b63b1ebe3615adc7": "Starta en K2-tråd",
+  "6e9e66d39187961b": "Lista K2-trådar",
+  "d5e9699e82bd7b77": "Läs en K2-tråd",
+  "0666343ce83a8a43": "Skicka till en K2-tråd",
+  "ddad77f6497f2cbc": "Vänta på en K2-tråd",
   "6c0f36e93d8e8707": "Stoppa ett arbetsflöde",
   "ad9eee7524568002": "Uppdatera bakgrundsväntan",
-  "19b48fcc52328f1a": "Avbryt en T3-tråd",
+  "948a5216cf4394af": "Avbryt en K2-tråd",
   "c2df5bdda884d8bc": "Lämna över tråden till en git-worktree",
   "d27ed5407327d529": "Hämta trådens worktree-status",
   "fc504215ae399b8d": "Hämta förhandsvisningswebbläsarens status",
@@ -5782,7 +5845,7 @@
   "b8f026420851a65e": "Sök i trådinnehåll",
   "5f92fd5ae0997594": "Läs trådöverföringar",
   "51dba0dc3fafe4af": "Organisera en tråd",
-  "aabc7679b1936396": "Uppdatera T3-trådens metadata",
+  "7a4a031c12a7bf90": "Uppdatera K2-trådens metadata",
   "bfe15d7f26aa7012": "Lista arbetsytans grenar",
   "509b376752a0aaac": "Lista förhandsvisningsflikar",
   "289a225a6b746ff3": "Stäng en förhandsvisningsflik",
@@ -8576,6 +8639,18 @@
     ["label"],
     ", en annan dator. Lägg till den som en egen miljö i stället."
   ],
+  "3f8d9a1f6b5ae4d8": [
+    ["label"],
+    " kör K2 Code ",
+    ["serverVersion"],
+    ", men den här skrivbordsappen är ",
+    ["appVersion"],
+    ", och servern kunde inte ta emot parkopplingen. Starta om K2-servern på ",
+    ["label"],
+    " så att den kör ",
+    ["appVersion"],
+    " och försök sedan igen."
+  ],
   "c491de1edb2de01a": "Logga in på T3 Connect för att ansluta den här miljön.",
   "1ffd2114f5398807": "T3 Connect-sessionen är inte tillgänglig.",
   "584160a2f4e6cbc8": [
@@ -9048,8 +9123,6 @@
   "1b97c33e42a717f1": "Utkastets miljö är inte tillgänglig för att städa transkriptionen.",
   "1db011556ef33d67": "Den ursprungliga transkriptionen lades till.",
   "6efe47ed9a984825": "Det gick inte att städa transkriptionen",
-  "148bdf408bc16284": "Kommandot t3 är inte tillgängligt.",
-  "1fd1fd941607f813": "Det gick inte att läsa in statusen för kommandot t3.",
   "9b0bc9933df21dd0": "Skrivbordsappens nätverksåtkomst är inte tillgänglig.",
   "cd762e21e23327b2": "Det gick inte att läsa in skrivbordsserverns exponeringsstatus.",
   "fdc822182cb2f080": "Det gick inte att läsa in skrivbordsappens annonserade slutpunkter.",
@@ -15448,7 +15521,7 @@
   "20f3cb39c1f669d7": "Kunde inte inaktivera ACP-leverantören",
   "47d6ece51d3ebbb2": "Kunde inte logga ut från ACP-agenten",
   "d625821545e3ae43": "Inbyggda sessioner",
-  "d92270ccb20ba9fd": "Återuppta agentägda konversationer som T3-trådar.",
+  "e8e10ef4d50870f7": "Återuppta agentägda konversationer som K2-trådar.",
   "e516960215bf709e": "Lägg till ett projekt innan du importerar sessioner.",
   "8b3cdd5bc557db66": "Loggar ut",
   "5271f62a8c9e39ef": "Logga ut",
@@ -16150,7 +16223,7 @@
   "90f46dbf8782cfde": "Anslut",
   "2c2103f711ffceb5": "Prova att logga in i webbläsaren",
   "f2400365e53495c3": "Andra sätt att ansluta",
-  "90ad13e5c4703e22": "Använd T3-skrivbordsappen för automatisk återgång",
+  "8ea3240ea6e181c9": "Använd K2-skrivbordsappen för automatisk återgång",
   "ee07cdc25d1562d0": "Uppdatera Codex",
   "c4e68ca143d1cb28": "Byt konto",
   "d356add77d113720": "Koppla från",
@@ -16510,7 +16583,7 @@
   "e2ac02a6e1c73828": ["Kunde inte skicka ", ["signal"], "."],
   "ce6972cd8f367f64": ["Kunde inte skicka ", ["signal"]],
   "ffdd21efa04271ce": "Processen har redan avslutats",
-  "9dc8e988e685158a": "Processen är inte en underprocess till T3-servern. Den kan redan ha avslutats.",
+  "91cc4d6e4272eadf": "Processen är inte en underprocess till K2-servern. Den kan redan ha avslutats.",
   "ed33043f6024489c": "Anslut en miljö för att se diagnostik.",
   "09dcfad3da6317c4": "Kontrollerar åtkomst till diagnostik…",
   "3eb589386105b027": "Aktiva processer",
@@ -16525,7 +16598,7 @@
   "d489f6ab9a0ef0cd": "Resurshistorik",
   "2f19f17367b3ab23": "Uppdatera resurshistorik",
   "cb4cf9fd738f6d4d": "CPU-tid",
-  "4721d7f4ca1f7953": "Ungefärlig aktiv CPU-tid för T3-serverns rotprocess och dess underordnade processer under det valda fönstret. Den växer bara medan de samplade processerna använder CPU, och äldre sampel försvinner när fönstret flyttas.",
+  "7747d1dbff5ce22f": "Ungefärlig aktiv CPU-tid för K2-serverns rotprocess och dess underordnade processer under det valda fönstret. Den växer bara medan de samplade processerna använder CPU, och äldre sampel försvinner när fönstret flyttas.",
   "683c45c1912cd9de": "Sampel",
   "c3b9d0afcb711282": "Processampel som servern håller i minnet. Servern samplar bara medan diagnostiken är öppen, och detta nollställs när servern startar om.",
   "6fc1033f8bf7f4ed": "Intervall",
@@ -17239,8 +17312,8 @@
   "0fe6e693462795bc": "beta trådgrupp ton färg bakgrund markering sidofält tint colour background",
   "53d1365efb943e75": "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Logga in på T3 Connect för att använda gästlänkar.",
   "8d64869059ad6f90": "Gästlänkar",
+  "03ccaf4572b44e1d": "Kör arbetsflöden i flera steg från filer i mappen workflows i serverns K2-hemkatalog. Öppna dem från kommandopaletten. När det är av körs inget i mappen; körningar väntar tills det slås på igen.",
   "1c1929d5704758d3": "Länkade miljöer",
-  "612cd1682e2c6ea7": "Kör arbetsflöden i flera steg från filer i mappen workflows i serverns T3-hemkatalog. Öppna dem från kommandopaletten. När det är av körs inget i mappen; körningar väntar tills det slås på igen.",
   "b43641ed4dc3539a": "Arbetsflöden",
   "1740c3938dd7faa9": "Hur många överhoppade körningar varje arbetsflöde behåller i sin historik. Äldre överhoppade körningar tas bort; körningar som gjorde något behålls alltid.",
   "a8db80235fa5f820": "Återställ antal sparade överhoppade körningar till standard",
@@ -17251,7 +17324,7 @@
   "bfe8496c33b2169d": "Komprimering i bakgrunden",
   "889c35cc22f62748": "MCP-gateway",
   "a9a30551ce8c448f": "Simlock-enhetsvärdar",
-  "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
+  "4091fca708f389df": "På en Mac klonas nya worktrees från en utcheckning som cachas i K2-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
   "c883c4e2a030429c": "De valda datorerna använder olika lägen för återkoppling från agenter.",
   "81db114dcfa23e26": "Återkoppling från agenter",
@@ -18082,7 +18155,7 @@
   "400a0f9306c4cf67": "Renderare",
   "c087e1da0dc9378b": "Electrons hjälpprocess",
   "3cbac41eddac50a5": "Övervakare",
-  "82d18b1120d49c38": "T3-process",
+  "997c52b27e604f8f": "K2-process",
   "addc78bb457301d6": "Lagringsbyte",
   "dbcb24b060cb8669": "Logiska byte",
   "002cdca641ce0cb6": "Alla I/O-byte",
@@ -18212,7 +18285,7 @@
   "cd6fd6913adfa373": "Antal",
   "4d05417a58dd4fc2": "Ingen instrumenterad I/O i applikationen har registrerats än.",
   "ca04162de1fbce83": "Uppdatera telemetriögonblicksbild",
-  "2b067fba95e3312b": "T3:s systemavtryck",
+  "4c05b599eb50950f": "K2:s systemavtryck",
   "68adbf70a881158a": "Aktiva inbyggda räknare för servern, leverantörer, terminaler, skrivbordsprocesser och själva övervakaren.",
   "d8aa38c63052c605": "Försök starta övervakaren igen",
   "1486685f8451aff4": "Värdens tillstånd",
@@ -18229,7 +18302,7 @@
     }
   ],
   "e3f32bcf2e8f7f4e": "Logiska byte per åtgärd",
-  "1f9cf5bf4b81c465": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända T3-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
+  "24e6c5a199cd1d7f": "Inbyggda räknare visar vilken process som läser eller skriver. De här räknarna på applikationsnivå identifierar kända K2-åtgärder så att processtoppar kan kopplas till specifika lagrings- och loggningsvägar.",
   "e3349eb2353ee27c": "Godkännande för nya enheter är avstängt, så en återkallad enhet som är inloggad på ditt T3 Connect-konto kan ansluta igen på egen hand.",
   "080160002915c666": "Kräv godkännande för nya enheter",
   "73dd0f86f5363431": "Enheten måste godkännas här innan den kan ansluta igen.",
@@ -18258,7 +18331,7 @@
       }
     ]
   ],
-  "356a351409aa54b5": ["Servern ", ["label"]],
+  "6ffb482161fc7f13": ["Servern ", ["label"]],
   "7c16da895b8f6c2a": "Uppdatera",
   "b0c86b3130480d20": ["Stäng av ", ["label"]],
   "84cc62623bcaa084": ["Slå på ", ["label"]],
@@ -19780,7 +19853,7 @@
   "4d6851557ad60082": "Ej committade ändringar",
   "768b9a26068535b1": "Redigerade spårade filer",
   "80efb3b748eec039": [["counts"], " på alla datorer"],
-  "a075d846d0c9faef": "Mapp där nya worktrees skapas, på valfri enhet, till exempel D:\\worktrees eller ~/worktrees. Befintliga worktrees ligger kvar där de är. Lämna tomt för att använda T3-hemmappen.",
+  "fc82704129b1e972": "Mapp där nya worktrees skapas, på valfri enhet, till exempel D:\\worktrees eller ~/worktrees. Befintliga worktrees ligger kvar där de är. Lämna tomt för att använda K2-hemmappen.",
   "d8db23c37e3b4683": "Återställ plats för worktrees till standard",
   "06488e13efb35ebc": "Plats för worktrees",
   "95e2dbc011342486": ["Minska ", ["label"]],
@@ -23209,74 +23282,6 @@
   "f98a3eced4876b0c": "Fritid och liv",
   "99787fcc8906b220": "Emoji",
   "9f218771174cc38d": "Monogram",
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Skrev ", ["count"], " T3-feedbackrapport"],
-        "other": ["Skrev ", ["count"], " T3-feedbackrapporter"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte skriva ", ["count"], " T3-feedbackrapport"],
-        "other": ["Försökte skriva ", ["count"], " T3-feedbackrapporter"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Skrev T3-feedback",
-        "declined": "Avböjde att skriva T3-feedback",
-        "failed": "Kunde inte skriva T3-feedback",
-        "inProgress": "Skriver T3-feedback",
-        "other": "Skriver T3-feedback",
-        "stopped": "Slutade skriva T3-feedback"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Sökte bland T3-verktyg ", ["count"], " gång"],
-        "other": ["Sökte bland T3-verktyg ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Försökte söka bland T3-verktyg ", ["count"], " gång"],
-        "other": ["Försökte söka bland T3-verktyg ", ["count"], " gånger"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Sökte bland T3-verktyg",
-        "declined": "Avböjde att söka bland T3-verktyg",
-        "failed": "Kunde inte söka bland T3-verktyg",
-        "inProgress": "Söker bland T3-verktyg",
-        "other": "Söker bland T3-verktyg",
-        "stopped": "Slutade söka bland T3-verktyg"
-      }
-    ]
-  ],
   "b4ed5e8267765416": [
     [
       "count",
@@ -23465,6 +23470,11 @@
   "02ada4a3ff010363": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. K2 Code öppnade den inte.",
   "126443032e3b2419": "Den här länken pekar på en pull request som K2 Code inte kan läsa.",
   "4a92bbf3ec398b54": "Den här länken pekar på ett repo som K2 Code inte kan läsa.",
+  "05354f47f9166f2f": [
+    "När du stoppar skickar ",
+    ["environment"],
+    " inspelningen till OpenRouter. OpenRouter väljer vem som kör din modell. K2 begär att ingen data sparas; ditt OpenRouter-konto kan tillåta lagring av säkerhetsskäl."
+  ],
   "a8dcd3b5b92261e5": "5 h",
   "b3f11f03195b5d6b": "Vecka",
   "8b7ef41f1e56a0c1": "Versionerna matchar inte. Försök synka klienten och servern till samma K2 Code-version.",
@@ -23503,18 +23513,6 @@
     " och starta om K2 Code?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter."
   ],
   "aeec7043ce95c477": "Installera uppdateringen och starta om K2 Code?\n\nPågående uppgifter avbryts. Se till att du är redo innan du fortsätter.",
-  "7a8942345477f680": [
-    ["label"],
-    " kör K2 Code ",
-    ["serverVersion"],
-    ", men den här skrivbordsappen är ",
-    ["appVersion"],
-    ", och servern kunde inte ta emot parkopplingen. Starta om T3-servern på ",
-    ["label"],
-    " så att den kör ",
-    ["appVersion"],
-    " och försök sedan igen."
-  ],
   "8b8e71671c9848dd": "K2 Code kunde inte lägga till projektet.",
   "106417e44e6a9f94": "K2 Code kunde inte öppna en ny tråd.",
   "745a35e3e5ccb08b": "Öppna K2 Code i skrivbordsappen för att använda förhandsvisningen i appen.",
@@ -23532,7 +23530,7 @@
   "31eaa4936e74dc45": "Skickat av K2 Code",
   "a52567fd96eda0f6": "Uppdatera den här miljöns K2 Code-server för att bläddra bland pull requests.",
   "64c0f202562fd84f": "Uppdatera K2 Code-servern i den här miljön för att bläddra bland ärenden.",
-  "6f6c59840226ffa7": "Agenten läser T3 Codes loggar och källkod här och frågar innan den tillämpar en åtgärd eller publicerar något.",
+  "6f6c59840226ffa7": "Agenten läser K2 Codes loggar och källkod här och frågar innan den tillämpar en åtgärd eller publicerar något.",
   "e40a6d16489f1ec7": "server",
   "e10e44ec1aadd7bf": "Installera K2 Code på telefonen och logga in på T3 Connect för att få push-aviseringar och liveaktiviteter.",
   "643104146f6a1ed0": "K2 Code förbereder den här miljön för säker åtkomst via T3 Connect.",
@@ -23689,10 +23687,10 @@
   "485610c8ecc17c8d": [
     "En annan k2 i ",
     ["path"],
-    " körs först i en ny terminal. Ta bort den för att använda T3 Codes."
+    " körs först i en ny terminal. Ta bort den för att använda K2 Codes."
   ],
   "f127240ee8518e85": ["Kör K2 Codes CLI som `k2` från valfri terminal i WSL (", ["distro"], ")."],
-  "a76be5176223d733": "Kör T3 Codes CLI som `k2` från valfri terminal.",
+  "a76be5176223d733": "Kör K2 Codes CLI som `k2` från valfri terminal.",
   "ca9b48f801f6d87b": [
     "Installerad i ",
     ["path"],
@@ -23744,7 +23742,7 @@
   "885fa36e559fd414": "Öppna pull requests i K2 Code",
   "562032864fbee0ce": "K2 Code känner inte igen det här villkoret än. Det kan ändå sparas, men det kanske inte matchar om inte körmiljön tillhandahåller det.",
   "f267872f679a8e75": "När du ber om det visar agenter en kort rapport om K2 Code och skickar den till T3-teamet om du godkänner den.",
-  "5f74a9277ddd1350": "Agenter rapporterar även problem med K2 Code som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
+  "6765d00aaa1b6287": "Agenter rapporterar även problem med K2 Code som de själva stöter på, till exempel ett K2-verktyg som misslyckats.",
   "545b1269e2fa8ae8": "Fråga före varje steg i den fullständiga granskningen",
   "03f55c66b8d2f0cb": "Agenter når HTTP MCP-servrar via K2 Code, som loggar in på dem och håller inloggningen borta från agentens konfiguration. Servrar som är inloggade någon annanstans loggar in här igen. Öppna trådar byter när deras agent startar om.",
   "80a27de22930bd0a": [
@@ -23803,7 +23801,7 @@
   "e48fae66bf8c62c2": "Med GNOME-tillägget för K2 Code kan du fånga andra fönster och ta in dem i ditt utkast. Logga ut en gång efter installationen.",
   "e735677b4292d4d9": "Aktivera K2 Code SnapShots för att börja fånga fönster.",
   "a4f38876a6be7973": "Kontrollera K2 Code SnapShots i GNOME Extensions och försök sedan igen.",
-  "4e0b0088ecd400c2": "Med T3 Codes fångsthjälp kan du fånga andra appar och återgå till ditt utkast. Den ingår i K2 Code.",
+  "4e0b0088ecd400c2": "Med K2 Codes fångsthjälp kan du fånga andra appar och återgå till ditt utkast. Den ingår i K2 Code.",
   "235170ffba6e27c1": "Ingår i K2 Code. Ingen nedladdning behövs.",
   "21396dbae3fc6f95": "Släpp .json-filer från K2 Code eller VS Code",
   "05d63da98862c2ed": "Redan i K2 Code.",
@@ -23970,6 +23968,8 @@
   "2c58159dcfacddca": "Korsgranskning klar",
   "8745eb49c229b058": "Korsgranskning…",
   "e9d3530ee617dcc3": "Det gick inte att starta korsgranskningen",
+  "08885e572e523e04": "Kommandot k2 är inte tillgängligt.",
+  "75f1c57e151d10c0": "Det gick inte att läsa in statusen för kommandot t3.",
   "b1589f7faa730c0d": "Det gick inte att uppdatera korsgranskningen",
   "0c8ce837097695ac": "Skicka alla",
   "6ff5f9c02b1af3e8": "Granska igen",

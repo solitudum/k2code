@@ -2428,7 +2428,7 @@
   "7649181bd2173f19": "Automatique",
   "7f4410b72f4ab572": ["Bêta : ", ["feature"]],
   "eaa192350a5a77de": "Checkout rapide des worktrees",
-  "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
+  "4091fca708f389df": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier K2 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
   "bfe8496c33b2169d": "Compactage en arrière-plan",
   "6bcab932555ed08c": "Les rapports sont envoyés à l'équipe T3. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport.",
   "e16a9dad2a2b646f": "Connectez un environnement pour essayer ses bêtas.",
@@ -5866,6 +5866,46 @@
       }
     ]
   ],
+  "c41af2c590948e28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " rapport de retour T3 rédigé"],
+        "other": [["count"], " rapports de retour T3 rédigés"]
+      }
+    ]
+  ],
+  "75c51b4cdb6afe74": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de rédaction de ", ["count"], " rapport de retour T3"],
+        "other": ["Tentative de rédaction de ", ["count"], " rapports de retour T3"]
+      }
+    ]
+  ],
+  "0f5436d1078a71ae": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Outils T3 recherchés ", ["count"], " fois"],
+        "other": ["Outils T3 recherchés ", ["count"], " fois"]
+      }
+    ]
+  ],
+  "1ef121e10740b6f9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tentative de recherche d’outils T3 ", ["count"], " fois"],
+        "other": ["Tentative de recherche d’outils T3 ", ["count"], " fois"]
+      }
+    ]
+  ],
   "8c1d2bab52241228": [
     [
       "count",
@@ -7668,7 +7708,7 @@
   "805d4132c9755233": "Les versions n’ont pas été vérifiées. Reconnectez l’hôte et vérifiez les versions.",
   "ee8f10f9673d9aa2": "Mise à jour en attente. Les outils requis s’installeront automatiquement à leur prochaine utilisation. L’hôte doit avoir accès au réseau ; une installation plus ancienne n’est pas utilisée en secours.",
   "97ecf466ac79272d": "Les outils requis s’installent automatiquement quand ils sont nécessaires. Vérifier les versions n’installe ni ne lance rien.",
-  "6f99299bcc321604": "Le serveur T3 de cet environnement choisit les versions des outils d’appareil pour lui-même et ses hôtes SSH. Mettez à jour ce serveur pour recevoir des versions plus récentes ; mettre à jour uniquement votre navigateur ou l’app mobile ne met pas à jour un serveur distant.",
+  "a9252162fd9d5a35": "Le serveur K2 de cet environnement choisit les versions des outils d’appareil pour lui-même et ses hôtes SSH. Mettez à jour ce serveur pour recevoir des versions plus récentes ; mettre à jour uniquement votre navigateur ou l’app mobile ne met pas à jour un serveur distant.",
   "eb6ece736b73c30b": "Aucun signataire DPoP n’est disponible pour autoriser la requête vers l’environnement.",
   "1cc3606699b32265": "Impossible de créer la preuve d’autorisation de la requête vers l’environnement.",
   "b99d23b1147d1483": "Aucun service d’autorisation du relais n’est disponible pour la requête vers l’environnement.",
@@ -8948,7 +8988,7 @@
       }
     ]
   ],
-  "f07ed192005ff2e7": [
+  "aed1a944fe9362f7": [
     [
       "status",
       "select",
@@ -8962,7 +9002,7 @@
       }
     ]
   ],
-  "8cba2374c6af2325": [
+  "c59216665daef4e2": [
     [
       "status",
       "select",
@@ -8976,7 +9016,7 @@
       }
     ]
   ],
-  "7143e444132a8d5a": [
+  "531b906040e1ac8c": [
     [
       "status",
       "select",
@@ -8990,7 +9030,7 @@
       }
     ]
   ],
-  "9361a5a94ab1a281": [
+  "edf96a29fcadadfd": [
     [
       "status",
       "select",
@@ -9004,7 +9044,7 @@
       }
     ]
   ],
-  "6a0a61799496d235": [
+  "235bc6ec6d5d5eb2": [
     [
       "status",
       "select",
@@ -9018,7 +9058,7 @@
       }
     ]
   ],
-  "3632732db1ce1416": [
+  "5f31104e3850de79": [
     [
       "status",
       "select",
@@ -9060,7 +9100,7 @@
       }
     ]
   ],
-  "0f51af35ebc9e0b0": [
+  "e23d6982925f1586": [
     [
       "status",
       "select",
@@ -9718,7 +9758,7 @@
       }
     ]
   ],
-  "8b317df13b514c87": [
+  "9363fb3b261f178d": [
     [
       "status",
       "select",
@@ -10096,6 +10136,34 @@
       }
     ]
   ],
+  "3ee32572ce4910cf": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Retour T3 rédigé",
+        "declined": "Refus de rédiger un retour T3",
+        "failed": "Impossible de rédiger un retour T3",
+        "inProgress": "Rédaction d’un retour T3",
+        "other": "Rédaction d’un retour T3",
+        "stopped": "Arrêt de la rédaction d’un retour T3"
+      }
+    ]
+  ],
+  "6e280cb50d530806": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Outils T3 recherchés",
+        "declined": "Refus de rechercher des outils T3",
+        "failed": "Impossible de rechercher des outils T3",
+        "inProgress": "Recherche d’outils T3",
+        "other": "Recherche d’outils T3",
+        "stopped": "Arrêt de la recherche d’outils T3"
+      }
+    ]
+  ],
   "e9425ec49c42b470": "Réflexion",
   "547f96861c267f10": "Fichier lu",
   "7e2c9d593ebbeb07": [["path"], " et ", ["count"], " de plus"],
@@ -10245,11 +10313,6 @@
   "28876a1af0f91aaf": [["name"], " (configuration)"],
   "88cabe9d3d76aa3c": [["name"], " (à la clôture)"],
   "7e2a2a42f64ae9aa": "Ce lien ne contient aucun prompt.",
-  "f6dd82054d2c8b75": [
-    "Une fois l’enregistrement arrêté, ",
-    ["environment"],
-    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. T3 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
-  ],
   "3dddfb8a85fbfab9": [
     "Une fois l’enregistrement arrêté, ",
     ["environment"],
@@ -10293,15 +10356,15 @@
   "40c8e225eed10ca7": "Mettre à jour une tâche planifiée",
   "0e50139ae52e8574": "Supprimer une tâche planifiée",
   "426e688beafeafb5": "Demander un secret",
-  "65c6ae1b8c479bd9": "Créer des fils T3",
-  "0bf893cf81f4d690": "Démarrer un fil T3",
-  "991645bf3b64de7e": "Lister les fils T3",
-  "fd3ad10da61be23e": "Lire un fil T3",
-  "a4ec28193a956093": "Envoyer vers un fil T3",
-  "aff5dac41c1f2c66": "Attendre un fil T3",
+  "f578cf4f2de48817": "Créer des fils K2",
+  "b63b1ebe3615adc7": "Démarrer un fil K2",
+  "6e9e66d39187961b": "Lister les fils K2",
+  "d5e9699e82bd7b77": "Lire un fil K2",
+  "0666343ce83a8a43": "Envoyer vers un fil K2",
+  "ddad77f6497f2cbc": "Attendre un fil K2",
   "6c0f36e93d8e8707": "Arrêter un workflow",
   "ad9eee7524568002": "Mettre à jour les attentes en arrière-plan",
-  "19b48fcc52328f1a": "Interrompre un fil T3",
+  "948a5216cf4394af": "Interrompre un fil K2",
   "c2df5bdda884d8bc": "Transférer le fil vers un worktree git",
   "d27ed5407327d529": "Récupérer le statut du worktree du fil",
   "fc504215ae399b8d": "Récupérer le statut du navigateur d’aperçu",
@@ -10348,7 +10411,7 @@
   "b8f026420851a65e": "Rechercher dans le contenu des fils",
   "5f92fd5ae0997594": "Lire les transferts de fil",
   "51dba0dc3fafe4af": "Organiser un fil",
-  "aabc7679b1936396": "Mettre à jour les métadonnées d’un fil T3",
+  "7a4a031c12a7bf90": "Mettre à jour les métadonnées d’un fil K2",
   "bfe15d7f26aa7012": "Lister les branches de l’espace de travail",
   "509b376752a0aaac": "Lister les onglets d’aperçu",
   "289a225a6b746ff3": "Fermer un onglet d’aperçu",
@@ -14373,74 +14436,6 @@
   "3b2d9ef9d4799c03": "Ouverture des fils",
   "a4b4399b75cd2179": "Affiche votre dernier message en haut avec la réponse en dessous, au lieu d’aller directement à la fin.",
   "b7a6a8d6c37949f6": ["Déplacer ", ["name"], " vers une autre machine"],
-  "d181b3bad4079daa": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " rapport de retour T3 rédigé"],
-        "other": [["count"], " rapports de retour T3 rédigés"]
-      }
-    ]
-  ],
-  "e7c9da1231bedb7a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de rédaction de ", ["count"], " rapport de retour T3"],
-        "other": ["Tentative de rédaction de ", ["count"], " rapports de retour T3"]
-      }
-    ]
-  ],
-  "99d5c1ebf7b55fa5": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Retour T3 rédigé",
-        "declined": "Refus de rédiger un retour T3",
-        "failed": "Impossible de rédiger un retour T3",
-        "inProgress": "Rédaction d’un retour T3",
-        "other": "Rédaction d’un retour T3",
-        "stopped": "Arrêt de la rédaction d’un retour T3"
-      }
-    ]
-  ],
-  "7691b8f075264bbf": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Outils T3 recherchés ", ["count"], " fois"],
-        "other": ["Outils T3 recherchés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "8da6d26f2524bdc3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de recherche d’outils T3 ", ["count"], " fois"],
-        "other": ["Tentative de recherche d’outils T3 ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "0bbbf11cb77ddc50": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Outils T3 recherchés",
-        "declined": "Refus de rechercher des outils T3",
-        "failed": "Impossible de rechercher des outils T3",
-        "inProgress": "Recherche d’outils T3",
-        "other": "Recherche d’outils T3",
-        "stopped": "Arrêt de la recherche d’outils T3"
-      }
-    ]
-  ],
   "16c8e9fab922a117": "Ce widget a été supprimé",
   "78ec8705c8d14b46": "Mis à jour {time}",
   "90edb9eecfedfd91": "Widgets de l’écran d’accueil",
@@ -14672,6 +14667,11 @@
   "02ada4a3ff010363": "Ce prompt ne contenait que des caractères masqués, il est peut-être malveillant. K2 Code ne l’a pas ouvert.",
   "126443032e3b2419": "Ce lien désigne une pull request que K2 Code ne peut pas lire.",
   "4a92bbf3ec398b54": "Ce lien désigne un dépôt que K2 Code ne peut pas lire.",
+  "05354f47f9166f2f": [
+    "Une fois l’enregistrement arrêté, ",
+    ["environment"],
+    " l’envoie à OpenRouter. OpenRouter choisit qui exécute votre modèle. K2 demande une conservation nulle des données ; votre compte OpenRouter peut autoriser une conservation à des fins de sécurité."
+  ],
   "a8dcd3b5b92261e5": "5 h",
   "b3f11f03195b5d6b": "Semaine",
   "2e9a6585b67178ab": [["label"], " : ", ["remaining"], " % restant"],

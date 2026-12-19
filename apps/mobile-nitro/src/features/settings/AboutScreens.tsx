@@ -625,7 +625,7 @@ export function DiagnosticsScreen() {
           onPress={() => {
             setSharingCrash(true);
             const bytes = new TextEncoder().encode(crashReportText());
-            void shareFile(bytes, "t3code-crash-report.txt").finally(() => setSharingCrash(false));
+            void shareFile(bytes, "k2code-crash-report.txt").finally(() => setSharingCrash(false));
           }}
         />
         {records.length > 0 ? (

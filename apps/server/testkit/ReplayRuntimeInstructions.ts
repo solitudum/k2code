@@ -15,8 +15,45 @@ export function materializeReplayTranscriptRuntimeInstructions(
           ? "acpRegistry"
           : runtime.driver === "fx"
             ? "fx"
-            : undefined;
+            : runtime.driver === "muse"
+              ? "Muse Code"
+              : undefined;
   if (harness === undefined) return transcript;
+  if (runtime.driver === "muse") {
+    return {
+      ...transcript,
+      entries: transcript.entries.map((entry) => {
+        if (entry.type !== "expect_outbound") return entry;
+        const frame = asFrame(entry.frame);
+        if (frame?.method !== "turn/start" || !isRecord(frame.params)) return entry;
+        const input = frame.params.input;
+        if (!Array.isArray(input)) return entry;
+        const reasoningEffort =
+          typeof frame.params.reasoningEffort === "string"
+            ? frame.params.reasoningEffort
+            : undefined;
+        const expected = buildRuntimeInstructions({
+          harness,
+          model: runtime.model,
+          reasoningEffort,
+        });
+        let changed = false;
+        const nextInput = input.map((part) => {
+          const text = promptPartText(part);
+          if (text?.startsWith("<runtime_info>") !== true) return part;
+          const updated = replaceRuntimeInfo(text, expected);
+          if (updated === text) return part;
+          changed = true;
+          return { ...(part as Record<string, unknown>), text: updated };
+        });
+        if (!changed) return entry;
+        return {
+          ...entry,
+          frame: { ...frame, params: { ...frame.params, input: nextInput } },
+        };
+      }),
+    };
+  }
   const instructions = buildRuntimeInstructions({ harness, model: runtime.model });
   // The notes name the model, so each prompt expects the ones for its session's current model.
   const sessionModels = new Map<unknown, string>();
@@ -305,7 +342,21 @@ export function materializeReplayTranscriptRuntimeInstructions(
           notes: recordedNotes !== undefined || resend ? expected : undefined,
           compactionsAtSend: compactionCounts.get(promptSessionId) ?? 0,
         };
-        if (!resend) return entry;
+        if (!resend) {
+          if (recordedNotes === undefined) return entry;
+          const updated = replaceRuntimeInfo(recordedNotes, expected);
+          if (updated === recordedNotes) return entry;
+          return {
+            ...entry,
+            frame: {
+              ...frame,
+              params: {
+                ...frame.params,
+                prompt: [...prompt.slice(0, -1), { type: "text", text: updated }],
+              },
+            },
+          };
+        }
         return {
           ...entry,
           frame: {
@@ -317,6 +368,14 @@ export function materializeReplayTranscriptRuntimeInstructions(
       return entry;
     }),
   };
+}
+
+const RUNTIME_INFO_BLOCK = /^<runtime_info>[\s\S]*?<\/runtime_info>/;
+
+function replaceRuntimeInfo(recorded: string, expected: string): string {
+  const currentBlock = expected.match(RUNTIME_INFO_BLOCK)?.[0];
+  if (currentBlock === undefined) return recorded;
+  return recorded.replace(RUNTIME_INFO_BLOCK, currentBlock);
 }
 
 function promptPartText(part: unknown): string | undefined {

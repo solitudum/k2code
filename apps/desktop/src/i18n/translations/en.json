@@ -1,5 +1,4 @@
 {
-  "eb7a98801da6a8d7": "This T3 home is unavailable",
   "a296e790f9a214aa": ["Switch to ", ["requestedApp"], "?"],
   "0ce4afa127b42905": [
     "Switching will close ",
@@ -162,6 +161,7 @@
   "50423d47fe8e463f": "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
   "9836bb67559ddebc": "Open downloads",
   "db03dddb62f2d1e3": "K2 Code failed to start",
+  "f291d679cc9b8804": "This K2 home is unavailable",
   "3782db586a95e16d": "Enter the root URL of a running K2 Code development server on this device, your LAN or your tailnet.",
   "c465d6c834c76e72": "Your organization's managed policy stopped K2 Code from starting. Send the details below to your IT administrator.",
   "ad871d97014de34c": "K2 Code could not start",
@@ -173,14 +173,14 @@
   ],
   "0d8fe20ef8661a6f": "K2 Code will use the Windows backend for this launch and retry WSL the next time the app starts.",
   "92df646b6c13e407": "Falling back to the Windows backend so K2 Code can open. Re-enable the WSL backend from Settings > Sharing & access once the WSL distro is fixed.",
-  "a9e327e299301b40": "Another K2 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's T3 home to each command. Then reopen K2 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
+  "c84197a817cae102": "Another K2 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `--base-dir` with the service's K2 home to each command. Then reopen K2 Code. You can also set a separate T3CODE_HOME and pair with the running server.",
   "2ef4cd96a3b1123c": [
     "Another K2 Code server, such as the background service, is using this data directory, or an older background service is set up for it. Stop that server or try `t3 update`. If the older launcher cannot update, run `t3 service uninstall` and optionally reinstall with `t3 service install` from a current CLI. Use `npx t3@latest` if `t3` is missing or outdated, and pass `",
     ["flag"],
     "` to each command. Then reopen K2 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "b17adb269b523252": [
-    "The K2 Code background service is using this T3 home (PID ",
+  "dceeec3b4f056252": [
+    "The K2 Code background service is using this K2 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -190,8 +190,8 @@
     ["command"],
     "` and reopen K2 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "a6968c9ca9ea6b9b": [
-    "The K2 Code background service is using this T3 home (PID ",
+  "067ce40fc9926f74": [
+    "The K2 Code background service is using this K2 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -199,8 +199,8 @@
     ["command"],
     "` and reopen K2 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "dc9edf2413d17290": [
-    "Another K2 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "9004005568ae6807": [
+    "Another K2 Code server (for example `t3 serve`, or one started over SSH) is using this K2 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
@@ -208,8 +208,8 @@
     ["version"],
     "). If a K2 Code app on another machine started it over SSH, that app restarts it: remove or disconnect that SSH environment there, or quit that app. Then stop the server, and reopen K2 Code. You can also set a separate T3CODE_HOME and pair with the running server."
   ],
-  "ba81c9110cd9be68": [
-    "Another K2 Code server (for example `t3 serve`, or one started over SSH) is using this T3 home (PID ",
+  "6f03227e5373effa": [
+    "Another K2 Code server (for example `t3 serve`, or one started over SSH) is using this K2 home (PID ",
     ["pid"],
     ", port ",
     ["port"],
