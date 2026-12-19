@@ -92,6 +92,8 @@ export function RedactedSensitiveText(props: {
         className={cn(
           "inline-block min-w-0 font-mono text-2xs leading-normal text-muted-foreground",
           props.className,
+          // `truncate` sets `overflow: hidden`, which shifts an inline-block baseline to its bottom edge.
+          "overflow-clip!",
         )}
       >
         {value}
