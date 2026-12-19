@@ -1,6 +1,10 @@
 import { measureRestingComposerControls } from "./restingComposerControlsMeasurement";
 import { observeResize } from "~/lib/observeResize";
-import { resolveRestingComposerControlsLayout } from "../composerFooterLayout";
+import {
+  resolveRestingComposerControlsLayout,
+  type ComposerQuotaDisplayMode,
+  type RestingComposerControlsLayout,
+} from "../composerFooterLayout";
 import { useLayoutEffect, useRef, useState } from "react";
 
 export function useRestingComposerControlsLayout(
@@ -13,11 +17,10 @@ export function useRestingComposerControlsLayout(
     controlsRef.current = element;
     setControls(element);
   };
-  const [layout, setLayout] = useState<{
-    hiddenCount: number;
-    iconOnlyCount?: number;
-    visible: boolean;
-  }>({ hiddenCount: 0, visible: true });
+  const [layout, setLayout] = useState<RestingComposerControlsLayout>({
+    hiddenCount: 0,
+    visible: true,
+  });
 
   const measure = () => {
     const currentHost = useControlsAsHost ? controls : host;
@@ -39,6 +42,8 @@ export function useRestingComposerControlsLayout(
       });
       return next.hiddenCount === current.hiddenCount &&
         next.iconOnlyCount === current.iconOnlyCount &&
+        next.quotaMode === current.quotaMode &&
+        next.compactEffort === current.compactEffort &&
         next.visible === current.visible
         ? current
         : next;
@@ -57,7 +62,7 @@ export function useRestingComposerControlsLayout(
           currentHost,
           controls,
           ...controls.querySelectorAll<HTMLElement>(
-            "[data-resting-block], [data-composer-control-label], [data-chat-provider-model-picker-label]",
+            "[data-resting-block], [data-composer-control-label], [data-chat-provider-model-picker-label], [data-composer-quota-full], [data-composer-quota-compact], [data-thread-team-control]",
           ),
         ],
         measure,
@@ -80,6 +85,8 @@ export function useRestingComposerControlsLayout(
     attachControls,
     hiddenBlockCount: layout.hiddenCount,
     iconOnlyBlockCount: layout.iconOnlyCount ?? 0,
+    quotaMode: (layout.quotaMode ?? "full") as ComposerQuotaDisplayMode,
+    compactEffort: layout.compactEffort ?? false,
     controlsVisible: layout.visible,
   };
 }

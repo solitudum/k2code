@@ -85,6 +85,7 @@ export function describeComposerEffort(
   effortDisplay: EffortDisplay,
   size: ComposerControlSize,
   resolve: MessageResolver = mSource,
+  compact = false,
 ): { suffix: ReactNode; detail: string | null } {
   if (!traits) return { suffix: null, detail: null };
   const visibility = getTraitsSectionVisibility({ ...traits, resolve });
@@ -145,20 +146,46 @@ export function describeComposerEffort(
     );
   if (!word && !glyph && !display.speedIcon && !display.ultracode && !contextWindow)
     return { suffix: null, detail: display.label };
+  const suffixHidden = compact && !glyph && !display.speedIcon && !display.ultracode;
   return {
     detail: display.label,
     suffix: (
       <span
+        data-composer-model-effort-suffix=""
+        data-composer-effort-compact={compact ? "true" : "false"}
+        aria-hidden={suffixHidden || undefined}
         className={cn(
           "flex shrink-0 items-center gap-1.5 text-muted-foreground group-hover/model-trigger:text-foreground group-data-pressed/model-trigger:text-foreground group-data-popup-open/model-trigger:text-foreground",
           // A word space after the model name: the regular trigger's gap is wider than one.
           size === "sm" && "-ms-0.5",
+          suffixHidden && "pointer-events-none invisible absolute start-0",
         )}
       >
         {word ? (
-          <span data-composer-control-label className="max-w-24 truncate">
-            {word}
-          </span>
+          <>
+            <span
+              data-composer-control-label
+              aria-hidden={compact || undefined}
+              className={cn(
+                "max-w-24 truncate",
+                compact && "pointer-events-none invisible absolute start-0 w-max",
+              )}
+            >
+              {word}
+            </span>
+            {glyph ? (
+              <span
+                data-composer-control-compact-icon
+                aria-hidden={!compact || undefined}
+                className={cn(
+                  "inline-flex shrink-0 items-center",
+                  !compact && "pointer-events-none invisible absolute start-0",
+                )}
+              >
+                <EffortGlyph count={glyph.count} filled={glyph.filled} size={size} />
+              </span>
+            ) : null}
+          </>
         ) : glyph ? (
           <EffortGlyph count={glyph.count} filled={glyph.filled} size={size} />
         ) : null}
@@ -171,7 +198,11 @@ export function describeComposerEffort(
             // A label, so icon-only footers drop it; compacted rows drop it before the model.
             data-composer-control-label
             data-composer-secondary-trait
-            className="max-w-24 truncate text-xs"
+            aria-hidden={compact || undefined}
+            className={cn(
+              "max-w-24 truncate text-xs",
+              compact && "pointer-events-none invisible absolute start-0 w-max",
+            )}
           >
             {contextWindow}
           </span>

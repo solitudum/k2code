@@ -32,6 +32,7 @@ import {
   describeComposerEffort,
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
+import type { ComposerQuotaDisplayMode } from "../composerFooterLayout";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
 import { ComposerTeamControl } from "./ThreadTeamControl";
 
@@ -68,6 +69,8 @@ export function ComposerControlsBar(props: {
   composerControlsHidden: boolean;
   restingHiddenBlockCount: number;
   iconOnlyBlockCount: number;
+  quotaDisplayMode?: ComposerQuotaDisplayMode;
+  compactEffort?: boolean;
   showProviderUnavailable: boolean;
   providerSetupInstanceId: ProviderInstanceId | undefined;
   onOpenProviderSetup: ChatComposerProps["onOpenProviderSetup"];
@@ -113,6 +116,8 @@ export function ComposerControlsBar(props: {
     composerControlsHidden,
     restingHiddenBlockCount: measuredHiddenBlockCount,
     iconOnlyBlockCount,
+    quotaDisplayMode = "full",
+    compactEffort = false,
     showProviderUnavailable,
     providerSetupInstanceId,
     onOpenProviderSetup,
@@ -160,6 +165,12 @@ export function ComposerControlsBar(props: {
     account?.displayName && quotas.summary
       ? `${account.displayName} (${quotas.summary})`
       : account?.displayName || quotas.summary || "";
+  const compactQuotaLabel = limitingQuota
+    ? limitingQuota.estimated
+      ? `~${limitingQuota.remaining}%`
+      : `${limitingQuota.remaining}%`
+    : "";
+  const quotaHidden = quotaDisplayMode === "hidden";
   const applyThreadModelPick = useApplyThreadModelPick();
   const applyRouteThreadModelPick = useStableCallback(() => applyThreadModelPick(routeThreadRef));
   const traitsInput = resolveComposerTraitsInput({
@@ -176,7 +187,13 @@ export function ComposerControlsBar(props: {
     promptUltrathink,
     onPromptEdit,
   });
-  const effort = describeComposerEffort(traitsInput, props.effortDisplay, controlSize, m);
+  const effort = describeComposerEffort(
+    traitsInput,
+    props.effortDisplay,
+    controlSize,
+    m,
+    compactEffort,
+  );
   const restingBlockDefs = showModeBlock
     ? [
         {
@@ -271,15 +288,25 @@ export function ComposerControlsBar(props: {
         }
       }}
       data-chat-provider-unavailable="true"
-      className="shrink-0"
+      className="min-w-0 shrink overflow-x-clip"
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
+      <span className="min-w-0 truncate">
+        {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
+      </span>
     </ComposerControl>
   ) : (
     <>
       {limitingQuota ? (
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div
+          data-composer-quota=""
+          aria-hidden={quotaHidden || undefined}
+          inert={quotaHidden || undefined}
+          className={cn(
+            "flex shrink-0 items-center gap-0.5",
+            quotaHidden && "pointer-events-none invisible absolute start-0",
+          )}
+        >
           <SharedTooltipTrigger
             label={quotaDetail}
             render={
@@ -295,7 +322,27 @@ export function ComposerControlsBar(props: {
                 )}
               >
                 <ComposerControlIcon icon={GaugeIcon} size={controlSize} />
-                <span className="max-w-36 truncate">{limitingQuota.description}</span>
+                <span
+                  data-composer-quota-full=""
+                  aria-hidden={quotaDisplayMode !== "full" || undefined}
+                  className={cn(
+                    "max-w-36 truncate",
+                    quotaDisplayMode !== "full" &&
+                      "pointer-events-none invisible absolute start-0 w-max",
+                  )}
+                >
+                  {limitingQuota.description}
+                </span>
+                <span
+                  data-composer-quota-compact=""
+                  aria-hidden={quotaDisplayMode !== "compact" || undefined}
+                  className={cn(
+                    quotaDisplayMode !== "compact" &&
+                      "pointer-events-none invisible absolute start-0 w-max",
+                  )}
+                >
+                  {compactQuotaLabel}
+                </span>
               </ComposerControl>
             }
           />
