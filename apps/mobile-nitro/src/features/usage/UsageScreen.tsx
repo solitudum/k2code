@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import { usageProgress } from "@t3tools/client-runtime/state/usage-progress";
-import { type EnvironmentId, type UsageProviderKind } from "@t3tools/contracts";
+import {
+  resolveEnvironmentMachineKind,
+  type EnvironmentId,
+  type UsageProviderKind,
+} from "@t3tools/contracts";
 import {
   enumerateDays,
   enumerateHourStarts,
@@ -39,10 +43,12 @@ import { ListDataSource, List, type ListRenderers, Text, View } from "nitro-ui-r
 import { type MessageResolver, useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { useUsage } from "../../state/usage.ts";
+import { Icon } from "../../ui/Icon.tsx";
 import { SegmentedControl } from "../../ui/SegmentedControl.tsx";
 import { filterMenu, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { ProviderIcon } from "../modelPicker/ProviderIcon.tsx";
+import { MACHINE_SYMBOLS } from "../settings/EnvironmentRows.tsx";
 import {
   ManageUsage,
   selectPresentations,
@@ -380,6 +386,18 @@ export function UsageScreen() {
       if (metric === "cost" ? merged.costUsd > 0 : merged.totalTokens > 0) {
         add("breakdown", dim(<BreakdownSection merged={merged} metric={metric} />));
       }
+      if (merged.environments.length > 1) {
+        add(
+          "environments",
+          dim(
+            <SectionCard title={m(msg("By environment"))}>
+              <View layout={{ padding: 16 }}>
+                <EnvironmentUsageRows entries={merged.environments} metric={metric} />
+              </View>
+            </SectionCard>,
+          ),
+        );
+      }
       if (merged.models.length > 0) {
         add(
           "models",
@@ -517,6 +535,13 @@ function sessionLabel(count: number, locale: string, resolve: MessageResolver) {
   const formatted = formatCount(count, locale);
   return resolve(
     msg`${plural({ count }, { one: part`${{ formatted }} session`, other: part`${{ formatted }} sessions` })}`,
+  );
+}
+
+function variantLabel(count: number, locale: string, resolve: MessageResolver) {
+  const formatted = formatCount(count, locale);
+  return resolve(
+    msg`${plural({ count }, { one: part`${{ formatted }} variant`, other: part`${{ formatted }} variants` })}`,
   );
 }
 
@@ -693,11 +718,83 @@ function UsageRows(props: {
                   {[
                     share && (cost ? m(msg`${{ share }} of cost`) : m(msg`${{ share }} of tokens`)),
                     model ? PROVIDER_LABEL[provider] : sessionLabel(entry.sessions, locale, m),
+                    model && entry.variants.length > 1
+                      ? variantLabel(entry.variants.length, locale, m)
+                      : null,
                   ]
                     .filter(Boolean)
                     .join(", ")}
                 </Text>
               </View>
+            </View>
+            <View layout={{ alignItems: "flex-end", gap: 2 }}>
+              <Text fontSize={15} fontWeight="medium" color={theme.foreground}>
+                {cost ? amount : tokens}
+              </Text>
+              <Text fontSize={12} color={theme.secondary}>
+                {cost
+                  ? m(
+                      msg`${plural({ count: Math.round(entry.totalTokens) }, { one: part`${{ tokens }} token`, other: part`${{ tokens }} tokens` })}`,
+                    )
+                  : amount}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function EnvironmentUsageRows(props: {
+  readonly entries: MergedUsage["environments"];
+  readonly metric: UsageChartMetric;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const cost = props.metric === "cost";
+  const ordered = [...props.entries].sort((a, b) =>
+    cost
+      ? b.costUsd - a.costUsd || b.totalTokens - a.totalTokens || a.label.localeCompare(b.label)
+      : b.totalTokens - a.totalTokens || b.costUsd - a.costUsd || a.label.localeCompare(b.label),
+  );
+  return (
+    <View layout={{ gap: 12 }}>
+      {ordered.map((entry) => {
+        const serverConfig = presentations.get(entry.environmentId)?.serverConfig ?? null;
+        const unpriced = isModelCostUnknown(entry);
+        const amount = unpriced
+          ? m(msg({ context: "model with no known price" })`Unpriced`)
+          : formatUsd(entry.costUsd, locale);
+        const tokens = formatTokens(entry.totalTokens, locale);
+        const share =
+          cost && unpriced
+            ? null
+            : formatPercent(cost ? entry.costShare : entry.tokenShare, undefined, locale);
+        return (
+          <View
+            key={entry.environmentId}
+            layout={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+          >
+            <Icon
+              name={MACHINE_SYMBOLS[resolveEnvironmentMachineKind(serverConfig)]}
+              size={20}
+              color={theme.secondary}
+            />
+            <View layout={{ flex: 1, gap: 2 }}>
+              <Text fontSize={15} color={theme.foreground} numberOfLines={2}>
+                {entry.label}
+              </Text>
+              <Text fontSize={12} color={theme.secondary} numberOfLines={2}>
+                {[
+                  share && (cost ? m(msg`${{ share }} of cost`) : m(msg`${{ share }} of tokens`)),
+                  sessionLabel(entry.sessions, locale, m),
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </Text>
             </View>
             <View layout={{ alignItems: "flex-end", gap: 2 }}>
               <Text fontSize={15} fontWeight="medium" color={theme.foreground}>

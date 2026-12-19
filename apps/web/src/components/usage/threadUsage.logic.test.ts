@@ -18,6 +18,7 @@ import {
   agentRows,
   detectCacheMisses,
   filteredTotals,
+  filterOptions,
   modelRows,
   rankTurnsByCacheMiss,
   roleRows,
@@ -25,6 +26,7 @@ import {
   tokenTypes,
   toolRows,
   totalTokens,
+  turnMatcher,
 } from "./threadUsage.logic";
 
 const totals = (overrides: Partial<ThreadUsageTotals>): ThreadUsageTotals => ({
@@ -148,6 +150,59 @@ describe("thread usage", () => {
       "",
     ]);
     expect(toolRows(report, NO_FILTER)).toEqual([{ name: "Bash", count: 4 }]);
+  });
+
+  it("groups effort variants into one model row and matches all variants under the model filter", () => {
+    const agNode: ThreadUsageNode = {
+      ...node("ag", null, "main", [
+        {
+          model: "gemini-4-neon",
+          totals: totals({ inputTokens: 100, outputTokens: 10, costUsd: 2 }),
+        },
+        {
+          model: "gemini-4-neon-xhigh",
+          totals: totals({ inputTokens: 200, outputTokens: 20, costUsd: 4 }),
+        },
+        {
+          model: "gemini-4-neon-high",
+          totals: totals({ inputTokens: 50, outputTokens: 5, costUsd: 1 }),
+        },
+      ]),
+      driver: ProviderDriverKind.make("antigravity"),
+    };
+    const agReport: ThreadUsageReport = {
+      threadId: agNode.threadId,
+      nodes: [agNode],
+      turns: [
+        turn("t1", {
+          threadId: agNode.threadId,
+          ordinal: 1,
+          driver: ProviderDriverKind.make("antigravity"),
+          model: "gemini-4-neon-xhigh",
+        }),
+        turn("t2", {
+          threadId: agNode.threadId,
+          ordinal: 2,
+          driver: ProviderDriverKind.make("antigravity"),
+          model: "gemini-4-neon-high",
+        }),
+      ],
+      nextTurnOffset: null,
+      totals: agNode.totals,
+    };
+
+    const rows = modelRows(agReport, NO_FILTER, "cost");
+    expect(
+      rows.map((row) => [row.key, row.model, row.totals.costUsd, totalTokens(row.totals)]),
+    ).toEqual([["gemini-4-neon", "gemini-4-neon", 7, 385]]);
+    expect(filterOptions(agReport).models).toEqual([
+      { key: "gemini-4-neon", model: "gemini-4-neon" },
+    ]);
+    const filter = { ...NO_FILTER, model: "gemini-4-neon" };
+    expect(totalTokens(filteredTotals(agReport, filter))).toBe(385);
+    expect(
+      agReport.turns.filter(turnMatcher(agReport, filter)).map((t) => t.providerTurnId),
+    ).toEqual(["t1", "t2"]);
   });
 });
 

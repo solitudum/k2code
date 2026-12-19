@@ -1511,6 +1511,72 @@ export const StorageCleanupReport = Schema.Struct({
 });
 export type StorageCleanupReport = typeof StorageCleanupReport.Type;
 
+export const WorktreeDiskItemStatus = Schema.Literals([
+  "active",
+  "dirty",
+  "merged",
+  "orphaned",
+  "idle",
+]);
+export type WorktreeDiskItemStatus = typeof WorktreeDiskItemStatus.Type;
+
+export const WorktreeDiskItem = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  name: TrimmedNonEmptyString,
+  projectId: Schema.NullOr(ProjectId),
+  projectTitle: Schema.NullOr(Schema.String),
+  projectPath: Schema.NullOr(Schema.String),
+  branch: Schema.NullOr(Schema.String),
+  threadId: Schema.NullOr(ThreadId),
+  threadTitle: Schema.NullOr(Schema.String),
+  status: WorktreeDiskItemStatus,
+  safeToRemove: Schema.Boolean,
+  reason: Schema.String,
+  bytes: Schema.NullOr(Schema.Number),
+  isGitWorktree: Schema.Boolean,
+  branchMerged: Schema.Boolean,
+  lastModifiedAt: Schema.NullOr(Schema.String),
+});
+export type WorktreeDiskItem = typeof WorktreeDiskItem.Type;
+
+export const WorktreeDiskScanInput = Schema.Struct({
+  projectId: Schema.optionalKey(ProjectId),
+});
+export type WorktreeDiskScanInput = typeof WorktreeDiskScanInput.Type;
+
+export const WorktreeDiskScanResult = Schema.Struct({
+  scannedAt: Schema.String,
+  totalBytes: Schema.Number,
+  reclaimableBytes: Schema.Number,
+  items: Schema.Array(WorktreeDiskItem),
+});
+export type WorktreeDiskScanResult = typeof WorktreeDiskScanResult.Type;
+
+export const RemoveWorktreesInput = Schema.Struct({
+  paths: Schema.Array(TrimmedNonEmptyString),
+  force: Schema.optionalKey(Schema.Boolean),
+  deleteMergedBranches: Schema.optionalKey(Schema.Boolean),
+});
+export type RemoveWorktreesInput = typeof RemoveWorktreesInput.Type;
+
+export const RemoveWorktreesEntry = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  outcome: Schema.Literals(["removed", "skipped", "failed"]),
+  reason: Schema.String,
+  bytesFreed: Schema.Number,
+  branchDeleted: Schema.NullOr(Schema.String),
+});
+export type RemoveWorktreesEntry = typeof RemoveWorktreesEntry.Type;
+
+export const RemoveWorktreesResult = Schema.Struct({
+  removedCount: Schema.Number,
+  skippedCount: Schema.Number,
+  failedCount: Schema.Number,
+  bytesFreed: Schema.Number,
+  entries: Schema.Array(RemoveWorktreesEntry),
+});
+export type RemoveWorktreesResult = typeof RemoveWorktreesResult.Type;
+
 export const StorageCleanupSettings = Schema.Struct({
   worktreeKeepWhen: WorktreeKeepWhen.pipe(
     Schema.withDecodingDefault(Effect.succeed("uncommitted-changes")),

@@ -24,7 +24,13 @@ import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import { BUILT_IN_USAGE_DRIVERS } from "../provider/builtInDrivers.ts";
 import { readSelectionSpeed } from "./CodexUsageHistory.ts";
 import { resolveModelAliases } from "./usageAggregation.ts";
-import { createOverrideRateTable, lookupRate, priceUsage, type RateTable } from "./usagePricing.ts";
+import {
+  createOverrideRateTable,
+  hasRateOverride,
+  lookupRate,
+  priceUsage,
+  type RateTable,
+} from "./usagePricing.ts";
 
 const PAGE_SIZE = 500;
 const MAX_NODES = 1_024;
@@ -145,30 +151,27 @@ function makeTurnPricer(settings: ServerSettings, rates: RateTable) {
     const { cachedInputTokens = 0, cacheCreationTokens = 0 } = usage;
     const uncachedInputTokens = usage.inputTokens - cachedInputTokens - cacheCreationTokens;
     if (uncachedInputTokens < 0) return unpriced;
-    const priced = priceUsage(
-      rates,
-      {
-        model,
-        ...(rateModel === undefined ? {} : { rateModel }),
-        speed:
-          driver === "codex" && selection?.model === rawModel
-            ? (readSelectionSpeed(selection) ?? "standard")
-            : "standard",
-        totals: {
-          uncachedInputTokens,
-          cachedInputTokens,
-          cacheCreationTokens,
-          outputTokens: usage.outputTokens,
-          reasoningTokens: usage.reasoningTokens ?? 0,
-        },
-        reportedCostUsd: null,
+    const pricedRecord = {
+      model,
+      ...(rateModel === undefined ? {} : { rateModel }),
+      speed:
+        driver === "codex" && selection?.model === rawModel
+          ? (readSelectionSpeed(selection) ?? "standard")
+          : "standard",
+      totals: {
+        uncachedInputTokens,
+        cachedInputTokens,
+        cacheCreationTokens,
+        outputTokens: usage.outputTokens,
+        reasoningTokens: usage.reasoningTokens ?? 0,
       },
-      overrides,
-    );
+      reportedCostUsd: null,
+    } as const;
+    const priced = priceUsage(rates, pricedRecord, overrides);
     if (priced.costSource === "unpriced") return unpriced;
     return {
       costUsd: priced.costUsd,
-      costSource: overrides.has(model) ? "override" : "modelPriced",
+      costSource: hasRateOverride(overrides, pricedRecord) ? "override" : "modelPriced",
     };
   };
 }

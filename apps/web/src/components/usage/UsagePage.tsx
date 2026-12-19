@@ -6,6 +6,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Atom } from "effect/reactivity";
 import {
   USAGE_CONTRACT_VERSION,
+  resolveEnvironmentMachineKind,
   type EnvironmentId,
   type UsageProviderKind,
   type UsageSummaryInput,
@@ -63,6 +64,7 @@ import {
 } from "@t3tools/shared/usageFormat";
 import { formatUsageContractMismatch, usageSourceMessages } from "@t3tools/shared/usageFormatCopy";
 import { Button, InlineButton } from "../ui/button";
+import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectPinButton } from "../ProjectPinButton";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -96,7 +98,9 @@ import { UsageShareBar } from "./UsageShareBar";
 import {
   breakdownHourLabel,
   costTypeSegments,
+  environmentShare,
   modelShare,
+  sortEnvironmentsByTokens,
   sortModelsByTokens,
   speedCostSegments,
   tokenTypeSegments,
@@ -589,10 +593,18 @@ export function UsagePage() {
                 showingKept={showingKept}
                 metric={metric === "tokens" ? "tokens" : "cost"}
                 selectedEnvironments={selectedEnvironments}
+                selectedEnvironmentIds={selectedEnvironmentIds}
                 hiddenProviders={hiddenProviders}
                 refreshingUsage={refreshingUsage}
                 showChatGptSharing={showChatGptSharing}
                 onSelectModel={selectUsageModel}
+                onToggleEnvironmentFilter={(environmentId) =>
+                  setSelectedEnvironmentIds((selected) =>
+                    selected?.size === 1 && selected.has(environmentId)
+                      ? null
+                      : new Set([environmentId]),
+                  )
+                }
               />
             )}
           </WorkspacePageContainer>
@@ -637,10 +649,12 @@ function UsageOverview({
   showingKept,
   metric,
   selectedEnvironments,
+  selectedEnvironmentIds,
   hiddenProviders,
   refreshingUsage,
   showChatGptSharing,
   onSelectModel,
+  onToggleEnvironmentFilter,
 }: {
   readonly merged: MergedUsage;
   readonly shownWindow: UsageSummaryInput;
@@ -650,15 +664,18 @@ function UsageOverview({
   readonly showingKept: boolean;
   readonly metric: "tokens" | "cost";
   readonly selectedEnvironments: readonly EnvironmentUsageStatus[];
+  readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly refreshingUsage: boolean;
   readonly showChatGptSharing: boolean;
   readonly onSelectModel: (key: string) => void;
+  readonly onToggleEnvironmentFilter: (environmentId: EnvironmentId) => void;
 }) {
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const [breakdown, setBreakdown] = useState<"model" | "time">("model");
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  const [breakdown, setBreakdown] = useState<"model" | "environment" | "time">("model");
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
@@ -696,6 +713,29 @@ function UsageOverview({
   const breakdownPeak = breakdownModels.reduce(
     (peak, model) => Math.max(peak, metric === "tokens" ? model.totalTokens : model.costUsd),
     0,
+  );
+  const breakdownEnvironments =
+    breakdown === "environment" && metric === "tokens"
+      ? sortEnvironmentsByTokens(merged.environments)
+      : merged.environments;
+  const environmentPeak = breakdownEnvironments.reduce(
+    (peak, environment) =>
+      Math.max(peak, metric === "tokens" ? environment.totalTokens : environment.costUsd),
+    0,
+  );
+  const loadingEnvironments = new Set(
+    selectedEnvironments
+      .filter((environment) => {
+        if (showingKept) return true;
+        const progress = usageEnvironmentProgress(environment, refreshingUsage);
+        return (
+          progress.phase === "loading" ||
+          progress.phase === "stale" ||
+          (progress.phase === "partway" &&
+            progress.providers.some((provider) => !hiddenProviders.has(provider)))
+        );
+      })
+      .map((environment) => environment.environmentId),
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
   const overallHitRate = cacheHitRate(merged);
@@ -951,12 +991,15 @@ function UsageOverview({
             value={[breakdown]}
             onValueChange={(next) => {
               const value = next[0];
-              if (value === "model" || value === "time") setBreakdown(value);
+              if (value === "model" || value === "environment" || value === "time") {
+                setBreakdown(value);
+              }
             }}
           >
             {(
               [
                 { value: "model", label: gt`Model` },
+                { value: "environment", label: gt`Environment` },
                 { value: "time", label: shownHourly ? gt`Hour` : gt`Day` },
               ] as const
             ).map((option) => (
@@ -1019,8 +1062,21 @@ function UsageOverview({
                             !hasBar && "py-1",
                           )}
                         >
-                          <ProviderMark provider={model.provider} className="size-3.5" />
-                          {model.model}
+                          <ProviderMark provider={model.provider} className="size-3.5 shrink-0" />
+                          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                            <span className="break-words">{model.model}</span>
+                            {model.variants.length > 1 ? (
+                              <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums">
+                                {gt`${plural(
+                                  { count: model.variants.length },
+                                  {
+                                    one: part`${{ formatted: formatCount(model.variants.length, locale) }} variant`,
+                                    other: part`${{ formatted: formatCount(model.variants.length, locale) }} variants`,
+                                  },
+                                )}`}
+                              </span>
+                            ) : null}
+                          </span>
                         </button>
                         {hasBar ? (
                           <div aria-hidden className={cn("mt-1.5 h-0.5 max-w-48", rowFigures)}>
@@ -1053,6 +1109,150 @@ function UsageOverview({
                       </td>
                       <td className={cn("py-2.5 pr-2 pl-6", rowFigures)}>
                         {formatTokens(model.totalTokens, locale)}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        ) : breakdown === "environment" ? (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-border text-right text-xs text-muted-foreground">
+                <th className="py-2 pr-3 pl-2 text-left font-normal">#</th>
+                <th className="w-full py-2 text-left font-normal">
+                  <T>Environment</T>
+                </th>
+                <th className="py-2 pl-6 font-normal">
+                  <T>Cost</T>
+                </th>
+                <th className="hidden py-2 pl-6 font-normal sm:table-cell">
+                  <T context="column heading, percentage share">Share</T>
+                </th>
+                <th className="hidden py-2 pl-6 font-normal whitespace-nowrap sm:table-cell">
+                  <T>Cache hit</T>
+                </th>
+                <th className="py-2 pr-2 pl-6 font-normal">
+                  <T>Tokens</T>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {breakdownEnvironments.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-6 text-center text-muted-foreground">
+                    <T>No activity in this window.</T>
+                  </td>
+                </tr>
+              ) : (
+                breakdownEnvironments.map((environment, index) => {
+                  const value = metric === "tokens" ? environment.totalTokens : environment.costUsd;
+                  const providerSegments = PROVIDER_ORDER.flatMap((provider) => {
+                    const entry = environment.byProvider.get(provider);
+                    const segmentValue =
+                      entry === undefined
+                        ? 0
+                        : metric === "tokens"
+                          ? entry.totalTokens
+                          : entry.costUsd;
+                    return segmentValue > 0 ? [{ provider, value: segmentValue }] : [];
+                  });
+                  const segmentTotal = providerSegments.reduce(
+                    (sum, segment) => sum + segment.value,
+                    0,
+                  );
+                  const hasBar = value > 0 && environmentPeak > 0 && segmentTotal > 0;
+                  const share = environmentShare(environment, metric);
+                  const hitRate = cacheHitRate(environment.tokens);
+                  const rowFigures = figureClass(
+                    loadingEnvironments.has(environment.environmentId),
+                  );
+                  const isSoleSelected =
+                    selectedEnvironmentIds?.size === 1 &&
+                    selectedEnvironmentIds.has(environment.environmentId);
+                  const serverConfig =
+                    presentations.get(environment.environmentId)?.serverConfig ?? null;
+                  const formattedSessions = formatCount(environment.sessions, locale);
+                  const sessionLabel = gt`${plural(
+                    { count: environment.sessions },
+                    {
+                      one: part`${{ formatted: formattedSessions }} session`,
+                      other: part`${{ formatted: formattedSessions }} sessions`,
+                    },
+                  )}`;
+                  return (
+                    <tr
+                      key={environment.environmentId}
+                      className={cn(
+                        "relative border-b border-border/50 text-right whitespace-nowrap text-muted-foreground tabular-nums transition-colors hover:bg-muted/50 has-focus-visible:bg-muted/50",
+                        isSoleSelected && "bg-muted/40",
+                      )}
+                    >
+                      <td className="py-2.5 pr-3 pl-2 text-left text-xs">{index + 1}</td>
+                      <td className="py-2.5 text-left whitespace-normal">
+                        <button
+                          type="button"
+                          aria-pressed={isSoleSelected}
+                          onClick={() => onToggleEnvironmentFilter(environment.environmentId)}
+                          className={cn(
+                            "flex items-center gap-2 text-left text-foreground outline-none after:absolute after:inset-0",
+                            !hasBar && "py-1",
+                          )}
+                        >
+                          <EnvironmentMachineIcon
+                            aria-hidden
+                            kind={resolveEnvironmentMachineKind(serverConfig)}
+                            className="size-3.5 shrink-0 text-muted-foreground"
+                          />
+                          <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
+                            <span className="break-words">{environment.label}</span>
+                            <span className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground tabular-nums">
+                              {sessionLabel}
+                            </span>
+                          </span>
+                        </button>
+                        {hasBar ? (
+                          <div aria-hidden className={cn("mt-1.5 h-0.5 max-w-48", rowFigures)}>
+                            <div
+                              className="flex h-full overflow-hidden rounded-full"
+                              style={{
+                                width: `max(0.5rem, ${(value / environmentPeak) * 100}%)`,
+                              }}
+                            >
+                              {providerSegments.map((segment) => (
+                                <div
+                                  key={segment.provider}
+                                  className="h-full"
+                                  style={{
+                                    width: `${(segment.value / segmentTotal) * 100}%`,
+                                    backgroundColor: PROVIDER_PRESENTATION[segment.provider].color,
+                                  }}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className={cn("py-2.5 pl-6 text-foreground", rowFigures)}>
+                        {isModelCostUnknown(environment) ? (
+                          <span className="text-muted-foreground">
+                            <T>Unpriced</T>
+                          </span>
+                        ) : (
+                          formatUsd(environment.costUsd, locale)
+                        )}
+                      </td>
+                      <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
+                        {share === null ? "" : formatPercent(share, undefined, locale)}
+                      </td>
+                      <td className={cn("hidden py-2.5 pl-6 sm:table-cell", rowFigures)}>
+                        {hitRate === null
+                          ? gt`Not reported`
+                          : formatPercent(hitRate, undefined, locale)}
+                      </td>
+                      <td className={cn("py-2.5 pr-2 pl-6", rowFigures)}>
+                        {formatTokens(environment.totalTokens, locale)}
                       </td>
                     </tr>
                   );

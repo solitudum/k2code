@@ -3,6 +3,7 @@ import {
   isModelCostUnknown,
   splitOutputTokens,
   type CategoryCost,
+  type EnvironmentTotals,
   type ModelTotals,
   type SpeedCost,
 } from "@t3tools/shared/usageMerge";
@@ -40,6 +41,23 @@ export function sortModelsByTokens(models: readonly ModelTotals[]) {
 export function modelShare(model: ModelTotals, metric: "cost" | "tokens"): number | null {
   if (metric === "tokens") return model.tokenShare;
   return isModelCostUnknown(model) ? null : model.costShare;
+}
+
+export function sortEnvironmentsByTokens(environments: readonly EnvironmentTotals[]) {
+  return environments.toSorted(
+    (left, right) =>
+      right.totalTokens - left.totalTokens ||
+      right.costUsd - left.costUsd ||
+      left.label.localeCompare(right.label),
+  );
+}
+
+export function environmentShare(
+  environment: EnvironmentTotals,
+  metric: "cost" | "tokens",
+): number | null {
+  if (metric === "tokens") return environment.tokenShare;
+  return isModelCostUnknown(environment) ? null : environment.costShare;
 }
 
 /** Effective USD per million priced tokens, or `null` when none were priced. */

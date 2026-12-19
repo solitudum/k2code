@@ -204,6 +204,10 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`branch prefix`,
     msg({ context: "settings search keyword" })`submodules`,
     msg({ context: "settings search keyword" })`start from remote`,
+    msg({ context: "settings search keyword" })`disk cleaner`,
+    msg({ context: "settings search keyword" })`reclaim`,
+    msg({ context: "settings search keyword" })`storage`,
+    msg({ context: "settings search keyword" })`prune`,
   ],
   SettingsLabs: [
     msg({ context: "settings search keyword" })`beta`,
@@ -220,6 +224,10 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`provider updates`,
     msg({ context: "settings search keyword" })`restart`,
     msg({ context: "settings search keyword" })`manage environments`,
+    msg({ context: "settings search keyword" })`disk cleaner`,
+    msg({ context: "settings search keyword" })`reclaim`,
+    msg({ context: "settings search keyword" })`storage`,
+    msg({ context: "settings search keyword" })`prune`,
   ],
   SettingsAbout: [
     msg({ context: "settings search keyword" })`version`,

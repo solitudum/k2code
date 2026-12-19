@@ -3064,6 +3064,10 @@
   "99bb2928628f0d6e": "prefiks gałęzi",
   "e1bf0806ee9ffbe2": "podmoduły",
   "8256c42ae74786f2": "zaczynaj od zdalnego",
+  "7a687707c3d297ac": "czyszczenie dysku",
+  "f6c8c5b26b44b3f1": "odzyskaj",
+  "12071be116382728": "miejsce na dysku",
+  "f843a877c6236e61": "oczyść",
   "d4f8c09b90b099fd": "aktualizacje",
   "d35062d3bf8aee3b": "aktualizacje dostawców",
   "231fe0fdc5cf87a1": "ponowne uruchomienie",
@@ -3411,6 +3415,311 @@
     " miejsca. Ponowne użycie modelu będzie wymagało ponownego pobrania."
   ],
   "3a77f85dc1edd82f": ["Usuń ", ["model"]],
+  "6332a536952809ad": "Aktywne",
+  "e463a1bc79c09653": "Zmodyfikowane",
+  "6b1082ede8c73ae0": "Scalone",
+  "65422db1d2ae6f0a": "Osierocone",
+  "8f9bc05b545b41cf": "Bezczynne",
+  "49330b9284e975a2": "To połączenie nie ma uprawnień do skanowania worktree.",
+  "211e4ba4262f20ee": "Nie udało się przeskanować worktree.",
+  "b2e3edc91cf18d4f": [["environment"], ": ", ["message"]],
+  "5343df645f6dbc9c": "To połączenie nie ma uprawnień do usuwania worktree.",
+  "334bedce4852d6e0": "Nie udało się usunąć worktree.",
+  "91b46906e7279ab0": [
+    "Usunięto ",
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree"],
+        "few": [["removed"], " worktree"],
+        "many": [["removed"], " worktree"],
+        "other": [["removed"], " worktree"]
+      }
+    ],
+    ", usunięto ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " scaloną gałąź"],
+        "few": [["branches"], " scalone gałęzie"],
+        "many": [["branches"], " scalonych gałęzi"],
+        "other": [["branches"], " scalonych gałęzi"]
+      }
+    ],
+    " i zwolniono ",
+    ["size"],
+    "."
+  ],
+  "f72a50ae43d5900d": [
+    "Usunięto ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "few": [["count"], " worktree"],
+        "many": [["count"], " worktree"],
+        "other": [["count"], " worktree"]
+      }
+    ],
+    " i zwolniono ",
+    ["size"],
+    "."
+  ],
+  "93e5b60032084d3f": [
+    "Usunięto ",
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree"],
+        "few": [["removed"], " worktree"],
+        "many": [["removed"], " worktree"],
+        "other": [["removed"], " worktree"]
+      }
+    ],
+    " i ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " scaloną gałąź"],
+        "few": [["branches"], " scalone gałęzie"],
+        "many": [["branches"], " scalonych gałęzi"],
+        "other": [["branches"], " scalonych gałęzi"]
+      }
+    ],
+    "."
+  ],
+  "947542cd5bfbe3a5": [
+    "Usunięto ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "few": [["count"], " worktree"],
+        "many": [["count"], " worktree"],
+        "other": [["count"], " worktree"]
+      }
+    ],
+    "."
+  ],
+  "63d361b5be778aa2": [
+    [
+      "failed",
+      "plural",
+      {
+        "one": [["failed"], " usunięcie nie powiodło się"],
+        "few": [["failed"], " usunięcia nie powiodły się"],
+        "many": [["failed"], " usunięć nie powiodło się"],
+        "other": [["failed"], " usunięć nie powiodło się"]
+      }
+    ],
+    ", ",
+    [
+      "skipped",
+      "plural",
+      {
+        "one": [["skipped"], " pominięto"],
+        "few": [["skipped"], " pominięto"],
+        "many": [["skipped"], " pominięto"],
+        "other": [["skipped"], " pominięto"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "bcba0d01d1e49c4d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " usunięcie nie powiodło się"],
+        "few": [["count"], " usunięcia nie powiodły się"],
+        "many": [["count"], " usunięć nie powiodło się"],
+        "other": [["count"], " usunięć nie powiodło się"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "b44c6084c03c55e6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pominięto ", ["count"], " worktree"],
+        "few": ["Pominięto ", ["count"], " worktree"],
+        "many": ["Pominięto ", ["count"], " worktree"],
+        "other": ["Pominięto ", ["count"], " worktree"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "421cd6fc781b1ebb": "Nie usunięto żadnego worktree.",
+  "fa5ed25fd01d9113": [
+    "Spowoduje to usunięcie ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bezpiecznego worktree"],
+        "few": [["count"], " bezpiecznych worktree"],
+        "many": [["count"], " bezpiecznych worktree"],
+        "other": [["count"], " bezpiecznych worktree"]
+      }
+    ],
+    " (około ",
+    ["size"],
+    ") oraz ich scalonych gałęzi lokalnych. Aktywne i zmodyfikowane worktree pozostaną nietknięte."
+  ],
+  "9225d7244a59626c": [
+    "Spowoduje to usunięcie ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bezpiecznego worktree"],
+        "few": [["count"], " bezpiecznych worktree"],
+        "many": [["count"], " bezpiecznych worktree"],
+        "other": [["count"], " bezpiecznych worktree"]
+      }
+    ],
+    " oraz ich scalonych gałęzi lokalnych. Aktywne i zmodyfikowane worktree pozostaną nietknięte."
+  ],
+  "ccfa0e06b98a447a": [
+    "Spowoduje to usunięcie ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bezpiecznego worktree"],
+        "few": [["count"], " bezpiecznych worktree"],
+        "many": [["count"], " bezpiecznych worktree"],
+        "other": [["count"], " bezpiecznych worktree"]
+      }
+    ],
+    " (około ",
+    ["size"],
+    "). Aktywne i zmodyfikowane worktree pozostaną nietknięte."
+  ],
+  "49bb291c665f0bd4": [
+    "Spowoduje to usunięcie ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " bezpiecznego worktree"],
+        "few": [["count"], " bezpiecznych worktree"],
+        "many": [["count"], " bezpiecznych worktree"],
+        "other": [["count"], " bezpiecznych worktree"]
+      }
+    ],
+    ". Aktywne i zmodyfikowane worktree pozostaną nietknięte."
+  ],
+  "907732db4474ebe7": "Usunąć bezpieczne worktree?",
+  "07a58540557d0c06": "Usuń",
+  "e2518df72ec06d76": [
+    "To worktree (",
+    ["size"],
+    ") zawiera niezatwierdzone zmiany. Usunięcie go trwale odrzuci wszystkie niezatwierdzone zmiany i nie można tego cofnąć."
+  ],
+  "a588ecd2646163a0": "To worktree zawiera niezatwierdzone zmiany. Usunięcie go trwale odrzuci wszystkie niezatwierdzone zmiany i nie można tego cofnąć.",
+  "c1249306e01d394b": [
+    "Ten folder (",
+    ["size"],
+    ") jest nadal powiązany z wątkiem. Usunięcie go trwale skasuje jego pliki z dysku."
+  ],
+  "8ca3e2a7b60c7ba0": "Ten folder jest nadal powiązany z wątkiem. Usunięcie go trwale skasuje jego pliki z dysku.",
+  "92b43fb38ba2b994": [
+    "Spowoduje to usunięcie worktree (",
+    ["size"],
+    ") z dysku oraz usunięcie scalonej gałęzi lokalnej ",
+    ["branch"],
+    "."
+  ],
+  "2e0feae8547b39dc": [
+    "Spowoduje to usunięcie worktree z dysku oraz usunięcie scalonej gałęzi lokalnej ",
+    ["branch"],
+    "."
+  ],
+  "67606d50c7d7f7ef": ["Spowoduje to usunięcie worktree (", ["size"], ") z dysku."],
+  "ab32d486b40585fe": "Spowoduje to usunięcie worktree z dysku.",
+  "3d82e47755a19e14": ["Usunąć ", ["name"], "?"],
+  "9f726840517d4446": "Odrzuć i usuń",
+  "865b83feb1c7a00f": "Usuń",
+  "780e0ed892ae5367": "Przejrzyj powiązane worktree i pozostałe foldery, aby odzyskać miejsce na dysku.",
+  "35d2cc101a099a9d": "Nie znaleziono powiązanych worktree ani pozostałych folderów.",
+  "ec82a25e6edc103a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "few": [["count"], " worktree"],
+        "many": [["count"], " worktree"],
+        "other": [["count"], " worktree"]
+      }
+    ],
+    " (łącznie ",
+    ["total"],
+    ", do odzyskania ",
+    ["reclaimable"],
+    ")."
+  ],
+  "1faff29cd5d68537": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "few": [["count"], " worktree"],
+        "many": [["count"], " worktree"],
+        "other": [["count"], " worktree"]
+      }
+    ],
+    " (łącznie ",
+    ["total"],
+    ")."
+  ],
+  "0a2ef1fb0c035374": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " element"],
+        "few": [["count"], " elementy"],
+        "many": [["count"], " elementów"],
+        "other": [["count"], " elementów"]
+      }
+    ],
+    ", ",
+    ["size"]
+  ],
+  "de3f2fa2c1500ee8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " element"],
+        "few": [["count"], " elementy"],
+        "many": [["count"], " elementów"],
+        "other": [["count"], " elementów"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Czyszczenie dysku worktree",
+  "d66fb5526257009b": "Skanowanie…",
+  "1ee7d745991d2241": "Przeskanuj worktree ponownie",
+  "ad3e268a806b68db": "Skanuj worktree",
+  "273d8f49c2a47194": "Usuń scalone gałęzie lokalne",
+  "ccd2a03916d0918a": "Usuń również lokalne gałęzie git, które zostały już scalone z gałęzią domyślną.",
+  "7e4e2c3e46cdedb4": "Usuń bezpieczne worktree",
+  "ce49b247b8f81962": "Nieznany rozmiar",
   "1fb72ef67210fc7b": "Wprowadź nazwę dla tego konta.",
   "a51bc05af73b61af": [
     "Wprowadź folder konfiguracji ",
@@ -4163,6 +4472,18 @@
       }
     ]
   ],
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["formatted"], " warianty"],
+        "many": [["formatted"], " wariantów"],
+        "one": [["formatted"], " wariant"],
+        "other": [["formatted"], " wariantów"]
+      }
+    ]
+  ],
   "b8edb943bfbbf168": [["share"], " kosztów"],
   "c7450e8d6a3fcc4a": [["share"], " tokenów"],
   "d818fe0e2e529c56": "Szacunkowy koszt API",
@@ -4243,6 +4564,7 @@
   "4b827ffba959c157": "Skanowanie transkrypcji dostawców…",
   "7c77c69eb7aa0d05": "Połącz środowisko, aby zobaczyć użycie.",
   "9f69134e21a5865e": "Wybierz środowisko, aby zobaczyć użycie.",
+  "2c81f6d78c3f3d0e": "Wg środowiska",
   "85cec19205032d9a": "Użycie",
   "2a9c310dfe03acff": "Udostępnione użycie ChatGPT",
   "3ef8f53ea80006dd": [["accounts"], ". Open ChatGPT with the account you connected."],

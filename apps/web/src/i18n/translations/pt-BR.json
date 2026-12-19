@@ -20807,6 +20807,59 @@
   ],
   "625f25278bc683ba": "Ambiente escolhido (indisponível)",
   "e69e34d4f44d4136": "Integrado",
+  "cb021e9111276a8d": "Ativo",
+  "aa95d7d33333626d": "Modificado",
+  "6a20b969c3062a16": "Mesclado",
+  "51ead9cbea2b1bf5": "Órfão",
+  "09f94509650a6c44": "Inativo",
+  "98aa6e7833e2835c": ["Selecionar ", ["name"]],
+  "ce49b247b8f81962": "Tamanho desconhecido",
+  "ba4f6300c70856ac": ["Não foi possível verificar worktrees em ", ["environment"]],
+  "87cb01b8a27cb0d9": ["Não foi possível remover worktrees em ", ["environment"]],
+  "c5746dd4b4f2305f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree removido"],
+        "other": [["count"], " worktrees removidos"]
+      }
+    ]
+  ],
+  "d1036a31cf59e0c5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["bytes"], " recuperados, ", ["count"], " branch mesclada excluída."],
+        "other": [["bytes"], " recuperados, ", ["count"], " branches mescladas excluídas."]
+      }
+    ]
+  ],
+  "09f90a7d27b5f4db": [["bytes"], " recuperados."],
+  "dbd43c71ec7bac8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Não foi possível remover ", ["count"], " worktree"],
+        "other": ["Não foi possível remover ", ["count"], " worktrees"]
+      }
+    ]
+  ],
+  "b7276207b89fe321": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree foi ignorado"],
+        "other": [["count"], " worktrees foram ignorados"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Limpeza de disco de worktrees",
+  "6f3a44774d65d815": "Verifique worktrees vinculados e pastas restantes para medir o uso de disco e remover os que não são mais necessários.",
+  "ab913438dd79251c": "Esta conexão não tem permissão para verificar worktrees.",
   "cddc988a3dec56bf": "Usa o commit mais recente do branch remoto rastreado pelo branch base, mesmo que o nome seja diferente. Caso contrário, usa o branch de mesmo nome no origin. Usa seu branch local se esse branch remoto não existir.",
   "16c4d5f3c37666d0": "Redefinir \"Novos worktrees começam a partir do remoto\" para o padrão",
   "d013fecdabd3c75f": "Iniciar novos worktrees do remoto por padrão",
@@ -20971,6 +21024,7 @@
   "12c1de79bb31a6e0": "armazenamento limpeza executar agora resultados relatório removidos mantidos com falha",
   "97338960aeefa5d8": "Limpeza de worktrees",
   "28bd74dbcf420b82": "disco armazenamento automático excluir excluídas threads arquivadas antigas inativas mescladas concluídas worktrees inalterados retenção dias projeto herdar desativado personalizado",
+  "6f944e8d7d9b8bff": "worktree limpeza disco armazenamento espaço recuperar liberar prune órfão mesclado modificado inativo remover branches",
   "f144f369ccedfeb3": "local do worktree pasta diretório caminho unidade disco externo",
   "4bd0a9f2670abf4d": "disco armazenamento excluir artefatos antigos do navegador capturas de tela logs rotacionados limpeza retenção",
   "86ec9e3898be8799": "Padrões e substituições do projeto",
@@ -22106,6 +22160,7 @@
       }
     ]
   ],
+  "25ec70d333472a18": "Variantes",
   "bdd13272e8285146": "Definir preço",
   "0d636809b805bdd5": [
     "Premium",
@@ -22155,6 +22210,16 @@
   "d31a081b889a9bd7": "Detalhamento do uso",
   "867635f7b1a0258b": "Hora",
   "1a0bf0162853daed": "Dia",
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " variante"],
+        "other": [["formatted"], " variantes"]
+      }
+    ]
+  ],
   "0aa37dcd9bafb7d8": "Detalhamento do uso por tempo",
   "59e2cb8caa77614c": [
     "Contado uma vez entre ambientes que compartilham um diretório de transcrições: ",
@@ -22173,6 +22238,130 @@
   "6595ad358d877e28": "Filtrar ambientes",
   "05df841368f3c7ec": "Alguns ambientes não conseguiram informar o uso",
   "d66fb5526257009b": "Verificando…",
+  "48c179da7ad0221e": "Verificar novamente",
+  "ad3e268a806b68db": "Verificar worktrees",
+  "dbd18348df38fd38": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " worktree, ",
+          ["total"],
+          " no total, ",
+          ["reclaimable"],
+          " recuperáveis"
+        ],
+        "other": [
+          ["count"],
+          " worktrees, ",
+          ["total"],
+          " no total, ",
+          ["reclaimable"],
+          " recuperáveis"
+        ]
+      }
+    ]
+  ],
+  "5f4f1ec3ade72ee1": "Limpar",
+  "c1f5bf8dcdda3151": ["Remover selecionados (", ["count"], ", ", ["size"], ")"],
+  "be2b01d3e30e9332": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Remover ", ["count"], " worktree?"],
+        "other": ["Remover ", ["count"], " worktrees?"]
+      }
+    ]
+  ],
+  "ef59db41bb19daa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Isso remove ",
+          ["count"],
+          " worktree selecionado e libera cerca de ",
+          ["size"],
+          "."
+        ],
+        "other": [
+          "Isso remove ",
+          ["count"],
+          " worktrees selecionados e libera cerca de ",
+          ["size"],
+          "."
+        ]
+      }
+    ]
+  ],
+  "45cd13d11ea2780c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Isso remove ", ["count"], " worktree selecionado."],
+        "other": ["Isso remove ", ["count"], " worktrees selecionados."]
+      }
+    ]
+  ],
+  "2d7ba9ded477c06e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " worktree selecionado tem alterações não confirmadas que serão descartadas permanentemente."
+        ],
+        "other": [
+          ["count"],
+          " worktrees selecionados têm alterações não confirmadas que serão descartadas permanentemente."
+        ]
+      }
+    ]
+  ],
+  "e5b68fefaf995450": [
+    "Projeto: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e99fdea1810716cb": [
+    "Branch:",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "44c232d1a9a3f7d3": [
+    "Thread: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9feddac30e3916a0": "Nenhum worktree vinculado ou pasta restante encontrado.",
+  "20cfb7668f6b77a7": "Excluir branches locais mescladas",
+  "a3ecc8bee4ce09f2": "Selecionar seguros",
+  "ff81313b894a4dfd": [
+    "As branches locais mescladas serão excluídas com segurança com ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "git branch -d"
+    },
+    "."
+  ],
   "9e0cde6ba449c59f": "Pronto",
   "cd31d4062208981f": "Todos os provedores",
   "8a34e6f68c332c58": "Nenhum provedor",
@@ -22202,6 +22391,7 @@
   "fc41173bcd7495a4": "Participação",
   "b4ae29a86f8a6ade": "Tokens",
   "49c4cd88ca4d260a": "Nenhuma atividade nesta janela.",
+  "cc5d2f5ce8ee576e": "Ambiente",
   "0a492183a4c7bb3d": "Sem preço",
   "7853bd9e23f25bb6": "Total",
   "873ae13250e5bc5c": "Todos os ambientes",

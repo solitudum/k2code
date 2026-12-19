@@ -59,6 +59,7 @@ import {
   uniformMobileSetting,
 } from "./scopedServerSettings.ts";
 import { SourceControlSections } from "./SourceControlScreens.tsx";
+import { WorktreeDiskCleanerSection } from "./WorktreeDiskCleanerSection.tsx";
 
 export const SERVER_SETTINGS_TITLES: Record<ServerSettingsPage, string | Msg> = {
   k2: msg("K2 Code"),
@@ -672,6 +673,9 @@ export function ServerSettingsScreen() {
 
   const firstTarget = selectedTargets[0] ?? null;
   const afterDays = autoSettleRef?.settings.sidebarAutoSettleAfterDays ?? null;
+  const hasWorktreeDiskScan = targets.some(
+    (target) => target.environment.serverConfig.environment.capabilities.worktreeDiskScan === true,
+  );
 
   return (
     <View layout={{ flex: 1 }}>
@@ -951,16 +955,26 @@ export function ServerSettingsScreen() {
               )}
               onChange={write}
             />
+            {hasWorktreeDiskScan ? (
+              <WorktreeDiskCleanerSection targets={targets} projectSelected={projectSelected} />
+            ) : null}
           </>
         ) : null}
 
         {page === "maintenance" ? (
-          <MaintenanceSections
-            projectSelected={projectSelected}
-            toggle={toggle}
-            onOpenEnvironment={(environmentId) => navigation.push("Environment", { environmentId })}
-            targets={selectedTargets}
-          />
+          <>
+            <MaintenanceSections
+              projectSelected={projectSelected}
+              toggle={toggle}
+              onOpenEnvironment={(environmentId) =>
+                navigation.push("Environment", { environmentId })
+              }
+              targets={selectedTargets}
+            />
+            {!projectSelected && hasWorktreeDiskScan ? (
+              <WorktreeDiskCleanerSection targets={targets} projectSelected={false} />
+            ) : null}
+          </>
         ) : null}
 
         {error === null ? null : <Note tone="danger">{error}</Note>}

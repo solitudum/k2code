@@ -8,7 +8,7 @@ import type {
   ThreadUsageTurn,
   UsageTokenTotals,
 } from "@t3tools/contracts";
-import { cacheHitRate } from "@t3tools/shared/usageMerge";
+import { cacheHitRate, usageModelGroup } from "@t3tools/shared/usageMerge";
 
 export { cacheHitRate };
 
@@ -38,7 +38,8 @@ export interface ThreadUsageFilter {
 export const NO_FILTER: ThreadUsageFilter = { role: null, agent: null, model: null };
 
 // Real model names are non-empty, so the empty key cannot collide with one.
-export const modelKey = (model: string | null) => model ?? "";
+export const modelKey = (model: string | null, driver?: ProviderDriverKind | null) =>
+  model === null ? "" : usageModelGroup(driver, model);
 
 type MutableTotals = { -readonly [K in keyof ThreadUsageTotals]: ThreadUsageTotals[K] };
 
@@ -227,7 +228,8 @@ function nodeMatches(node: ThreadUsageNode, filter: ThreadUsageFilter, ignore?: 
 /** A node's totals within the model filter, or null when it never ran that model. */
 function scopedTotals(node: ThreadUsageNode, model: string | null) {
   if (model === null) return node.totals;
-  return node.byModel.find((entry) => modelKey(entry.model) === model)?.totals ?? null;
+  const matching = node.byModel.filter((entry) => modelKey(entry.model, node.driver) === model);
+  return matching.length === 0 ? null : sumTotals(matching.map((entry) => entry.totals));
 }
 
 function scopedNodeTotals(
@@ -287,9 +289,10 @@ export function modelRows(
   for (const node of report.nodes) {
     if (!nodeMatches(node, filter)) continue;
     for (const entry of node.byModel) {
-      const key = modelKey(entry.model);
+      const grouped = entry.model === null ? null : usageModelGroup(node.driver, entry.model);
+      const key = modelKey(grouped);
       if (filter.model !== null && key !== filter.model) continue;
-      const group = groups.get(key) ?? { model: entry.model, driver: node.driver, parts: [] };
+      const group = groups.get(key) ?? { model: grouped, driver: node.driver, parts: [] };
       group.parts.push(entry.totals);
       groups.set(key, group);
     }
@@ -343,7 +346,7 @@ export function turnMatcher(report: ThreadUsageReport, filter: ThreadUsageFilter
     return (
       node !== undefined &&
       nodeMatches(node, filter) &&
-      (filter.model === null || modelKey(turn.model) === filter.model)
+      (filter.model === null || modelKey(turn.model, turn.driver ?? node.driver) === filter.model)
     );
   };
 }
@@ -371,7 +374,10 @@ export function filterOptions(report: ThreadUsageReport) {
   const roles = new Set(report.nodes.map((node) => node.role));
   const models = new Map<string, string | null>();
   for (const node of report.nodes) {
-    for (const entry of node.byModel) models.set(modelKey(entry.model), entry.model);
+    for (const entry of node.byModel) {
+      const grouped = entry.model === null ? null : usageModelGroup(node.driver, entry.model);
+      models.set(modelKey(grouped), grouped);
+    }
   }
   return {
     roles: ROLE_ORDER.filter((role) => roles.has(role)),

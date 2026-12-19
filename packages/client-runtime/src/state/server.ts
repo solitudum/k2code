@@ -1538,6 +1538,22 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.serverRunStorageCleanup,
       concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
     }),
+    scanWorktrees: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:scan-worktrees",
+      tag: WS_METHODS.serverScanWorktrees,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.projectId ?? null]),
+      },
+    }),
+    removeWorktrees: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:remove-worktrees",
+      tag: WS_METHODS.serverRemoveWorktrees,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     prepareTriage: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:prepare-triage",
       tag: WS_METHODS.serverPrepareTriage,

@@ -325,6 +325,7 @@ const cleanupFixture = (
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const config = yield* ServerConfig.ServerConfig;
     const git = yield* GitVcsDriver.GitVcsDriver;
     const repo = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-repo-" }));
@@ -362,6 +363,7 @@ const cleanupFixture = (
     let statusCommands = 0;
     let gitInspections = 0;
     const worktreeListCalls: Array<string> = [];
+    const pruneWorktreeCalls: Array<string> = [];
     let snapshotReads = 0;
     let terminals: TerminalSummary[] = [];
     let taskFolders: Pick<TaskFolders.TaskFolders["Service"], "find" | "remove"> = {
@@ -401,6 +403,7 @@ const cleanupFixture = (
           Effect.sync(() =>
             projectRoots.map((workspaceRoot, index) => ({
               id: ProjectId.make(`project-${index + 1}`),
+              title: path.basename(workspaceRoot),
               workspaceRoot,
             })),
           ),
@@ -460,6 +463,10 @@ const cleanupFixture = (
           command(cwd, ["branch", "--show-current"]).pipe(
             Effect.map((result) => result.stdout.trim() || null),
           ),
+        pruneWorktrees: (input: { readonly cwd: string }) => {
+          pruneWorktreeCalls.push(input.cwd);
+          return git.pruneWorktrees(input);
+        },
       } as unknown as GitWorkflowService.GitWorkflowService["Service"]),
       Effect.provideService(ProviderSessionManager.ProviderSessionManagerV2, {
         isLive: () =>
@@ -660,6 +667,7 @@ const cleanupFixture = (
         }),
       gitInspections: () => gitInspections,
       worktreeListCalls: () => [...worktreeListCalls],
+      pruneWorktreeCalls: () => [...pruneWorktreeCalls],
       fullStatusCalls: () => fullStatusCalls,
       statusCommands: () => statusCommands,
       snapshotReads: () => snapshotReads,
@@ -3925,6 +3933,496 @@ describe("settled worktree rechecks", () => {
             "Thread activity or shared worktree changed since check",
           );
           expect(yield* fixture.fs.exists(fixture.worktree)).toBe(true);
+        }),
+      ),
+  );
+});
+
+describe("interactive worktree disk scanner and cleaner", () => {
+  it.live(
+    "scans managed and sibling worktrees, classifies every status, excludes main checkout, and filters by project",
+    () =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          const fixture = yield* cleanupFixture();
+          const { service, fs, repo, config, command } = fixture;
+          const siblingBase = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-siblings-" }),
+          );
+
+          // 1. Idle worktree with unmerged commits (reuse fixture.worktree)
+          yield* fs.writeFileString(`${fixture.worktree}/idle-work.txt`, "x".repeat(4096));
+          yield* command(fixture.worktree, ["add", "idle-work.txt"]);
+          yield* command(fixture.worktree, ["commit", "-m", "unmerged work"]);
+
+          // 2. Merged sibling worktree outside ~/.t3/worktrees
+          const siblingMerged = `${siblingBase}/wt-merged`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-merged", siblingMerged]);
+          yield* fs.writeFileString(`${siblingMerged}/merged.txt`, "m".repeat(8192));
+          yield* command(siblingMerged, ["add", "merged.txt"]);
+          yield* command(siblingMerged, ["commit", "-m", "merged change"]);
+          yield* command(repo, ["merge", "--no-ff", "-m", "merge feat-merged", "feat-merged"]);
+
+          // 3. Orphaned sibling worktree (unreferenced, unmerged)
+          const siblingOrphaned = `${siblingBase}/wt-orphaned`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-orphan", siblingOrphaned]);
+          yield* fs.writeFileString(`${siblingOrphaned}/orphan.txt`, "o".repeat(16384));
+          yield* command(siblingOrphaned, ["add", "orphan.txt"]);
+          yield* command(siblingOrphaned, ["commit", "-m", "orphan commit"]);
+
+          // 4. Dirty managed worktree
+          const dirtyWt = `${config.worktreesDir}/wt-dirty`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-dirty", dirtyWt]);
+          yield* fs.writeFileString(`${dirtyWt}/untracked.txt`, "dirty work\n");
+
+          // 5. Active worktree (running thread)
+          const activeThreadWt = `${config.worktreesDir}/wt-active-thread`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-active-thread", activeThreadWt]);
+
+          // 6. Active worktree (open terminal inside subdirectory)
+          const activeTerminalWt = `${config.worktreesDir}/wt-active-terminal`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-active-terminal", activeTerminalWt]);
+          yield* fs.makeDirectory(`${activeTerminalWt}/sub`, { recursive: true });
+          yield* fixture.openTerminal({
+            cwd: `${activeTerminalWt}/sub`,
+            worktreePath: activeTerminalWt,
+          });
+
+          // 7. Active worktree (live provider session)
+          const activeSessionWt = `${config.worktreesDir}/wt-active-session`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-active-session", activeSessionWt]);
+          fixture.setOpenSessionCwd(activeSessionWt);
+          fixture.setSessionLive(true);
+
+          // 8. Unused non-git leftover folder inside managed worktrees directory
+          const leftoverFolder = `${config.worktreesDir}/stale-leftover`;
+          yield* fs.makeDirectory(leftoverFolder, { recursive: true });
+          yield* fs.writeFileString(`${leftoverFolder}/cache.bin`, "z".repeat(4096));
+
+          // 8b. Fresh 0-commit worktree on an open (unarchived, unsettled) thread
+          const openFreshWt = `${config.worktreesDir}/wt-open-fresh`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-open-fresh", openFreshWt]);
+
+          // 8c. Merged branch whose thread is still open (unarchived, unsettled)
+          const openMergedWt = `${config.worktreesDir}/wt-open-merged`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-open-merged", openMergedWt]);
+          yield* fs.writeFileString(`${openMergedWt}/open-merged.txt`, "om".repeat(2048));
+          yield* command(openMergedWt, ["add", "open-merged.txt"]);
+          yield* command(openMergedWt, ["commit", "-m", "open merged change"]);
+          yield* command(repo, [
+            "merge",
+            "--no-ff",
+            "-m",
+            "merge feat-open-merged",
+            "feat-open-merged",
+          ]);
+
+          // 8d. Worktree owned by a thread with an enabled scheduled task
+          const scheduledWt = `${config.worktreesDir}/wt-scheduled`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-scheduled", scheduledWt]);
+
+          // 9. Second project with its own linked worktree for projectId filtering
+          const otherRepo = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-other-repo-" }),
+          );
+          yield* command(otherRepo, ["init", "-b", "main"]);
+          yield* command(otherRepo, ["config", "user.email", "cleanup@example.test"]);
+          yield* command(otherRepo, ["config", "user.name", "Cleanup test"]);
+          yield* fs.writeFileString(`${otherRepo}/file.txt`, "hello\n");
+          yield* command(otherRepo, ["add", "."]);
+          yield* command(otherRepo, ["commit", "-m", "initial"]);
+          const otherWt = `${siblingBase}/wt-other-project`;
+          yield* command(otherRepo, ["worktree", "add", "-b", "other-branch", otherWt]);
+          fixture.setProjectRoots([repo, otherRepo]);
+
+          fixture.setThreads([
+            shell({
+              id: ThreadId.make("t-idle"),
+              title: "Idle Thread",
+              branch: "feature",
+              worktreePath: fixture.worktree,
+              status: "completed",
+            }),
+            shell({
+              id: ThreadId.make("t-merged"),
+              title: "Merged Thread",
+              branch: "feat-merged",
+              worktreePath: siblingMerged,
+              status: "completed",
+              settledAt: at(0),
+            }),
+            shell({
+              id: ThreadId.make("t-open-fresh"),
+              title: "Open Fresh Thread",
+              branch: "feat-open-fresh",
+              worktreePath: openFreshWt,
+              status: "completed",
+            }),
+            shell({
+              id: ThreadId.make("t-open-merged"),
+              title: "Open Merged Thread",
+              branch: "feat-open-merged",
+              worktreePath: openMergedWt,
+              status: "completed",
+            }),
+            shell({
+              id: ThreadId.make("t-scheduled"),
+              title: "Scheduled Thread",
+              branch: "feat-scheduled",
+              worktreePath: scheduledWt,
+              status: "completed",
+            }),
+            shell({
+              id: ThreadId.make("t-dirty"),
+              title: "Dirty Thread",
+              branch: "feat-dirty",
+              worktreePath: dirtyWt,
+              status: "completed",
+            }),
+            shell({
+              id: ThreadId.make("t-active"),
+              title: "Running Thread",
+              branch: "feat-active-thread",
+              worktreePath: activeThreadWt,
+              status: "running",
+              activeRunId: RunId.make("run-active"),
+            }),
+          ]);
+          fixture.setScheduledThreadIds([ThreadId.make("t-scheduled")]);
+
+          const scan = yield* service.scanWorktrees({});
+          const byPath = new Map(scan.items.map((item) => [item.path, item]));
+
+          // Main checkouts must never appear
+          expect(byPath.has(repo)).toBe(false);
+          expect(byPath.has(otherRepo)).toBe(false);
+
+          const realWorktree = yield* fs.realPath(fixture.worktree);
+          const realDirty = yield* fs.realPath(dirtyWt);
+          const realActiveThread = yield* fs.realPath(activeThreadWt);
+          const realActiveTerminal = yield* fs.realPath(activeTerminalWt);
+          const realActiveSession = yield* fs.realPath(activeSessionWt);
+          const realLeftover = yield* fs.realPath(leftoverFolder);
+          const realOpenFresh = yield* fs.realPath(openFreshWt);
+          const realOpenMerged = yield* fs.realPath(openMergedWt);
+          const realScheduled = yield* fs.realPath(scheduledWt);
+
+          expect(byPath.get(realWorktree)).toMatchObject({
+            status: "idle",
+            safeToRemove: false,
+            branch: "feature",
+            branchMerged: false,
+            isGitWorktree: true,
+            projectId: ProjectId.make("project-1"),
+            projectPath: repo,
+            threadId: ThreadId.make("t-idle"),
+            threadTitle: "Idle Thread",
+          });
+          expect(byPath.get(siblingMerged)).toMatchObject({
+            status: "merged",
+            safeToRemove: true,
+            branch: "feat-merged",
+            branchMerged: true,
+            isGitWorktree: true,
+            projectId: ProjectId.make("project-1"),
+            threadId: ThreadId.make("t-merged"),
+          });
+          expect(byPath.get(siblingOrphaned)).toMatchObject({
+            status: "orphaned",
+            safeToRemove: true,
+            branch: "feat-orphan",
+            branchMerged: false,
+            isGitWorktree: true,
+            threadId: null,
+          });
+          expect(byPath.get(realDirty)).toMatchObject({
+            status: "dirty",
+            safeToRemove: false,
+            branch: "feat-dirty",
+            isGitWorktree: true,
+            reason: "Uncommitted changes",
+          });
+          expect(byPath.get(realActiveThread)).toMatchObject({
+            status: "active",
+            safeToRemove: false,
+            branch: "feat-active-thread",
+            threadId: ThreadId.make("t-active"),
+          });
+          expect(byPath.get(realActiveTerminal)).toMatchObject({
+            status: "active",
+            safeToRemove: false,
+          });
+          expect(byPath.get(realActiveSession)).toMatchObject({
+            status: "active",
+            safeToRemove: false,
+          });
+          expect(byPath.get(realOpenFresh)).toMatchObject({
+            status: "idle",
+            safeToRemove: false,
+            branchMerged: false,
+            reason: "Open thread worktree with no commits yet",
+          });
+          expect(byPath.get(realOpenMerged)).toMatchObject({
+            status: "idle",
+            safeToRemove: false,
+            branchMerged: true,
+            reason: "Branch merged, thread is still open",
+          });
+          expect(byPath.get(realScheduled)).toMatchObject({
+            status: "active",
+            safeToRemove: false,
+            reason: "Thread has an active scheduled task",
+          });
+          expect(byPath.get(realLeftover)).toMatchObject({
+            status: "orphaned",
+            safeToRemove: true,
+            isGitWorktree: false,
+            branch: null,
+            branchMerged: false,
+            reason: "Unused folder in worktrees directory",
+          });
+          expect(byPath.get(otherWt)).toMatchObject({
+            status: "orphaned",
+            safeToRemove: true,
+            projectId: ProjectId.make("project-2"),
+            projectPath: otherRepo,
+          });
+
+          // Sizes, totals, timestamps, and safeToRemove-first ordering
+          expect(scan.totalBytes).toBeGreaterThan(0);
+          expect(scan.reclaimableBytes).toBeGreaterThan(0);
+          expect(scan.totalBytes).toBeGreaterThanOrEqual(scan.reclaimableBytes);
+          const expectedReclaimable = scan.items
+            .filter((item) => item.safeToRemove)
+            .reduce((sum, item) => sum + (item.bytes ?? 0), 0);
+          expect(scan.reclaimableBytes).toBe(expectedReclaimable);
+          expect(byPath.get(siblingMerged)?.lastModifiedAt).toEqual(expect.any(String));
+
+          const firstUnsafeIndex = scan.items.findIndex((item) => !item.safeToRemove);
+          expect(firstUnsafeIndex).toBeGreaterThan(0);
+          expect(scan.items.slice(0, firstUnsafeIndex).every((item) => item.safeToRemove)).toBe(
+            true,
+          );
+          expect(scan.items.slice(firstUnsafeIndex).every((item) => !item.safeToRemove)).toBe(true);
+
+          // Filtering by projectId excludes other project's worktrees and unowned leftovers
+          const filtered = yield* service.scanWorktrees({
+            projectId: ProjectId.make("project-2"),
+          });
+          expect(filtered.items.map((item) => item.path)).toEqual([otherWt]);
+        }),
+      ),
+  );
+
+  it.live("removes safe worktrees, prunes git metadata, and deletes only merged branches", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        const fixture = yield* cleanupFixture();
+        const { service, fs, repo, config, command } = fixture;
+        const siblingBase = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-remove-" }),
+        );
+
+        const mergedWt = `${siblingBase}/wt-merged`;
+        yield* command(repo, ["worktree", "add", "-b", "feat-merged", mergedWt]);
+        yield* fs.writeFileString(`${mergedWt}/shipped.txt`, "s".repeat(8192));
+        yield* command(mergedWt, ["add", "shipped.txt"]);
+        yield* command(mergedWt, ["commit", "-m", "shipped"]);
+        yield* command(repo, ["merge", "--no-ff", "-m", "merge feat-merged", "feat-merged"]);
+
+        const orphanUnmergedWt = `${siblingBase}/wt-orphan-unmerged`;
+        yield* command(repo, ["worktree", "add", "-b", "feat-unmerged", orphanUnmergedWt]);
+        yield* fs.writeFileString(`${orphanUnmergedWt}/draft.txt`, "d".repeat(8192));
+        yield* command(orphanUnmergedWt, ["add", "draft.txt"]);
+        yield* command(orphanUnmergedWt, ["commit", "-m", "wip commit"]);
+
+        const leftover = `${config.worktreesDir}/unused-folder`;
+        yield* fs.makeDirectory(leftover, { recursive: true });
+        yield* fs.writeFileString(`${leftover}/blob.bin`, "b".repeat(8192));
+
+        fixture.setThreads([
+          shell({
+            id: ThreadId.make("t-merged"),
+            branch: "feat-merged",
+            worktreePath: mergedWt,
+            status: "completed",
+          }),
+        ]);
+
+        const result = yield* service.removeWorktrees({
+          paths: [mergedWt, mergedWt, orphanUnmergedWt, leftover],
+          deleteMergedBranches: true,
+        });
+
+        expect(result.removedCount).toBe(3);
+        expect(result.skippedCount).toBe(0);
+        expect(result.failedCount).toBe(0);
+        expect(result.bytesFreed).toBeGreaterThan(0);
+        expect(result.entries).toHaveLength(3);
+
+        const byPath = new Map(result.entries.map((entry) => [entry.path, entry]));
+        expect(byPath.get(mergedWt)).toMatchObject({
+          outcome: "removed",
+          branchDeleted: "feat-merged",
+        });
+        expect(byPath.get(mergedWt)!.bytesFreed).toBeGreaterThan(0);
+        expect(byPath.get(orphanUnmergedWt)).toMatchObject({
+          outcome: "removed",
+          branchDeleted: null,
+        });
+        expect(byPath.get(leftover)).toMatchObject({
+          outcome: "removed",
+          branchDeleted: null,
+        });
+
+        expect(yield* fs.exists(mergedWt)).toBe(false);
+        expect(yield* fs.exists(orphanUnmergedWt)).toBe(false);
+        expect(yield* fs.exists(leftover)).toBe(false);
+        // Pruned once for the single affected repository
+        expect(fixture.pruneWorktreeCalls()).toEqual([repo]);
+        // Merged branch removed via -d; unmerged branch preserved
+        expect((yield* command(repo, ["branch", "--list", "feat-merged"])).stdout.trim()).toBe("");
+        expect((yield* command(repo, ["branch", "--list", "feat-unmerged"])).stdout.trim()).toBe(
+          "feat-unmerged",
+        );
+      }),
+    ),
+  );
+
+  it.live(
+    "enforces safety refusals for arbitrary paths, active worktrees, and dirty worktrees",
+    () =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          const fixture = yield* cleanupFixture();
+          const { service, fs, repo, config, command } = fixture;
+
+          const arbitraryDir = yield* fs.realPath(
+            yield* fs.makeTempDirectoryScoped({ prefix: "cleanup-arbitrary-" }),
+          );
+          yield* fs.writeFileString(`${arbitraryDir}/precious.txt`, "keep me\n");
+
+          const activeWt = `${config.worktreesDir}/wt-active`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-active", activeWt]);
+
+          const dirtyWt = `${config.worktreesDir}/wt-dirty`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-dirty", dirtyWt]);
+          yield* fs.writeFileString(`${dirtyWt}/uncommitted.txt`, "u".repeat(8192));
+
+          const scheduledWt = `${config.worktreesDir}/wt-scheduled-protected`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-sched-prot", scheduledWt]);
+
+          const serverCwdWt = `${config.worktreesDir}/wt-server-cwd`;
+          yield* command(repo, ["worktree", "add", "-b", "feat-server-cwd", serverCwdWt]);
+
+          fixture.setThreads([
+            shell({
+              id: ThreadId.make("t-active"),
+              branch: "feat-active",
+              worktreePath: activeWt,
+              status: "running",
+              activeRunId: RunId.make("run-1"),
+            }),
+            shell({
+              id: ThreadId.make("t-dirty"),
+              branch: "feat-dirty",
+              worktreePath: dirtyWt,
+              status: "completed",
+            }),
+            shell({
+              id: ThreadId.make("t-scheduled-prot"),
+              branch: "feat-sched-prot",
+              worktreePath: scheduledWt,
+              status: "completed",
+            }),
+          ]);
+          fixture.setScheduledThreadIds([ThreadId.make("t-scheduled-prot")]);
+
+          // Reject arbitrary dir, main project checkout, active worktree, scheduled worktree, server cwd worktree, and dirty worktree without force
+          const refused = yield* service
+            .removeWorktrees({
+              paths: [arbitraryDir, repo, activeWt, scheduledWt, serverCwdWt, dirtyWt],
+            })
+            .pipe(Effect.provideService(HostProcess.WorkingDirectory, serverCwdWt));
+          expect(refused.removedCount).toBe(0);
+          expect(refused.skippedCount).toBe(6);
+          expect(refused.failedCount).toBe(0);
+          expect(refused.bytesFreed).toBe(0);
+          expect(refused.entries).toEqual([
+            expect.objectContaining({
+              path: arbitraryDir,
+              outcome: "skipped",
+              reason: "Not a recognized removable worktree",
+            }),
+            expect.objectContaining({
+              path: repo,
+              outcome: "skipped",
+              reason: "Not a recognized removable worktree",
+            }),
+            expect.objectContaining({
+              path: activeWt,
+              outcome: "skipped",
+              reason: "Worktree is currently in use",
+            }),
+            expect.objectContaining({
+              path: scheduledWt,
+              outcome: "skipped",
+              reason: "Worktree is currently in use",
+            }),
+            expect.objectContaining({
+              path: serverCwdWt,
+              outcome: "skipped",
+              reason: "Worktree is currently in use",
+            }),
+            expect.objectContaining({
+              path: dirtyWt,
+              outcome: "skipped",
+              reason: "Worktree has uncommitted changes",
+            }),
+          ]);
+          expect(yield* fs.exists(`${arbitraryDir}/precious.txt`)).toBe(true);
+          expect(yield* fs.exists(repo)).toBe(true);
+          expect(yield* fs.exists(activeWt)).toBe(true);
+          expect(yield* fs.exists(scheduledWt)).toBe(true);
+          expect(yield* fs.exists(serverCwdWt)).toBe(true);
+          expect(yield* fs.exists(`${dirtyWt}/uncommitted.txt`)).toBe(true);
+
+          // With force: true, active/scheduled/server-cwd are STILL refused while dirty is removed
+          const forced = yield* service
+            .removeWorktrees({
+              paths: [activeWt, scheduledWt, serverCwdWt, dirtyWt],
+              force: true,
+            })
+            .pipe(Effect.provideService(HostProcess.WorkingDirectory, serverCwdWt));
+          expect(forced.removedCount).toBe(1);
+          expect(forced.skippedCount).toBe(3);
+          expect(forced.failedCount).toBe(0);
+          expect(forced.bytesFreed).toBeGreaterThan(0);
+          expect(forced.entries).toEqual([
+            expect.objectContaining({
+              path: activeWt,
+              outcome: "skipped",
+              reason: "Worktree is currently in use",
+            }),
+            expect.objectContaining({
+              path: scheduledWt,
+              outcome: "skipped",
+              reason: "Worktree is currently in use",
+            }),
+            expect.objectContaining({
+              path: serverCwdWt,
+              outcome: "skipped",
+              reason: "Worktree is currently in use",
+            }),
+            expect.objectContaining({
+              path: dirtyWt,
+              outcome: "removed",
+            }),
+          ]);
+          expect(yield* fs.exists(activeWt)).toBe(true);
+          expect(yield* fs.exists(scheduledWt)).toBe(true);
+          expect(yield* fs.exists(serverCwdWt)).toBe(true);
+          expect(yield* fs.exists(dirtyWt)).toBe(false);
         }),
       ),
   );

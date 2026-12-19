@@ -52,6 +52,7 @@ import {
 } from "./useScopedSettings";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
+import { WorktreeDiskCleanerSection } from "./WorktreeDiskCleaner";
 
 export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
@@ -986,6 +987,7 @@ export function StorageCleanupSections() {
         </AnimatedHeight>
       </SettingsSection>
       <CleanupSection />
+      <WorktreeDiskCleanerSection searchable={false} />
       {databaseStorageNotice}
     </>
   );

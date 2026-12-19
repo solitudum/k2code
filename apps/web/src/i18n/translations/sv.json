@@ -20692,6 +20692,59 @@
   ],
   "625f25278bc683ba": "Vald miljö (inte tillgänglig)",
   "e69e34d4f44d4136": "Inbyggd",
+  "cb021e9111276a8d": "Aktiv",
+  "aa95d7d33333626d": "Ändrad",
+  "6a20b969c3062a16": "Sammanslagen",
+  "51ead9cbea2b1bf5": "Övergiven",
+  "09f94509650a6c44": "Inaktiv",
+  "98aa6e7833e2835c": ["Välj ", ["name"]],
+  "ce49b247b8f81962": "Okänd storlek",
+  "ba4f6300c70856ac": ["Kunde inte skanna worktrees på ", ["environment"]],
+  "87cb01b8a27cb0d9": ["Kunde inte ta bort worktrees på ", ["environment"]],
+  "c5746dd4b4f2305f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tog bort ", ["count"], " worktree"],
+        "other": ["Tog bort ", ["count"], " worktrees"]
+      }
+    ]
+  ],
+  "d1036a31cf59e0c5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["bytes"], " frigjort, ", ["count"], " sammanslagen gren borttagen."],
+        "other": [["bytes"], " frigjort, ", ["count"], " sammanslagna grenar borttagna."]
+      }
+    ]
+  ],
+  "09f90a7d27b5f4db": [["bytes"], " frigjort."],
+  "dbd43c71ec7bac8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree kunde inte tas bort"],
+        "other": [["count"], " worktrees kunde inte tas bort"]
+      }
+    ]
+  ],
+  "b7276207b89fe321": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree hoppades över"],
+        "other": [["count"], " worktrees hoppades över"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Diskrensning för worktrees",
+  "6f3a44774d65d815": "Skanna länkade worktrees och kvarlämnade mappar för att mäta diskutrymme och ta bort sådana du inte längre behöver.",
+  "ab913438dd79251c": "Den här anslutningen saknar behörighet att skanna worktrees.",
   "cddc988a3dec56bf": "Använder den senaste commiten i basgrenens spårade fjärrgren, även om namnet skiljer sig. Annars används grenen med samma namn på origin. Använder din lokala gren om fjärrgrenen saknas.",
   "16c4d5f3c37666d0": "Återställ nya worktrees startar från fjärr till standard",
   "d013fecdabd3c75f": "Starta nya worktrees från fjärrgrenen som standard",
@@ -20850,6 +20903,7 @@
   "12c1de79bb31a6e0": "lagring rensning kör nu resultat rapport borttagna behållna misslyckade storage cleanup",
   "97338960aeefa5d8": "Rensning av worktrees",
   "28bd74dbcf420b82": "disk lagring automatisk ta bort borttagna arkiverade trådar gamla inaktiva mergade klara oförändrade worktrees kvarhållning dagar projekt ärv av anpassad",
+  "6f944e8d7d9b8bff": "worktree diskrensning lagring utrymme frigör rensa prune övergiven sammanslagen ändrad inaktiv ta bort grenar",
   "f144f369ccedfeb3": "worktree plats mapp katalog sökväg enhet extern disk",
   "4bd0a9f2670abf4d": "disk lagring ta bort gamla webbläsarartefakter skärmbilder inspelningar roterade loggar rensning kvarhållning",
   "86ec9e3898be8799": "Projektstandarder och åsidosättningar",
@@ -21967,6 +22021,7 @@
   "9be2f7b6831b596e": "Token per typ",
   "c29302a15d3678f6": "Kostnad per hastighet",
   "aba7794d3615402e": [["tokens"], " token har inget känt pris"],
+  "25ec70d333472a18": "Varianter",
   "bdd13272e8285146": "Ange pris",
   "0d636809b805bdd5": [
     "Premium",
@@ -22016,6 +22071,16 @@
   "d31a081b889a9bd7": "Användningsfördelning",
   "867635f7b1a0258b": "Timme",
   "1a0bf0162853daed": "Dag",
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " variant"],
+        "other": [["formatted"], " varianter"]
+      }
+    ]
+  ],
   "0aa37dcd9bafb7d8": "Användningsfördelning över tid",
   "59e2cb8caa77614c": ["Räknas en gång för miljöer som delar en transkriptkatalog: ", ["sources"]],
   "5758f87ffa26c1a3": [
@@ -22031,6 +22096,111 @@
   "6595ad358d877e28": "Filtrera miljöer",
   "05df841368f3c7ec": "Vissa miljöer kunde inte rapportera användning",
   "d66fb5526257009b": "Genomsöker…",
+  "48c179da7ad0221e": "Skanna igen",
+  "ad3e268a806b68db": "Skanna worktrees",
+  "dbd18348df38fd38": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree, ", ["total"], " totalt, ", ["reclaimable"], " kan frigöras"],
+        "other": [
+          ["count"],
+          " worktrees, ",
+          ["total"],
+          " totalt, ",
+          ["reclaimable"],
+          " kan frigöras"
+        ]
+      }
+    ]
+  ],
+  "5f4f1ec3ade72ee1": "Rensa",
+  "c1f5bf8dcdda3151": ["Ta bort valda (", ["count"], ", ", ["size"], ")"],
+  "be2b01d3e30e9332": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Ta bort ", ["count"], " worktree?"],
+        "other": ["Ta bort ", ["count"], " worktrees?"]
+      }
+    ]
+  ],
+  "ef59db41bb19daa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Detta tar bort ", ["count"], " vald worktree och frigör cirka ", ["size"], "."],
+        "other": ["Detta tar bort ", ["count"], " valda worktrees och frigör cirka ", ["size"], "."]
+      }
+    ]
+  ],
+  "45cd13d11ea2780c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Detta tar bort ", ["count"], " vald worktree."],
+        "other": ["Detta tar bort ", ["count"], " valda worktrees."]
+      }
+    ]
+  ],
+  "2d7ba9ded477c06e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " vald worktree har ocommittade ändringar som kommer att raderas permanent."
+        ],
+        "other": [
+          ["count"],
+          " valda worktrees har ocommittade ändringar som kommer att raderas permanent."
+        ]
+      }
+    ]
+  ],
+  "e5b68fefaf995450": [
+    "Projekt: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e99fdea1810716cb": [
+    "Gren:",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "44c232d1a9a3f7d3": [
+    "Tråd: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9feddac30e3916a0": "Inga länkade worktrees eller kvarlämnade mappar hittades.",
+  "20cfb7668f6b77a7": "Ta bort sammanslagna lokala grenar",
+  "a3ecc8bee4ce09f2": "Välj säkra",
+  "ff81313b894a4dfd": [
+    "Sammanslagna lokala grenar tas bort säkert med ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "git branch -d"
+    },
+    "."
+  ],
   "9e0cde6ba449c59f": "Klar",
   "cd31d4062208981f": "Alla leverantörer",
   "8a34e6f68c332c58": "Inga leverantörer",
@@ -22060,6 +22230,7 @@
   "fc41173bcd7495a4": "Andel",
   "b4ae29a86f8a6ade": "Token",
   "49c4cd88ca4d260a": "Ingen aktivitet i det här fönstret.",
+  "cc5d2f5ce8ee576e": "Miljö",
   "0a492183a4c7bb3d": "Utan pris",
   "7853bd9e23f25bb6": "Totalt",
   "873ae13250e5bc5c": "Alla miljöer",

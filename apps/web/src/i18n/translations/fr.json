@@ -20905,6 +20905,59 @@
   ],
   "625f25278bc683ba": "Environnement choisi (indisponible)",
   "e69e34d4f44d4136": "Intégrées",
+  "cb021e9111276a8d": "Actif",
+  "aa95d7d33333626d": "Modifié",
+  "6a20b969c3062a16": "Fusionné",
+  "51ead9cbea2b1bf5": "Orphelin",
+  "09f94509650a6c44": "Inactif",
+  "98aa6e7833e2835c": ["Sélectionner ", ["name"]],
+  "ce49b247b8f81962": "Taille inconnue",
+  "ba4f6300c70856ac": ["Impossible d’analyser les worktrees sur ", ["environment"]],
+  "87cb01b8a27cb0d9": ["Impossible de supprimer les worktrees sur ", ["environment"]],
+  "c5746dd4b4f2305f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree supprimé"],
+        "other": [["count"], " worktrees supprimés"]
+      }
+    ]
+  ],
+  "d1036a31cf59e0c5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["bytes"], " récupérés, ", ["count"], " branche fusionnée supprimée."],
+        "other": [["bytes"], " récupérés, ", ["count"], " branches fusionnées supprimées."]
+      }
+    ]
+  ],
+  "09f90a7d27b5f4db": [["bytes"], " récupérés."],
+  "dbd43c71ec7bac8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree n’a pas pu être supprimé"],
+        "other": [["count"], " worktrees n’ont pas pu être supprimés"]
+      }
+    ]
+  ],
+  "b7276207b89fe321": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree ignoré"],
+        "other": [["count"], " worktrees ignorés"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Nettoyeur disque de worktrees",
+  "6f3a44774d65d815": "Analysez les worktrees liés et dossiers résiduels pour mesurer l’espace disque utilisé et supprimer ceux dont vous n’avez plus besoin.",
+  "ab913438dd79251c": "Cette connexion n’a pas l’autorisation d’analyser les worktrees.",
   "cddc988a3dec56bf": "Utilise le dernier commit de la branche distante suivie par la branche de base, même si son nom diffère. Sinon, utilise la branche du même nom sur origin. Utilise votre branche locale si cette branche distante n’existe pas.",
   "16c4d5f3c37666d0": "Réinitialiser le démarrage des nouveaux worktrees depuis le remote à la valeur par défaut",
   "d013fecdabd3c75f": "Faire partir les nouveaux worktrees du distant par défaut",
@@ -21067,6 +21120,7 @@
   "12c1de79bb31a6e0": "stockage nettoyage exécuter maintenant résultats rapport supprimés conservés échecs",
   "97338960aeefa5d8": "Nettoyage des worktrees",
   "28bd74dbcf420b82": "disque stockage automatique supprimer supprimés fils archivés anciens inactifs fusionnés clos inchangés worktrees conservation jours projet hériter désactivé personnalisé",
+  "6f944e8d7d9b8bff": "worktree nettoyeur disque stockage espace libérer purger prune orphelin fusionné modifié inactif supprimer branches",
   "f144f369ccedfeb3": "emplacement worktree dossier répertoire chemin lecteur disque externe",
   "4bd0a9f2670abf4d": "disque stockage supprimer anciens artefacts navigateur captures d’écran captures journaux archivés nettoyage conservation",
   "86ec9e3898be8799": "Valeurs par défaut et remplacements du projet",
@@ -22207,6 +22261,7 @@
       }
     ]
   ],
+  "25ec70d333472a18": "Variantes",
   "bdd13272e8285146": "Définir le prix",
   "0d636809b805bdd5": [
     "Premium",
@@ -22256,6 +22311,16 @@
   "d31a081b889a9bd7": "Répartition de l’utilisation",
   "867635f7b1a0258b": "Heure",
   "1a0bf0162853daed": "Jour",
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " variante"],
+        "other": [["formatted"], " variantes"]
+      }
+    ]
+  ],
   "0aa37dcd9bafb7d8": "Répartition de l’utilisation dans le temps",
   "59e2cb8caa77614c": [
     "Compté une seule fois pour les environnements qui partagent un répertoire de transcriptions : ",
@@ -22274,6 +22339,130 @@
   "6595ad358d877e28": "Filtrer les environnements",
   "05df841368f3c7ec": "Certains environnements n’ont pas pu signaler leur utilisation",
   "d66fb5526257009b": "Analyse…",
+  "48c179da7ad0221e": "Réanalyser",
+  "ad3e268a806b68db": "Analyser les worktrees",
+  "dbd18348df38fd38": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " worktree, ",
+          ["total"],
+          " au total, ",
+          ["reclaimable"],
+          " récupérables"
+        ],
+        "other": [
+          ["count"],
+          " worktrees, ",
+          ["total"],
+          " au total, ",
+          ["reclaimable"],
+          " récupérables"
+        ]
+      }
+    ]
+  ],
+  "5f4f1ec3ade72ee1": "Effacer",
+  "c1f5bf8dcdda3151": ["Supprimer la sélection (", ["count"], ", ", ["size"], ")"],
+  "be2b01d3e30e9332": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Supprimer ", ["count"], " worktree ?"],
+        "other": ["Supprimer ", ["count"], " worktrees ?"]
+      }
+    ]
+  ],
+  "ef59db41bb19daa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Cela supprime ",
+          ["count"],
+          " worktree sélectionné et libère environ ",
+          ["size"],
+          "."
+        ],
+        "other": [
+          "Cela supprime ",
+          ["count"],
+          " worktrees sélectionnés et libère environ ",
+          ["size"],
+          "."
+        ]
+      }
+    ]
+  ],
+  "45cd13d11ea2780c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Cela supprime ", ["count"], " worktree sélectionné."],
+        "other": ["Cela supprime ", ["count"], " worktrees sélectionnés."]
+      }
+    ]
+  ],
+  "2d7ba9ded477c06e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " worktree sélectionné contient des modifications non validées qui seront définitivement perdues."
+        ],
+        "other": [
+          ["count"],
+          " worktrees sélectionnés contiennent des modifications non validées qui seront définitivement perdues."
+        ]
+      }
+    ]
+  ],
+  "e5b68fefaf995450": [
+    "Projet : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e99fdea1810716cb": [
+    "Branche :",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "44c232d1a9a3f7d3": [
+    "Fil : ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9feddac30e3916a0": "Aucun worktree lié ni dossier résiduel trouvé.",
+  "20cfb7668f6b77a7": "Supprimer les branches locales fusionnées",
+  "a3ecc8bee4ce09f2": "Sélectionner les sûrs",
+  "ff81313b894a4dfd": [
+    "Les branches locales fusionnées seront supprimées en toute sécurité avec ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "git branch -d"
+    },
+    "."
+  ],
   "9e0cde6ba449c59f": "Prêt",
   "cd31d4062208981f": "Tous les fournisseurs",
   "8a34e6f68c332c58": "Aucun fournisseur",
@@ -22303,6 +22492,7 @@
   "fc41173bcd7495a4": "Part",
   "b4ae29a86f8a6ade": "Tokens",
   "49c4cd88ca4d260a": "Aucune activité dans cette fenêtre.",
+  "cc5d2f5ce8ee576e": "Environnement",
   "0a492183a4c7bb3d": "Sans prix",
   "7853bd9e23f25bb6": "Total",
   "873ae13250e5bc5c": "Tous les environnements",

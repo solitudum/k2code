@@ -6,6 +6,7 @@ import {
   isDelegatedAppThread,
   OrchestrationV2AppThreadJson,
   OrchestrationV2ProviderSessionJson,
+  ServerSettingsError,
   StorageCleanupReportEntry,
   trimAsciiWhitespace,
 } from "@t3tools/contracts";
@@ -15,9 +16,15 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type {
   OrchestrationV2ThreadShell,
   ProjectId,
+  RemoveWorktreesEntry,
+  RemoveWorktreesInput,
+  RemoveWorktreesResult,
   ServerSettings,
-  ServerSettingsError,
   WorktreeCleanupRules,
+  WorktreeDiskItem,
+  WorktreeDiskItemStatus,
+  WorktreeDiskScanInput,
+  WorktreeDiskScanResult,
   StorageCleanupReport,
   TaskFolder,
   ThreadId,
@@ -39,6 +46,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Ref from "effect/Ref";
 import type { PlatformError } from "effect/PlatformError";
 import * as Schedule from "effect/Schedule";
@@ -125,7 +133,9 @@ const ORPHAN_WORKTREE_GRACE_MS = 60 * 60 * 1_000;
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const REPORT_ENTRY_LIMIT = 200;
 const WORKTREE_BYTES_ENTRY_LIMIT = 2_000_000;
+const WORKTREE_SCAN_MEASUREMENT_BUDGET_MS = 25_000;
 const isGitCommandError = Schema.is(GitCommandError);
+const isServerSettingsError = Schema.is(ServerSettingsError);
 const errorCode = (error: PlatformError) =>
   error.cause instanceof Error && "code" in error.cause ? error.cause.code : undefined;
 
@@ -343,6 +353,12 @@ export class StorageCleanup extends Context.Service<
   StorageCleanup,
   {
     readonly runNow: Effect.Effect<StorageCleanupReport, ServerSettingsError>;
+    readonly scanWorktrees: (
+      input: WorktreeDiskScanInput,
+    ) => Effect.Effect<WorktreeDiskScanResult, ServerSettingsError>;
+    readonly removeWorktrees: (
+      input: RemoveWorktreesInput,
+    ) => Effect.Effect<RemoveWorktreesResult, ServerSettingsError>;
     readonly latestReport: Effect.Effect<StorageCleanupReport | null>;
     readonly reports: Stream.Stream<StorageCleanupReport | null>;
     readonly drain: Effect.Effect<void>;
@@ -368,6 +384,7 @@ const make = Effect.gen(function* () {
   const pendingSettleScripts = yield* PendingSettleScripts.PendingSettleScripts;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const taskFolders = yield* TaskFolders.TaskFolders;
   const orphanSizes = new Map<string, number | null>();
 
@@ -638,6 +655,82 @@ const make = Effect.gen(function* () {
     return { projects, threads: [...snapshot.threads, ...snapshot.archivedThreads] };
   });
 
+  const readActiveSessions = Effect.fn("StorageCleanup.readActiveSessions")(function* () {
+    const sessionRows = yield* sql<{ payload_json: string }>`
+      SELECT payload_json FROM orchestration_v2_projection_provider_sessions
+      WHERE rowid IN (
+        SELECT rowid FROM orchestration_v2_projection_provider_sessions
+          INDEXED BY orchestration_v2_projection_provider_sessions_instance_status_idx
+        WHERE status <> 'stopped'
+      )
+    `.pipe(NodeSqliteClient.readOnly);
+    return yield* Effect.forEach(sessionRows, (row) => decodeCleanupSession(row.payload_json));
+  });
+
+  const readScheduledThreadIds = Effect.fn("StorageCleanup.readScheduledThreadIds")(function* () {
+    const scheduled = yield* sql<{ threadId: string }>`
+      SELECT thread_id AS "threadId" FROM scheduled_tasks
+      WHERE enabled = 1 AND thread_id IS NOT NULL
+    `.pipe(NodeSqliteClient.readOnly);
+    return new Set(scheduled.map((task) => task.threadId));
+  });
+
+  // Git runs with safe.bareRepository=explicit, so a project without a `.git` entry at its
+  // root or any ancestor cannot list worktrees and only records not_a_repository failures.
+  // Untraced: called in tight loops under enclosing scan/report spans.
+  const gitRepositoryRoot = Effect.fnUntraced(function* (root: string) {
+    let current = path.resolve(root);
+    while (true) {
+      if (yield* fs.exists(path.join(current, ".git")).pipe(Effect.orElseSucceed(() => false))) {
+        return current;
+      }
+      const parent = path.dirname(current);
+      if (parent === current) return null;
+      current = parent;
+    }
+  });
+
+  const resolveManagedRoots = Effect.fn("StorageCleanup.resolveManagedRoots")(function* (
+    serverSettings: ServerSettings,
+  ) {
+    // A git worktree's dev home is seeded from real data, so its threads and any
+    // copied settings can point at the developer's real worktrees.
+    const isWorktreeDevHome =
+      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
+    const roots: Array<string> = [];
+    const seen = new Set<string>();
+    for (const directory of isWorktreeDevHome
+      ? [config.worktreesDir]
+      : managedWorktreesDirectories(
+          serverSettings,
+          config.worktreesDir,
+          path,
+          yield* HostProcess.HomeDirectory,
+        )) {
+      const root = yield* fs.exists(directory).pipe(
+        Effect.flatMap((exists) => (exists ? fs.realPath(directory) : Effect.succeed(null))),
+        Effect.orElseSucceed(() => null),
+      );
+      if (root !== null && !isFilesystemRoot(root, path)) {
+        const key = pathKey(root);
+        if (!seen.has(key)) {
+          seen.add(key);
+          roots.push(root);
+        }
+      }
+    }
+    return roots;
+  });
+
+  const mapWorktreeReadError = (cause: unknown) =>
+    isServerSettingsError(cause)
+      ? cause
+      : new ServerSettingsError({
+          settingsPath: config.settingsPath,
+          operation: "read-file",
+          cause,
+        });
+
   const containsProjectRoot = Effect.fn("StorageCleanup.containsProjectRoot")(function* (
     worktreePaths: ReadonlyArray<string>,
     projects: ReadonlyArray<{ readonly workspaceRoot: string }>,
@@ -763,19 +856,6 @@ const make = Effect.gen(function* () {
       },
       Effect.orElseSucceed(() => undefined),
     );
-    // Git runs with safe.bareRepository=explicit, so a project without a `.git` entry at its
-    // root or any ancestor cannot list worktrees and only records not_a_repository failures.
-    const gitRepositoryRoot = Effect.fnUntraced(function* (root: string) {
-      let current = path.resolve(root);
-      while (true) {
-        if (yield* fs.exists(path.join(current, ".git")).pipe(Effect.orElseSucceed(() => false))) {
-          return current;
-        }
-        const parent = path.dirname(current);
-        if (parent === current) return null;
-        current = parent;
-      }
-    });
     // Linked worktrees can sit deeper inside a plain folder, like <repository>/replay/<n>. Ask
     // the projects' Git for them rather than walking folders that may hold large non-git trees.
     let registered: ReadonlyArray<string> | undefined;
@@ -1451,37 +1531,12 @@ const make = Effect.gen(function* () {
       return { waiting: false, kept: [] };
     let waiting = false;
     const kept: string[] = [];
-    const roots: Array<string> = [];
-    // A git worktree's dev home is seeded from real data, so its threads and any
-    // copied settings can point at the developer's real worktrees.
-    const isWorktreeDevHome =
-      (yield* resolveWorktreeT3Home(config.baseDir)) === path.resolve(config.baseDir);
-    for (const directory of isWorktreeDevHome
-      ? [config.worktreesDir]
-      : managedWorktreesDirectories(
-          serverSettings,
-          config.worktreesDir,
-          path,
-          yield* HostProcess.HomeDirectory,
-        )) {
-      const root = yield* fs.exists(directory).pipe(
-        Effect.flatMap((exists) => (exists ? fs.realPath(directory) : Effect.succeed(null))),
-        Effect.orElseSucceed(() => null),
-      );
-      if (root !== null && !isFilesystemRoot(root, path)) roots.push(root);
-    }
+    const roots = yield* resolveManagedRoots(serverSettings);
     const scratchRoot = yield* fs
       .realPath(scratchFolderRoot(config.baseDir, path))
       .pipe(Effect.orElseSucceed(() => null));
     // Nothing can bring a scratch folder's files back, so these hold whatever the retention says.
     let cachedScheduledThreadIds: ReadonlySet<string> | undefined;
-    const readScheduledThreadIds = Effect.fn("StorageCleanup.readScheduledThreadIds")(function* () {
-      const scheduled = yield* sql<{ threadId: string }>`
-        SELECT thread_id AS "threadId" FROM scheduled_tasks
-        WHERE enabled = 1 AND thread_id IS NOT NULL
-      `.pipe(NodeSqliteClient.readOnly);
-      return new Set(scheduled.map((task) => task.threadId));
-    });
     const scratchKeepReason = Effect.fn("StorageCleanup.scratchKeepReason")(function* (
       folder: string,
       threadIds: ReadonlyArray<string>,
@@ -1716,17 +1771,6 @@ const make = Effect.gen(function* () {
           return true;
       }
       return false;
-    });
-    const readActiveSessions = Effect.fn("StorageCleanup.readActiveSessions")(function* () {
-      const sessionRows = yield* sql<{ payload_json: string }>`
-        SELECT payload_json FROM orchestration_v2_projection_provider_sessions
-        WHERE rowid IN (
-          SELECT rowid FROM orchestration_v2_projection_provider_sessions
-            INDEXED BY orchestration_v2_projection_provider_sessions_instance_status_idx
-          WHERE status <> 'stopped'
-        )
-      `.pipe(NodeSqliteClient.readOnly);
-      return yield* Effect.forEach(sessionRows, (row) => decodeCleanupSession(row.payload_json));
     });
     let sweepSessions: Effect.Success<ReturnType<typeof readActiveSessions>> | undefined;
     const liveThreads = snapshot.threads.filter((thread) => thread.worktreePath !== null);
@@ -2983,9 +3027,1182 @@ const make = Effect.gen(function* () {
       ),
     );
   });
+  const discoverWorktreeCandidates = Effect.fn("StorageCleanup.discoverWorktreeCandidates")(
+    function* (input: WorktreeDiskScanInput, measureBytes: boolean) {
+      const now = yield* Clock.currentTimeMillis;
+      const serverSettings = yield* settingsService.getSettings;
+      const { projects, threads } = yield* readThreads().pipe(
+        Effect.mapError(mapWorktreeReadError),
+      );
+      const allProjects = yield* projectStore
+        .list({ includeDeleted: true })
+        .pipe(Effect.orElseSucceed(() => projects));
+      const managedRoots = yield* resolveManagedRoots(serverSettings);
+      const activeTerminals = (yield* terminals.listMetadata).filter(
+        (terminal) => terminal.status === "starting" || terminal.status === "running",
+      );
+      const activeSessions = yield* readActiveSessions().pipe(
+        Effect.mapError(mapWorktreeReadError),
+      );
+      const scheduledThreadIds = yield* readScheduledThreadIds().pipe(
+        Effect.mapError(mapWorktreeReadError),
+      );
+      const serverWorkingDirectory = yield* HostProcess.WorkingDirectory;
+
+      // Untraced helpers below run per path inside the enclosing discovery span.
+      const canonicalPaths = new Map<string, string>();
+      const canonical = Effect.fnUntraced(function* (target: string) {
+        if (isWslSharePath(target)) return pathKey(target);
+        const resolved = path.resolve(target);
+        const cached = canonicalPaths.get(resolved);
+        if (cached !== undefined) return cached;
+        const realPath = yield* fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved));
+        const key = pathKey(realPath);
+        canonicalPaths.set(resolved, key);
+        return key;
+      });
+      const occupiesCandidate = Effect.fnUntraced(function* (candidateKey: string, target: string) {
+        const targetKey = pathKey(target);
+        if (targetKey === candidateKey || insideKey(candidateKey, targetKey)) return true;
+        const canonicalKey = yield* canonical(target);
+        return canonicalKey === candidateKey || insideKey(candidateKey, canonicalKey);
+      });
+
+      const projectRealPaths = new Map<string, string>();
+      const projectById = new Map(projects.map((project) => [project.id, project]));
+      const projectByCanonicalRoot = new Map<string, (typeof projects)[number]>();
+      const projectBasenames = new Map<string, Array<(typeof projects)[number]>>();
+      for (const project of projects) {
+        if (isWslSharePath(project.workspaceRoot)) continue;
+        const resolved = path.resolve(project.workspaceRoot);
+        projectByCanonicalRoot.set(pathKey(resolved), project);
+        const real = yield* fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved));
+        projectRealPaths.set(resolved, real);
+        projectByCanonicalRoot.set(pathKey(real), project);
+        const base = path.basename(resolved);
+        const list = projectBasenames.get(base) ?? [];
+        list.push(project);
+        projectBasenames.set(base, list);
+      }
+      const allProjectBasenames = new Set<string>(projectBasenames.keys());
+      for (const project of allProjects) {
+        if (!isWslSharePath(project.workspaceRoot)) {
+          allProjectBasenames.add(path.basename(path.resolve(project.workspaceRoot)));
+        }
+      }
+
+      const resolvedThreads = yield* Effect.forEach(
+        threads.filter(
+          (thread) => thread.worktreePath !== null && !isWslSharePath(thread.worktreePath),
+        ),
+        (thread) => canonical(thread.worktreePath!).pipe(Effect.map((key) => ({ thread, key }))),
+      );
+      const threadWorktreeKeys = resolvedThreads.map((entry) => entry.key);
+
+      type RawCandidate = {
+        readonly key: string;
+        readonly path: string;
+        readonly isGitWorktree: boolean;
+        readonly inManagedRoot: boolean;
+        readonly matchedProject: (typeof projects)[number] | null;
+        readonly repoContainerName: string | null;
+      };
+      const rawCandidates = new Map<string, RawCandidate>();
+
+      const targetProjects =
+        input.projectId === undefined
+          ? projects
+          : projects.filter((project) => project.id === input.projectId);
+      for (const project of targetProjects) {
+        if (isWslSharePath(project.workspaceRoot)) continue;
+        const projectResolved = path.resolve(project.workspaceRoot);
+        if (!(yield* fs.exists(projectResolved).pipe(Effect.orElseSucceed(() => false)))) continue;
+        const projectReal = projectRealPaths.get(projectResolved) ?? projectResolved;
+        const projectRealKey = pathKey(projectReal);
+        if ((yield* gitRepositoryRoot(projectReal)) === null) continue;
+        const worktreePaths = yield* git
+          .listWorktreePaths(projectReal)
+          .pipe(Effect.orElseSucceed((): string[] => []));
+        for (const worktreePath of worktreePaths) {
+          const realPath = yield* fs.realPath(worktreePath).pipe(Effect.orElseSucceed(() => null));
+          if (realPath === null || isFilesystemRoot(realPath, path)) continue;
+          const key = pathKey(realPath);
+          if (key === projectRealKey) continue;
+          if (!(yield* isLinkedWorktree(realPath).pipe(Effect.orElseSucceed(() => false)))) {
+            continue;
+          }
+          if (yield* containsProjectRoot([worktreePath, realPath], allProjects, projectRealPaths)) {
+            continue;
+          }
+          if (!rawCandidates.has(key)) {
+            rawCandidates.set(key, {
+              key,
+              path: realPath,
+              isGitWorktree: true,
+              inManagedRoot: managedRoots.some((root) => inside(root, realPath)),
+              matchedProject: project,
+              repoContainerName: null,
+            });
+          }
+        }
+      }
+
+      const readSubdirectories = Effect.fnUntraced(function* (parent: string) {
+        const dirs: Array<string> = [];
+        let hasRegularFiles = false;
+        for (const { name, type } of yield* fs
+          .readDirectoryEntries(parent)
+          .pipe(Effect.orElseSucceed(() => []))) {
+          const target = path.join(parent, name);
+          if (!inside(parent, target)) continue;
+          if (type === "File") {
+            if (name !== ".DS_Store" && name !== "Thumbs.db") hasRegularFiles = true;
+            continue;
+          }
+          if (type !== "Directory" && type !== "Unknown") continue;
+          const info = yield* Effect.gen(function* () {
+            const real = yield* fs.realPath(target);
+            if (pathKey(real) !== pathKey(target)) return null;
+            return (yield* fs.stat(target)).type;
+          }).pipe(Effect.orElseSucceed(() => null));
+          if (info === "Directory") dirs.push(target);
+          else if (info === "File" && name !== ".DS_Store" && name !== "Thumbs.db") {
+            hasRegularFiles = true;
+          }
+        }
+        return { dirs, hasRegularFiles };
+      });
+
+      for (const root of managedRoots) {
+        const { dirs: firstLevelDirs } = yield* readSubdirectories(root);
+        for (const firstLevel of firstLevelDirs) {
+          const firstKey = pathKey(firstLevel);
+          if (
+            isFilesystemRoot(firstLevel, path) ||
+            (yield* containsProjectRoot([firstLevel], allProjects, projectRealPaths))
+          ) {
+            continue;
+          }
+          const firstHasGit = yield* fs
+            .exists(path.join(firstLevel, ".git"))
+            .pipe(Effect.orElseSucceed(() => false));
+          if (firstHasGit) {
+            const linked = yield* isLinkedWorktree(firstLevel).pipe(
+              Effect.orElseSucceed(() => false),
+            );
+            if (linked && !rawCandidates.has(firstKey)) {
+              rawCandidates.set(firstKey, {
+                key: firstKey,
+                path: firstLevel,
+                isGitWorktree: true,
+                inManagedRoot: true,
+                matchedProject: null,
+                repoContainerName: null,
+              });
+            }
+            continue;
+          }
+
+          const { dirs: secondLevelDirs, hasRegularFiles } = yield* readSubdirectories(firstLevel);
+          if (secondLevelDirs.length === 0) {
+            if (!rawCandidates.has(firstKey)) {
+              rawCandidates.set(firstKey, {
+                key: firstKey,
+                path: firstLevel,
+                isGitWorktree: false,
+                inManagedRoot: true,
+                matchedProject: null,
+                repoContainerName: null,
+              });
+            }
+            continue;
+          }
+
+          let secondLevelHasGit = false;
+          for (const secondLevel of secondLevelDirs) {
+            if (
+              yield* fs
+                .exists(path.join(secondLevel, ".git"))
+                .pipe(Effect.orElseSucceed(() => false))
+            ) {
+              secondLevelHasGit = true;
+              break;
+            }
+          }
+          const hasInsideWorktreeOrThread =
+            [...rawCandidates.keys()].some((candidateKey) => insideKey(firstKey, candidateKey)) ||
+            threadWorktreeKeys.some(
+              (threadKey) => threadKey === firstKey || insideKey(firstKey, threadKey),
+            );
+          const isRepoContainer =
+            secondLevelHasGit ||
+            hasInsideWorktreeOrThread ||
+            allProjectBasenames.has(path.basename(firstLevel)) ||
+            (!hasRegularFiles &&
+              !secondLevelDirs.some((dir) => path.basename(dir) === "node_modules"));
+
+          if (!isRepoContainer) {
+            if (!rawCandidates.has(firstKey)) {
+              rawCandidates.set(firstKey, {
+                key: firstKey,
+                path: firstLevel,
+                isGitWorktree: false,
+                inManagedRoot: true,
+                matchedProject: null,
+                repoContainerName: null,
+              });
+            }
+            continue;
+          }
+
+          const repoContainerName = path.basename(firstLevel);
+          for (const secondLevel of secondLevelDirs) {
+            const secondKey = pathKey(secondLevel);
+            if (
+              isFilesystemRoot(secondLevel, path) ||
+              (yield* containsProjectRoot([secondLevel], allProjects, projectRealPaths)) ||
+              rawCandidates.has(secondKey)
+            ) {
+              continue;
+            }
+            if (
+              [...rawCandidates.keys()].some((candidateKey) =>
+                insideKey(secondKey, candidateKey),
+              ) ||
+              threadWorktreeKeys.some((threadKey) => insideKey(secondKey, threadKey))
+            ) {
+              continue;
+            }
+            const secondHasGit = yield* fs
+              .exists(path.join(secondLevel, ".git"))
+              .pipe(Effect.orElseSucceed(() => false));
+            if (secondHasGit) {
+              const linked = yield* isLinkedWorktree(secondLevel).pipe(
+                Effect.orElseSucceed(() => false),
+              );
+              if (linked) {
+                rawCandidates.set(secondKey, {
+                  key: secondKey,
+                  path: secondLevel,
+                  isGitWorktree: true,
+                  inManagedRoot: true,
+                  matchedProject: null,
+                  repoContainerName,
+                });
+              }
+              continue;
+            }
+            rawCandidates.set(secondKey, {
+              key: secondKey,
+              path: secondLevel,
+              isGitWorktree: false,
+              inManagedRoot: true,
+              matchedProject: null,
+              repoContainerName,
+            });
+          }
+        }
+      }
+
+      const defaultBranchCache = new Map<
+        string,
+        { readonly defaultBranch: string | null; readonly candidateRefs: ReadonlyArray<string> }
+      >();
+      const getDefaultBranchInfo = Effect.fnUntraced(function* (repoRoot: string) {
+        const repoKey = pathKey(repoRoot);
+        const cached = defaultBranchCache.get(repoKey);
+        if (cached !== undefined) return cached;
+        const remotesResult = yield* git
+          .execute({
+            operation: "StorageCleanup.scanRemotes",
+            cwd: repoRoot,
+            args: ["remote"],
+            allowNonZeroExit: true,
+          })
+          .pipe(Effect.orElseSucceed(() => null));
+        const remotes =
+          remotesResult !== null && remotesResult.exitCode === 0
+            ? remotesResult.stdout
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter(Boolean)
+            : [];
+        const primaryRemote =
+          remotes.length === 0
+            ? null
+            : yield* git
+                .resolvePrimaryRemoteName(repoRoot)
+                .pipe(Effect.orElseSucceed(() => remotes[0] ?? null));
+        let defaultBranch: string | null = null;
+        if (primaryRemote !== null) {
+          defaultBranch = yield* git
+            .resolveDefaultBranchName(repoRoot, primaryRemote)
+            .pipe(Effect.orElseSucceed(() => null));
+        }
+        if (defaultBranch === null) {
+          const headBranch = yield* git
+            .execute({
+              operation: "StorageCleanup.scanDefaultBranch",
+              cwd: repoRoot,
+              args: ["symbolic-ref", "--short", "HEAD"],
+              allowNonZeroExit: true,
+            })
+            .pipe(Effect.orElseSucceed(() => null));
+          if (headBranch !== null && headBranch.exitCode === 0) {
+            defaultBranch = trimAsciiWhitespace(headBranch.stdout) || null;
+          }
+        }
+        if (defaultBranch === null) {
+          for (const fallback of ["main", "master"]) {
+            const verified = yield* git
+              .execute({
+                operation: "StorageCleanup.scanDefaultBranch",
+                cwd: repoRoot,
+                args: ["rev-parse", "--verify", "--quiet", `refs/heads/${fallback}`],
+                allowNonZeroExit: true,
+              })
+              .pipe(Effect.orElseSucceed(() => null));
+            if (verified !== null && verified.exitCode === 0) {
+              defaultBranch = fallback;
+              break;
+            }
+          }
+        }
+        const candidateRefs: Array<string> = [];
+        if (defaultBranch !== null) {
+          candidateRefs.push(`refs/heads/${defaultBranch}`);
+          if (primaryRemote !== null) {
+            candidateRefs.push(`refs/remotes/${primaryRemote}/${defaultBranch}`);
+          }
+          if (remotes.includes("origin") && primaryRemote !== "origin") {
+            candidateRefs.push(`refs/remotes/origin/${defaultBranch}`);
+          }
+        }
+        const info = { defaultBranch, candidateRefs };
+        defaultBranchCache.set(repoKey, info);
+        return info;
+      });
+
+      const sessionLiveCache = new Map<string, boolean>();
+
+      type DiscoveredWorktreeCandidate = {
+        readonly key: string;
+        readonly path: string;
+        readonly name: string;
+        readonly projectId: ProjectId | null;
+        readonly projectTitle: string | null;
+        readonly projectPath: string | null;
+        readonly repositoryRoot: string | null;
+        readonly branch: string | null;
+        readonly threadId: ThreadId | null;
+        readonly threadTitle: string | null;
+        readonly status: WorktreeDiskItemStatus;
+        readonly safeToRemove: boolean;
+        readonly reason: string;
+        readonly isGitWorktree: boolean;
+        readonly branchMerged: boolean;
+        readonly lastModifiedAt: string | null;
+        bytes: number | null;
+      };
+
+      const candidates: Array<DiscoveredWorktreeCandidate> = [];
+
+      for (const raw of rawCandidates.values()) {
+        const stat = yield* fs.stat(raw.path).pipe(Effect.orElseSucceed(() => null));
+        if (stat === null || stat.type !== "Directory") continue;
+        const lastModifiedAt = Option.match(stat.mtime, {
+          onNone: () => null,
+          onSome: (date) => date.toISOString(),
+        });
+
+        const referencingThreads = resolvedThreads
+          .filter(
+            ({ key }) => key === raw.key || insideKey(raw.key, key) || insideKey(key, raw.key),
+          )
+          .map(({ thread }) => thread);
+        const primaryThread =
+          referencingThreads.find((thread) => !threadIdle(thread, now, serverSettings)) ??
+          worktreeOwner(referencingThreads) ??
+          referencingThreads[0] ??
+          null;
+
+        const repoRootRaw = raw.isGitWorktree
+          ? yield* worktreeRepository(raw.path).pipe(Effect.orElseSucceed(() => null))
+          : null;
+        const repositoryRoot =
+          repoRootRaw === null
+            ? null
+            : yield* fs.realPath(repoRootRaw).pipe(Effect.orElseSucceed(() => repoRootRaw));
+
+        let project =
+          (repositoryRoot !== null
+            ? projectByCanonicalRoot.get(pathKey(repositoryRoot))
+            : undefined) ??
+          raw.matchedProject ??
+          (primaryThread !== null ? projectById.get(primaryThread.projectId) : undefined);
+        if (project === undefined && raw.repoContainerName !== null) {
+          const matchingByName = projectBasenames.get(raw.repoContainerName);
+          if (matchingByName !== undefined) {
+            project =
+              input.projectId !== undefined
+                ? matchingByName.find((entry) => entry.id === input.projectId)
+                : matchingByName.length === 1
+                  ? matchingByName[0]
+                  : undefined;
+          }
+        }
+
+        const projectId = project?.id ?? primaryThread?.projectId ?? null;
+        const projectTitle =
+          project !== undefined && typeof project.title === "string" && project.title.length > 0
+            ? project.title
+            : null;
+        const projectPath = project?.workspaceRoot ?? repositoryRoot ?? null;
+
+        if (input.projectId !== undefined && projectId !== input.projectId) continue;
+
+        let branch: string | null = null;
+        let branchMerged = false;
+        let onDefaultFirstParent = false;
+        let defaultBranch: string | null = null;
+        if (raw.isGitWorktree) {
+          const branchResult = yield* git
+            .execute({
+              operation: "StorageCleanup.scanBranch",
+              cwd: raw.path,
+              args: ["symbolic-ref", "--short", "HEAD"],
+              allowNonZeroExit: true,
+            })
+            .pipe(Effect.orElseSucceed(() => null));
+          branch =
+            branchResult !== null && branchResult.exitCode === 0
+              ? trimAsciiWhitespace(branchResult.stdout) || null
+              : null;
+          const repoForMergeCheck = repositoryRoot ?? projectPath;
+          if (repoForMergeCheck !== null) {
+            const info = yield* getDefaultBranchInfo(repoForMergeCheck);
+            defaultBranch = info.defaultBranch;
+            if (branch !== null && defaultBranch !== null && branch !== defaultBranch) {
+              const headShaResult = yield* git
+                .execute({
+                  operation: "StorageCleanup.scanHeadSha",
+                  cwd: raw.path,
+                  args: ["rev-parse", "--verify", "--quiet", "HEAD"],
+                  allowNonZeroExit: true,
+                })
+                .pipe(Effect.orElseSucceed(() => null));
+              const headSha =
+                headShaResult !== null && headShaResult.exitCode === 0
+                  ? trimAsciiWhitespace(headShaResult.stdout) || null
+                  : null;
+              for (const ref of info.candidateRefs) {
+                const ancestor = yield* git
+                  .execute({
+                    operation: "StorageCleanup.scanBranchMerged",
+                    cwd: raw.path,
+                    args: ["merge-base", "--is-ancestor", "HEAD", ref],
+                    allowNonZeroExit: true,
+                  })
+                  .pipe(Effect.orElseSucceed(() => null));
+                if (ancestor !== null && ancestor.exitCode === 0) {
+                  branchMerged = true;
+                  if (headSha !== null) {
+                    const refShaResult = yield* git
+                      .execute({
+                        operation: "StorageCleanup.scanRefSha",
+                        cwd: raw.path,
+                        args: ["rev-parse", "--verify", "--quiet", ref],
+                        allowNonZeroExit: true,
+                      })
+                      .pipe(Effect.orElseSucceed(() => null));
+                    const refSha =
+                      refShaResult !== null && refShaResult.exitCode === 0
+                        ? trimAsciiWhitespace(refShaResult.stdout)
+                        : null;
+                    if (refSha === headSha) {
+                      onDefaultFirstParent = true;
+                    } else if (refSha !== null) {
+                      // A fresh worktree branch with 0 commits sits on the default branch's first-parent spine.
+                      const spine = yield* git
+                        .execute({
+                          operation: "StorageCleanup.scanFirstParentSpine",
+                          cwd: raw.path,
+                          args: [
+                            "rev-list",
+                            "--first-parent",
+                            "--ancestry-path",
+                            "--parents",
+                            `${headSha}..${ref}`,
+                          ],
+                          allowNonZeroExit: true,
+                        })
+                        .pipe(Effect.orElseSucceed(() => null));
+                      if (spine !== null && spine.exitCode === 0) {
+                        const lines = spine.stdout
+                          .split(/\r?\n/)
+                          .map((line) => line.trim())
+                          .filter(Boolean);
+                        const earliest = lines.at(-1);
+                        const firstParent = earliest?.split(" ")[1];
+                        if (firstParent === headSha) {
+                          onDefaultFirstParent = true;
+                        }
+                      }
+                    }
+                  }
+                  break;
+                }
+              }
+            }
+          }
+        }
+
+        const hasActiveThread = referencingThreads.some(
+          (thread) =>
+            !threadIdle(thread, now, serverSettings) ||
+            pendingSettleScripts.has(thread.id) ||
+            verification?.active(thread.id),
+        );
+        const hasScheduledTask = referencingThreads.some((thread) =>
+          scheduledThreadIds.has(thread.id),
+        );
+        const isServerWorkingDirectory = yield* occupiesCandidate(raw.key, serverWorkingDirectory);
+        let hasOpenTerminal = false;
+        if (!hasActiveThread && !hasScheduledTask && !isServerWorkingDirectory) {
+          for (const terminal of activeTerminals) {
+            if (
+              (terminal.worktreePath !== null &&
+                (yield* occupiesCandidate(raw.key, terminal.worktreePath))) ||
+              (yield* occupiesCandidate(raw.key, terminal.cwd))
+            ) {
+              hasOpenTerminal = true;
+              break;
+            }
+          }
+        }
+        let hasLiveSession = false;
+        if (
+          !hasActiveThread &&
+          !hasScheduledTask &&
+          !isServerWorkingDirectory &&
+          !hasOpenTerminal
+        ) {
+          for (const session of activeSessions) {
+            if (!(yield* occupiesCandidate(raw.key, session.cwd))) continue;
+            let live = sessionLiveCache.get(session.id);
+            if (live === undefined) {
+              live = yield* providerSessions.isLive(session.id);
+              sessionLiveCache.set(session.id, live);
+            }
+            if (live) {
+              hasLiveSession = true;
+              break;
+            }
+          }
+        }
+
+        const hasOpenThread = referencingThreads.some(
+          (thread) => thread.archivedAt === null && thread.settledAt === null,
+        );
+        if (hasOpenThread && branchMerged && onDefaultFirstParent) {
+          // A fresh branch on the default branch's first-parent spine has no commits of its own.
+          branchMerged = false;
+        }
+
+        let status: WorktreeDiskItemStatus;
+        let safeToRemove: boolean;
+        let reason: string;
+        if (
+          hasActiveThread ||
+          hasScheduledTask ||
+          isServerWorkingDirectory ||
+          hasOpenTerminal ||
+          hasLiveSession
+        ) {
+          status = "active";
+          safeToRemove = false;
+          reason = hasActiveThread
+            ? "Thread is currently active"
+            : hasScheduledTask
+              ? "Thread has an active scheduled task"
+              : isServerWorkingDirectory
+                ? "Server is running in this worktree"
+                : hasLiveSession
+                  ? "Live agent session in worktree"
+                  : "Open terminal in worktree";
+        } else if (raw.isGitWorktree) {
+          const statusResult = yield* git
+            .execute({
+              operation: "StorageCleanup.scanStatus",
+              cwd: raw.path,
+              args: ["status", "--porcelain", "--untracked-files=normal"],
+              maxOutputBytes: 64 * 1024,
+              appendTruncationMarker: true,
+            })
+            .pipe(Effect.orElseSucceed(() => null));
+          if (statusResult === null) {
+            status = "idle";
+            safeToRemove = false;
+            reason = "Worktree status could not be inspected";
+          } else if (statusResult.stdout.trim().length > 0 || statusResult.stdoutTruncated) {
+            status = "dirty";
+            safeToRemove = false;
+            reason = "Uncommitted changes";
+          } else if (referencingThreads.length === 0) {
+            status = "orphaned";
+            safeToRemove = true;
+            reason = branchMerged
+              ? "Orphaned worktree, branch merged"
+              : "No thread uses this worktree";
+          } else if (hasOpenThread) {
+            status = "idle";
+            safeToRemove = false;
+            reason = branchMerged
+              ? "Branch merged, thread is still open"
+              : onDefaultFirstParent
+                ? "Open thread worktree with no commits yet"
+                : branch !== null && defaultBranch !== null && branch !== defaultBranch
+                  ? "Open thread worktree with unmerged commits"
+                  : "Open thread worktree";
+          } else if (branchMerged) {
+            status = "merged";
+            safeToRemove = true;
+            reason = "Branch merged into default branch";
+          } else {
+            status = "idle";
+            safeToRemove = false;
+            reason =
+              branch !== null && defaultBranch !== null && branch !== defaultBranch
+                ? "Idle worktree with unmerged commits"
+                : "Clean idle worktree";
+          }
+        } else if (referencingThreads.length === 0) {
+          status = "orphaned";
+          safeToRemove = true;
+          reason = "Unused folder in worktrees directory";
+        } else {
+          status = "idle";
+          safeToRemove = false;
+          reason = "Folder is referenced by a thread";
+        }
+
+        const name = path.basename(raw.path).trim() || raw.path;
+        candidates.push({
+          key: raw.key,
+          path: raw.path,
+          name,
+          projectId,
+          projectTitle,
+          projectPath,
+          repositoryRoot,
+          branch,
+          threadId: primaryThread?.id ?? null,
+          threadTitle: primaryThread?.title ?? null,
+          status,
+          safeToRemove,
+          reason,
+          isGitWorktree: raw.isGitWorktree,
+          branchMerged,
+          lastModifiedAt,
+          bytes: null,
+        });
+      }
+
+      if (measureBytes) {
+        const measurementDeadline =
+          (yield* Clock.currentTimeMillis) + WORKTREE_SCAN_MEASUREMENT_BUDGET_MS;
+        let firstMeasurement = true;
+        for (const candidate of candidates) {
+          const remaining = measurementDeadline - (yield* Clock.currentTimeMillis);
+          if (!firstMeasurement && remaining <= 0) {
+            candidate.bytes = orphanSizes.get(candidate.key) ?? null;
+            continue;
+          }
+          const measured = yield* firstMeasurement
+            ? measureWorktree(candidate.path).pipe(
+                Effect.timeoutOption(`${WORKTREE_SCAN_MEASUREMENT_BUDGET_MS} millis`),
+              )
+            : measureWorktree(candidate.path).pipe(Effect.timeoutOption(remaining));
+          firstMeasurement = false;
+          candidate.bytes = Option.match(measured, {
+            onNone: () => orphanSizes.get(candidate.key) ?? null,
+            onSome: (result) => result.bytes,
+          });
+          if (candidate.status === "orphaned" && candidate.bytes !== null) {
+            orphanSizes.set(candidate.key, candidate.bytes);
+          }
+        }
+      }
+
+      return { candidates, managedRoots };
+    },
+  );
+
+  const scanWorktrees = Effect.fn("StorageCleanup.scanWorktrees")(function* (
+    input: WorktreeDiskScanInput,
+  ): Effect.fn.Return<WorktreeDiskScanResult, ServerSettingsError> {
+    const { candidates } = yield* discoverWorktreeCandidates(input, true).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
+    const items: Array<WorktreeDiskItem> = candidates
+      .map((candidate) => ({
+        path: candidate.path,
+        name: candidate.name,
+        projectId: candidate.projectId,
+        projectTitle: candidate.projectTitle,
+        projectPath: candidate.projectPath,
+        branch: candidate.branch,
+        threadId: candidate.threadId,
+        threadTitle: candidate.threadTitle,
+        status: candidate.status,
+        safeToRemove: candidate.safeToRemove,
+        reason: candidate.reason,
+        bytes: candidate.bytes,
+        isGitWorktree: candidate.isGitWorktree,
+        branchMerged: candidate.branchMerged,
+        lastModifiedAt: candidate.lastModifiedAt,
+      }))
+      .sort((left, right) => {
+        if (left.safeToRemove !== right.safeToRemove) return left.safeToRemove ? -1 : 1;
+        const bytesDiff = (right.bytes ?? -1) - (left.bytes ?? -1);
+        if (bytesDiff !== 0) return bytesDiff;
+        return left.path.localeCompare(right.path);
+      });
+    let totalBytes = 0;
+    let reclaimableBytes = 0;
+    for (const item of items) {
+      if (item.bytes !== null) {
+        totalBytes += item.bytes;
+        if (item.safeToRemove) reclaimableBytes += item.bytes;
+      }
+    }
+    return {
+      scannedAt: DateTime.formatIso(yield* DateTime.now),
+      totalBytes,
+      reclaimableBytes,
+      items,
+    };
+  });
+
+  const removeWorktrees = Effect.fn("StorageCleanup.removeWorktrees")(function* (
+    input: RemoveWorktreesInput,
+  ): Effect.fn.Return<RemoveWorktreesResult, ServerSettingsError> {
+    const { candidates, managedRoots } = yield* discoverWorktreeCandidates({}, false).pipe(
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+    );
+    const candidateByKey = new Map(candidates.map((candidate) => [candidate.key, candidate]));
+    const entries: Array<RemoveWorktreesEntry> = [];
+    const seenKeys = new Set<string>();
+    const affectedRepos = new Set<string>();
+    const pendingBranchDeletions: Array<{
+      readonly entryIndex: number;
+      readonly cwd: string;
+      readonly branch: string;
+    }> = [];
+
+    const checkActiveUnderLease = Effect.fn("StorageCleanup.checkActiveUnderLease")(function* (
+      candidateKey: string,
+    ) {
+      const now = yield* Clock.currentTimeMillis;
+      const latestSettings = yield* settingsService.getSettings;
+      const { threads: latestThreads } = yield* readThreads();
+      const latestScheduledIds = yield* readScheduledThreadIds();
+      const latestWorkingDirectory = yield* HostProcess.WorkingDirectory;
+      const canonicalOf = Effect.fnUntraced(function* (target: string) {
+        if (isWslSharePath(target)) return pathKey(target);
+        const resolved = path.resolve(target);
+        return pathKey(yield* fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved)));
+      });
+      const occupies = Effect.fnUntraced(function* (target: string) {
+        const targetKey = pathKey(target);
+        if (targetKey === candidateKey || insideKey(candidateKey, targetKey)) return true;
+        const canonicalKey = yield* canonicalOf(target);
+        return canonicalKey === candidateKey || insideKey(candidateKey, canonicalKey);
+      });
+
+      if (yield* occupies(latestWorkingDirectory)) {
+        return { active: true, hasReferencingThread: false };
+      }
+
+      let hasReferencingThread = false;
+      for (const thread of latestThreads) {
+        if (thread.worktreePath === null || isWslSharePath(thread.worktreePath)) continue;
+        const threadKey = yield* canonicalOf(thread.worktreePath);
+        if (
+          threadKey !== candidateKey &&
+          !insideKey(candidateKey, threadKey) &&
+          !insideKey(threadKey, candidateKey)
+        ) {
+          continue;
+        }
+        hasReferencingThread = true;
+        if (
+          !threadIdle(thread, now, latestSettings) ||
+          latestScheduledIds.has(thread.id) ||
+          pendingSettleScripts.has(thread.id) ||
+          verification?.active(thread.id)
+        ) {
+          return { active: true, hasReferencingThread };
+        }
+      }
+      for (const terminal of yield* terminals.listMetadata) {
+        if (terminal.status !== "starting" && terminal.status !== "running") continue;
+        if (
+          (terminal.worktreePath !== null && (yield* occupies(terminal.worktreePath))) ||
+          (yield* occupies(terminal.cwd))
+        ) {
+          return { active: true, hasReferencingThread };
+        }
+      }
+      for (const session of yield* readActiveSessions()) {
+        if ((yield* occupies(session.cwd)) && (yield* providerSessions.isLive(session.id))) {
+          return { active: true, hasReferencingThread };
+        }
+      }
+      return { active: false, hasReferencingThread };
+    });
+
+    for (const requestedPath of input.paths) {
+      const isAbsolutePath = path.isAbsolute(requestedPath);
+      const resolved = isAbsolutePath ? path.resolve(requestedPath) : requestedPath;
+      const real = isAbsolutePath
+        ? yield* fs.realPath(resolved).pipe(Effect.orElseSucceed(() => resolved))
+        : resolved;
+      const dedupeKey = isAbsolutePath ? pathKey(real) : requestedPath;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
+
+      const candidate = isAbsolutePath ? candidateByKey.get(dedupeKey) : undefined;
+      if (candidate === undefined || isFilesystemRoot(candidate.path, path)) {
+        entries.push({
+          path: requestedPath,
+          outcome: "skipped",
+          reason: "Not a recognized removable worktree",
+          bytesFreed: 0,
+          branchDeleted: null,
+        });
+        continue;
+      }
+      if (candidate.status === "active") {
+        entries.push({
+          path: requestedPath,
+          outcome: "skipped",
+          reason: "Worktree is currently in use",
+          bytesFreed: 0,
+          branchDeleted: null,
+        });
+        continue;
+      }
+      if (candidate.status === "dirty" && input.force !== true) {
+        entries.push({
+          path: requestedPath,
+          outcome: "skipped",
+          reason: "Worktree has uncommitted changes",
+          bytesFreed: 0,
+          branchDeleted: null,
+        });
+        continue;
+      }
+      if (!candidate.isGitWorktree && candidate.status !== "orphaned" && input.force !== true) {
+        entries.push({
+          path: requestedPath,
+          outcome: "skipped",
+          reason: candidate.reason,
+          bytesFreed: 0,
+          branchDeleted: null,
+        });
+        continue;
+      }
+
+      const entryResult = yield* withWorkspaceLease(
+        candidate.path,
+        Effect.gen(function* () {
+          if (!(yield* fs.exists(candidate.path))) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Worktree no longer exists",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+          const realPath = yield* fs.realPath(candidate.path);
+          const realParent = yield* fs.realPath(path.dirname(candidate.path));
+          if (realPath !== path.join(realParent, path.basename(candidate.path))) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Worktree is a symbolic link",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+          if (isFilesystemRoot(realPath, path)) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Not a recognized removable worktree",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+          const latestProjects = yield* projectStore
+            .list({ includeDeleted: true })
+            .pipe(Effect.catch(() => projectStore.listShells()));
+          if (yield* containsProjectRoot([candidate.path, realPath], latestProjects)) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Path contains a project checkout",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+
+          const { active, hasReferencingThread } = yield* checkActiveUnderLease(candidate.key);
+          if (active) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Worktree is currently in use",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+
+          if (candidate.isGitWorktree) {
+            const linked = yield* isLinkedWorktree(realPath).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, path),
+              Effect.orElseSucceed(() => false),
+            );
+            if (!linked) {
+              return {
+                entry: {
+                  path: requestedPath,
+                  outcome: "skipped" as const,
+                  reason: "Not a recognized removable worktree",
+                  bytesFreed: 0,
+                  branchDeleted: null,
+                },
+                repository: null as string | null,
+              };
+            }
+            if (input.force !== true) {
+              const status = yield* git.execute({
+                operation: "StorageCleanup.removeWorktreesStatus",
+                cwd: realPath,
+                args: ["status", "--porcelain", "--untracked-files=normal"],
+                maxOutputBytes: 64 * 1024,
+                appendTruncationMarker: true,
+              });
+              if (status.stdout.trim().length > 0 || status.stdoutTruncated) {
+                return {
+                  entry: {
+                    path: requestedPath,
+                    outcome: "skipped" as const,
+                    reason: "Worktree has uncommitted changes",
+                    bytesFreed: 0,
+                    branchDeleted: null,
+                  },
+                  repository: null as string | null,
+                };
+              }
+            }
+            const measuredBytes =
+              candidate.bytes ?? (yield* measureWorktreeBounded(realPath)).bytes ?? 0;
+            const repository = yield* worktreeRepository(realPath);
+            yield* removeLinkedWorktree({
+              operation: "StorageCleanup.removeWorktrees",
+              cwd: repository,
+              worktreePath: realPath,
+              force: input.force === true,
+              execute: git.execute,
+              run: cleanupGit,
+            }).pipe(
+              Effect.provideService(FileSystem.FileSystem, fs),
+              Effect.provideService(Path.Path, path),
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            );
+            orphanSizes.delete(candidate.key);
+            yield* gitManager
+              .invalidateStatus(candidate.projectPath ?? repository)
+              .pipe(Effect.ignore);
+            // Preserve thread branch/path so ProviderTurnStartService can recreate on resume.
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "removed" as const,
+                reason:
+                  candidate.status === "dirty" && input.force === true
+                    ? "Removed worktree with uncommitted changes"
+                    : "Removed worktree",
+                bytesFreed: measuredBytes,
+                branchDeleted: null,
+              },
+              repository,
+            };
+          }
+
+          if (!managedRoots.some((root) => inside(root, realPath))) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Not a recognized removable worktree",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+          if (yield* fs.exists(path.join(realPath, ".git"))) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Folder contains a git repository",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+          if (hasReferencingThread && input.force !== true) {
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "skipped" as const,
+                reason: "Folder is referenced by a thread",
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }
+          const measuredBytes =
+            candidate.bytes ?? (yield* measureWorktreeBounded(realPath)).bytes ?? 0;
+          yield* fs.remove(realPath, { recursive: true });
+          orphanSizes.delete(candidate.key);
+          return {
+            entry: {
+              path: requestedPath,
+              outcome: "removed" as const,
+              reason: "Removed unused folder",
+              bytesFreed: measuredBytes,
+              branchDeleted: null,
+            },
+            repository: null as string | null,
+          };
+        }),
+      ).pipe(
+        Effect.catch((error) =>
+          Effect.gen(function* () {
+            yield* Effect.logWarning("storage cleanup failed to remove worktree", {
+              path: requestedPath,
+              error,
+            });
+            return {
+              entry: {
+                path: requestedPath,
+                outcome: "failed" as const,
+                reason: cleanupFailureReason(error),
+                bytesFreed: 0,
+                branchDeleted: null,
+              },
+              repository: null as string | null,
+            };
+          }),
+        ),
+      );
+
+      const entryIndex = entries.length;
+      entries.push(entryResult.entry);
+      if (entryResult.repository !== null) {
+        affectedRepos.add(entryResult.repository);
+        if (
+          entryResult.entry.outcome === "removed" &&
+          input.deleteMergedBranches === true &&
+          candidate.branchMerged &&
+          candidate.branch !== null &&
+          candidate.projectPath !== null
+        ) {
+          pendingBranchDeletions.push({
+            entryIndex,
+            cwd: entryResult.repository,
+            branch: candidate.branch,
+          });
+        }
+      }
+    }
+
+    for (const repoRoot of affectedRepos) {
+      yield* gitWorkflow.pruneWorktrees({ cwd: repoRoot }).pipe(
+        Effect.catch((error) =>
+          Effect.logWarning("storage cleanup failed to prune worktrees", {
+            cwd: repoRoot,
+            error,
+          }),
+        ),
+      );
+    }
+
+    for (const { entryIndex, cwd, branch } of pendingBranchDeletions) {
+      const deleted = yield* git.deleteLocalBranch({ cwd, refName: branch, force: false }).pipe(
+        Effect.as(true),
+        Effect.orElseSucceed(() => false),
+      );
+      if (deleted) {
+        const current = entries[entryIndex]!;
+        entries[entryIndex] = { ...current, branchDeleted: branch };
+      }
+    }
+
+    let removedCount = 0;
+    let skippedCount = 0;
+    let failedCount = 0;
+    let bytesFreed = 0;
+    for (const entry of entries) {
+      if (entry.outcome === "removed") {
+        removedCount++;
+        bytesFreed += entry.bytesFreed;
+      } else if (entry.outcome === "skipped") {
+        skippedCount++;
+      } else {
+        failedCount++;
+      }
+    }
+    return {
+      removedCount,
+      skippedCount,
+      failedCount,
+      bytesFreed,
+      entries,
+    };
+  });
+
   yield* start();
   return StorageCleanup.of({
     runNow,
+    scanWorktrees,
+    removeWorktrees,
     latestReport: SubscriptionRef.get(reportRef),
     reports: SubscriptionRef.changes(reportRef),
     drain: worker.drain,

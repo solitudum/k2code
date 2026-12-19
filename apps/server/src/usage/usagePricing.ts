@@ -6,6 +6,7 @@ import type {
 } from "@t3tools/contracts";
 
 import type { UsageRecord, UsageSpeed } from "@t3tools/provider-core/server/usage";
+import { usageModelGroup } from "@t3tools/shared/usageMerge";
 
 export interface TokenRates {
   readonly inputCostPerToken: number;
@@ -407,14 +408,34 @@ function sumCategories(cost: UsageCategoryCost): number {
   return cost.input + cost.cacheRead + cost.cacheWrite + cost.output;
 }
 
+function lookupOverride(
+  overrides: RateTable | undefined,
+  record: Pick<PricedRecord, "model" | "rateModel">,
+): ModelRate | undefined {
+  if (overrides === undefined) return undefined;
+  const trimmed = record.model.trim();
+  return (
+    overrides.get(trimmed) ??
+    (record.rateModel === undefined ? undefined : overrides.get(record.rateModel.trim())) ??
+    overrides.get(usageModelGroup(undefined, trimmed))
+  );
+}
+
+export function hasRateOverride(
+  overrides: RateTable | undefined,
+  record: Pick<PricedRecord, "model" | "rateModel">,
+): boolean {
+  return lookupOverride(overrides, record) !== undefined;
+}
+
 /** Single-pass pricing and cache-savings calculation to avoid repeating rate resolution per record. */
 export function priceUsageWithCacheSavings(
   table: RateTable,
   record: PricedRecord,
   overrides?: RateTable,
 ): PricedUsageWithSavings {
-  const { model, totals, reportedCostUsd } = record;
-  const override = overrides?.get(model.trim());
+  const { totals, reportedCostUsd } = record;
+  const override = lookupOverride(overrides, record);
   const reported =
     override === undefined && reportedCostUsd !== null && Number.isFinite(reportedCostUsd)
       ? reportedCostUsd
@@ -481,7 +502,7 @@ export function cacheSavingsUsd(
   record: PricedRecord,
   overrides?: RateTable,
 ): number {
-  const rate = overrides?.get(record.model.trim()) ?? recordRate(table, record);
+  const rate = lookupOverride(overrides, record) ?? recordRate(table, record);
   if (rate === null) return 0;
   const rates = ratesAt(rate, record.speed, record.totals, record.modelCalls);
   return record.totals.cachedInputTokens * (rates.inputCostPerToken - rates.cacheReadCostPerToken);
