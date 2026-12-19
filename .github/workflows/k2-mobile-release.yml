@@ -1,7 +1,7 @@
 name: K2 Mobile Release
 
-# Uploads the iOS app to TestFlight, adds it to the internal tester groups and publishes a signed Android APK as a GitHub release.
-# Dispatch with testflight_build to distribute an existing iOS build only. TESTFLIGHT_GROUP can limit distribution to one internal group.
+# Uploads the iOS app to TestFlight, distributes it to TestFlight tester groups and publishes a signed Android APK as a GitHub release.
+# Dispatch with testflight_build to distribute an existing iOS build only. TESTFLIGHT_GROUP can limit distribution to one group.
 # iOS signs automatically through the App Store Connect key in APPLE_API_KEY, APPLE_API_KEY_ID and APPLE_API_ISSUER
 # plus the variable APPLE_TEAM_ID. Cloud-managed distribution signing needs an Admin key. Android signs with K2_ANDROID_KEYSTORE (base64 PKCS12,
 # alias k2code) and K2_ANDROID_KEYSTORE_PASSWORD. A dry run builds both without uploading or publishing anything.
@@ -28,6 +28,10 @@ on:
         type: boolean
       testflight_build:
         description: "Distribute an existing TestFlight build number for this version. Skips both builds and ignores platform."
+        required: false
+        type: string
+      whats_new:
+        description: "Optional TestFlight 'What to Test' notes for external testers."
         required: false
         type: string
 
@@ -216,7 +220,7 @@ jobs:
             -authenticationKeyIssuerID "$APPLE_API_ISSUER"
           echo "iOS ${T3CODE_MOBILE_VERSION} (${T3CODE_MOBILE_BUILD_NUMBER}): $DESTINATION done." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Distribute to internal TestFlight groups
+      - name: Distribute to TestFlight groups
         if: ${{ !inputs.dry_run }}
         env:
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -224,6 +228,7 @@ jobs:
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           ASC_BUNDLE_ID: io.github.solitudum.k2code
           TESTFLIGHT_GROUP: ${{ vars.TESTFLIGHT_GROUP }}
+          TESTFLIGHT_WHATS_NEW: ${{ inputs.whats_new }}
         run: node .github/scripts/testflight-distribute.mjs
 
       - name: Remove App Store Connect key
@@ -345,4 +350,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --latest=false \
             --title "K2 Code Mobile $VERSION ($BUILD)" \
-            --notes "Android: install the APK below. Updates install over the previous APK. iPhone builds go to TestFlight."
+            --notes "Android: install the APK below. Updates install over the previous APK. iPhone builds go to TestFlight: https://testflight.apple.com/join/f61CgPJP"
