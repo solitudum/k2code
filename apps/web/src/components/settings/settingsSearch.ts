@@ -325,6 +325,18 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "storage-worktree-disk-cleaner",
+    title: msg("Worktree disk cleaner"),
+    to: "/settings/worktrees",
+    scope: "project-defaults",
+    searchTerms: [
+      msg("Scan worktrees"),
+      msg(
+        "worktree disk cleaner storage usage space reclaim prune orphaned merged dirty idle remove branches",
+      ),
+    ],
+  },
+  {
     id: "storage-worktrees-location",
     title: msg("Worktree location"),
     to: "/settings/worktrees",

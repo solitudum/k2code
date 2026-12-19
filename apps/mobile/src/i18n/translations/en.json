@@ -2920,6 +2920,10 @@
   "99bb2928628f0d6e": "branch prefix",
   "e1bf0806ee9ffbe2": "submodules",
   "8256c42ae74786f2": "start from remote",
+  "7a687707c3d297ac": "disk cleaner",
+  "f6c8c5b26b44b3f1": "reclaim",
+  "12071be116382728": "storage",
+  "f843a877c6236e61": "prune",
   "d4f8c09b90b099fd": "updates",
   "d35062d3bf8aee3b": "provider updates",
   "231fe0fdc5cf87a1": "restart",
@@ -3250,6 +3254,275 @@
     " and need to download it again to use it."
   ],
   "3a77f85dc1edd82f": ["Delete ", ["model"]],
+  "6332a536952809ad": "Active",
+  "e463a1bc79c09653": "Dirty",
+  "6b1082ede8c73ae0": "Merged",
+  "65422db1d2ae6f0a": "Orphaned",
+  "8f9bc05b545b41cf": "Idle",
+  "49330b9284e975a2": "This connection does not have permission to scan worktrees.",
+  "211e4ba4262f20ee": "Could not scan worktrees.",
+  "b2e3edc91cf18d4f": [["environment"], ": ", ["message"]],
+  "5343df645f6dbc9c": "This connection does not have permission to remove worktrees.",
+  "334bedce4852d6e0": "Could not remove worktrees.",
+  "91b46906e7279ab0": [
+    "Removed ",
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree"],
+        "other": [["removed"], " worktrees"]
+      }
+    ],
+    ", deleted ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " merged branch"],
+        "other": [["branches"], " merged branches"]
+      }
+    ],
+    ", and freed ",
+    ["size"],
+    "."
+  ],
+  "f72a50ae43d5900d": [
+    "Removed ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " and freed ",
+    ["size"],
+    "."
+  ],
+  "93e5b60032084d3f": [
+    "Removed ",
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree"],
+        "other": [["removed"], " worktrees"]
+      }
+    ],
+    " and deleted ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " merged branch"],
+        "other": [["branches"], " merged branches"]
+      }
+    ],
+    "."
+  ],
+  "947542cd5bfbe3a5": [
+    "Removed ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    "."
+  ],
+  "63d361b5be778aa2": [
+    [
+      "failed",
+      "plural",
+      {
+        "one": [["failed"], " removal failed"],
+        "other": [["failed"], " removals failed"]
+      }
+    ],
+    ", ",
+    [
+      "skipped",
+      "plural",
+      {
+        "one": [["skipped"], " skipped"],
+        "other": [["skipped"], " skipped"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "bcba0d01d1e49c4d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " removal failed"],
+        "other": [["count"], " removals failed"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "b44c6084c03c55e6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree skipped"],
+        "other": [["count"], " worktrees skipped"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "421cd6fc781b1ebb": "No worktrees were removed.",
+  "fa5ed25fd01d9113": [
+    "This removes ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " safe worktree"],
+        "other": [["count"], " safe worktrees"]
+      }
+    ],
+    " (about ",
+    ["size"],
+    ") and deletes their merged local branches. Active and dirty worktrees are not affected."
+  ],
+  "9225d7244a59626c": [
+    "This removes ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " safe worktree"],
+        "other": [["count"], " safe worktrees"]
+      }
+    ],
+    " and deletes their merged local branches. Active and dirty worktrees are not affected."
+  ],
+  "ccfa0e06b98a447a": [
+    "This removes ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " safe worktree"],
+        "other": [["count"], " safe worktrees"]
+      }
+    ],
+    " (about ",
+    ["size"],
+    "). Active and dirty worktrees are not affected."
+  ],
+  "49bb291c665f0bd4": [
+    "This removes ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " safe worktree"],
+        "other": [["count"], " safe worktrees"]
+      }
+    ],
+    ". Active and dirty worktrees are not affected."
+  ],
+  "907732db4474ebe7": "Remove safe worktrees?",
+  "07a58540557d0c06": "Remove",
+  "e2518df72ec06d76": [
+    "This worktree (",
+    ["size"],
+    ") has uncommitted changes. Removing it permanently discards all uncommitted changes and cannot be undone."
+  ],
+  "a588ecd2646163a0": "This worktree has uncommitted changes. Removing it permanently discards all uncommitted changes and cannot be undone.",
+  "c1249306e01d394b": [
+    "This folder (",
+    ["size"],
+    ") is still referenced by a thread. Removing it permanently deletes its files from disk."
+  ],
+  "8ca3e2a7b60c7ba0": "This folder is still referenced by a thread. Removing it permanently deletes its files from disk.",
+  "92b43fb38ba2b994": [
+    "This removes the worktree (",
+    ["size"],
+    ") from disk and deletes the merged local branch ",
+    ["branch"],
+    "."
+  ],
+  "2e0feae8547b39dc": [
+    "This removes the worktree from disk and deletes the merged local branch ",
+    ["branch"],
+    "."
+  ],
+  "67606d50c7d7f7ef": ["This removes the worktree (", ["size"], ") from disk."],
+  "ab32d486b40585fe": "This removes the worktree from disk.",
+  "3d82e47755a19e14": ["Remove ", ["name"], "?"],
+  "9f726840517d4446": "Discard & remove",
+  "865b83feb1c7a00f": "Remove",
+  "780e0ed892ae5367": "Inspect linked worktrees and leftover folders to reclaim disk space.",
+  "35d2cc101a099a9d": "No linked worktrees or leftover folders found.",
+  "ec82a25e6edc103a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " (",
+    ["total"],
+    " total, ",
+    ["reclaimable"],
+    " reclaimable)."
+  ],
+  "1faff29cd5d68537": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " (",
+    ["total"],
+    " total)."
+  ],
+  "0a2ef1fb0c035374": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " item"],
+        "other": [["count"], " items"]
+      }
+    ],
+    ", ",
+    ["size"]
+  ],
+  "de3f2fa2c1500ee8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " item"],
+        "other": [["count"], " items"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Worktree disk cleaner",
+  "d66fb5526257009b": "Scanning…",
+  "1ee7d745991d2241": "Rescan worktrees",
+  "ad3e268a806b68db": "Scan worktrees",
+  "273d8f49c2a47194": "Delete merged local branches",
+  "ccd2a03916d0918a": "Also delete local git branches already merged into the default branch.",
+  "7e4e2c3e46cdedb4": "Remove safe worktrees",
+  "ce49b247b8f81962": "Unknown size",
   "1fb72ef67210fc7b": "Enter a name for this account.",
   "a51bc05af73b61af": [
     "Enter the ",
@@ -3983,6 +4256,16 @@
       }
     ]
   ],
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " variant"],
+        "other": [["formatted"], " variants"]
+      }
+    ]
+  ],
   "b8edb943bfbbf168": [["share"], " of cost"],
   "c7450e8d6a3fcc4a": [["share"], " of tokens"],
   "d818fe0e2e529c56": "API estimate",
@@ -4057,6 +4340,7 @@
   "4b827ffba959c157": "Scanning provider transcripts…",
   "7c77c69eb7aa0d05": "Connect an environment to see usage.",
   "9f69134e21a5865e": "Select an environment to see usage.",
+  "2c81f6d78c3f3d0e": "By environment",
   "85cec19205032d9a": "Usage",
   "2a9c310dfe03acff": "ChatGPT shared usage",
   "3ef8f53ea80006dd": [["accounts"], ". Open ChatGPT with the account you connected."],

@@ -11,7 +11,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { cacheHitRate, mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
+import { cacheHitRate, mergeUsage, usageModelGroup, type EnvironmentUsage } from "./usageMerge.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
 
@@ -78,8 +78,8 @@ function summary(
   };
 }
 
-function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
-  return { environmentId: id as EnvironmentId, label: id, summary: usageSummary };
+function environment(id: string, usageSummary: UsageSummary, label = id): EnvironmentUsage {
+  return { environmentId: id as EnvironmentId, label, summary: usageSummary };
 }
 
 describe("mergeUsage", () => {
@@ -399,6 +399,302 @@ describe("mergeUsage", () => {
       }
     });
   });
+
+  describe("per-environment totals", () => {
+    it("aggregates totals, shares, sessions, and provider splits sorted by cost then tokens then label", () => {
+      const macClaude = {
+        provider: "claude" as const,
+        hostId: "mac",
+        homePath: "/Users/dev/.claude",
+        distinctSessions: 3,
+      };
+      const macCodex = {
+        provider: "codex" as const,
+        hostId: "mac",
+        homePath: "/Users/dev/.codex",
+        distinctSessions: 2,
+      };
+      const winClaude = {
+        provider: "claude" as const,
+        hostId: "win",
+        homePath: "C:\\Users\\dev\\.claude",
+        distinctSessions: 4,
+      };
+      const linuxCodex = {
+        provider: "codex" as const,
+        hostId: "linux-a",
+        homePath: "/home/dev/.codex",
+        distinctSessions: 1,
+      };
+      const boxCodex = {
+        provider: "codex" as const,
+        hostId: "linux-b",
+        homePath: "/home/box/.codex",
+        distinctSessions: 1,
+      };
+
+      const merged = mergeUsage(
+        [
+          environment(
+            "env-linux",
+            summary(
+              [
+                bucket({
+                  provider: "codex",
+                  model: "gpt-5.4",
+                  sourcePath: linuxCodex.homePath,
+                  costUsd: 0,
+                  records: 2,
+                  unpricedRecords: 2,
+                }),
+              ],
+              [linuxCodex],
+            ),
+            "Zeta Linux",
+          ),
+          environment(
+            "env-mac",
+            summary(
+              [
+                bucket({
+                  provider: "claude",
+                  sourcePath: macClaude.homePath,
+                  costUsd: 12,
+                  records: 3,
+                }),
+                bucket({
+                  provider: "codex",
+                  model: "gpt-5.4",
+                  sourcePath: macCodex.homePath,
+                  costUsd: 8,
+                  records: 2,
+                }),
+              ],
+              [macClaude, macCodex],
+            ),
+            "Mac",
+          ),
+          environment(
+            "env-box",
+            summary(
+              [
+                bucket({
+                  provider: "codex",
+                  model: "gpt-5.4",
+                  sourcePath: boxCodex.homePath,
+                  costUsd: 0,
+                  records: 2,
+                  unpricedRecords: 2,
+                }),
+              ],
+              [boxCodex],
+            ),
+            "Alpha Box",
+          ),
+          environment(
+            "env-win",
+            summary(
+              [
+                bucket({
+                  provider: "claude",
+                  sourcePath: winClaude.homePath,
+                  costUsd: 30,
+                  records: 6,
+                }),
+              ],
+              [winClaude],
+            ),
+            "Windows",
+          ),
+        ],
+        USAGE_CONTRACT_VERSION,
+      );
+
+      expect(merged.environments.map((entry) => entry.label)).toEqual([
+        "Windows",
+        "Mac",
+        "Alpha Box",
+        "Zeta Linux",
+      ]);
+
+      const [win, mac, alphaBox] = merged.environments;
+      expect(win).toMatchObject({
+        environmentId: "env-win",
+        label: "Windows",
+        costUsd: 30,
+        totalTokens: 1160,
+        records: 6,
+        unpricedRecords: 0,
+        unpricedTokens: 0,
+        sessions: 4,
+        costShare: 30 / 50,
+        tokenShare: 1160 / (1160 * 5),
+      });
+      expect(win?.byProvider.get("claude")).toEqual({ costUsd: 30, totalTokens: 1160 });
+      expect(win?.byProvider.size).toBe(1);
+
+      expect(mac).toMatchObject({
+        environmentId: "env-mac",
+        label: "Mac",
+        costUsd: 20,
+        totalTokens: 2320,
+        records: 5,
+        unpricedRecords: 0,
+        unpricedTokens: 0,
+        sessions: 5,
+        costShare: 20 / 50,
+        tokenShare: 2320 / (1160 * 5),
+      });
+      expect(mac?.byProvider.get("claude")).toEqual({ costUsd: 12, totalTokens: 1160 });
+      expect(mac?.byProvider.get("codex")).toEqual({ costUsd: 8, totalTokens: 1160 });
+
+      expect(alphaBox).toMatchObject({
+        environmentId: "env-box",
+        costUsd: 0,
+        totalTokens: 1160,
+        records: 2,
+        unpricedRecords: 2,
+        unpricedTokens: 1160,
+        sessions: 1,
+        costShare: 0,
+        tokenShare: 1160 / (1160 * 5),
+      });
+    });
+
+    it("counts shared sources once on the winning environment and keeps empty results empty", () => {
+      expect(mergeUsage([], USAGE_CONTRACT_VERSION).environments).toEqual([]);
+
+      const sharedClaude = {
+        provider: "claude" as const,
+        hostId: "mac",
+        homePath: "/Users/dev/.claude",
+        distinctSessions: 3,
+      };
+      const localCodex = {
+        provider: "codex" as const,
+        hostId: "win",
+        homePath: "C:\\Users\\dev\\.codex",
+        distinctSessions: 2,
+      };
+
+      const winnerSummary = {
+        ...summary(
+          [bucket({ provider: "claude", sourcePath: sharedClaude.homePath, costUsd: 15 })],
+          [sharedClaude],
+        ),
+        readAt: "2026-08-07T02:00:00.000Z",
+      };
+      const loserWithExtra = summary(
+        [
+          bucket({ provider: "claude", sourcePath: sharedClaude.homePath, costUsd: 15 }),
+          bucket({ provider: "codex", sourcePath: localCodex.homePath, costUsd: 5 }),
+        ],
+        [sharedClaude, localCodex],
+      );
+      const loserOnlyShared = summary(
+        [bucket({ provider: "claude", sourcePath: sharedClaude.homePath, costUsd: 15 })],
+        [sharedClaude],
+      );
+
+      const merged = mergeUsage(
+        [
+          environment("env-loser-only", loserOnlyShared, "Duplicate"),
+          environment("env-loser-extra", loserWithExtra, "Windows"),
+          environment("env-winner", winnerSummary, "Mac"),
+        ],
+        USAGE_CONTRACT_VERSION,
+      );
+
+      expect(merged.environments.map((entry) => entry.environmentId)).toEqual([
+        "env-winner",
+        "env-loser-extra",
+      ]);
+      expect(merged.environments[0]).toMatchObject({
+        label: "Mac",
+        costUsd: 15,
+        totalTokens: 1160,
+        sessions: 3,
+        costShare: 15 / 20,
+        tokenShare: 0.5,
+      });
+      expect(merged.environments[1]).toMatchObject({
+        label: "Windows",
+        costUsd: 5,
+        totalTokens: 1160,
+        sessions: 2,
+        costShare: 5 / 20,
+        tokenShare: 0.5,
+      });
+      expect([...(merged.environments[1]?.byProvider.keys() ?? [])]).toEqual(["codex"]);
+    });
+
+    it("breaks cost ties by descending tokens and includes session-only environments", () => {
+      const heavy = {
+        provider: "claude" as const,
+        hostId: "heavy",
+        homePath: "/heavy",
+        distinctSessions: 1,
+      };
+      const light = {
+        provider: "claude" as const,
+        hostId: "light",
+        homePath: "/light",
+        distinctSessions: 1,
+      };
+      const sessionOnly = {
+        provider: "claude" as const,
+        hostId: "idle",
+        homePath: "/idle",
+        distinctSessions: 2,
+      };
+
+      const merged = mergeUsage(
+        [
+          environment(
+            "env-light",
+            summary([bucket({ sourcePath: light.homePath, costUsd: 10 })], [light]),
+            "A Light",
+          ),
+          environment(
+            "env-heavy",
+            summary(
+              [
+                bucket({
+                  sourcePath: heavy.homePath,
+                  costUsd: 10,
+                  totals: {
+                    uncachedInputTokens: 2000,
+                    cachedInputTokens: 0,
+                    cacheCreationTokens: 0,
+                    outputTokens: 500,
+                    reasoningTokens: 0,
+                  },
+                }),
+              ],
+              [heavy],
+            ),
+            "Z Heavy",
+          ),
+          environment("env-idle", summary([], [sessionOnly]), "Idle"),
+        ],
+        USAGE_CONTRACT_VERSION,
+      );
+
+      expect(merged.environments.map((entry) => entry.label)).toEqual([
+        "Z Heavy",
+        "A Light",
+        "Idle",
+      ]);
+      expect(merged.environments[2]).toMatchObject({
+        environmentId: "env-idle",
+        costUsd: 0,
+        totalTokens: 0,
+        sessions: 2,
+        costShare: 0,
+        tokenShare: 0,
+      });
+    });
+  });
 });
 
 describe("cacheHitRate", () => {
@@ -453,5 +749,110 @@ describe("cacheHitRate", () => {
         cacheCreationTokens: 5_000,
       }),
     ).toBeNull();
+  });
+});
+
+describe("usageModelGroup", () => {
+  it("groups effort, thinking, context, date, and routing variants while keeping distinct models separate", () => {
+    expect(usageModelGroup("antigravity", "gemini-4-neon")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-4-neon-xhigh")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-4-neon-high")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-4-neon-h")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-neon-xhigh")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-pro-orchestrator-neon")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-4-hydrogen-tiered-high")).toBe(
+      "gemini-4-hydrogen",
+    );
+    expect(usageModelGroup("antigravity", "gemini-3-flash-a")).toBe("gemini-3.5-flash");
+    expect(usageModelGroup("antigravity", "claude-opus-5-5-high")).toBe("claude-opus-5-5");
+    expect(usageModelGroup("antigravity", "glm-4.7-h")).toBe("glm-4.7-h");
+    expect(usageModelGroup("antigravity", "gemini-2.5-flash-lite")).toBe("gemini-2.5-flash-lite");
+
+    expect(usageModelGroup("cursor", "claude-4.6-opus-thinking-high-fast")).toBe("claude-opus-4-6");
+    expect(usageModelGroup("cursor", "cursor-claude-sonnet-4-6-max-fast")).toBe(
+      "claude-sonnet-4-6",
+    );
+    expect(usageModelGroup("cursor", "gpt-5.1-codex-max-high-fast")).toBe("gpt-5.1-codex-max");
+    expect(usageModelGroup("cursor", "grok-4-fast")).toBe("grok-4-fast");
+
+    expect(usageModelGroup("claude", "claude-opus-4-6[1m]")).toBe("claude-opus-4-6");
+    expect(usageModelGroup("claude", "claude-haiku-4-5-20251001")).toBe("claude-haiku-4-5");
+    expect(usageModelGroup("claude", "claude-sonnet-4-5@20250929[1m]")).toBe("claude-sonnet-4-5");
+    expect(usageModelGroup("claude", "claude-3-5-sonnet-20241022")).toBe("claude-3-5-sonnet");
+
+    expect(usageModelGroup("codex", "gpt-6.2-sol")).toBe("gpt-6.2-sol");
+    expect(usageModelGroup("codex", "gpt-6.2-astra")).toBe("gpt-6.2-astra");
+    expect(usageModelGroup("codex", "gpt-5.3-codex-spark")).toBe("gpt-5.3-codex-spark");
+    expect(usageModelGroup("codex", "gpt-5.1-codex-max")).toBe("gpt-5.1-codex-max");
+    expect(usageModelGroup("codex", "gpt-5.4-xhigh")).toBe("gpt-5.4");
+
+    expect(usageModelGroup("pi", "anthropic/claude-opus-4-6-thinking")).toBe(
+      "anthropic/claude-opus-4-6",
+    );
+    expect(usageModelGroup("pi", "Tools/summaries")).toBe("Tools/summaries");
+  });
+
+  it("merges grouped variants into one ModelTotals row with per-variant breakdowns", () => {
+    const ag = { provider: "antigravity" as const, hostId: "mac", homePath: "/ag" };
+    const codex = { provider: "codex" as const, hostId: "mac", homePath: "/codex" };
+    const merged = mergeUsage(
+      [
+        environment(
+          "env-a",
+          summary(
+            [
+              bucket({
+                provider: "antigravity",
+                model: "gemini-4-neon",
+                sourcePath: ag.homePath,
+                costUsd: 6,
+                records: 3,
+              }),
+              bucket({
+                provider: "antigravity",
+                model: "gemini-4-neon-xhigh",
+                sourcePath: ag.homePath,
+                costUsd: 9,
+                records: 4,
+              }),
+              bucket({
+                provider: "antigravity",
+                model: "gemini-4-neon-high",
+                sourcePath: ag.homePath,
+                costUsd: 3,
+                records: 2,
+              }),
+              bucket({
+                provider: "codex",
+                model: "gpt-6.2-sol",
+                sourcePath: codex.homePath,
+                costUsd: 5,
+                records: 2,
+              }),
+              bucket({
+                provider: "codex",
+                model: "gpt-6.2-astra",
+                sourcePath: codex.homePath,
+                costUsd: 2,
+                records: 1,
+              }),
+            ],
+            [ag, codex],
+          ),
+        ),
+      ],
+      USAGE_CONTRACT_VERSION,
+    );
+
+    expect(merged.models.map((entry) => [entry.provider, entry.model, entry.costUsd])).toEqual([
+      ["antigravity", "gemini-4-neon", 18],
+      ["codex", "gpt-6.2-sol", 5],
+      ["codex", "gpt-6.2-astra", 2],
+    ]);
+    expect(merged.models[0]?.variants.map((variant) => [variant.model, variant.costUsd])).toEqual([
+      ["gemini-4-neon-xhigh", 9],
+      ["gemini-4-neon", 6],
+      ["gemini-4-neon-high", 3],
+    ]);
   });
 });

@@ -2,6 +2,7 @@ import {
   USAGE_MERGE_COMPATIBLE_SINCE,
   type CodexAccountUsage,
   type EnvironmentId,
+  type ProviderDriverKind,
   type UsageBucket,
   type UsageProviderKind,
   type UsageSource,
@@ -9,6 +10,128 @@ import {
   type UsageSummary,
   type UsageTokenTotals,
 } from "@t3tools/contracts";
+
+const GEMINI_4_SHORT_ALIASES: ReadonlyMap<string, string> = new Map([
+  ["gemini-neon", "gemini-4-neon"],
+  ["gemini-carbon", "gemini-4-carbon"],
+  ["gemini-hydrogen", "gemini-4-hydrogen"],
+  ["gemini-helium", "gemini-4-helium"],
+  ["gemini-argon", "gemini-4-argon"],
+]);
+
+const BRACKET_VARIANT_SUFFIX = /\[[^\]]+\]$/;
+const DATED_SNAPSHOT_SUFFIX = /(?:[-@]20\d{6}|-20\d{2}-\d{2}-\d{2})$/;
+const ANTIGRAVITY_VARIANT_SUFFIX =
+  /(?:-(?:extra-low|minimal|low|medium|xhigh|high|tiered|control|thinking|agent|orchestrator|trial|n|r))+$/i;
+const GENERIC_EFFORT_SUFFIX = /(?:-(?:extra-low|minimal|low|medium|xhigh|high|thinking))+$/i;
+const CURSOR_EFFORT_SUFFIX = /(?:-(?:none|minimal|low|medium|high|xhigh))+$/i;
+
+function stripSuffixPreservingBase(value: string, pattern: RegExp): string {
+  const next = value.replace(pattern, "");
+  return next.length > 0 ? next : value;
+}
+
+// Claude 4+ IDs put family before version (`claude-opus-4-6`); Claude 3.x keeps version first (`claude-3-5-sonnet`).
+function normalizeClaudeModelName(leaf: string): string {
+  if (!/^claude-/i.test(leaf)) return leaf;
+  return leaf
+    .replace(/^claude-((?:[4-9]|\d{2,})(?:\.\d+)?)-(sonnet|opus|haiku)/i, "claude-$2-$1")
+    .replace(/^(claude-(?:sonnet|opus|haiku)-\d+)\.(\d+)/i, "$1-$2");
+}
+
+function stripSafeMaxSuffix(value: string): string {
+  if (/(?:^|-)codex-max$/i.test(value) || /^qwen.*-max$/i.test(value)) return value;
+  return stripSuffixPreservingBase(value, /-max$/i);
+}
+
+function stripSafeFastSuffix(value: string): string {
+  if (/^grok-/i.test(value)) return value;
+  return stripSuffixPreservingBase(value, /-fast$/i);
+}
+
+/**
+ * Collapses effort, thinking, context-window, snapshot-date, and routing variants
+ * of one model into a canonical display/group name while preserving distinct models.
+ */
+export function usageModelGroup(
+  provider: UsageProviderKind | ProviderDriverKind | string | null | undefined,
+  model: string,
+): string {
+  const trimmed = model.trim();
+  if (trimmed.length === 0) return trimmed;
+
+  const slash = trimmed.lastIndexOf("/");
+  const prefix = slash === -1 ? "" : trimmed.slice(0, slash + 1);
+  let leaf = slash === -1 ? trimmed : trimmed.slice(slash + 1);
+  if (leaf.length === 0) return trimmed;
+
+  leaf = stripSuffixPreservingBase(leaf, BRACKET_VARIANT_SUFFIX);
+
+  if (provider === "antigravity") {
+    const lower = leaf.toLowerCase();
+    if (/^gemini-3-flash-(?:agent(?:-[ab])?|[ab])$/.test(lower)) {
+      return `${prefix}gemini-3.5-flash`;
+    }
+    if (lower === "gemini-3.7-flash-safety-le") {
+      return `${prefix}gemini-3.7-flash`;
+    }
+    if (lower === "gemini-pro-orchestrator-neon") {
+      return `${prefix}gemini-4-neon`;
+    }
+    if (lower === "gemini-pro-orchestrator-argon" || lower === "gemini-pro-orchestrator-g1-pro") {
+      return `${prefix}gemini-4-argon`;
+    }
+    if (lower === "gemini-pro-orchestrator") {
+      return `${prefix}gemini-4-carbon`;
+    }
+    let next = leaf;
+    for (;;) {
+      let updated = stripSuffixPreservingBase(next, ANTIGRAVITY_VARIANT_SUFFIX);
+      if (/^gemini-/i.test(updated) && /-h$/i.test(updated)) {
+        updated = stripSuffixPreservingBase(updated, /-h$/i);
+      }
+      updated = stripSafeMaxSuffix(updated);
+      updated = stripSafeFastSuffix(updated);
+      updated = stripSuffixPreservingBase(updated, DATED_SNAPSHOT_SUFFIX);
+      if (updated === next) break;
+      next = updated;
+    }
+    const lowerNext = next.toLowerCase();
+    const mapped =
+      lowerNext === "gemini-3-flash"
+        ? "gemini-3-flash-preview"
+        : (GEMINI_4_SHORT_ALIASES.get(lowerNext) ?? normalizeClaudeModelName(next));
+    return `${prefix}${mapped}`;
+  }
+
+  if (provider === "cursor") {
+    let next = stripSuffixPreservingBase(leaf, /^cursor-/i);
+    for (;;) {
+      let updated = stripSafeFastSuffix(next);
+      updated = stripSuffixPreservingBase(updated, CURSOR_EFFORT_SUFFIX);
+      updated = stripSafeMaxSuffix(updated);
+      updated = stripSuffixPreservingBase(updated, /-thinking$/i);
+      updated = stripSuffixPreservingBase(updated, DATED_SNAPSHOT_SUFFIX);
+      if (updated === next) break;
+      next = updated;
+    }
+    return `${prefix}${normalizeClaudeModelName(next)}`;
+  }
+
+  let next = leaf;
+  for (;;) {
+    let updated = stripSuffixPreservingBase(next, GENERIC_EFFORT_SUFFIX);
+    if (/^gemini-/i.test(updated)) {
+      updated = stripSuffixPreservingBase(updated, /-(?:tiered|h)$/i);
+    }
+    updated = stripSuffixPreservingBase(updated, DATED_SNAPSHOT_SUFFIX);
+    if (updated === next) break;
+    next = updated;
+  }
+  const lowerNext = next.toLowerCase();
+  const mapped = GEMINI_4_SHORT_ALIASES.get(lowerNext) ?? normalizeClaudeModelName(next);
+  return `${prefix}${mapped}`;
+}
 
 export interface EnvironmentUsage {
   readonly environmentId: EnvironmentId;
@@ -25,6 +148,21 @@ export interface ProviderTotals {
   readonly sessions: number;
   readonly costShare: number;
   readonly tokenShare: number;
+}
+
+export interface EnvironmentTotals {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly costUsd: number;
+  readonly totalTokens: number;
+  readonly tokens: UsageTokenTotals;
+  readonly records: number;
+  readonly unpricedRecords: number;
+  readonly unpricedTokens: number;
+  readonly sessions: number;
+  readonly costShare: number;
+  readonly tokenShare: number;
+  readonly byProvider: ReadonlyMap<UsageProviderKind, { costUsd: number; totalTokens: number }>;
 }
 
 export type CacheHitRateInput =
@@ -68,6 +206,18 @@ export function cacheHitRate(counts: CacheHitRateInput): number | null {
   return Math.min(1, Math.max(0, cached / input));
 }
 
+export interface ModelVariantTotals {
+  readonly model: string;
+  readonly costUsd: number;
+  readonly totalTokens: number;
+  readonly tokens: UsageTokenTotals;
+  readonly records: number;
+  readonly unpricedRecords: number;
+  readonly unpricedTokens: number;
+  readonly costShare: number;
+  readonly tokenShare: number;
+}
+
 export interface ModelTotals {
   readonly model: string;
   readonly provider: UsageProviderKind;
@@ -79,10 +229,13 @@ export interface ModelTotals {
   readonly unpricedTokens: number;
   readonly costShare: number;
   readonly tokenShare: number;
+  readonly variants: readonly ModelVariantTotals[];
 }
 
 /** When every record lacks rates, costUsd is unknown and must not be displayed as a dollar figure. */
-export function isModelCostUnknown(model: ModelTotals): boolean {
+export function isModelCostUnknown(
+  model: Pick<ModelTotals, "records" | "unpricedRecords">,
+): boolean {
   return model.records > 0 && model.unpricedRecords >= model.records;
 }
 
@@ -145,6 +298,7 @@ export interface MergedUsage {
   readonly records: number;
   readonly sessions: number;
   readonly providers: readonly ProviderTotals[];
+  readonly environments: readonly EnvironmentTotals[];
   readonly codexAccounts: readonly CodexAccountTotals[];
   readonly models: readonly ModelTotals[];
   readonly daily: readonly DailyTotals[];
@@ -384,6 +538,7 @@ const EMPTY_MERGED: MergedUsage = {
   records: 0,
   sessions: 0,
   providers: [],
+  environments: [],
   codexAccounts: [],
   models: [],
   daily: [],
@@ -462,10 +617,26 @@ export function mergeUsage(
       sessions: number;
     }
   >();
+  const environmentAccumulator = new Map<
+    EnvironmentId,
+    {
+      environmentId: EnvironmentId;
+      label: string;
+      costUsd: number;
+      totalTokens: number;
+      tokens: UsageTokenTotals;
+      records: number;
+      unpricedRecords: number;
+      unpricedTokens: number;
+      sessions: number;
+      byProvider: Map<UsageProviderKind, { costUsd: number; totalTokens: number }>;
+    }
+  >();
   const codexAccounts = new Map<string, CodexAccountTotals>();
   const modelAccumulator = new Map<
     string,
     {
+      model: string;
       provider: UsageProviderKind;
       costUsd: number;
       totalTokens: number;
@@ -473,6 +644,17 @@ export function mergeUsage(
       records: number;
       unpricedRecords: number;
       unpricedTokens: number;
+      variants: Map<
+        string,
+        {
+          costUsd: number;
+          totalTokens: number;
+          tokens: UsageTokenTotals;
+          records: number;
+          unpricedRecords: number;
+          unpricedTokens: number;
+        }
+      >;
     }
   >();
   const dailyAccumulator = new Map<
@@ -505,8 +687,10 @@ export function mergeUsage(
     );
     if (buckets.length > 0) contributingEnvironments.push(environment.environmentId);
 
+    let envSessions = 0;
     for (const [providerKind, providerSessions] of sessionsByProvider) {
       sessions += providerSessions;
+      envSessions += providerSessions;
       if (providerSessions === 0) continue;
       const provider = providerAccumulator.get(providerKind) ?? {
         costUsd: 0,
@@ -519,8 +703,34 @@ export function mergeUsage(
       providerAccumulator.set(providerKind, provider);
     }
 
+    const envEntry =
+      buckets.length > 0 || envSessions > 0
+        ? (environmentAccumulator.get(environment.environmentId) ?? {
+            environmentId: environment.environmentId,
+            label: environment.label,
+            costUsd: 0,
+            totalTokens: 0,
+            tokens: emptyTokenTotals(),
+            records: 0,
+            unpricedRecords: 0,
+            unpricedTokens: 0,
+            sessions: 0,
+            byProvider: new Map<UsageProviderKind, { costUsd: number; totalTokens: number }>(),
+          })
+        : undefined;
+    if (envEntry !== undefined) {
+      envEntry.sessions += envSessions;
+      environmentAccumulator.set(environment.environmentId, envEntry);
+    }
+
     for (const bucket of buckets) {
       const tokens = bucketTokens(bucket);
+      const bucketUnpricedTokens =
+        bucket.unpricedTokens !== undefined
+          ? bucket.unpricedTokens
+          : bucket.records > 0
+            ? (tokens * bucket.unpricedRecords) / bucket.records
+            : 0;
 
       if (bucket.provider === "codex") {
         const accounts = bucket.codexAccounts ?? [
@@ -580,8 +790,26 @@ export function mergeUsage(
       provider.records += bucket.records;
       providerAccumulator.set(bucket.provider, provider);
 
-      const modelKey = `${bucket.provider} ${bucket.model}`;
+      if (envEntry !== undefined) {
+        envEntry.costUsd += bucket.costUsd;
+        envEntry.totalTokens += tokens;
+        envEntry.tokens = addTokenTotals(envEntry.tokens, bucket.totals);
+        envEntry.records += bucket.records;
+        envEntry.unpricedRecords += bucket.unpricedRecords;
+        envEntry.unpricedTokens += bucketUnpricedTokens;
+        const envProvider = envEntry.byProvider.get(bucket.provider) ?? {
+          costUsd: 0,
+          totalTokens: 0,
+        };
+        envProvider.costUsd += bucket.costUsd;
+        envProvider.totalTokens += tokens;
+        envEntry.byProvider.set(bucket.provider, envProvider);
+      }
+
+      const groupedModel = usageModelGroup(bucket.provider, bucket.model);
+      const modelKey = `${bucket.provider}\u0000${groupedModel}`;
       const model = modelAccumulator.get(modelKey) ?? {
+        model: groupedModel,
         provider: bucket.provider,
         costUsd: 0,
         totalTokens: 0,
@@ -589,17 +817,29 @@ export function mergeUsage(
         records: 0,
         unpricedRecords: 0,
         unpricedTokens: 0,
+        variants: new Map(),
       };
       model.costUsd += bucket.costUsd;
       model.totalTokens += tokens;
       model.tokens = addTokenTotals(model.tokens, bucket.totals);
       model.records += bucket.records;
       model.unpricedRecords += bucket.unpricedRecords;
-      if (bucket.unpricedTokens !== undefined) {
-        model.unpricedTokens += bucket.unpricedTokens;
-      } else if (bucket.records > 0) {
-        model.unpricedTokens += (tokens * bucket.unpricedRecords) / bucket.records;
-      }
+      model.unpricedTokens += bucketUnpricedTokens;
+      const variant = model.variants.get(bucket.model) ?? {
+        costUsd: 0,
+        totalTokens: 0,
+        tokens: emptyTokenTotals(),
+        records: 0,
+        unpricedRecords: 0,
+        unpricedTokens: 0,
+      };
+      variant.costUsd += bucket.costUsd;
+      variant.totalTokens += tokens;
+      variant.tokens = addTokenTotals(variant.tokens, bucket.totals);
+      variant.records += bucket.records;
+      variant.unpricedRecords += bucket.unpricedRecords;
+      variant.unpricedTokens += bucketUnpricedTokens;
+      model.variants.set(bucket.model, variant);
       modelAccumulator.set(modelKey, model);
 
       const day = dailyAccumulator.get(bucket.day) ?? {
@@ -652,9 +892,29 @@ export function mergeUsage(
     }))
     .sort((a, b) => b.costUsd - a.costUsd);
 
-  const models: ModelTotals[] = [...modelAccumulator.entries()]
-    .map(([key, totals]) => ({
-      model: key.slice(key.indexOf(" ") + 1),
+  const environmentTotals: EnvironmentTotals[] = [...environmentAccumulator.values()]
+    .map((totals) => ({
+      environmentId: totals.environmentId,
+      label: totals.label,
+      costUsd: totals.costUsd,
+      totalTokens: totals.totalTokens,
+      tokens: totals.tokens,
+      records: totals.records,
+      unpricedRecords: totals.unpricedRecords,
+      unpricedTokens: totals.unpricedTokens,
+      sessions: totals.sessions,
+      costShare: costUsd === 0 ? 0 : totals.costUsd / costUsd,
+      tokenShare: totalTokens === 0 ? 0 : totals.totalTokens / totalTokens,
+      byProvider: totals.byProvider,
+    }))
+    .sort(
+      (a, b) =>
+        b.costUsd - a.costUsd || b.totalTokens - a.totalTokens || a.label.localeCompare(b.label),
+    );
+
+  const models: ModelTotals[] = [...modelAccumulator.values()]
+    .map((totals) => ({
+      model: totals.model,
       provider: totals.provider,
       costUsd: totals.costUsd,
       totalTokens: totals.totalTokens,
@@ -664,6 +924,24 @@ export function mergeUsage(
       unpricedTokens: totals.unpricedTokens,
       costShare: costUsd === 0 ? 0 : totals.costUsd / costUsd,
       tokenShare: totalTokens === 0 ? 0 : totals.totalTokens / totalTokens,
+      variants: [...totals.variants.entries()]
+        .map(([variantModel, variant]) => ({
+          model: variantModel,
+          costUsd: variant.costUsd,
+          totalTokens: variant.totalTokens,
+          tokens: variant.tokens,
+          records: variant.records,
+          unpricedRecords: variant.unpricedRecords,
+          unpricedTokens: variant.unpricedTokens,
+          costShare: costUsd === 0 ? 0 : variant.costUsd / costUsd,
+          tokenShare: totalTokens === 0 ? 0 : variant.totalTokens / totalTokens,
+        }))
+        .sort(
+          (a, b) =>
+            b.costUsd - a.costUsd ||
+            b.totalTokens - a.totalTokens ||
+            a.model.localeCompare(b.model),
+        ),
     }))
     .sort((a, b) => b.costUsd - a.costUsd || b.totalTokens - a.totalTokens);
 
@@ -691,6 +969,7 @@ export function mergeUsage(
     records,
     sessions,
     providers,
+    environments: environmentTotals,
     codexAccounts: [...codexAccounts.values()],
     models,
     daily,

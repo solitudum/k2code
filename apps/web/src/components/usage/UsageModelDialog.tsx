@@ -1,6 +1,11 @@
 import { T, useGT, useLocale, Var, plural, part } from "gt-react";
 import { formatPercent, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { cacheHitRate, isModelCostUnknown, type ModelTotals } from "@t3tools/shared/usageMerge";
+import {
+  cacheHitRate,
+  isModelCostUnknown,
+  type ModelTotals,
+  type ModelVariantTotals,
+} from "@t3tools/shared/usageMerge";
 
 import {
   mergeAnsweredUsage,
@@ -53,15 +58,26 @@ export function UsageModelDialog({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const variantModels = new Set(model.variants.map((variant) => variant.model));
   const usage = mergeAnsweredUsage(
     environments,
-    (bucket) => bucket.provider === model.provider && bucket.model === model.model,
+    (bucket) => bucket.provider === model.provider && variantModels.has(bucket.model),
   );
   const providers = [model.provider];
   const presentation = PROVIDER_PRESENTATION[model.provider];
   const costUnknown = isModelCostUnknown(model);
   const hitRate = cacheHitRate(model.tokens);
   const perMillion = costPerMillionTokens(model);
+  const sortedVariants: readonly ModelVariantTotals[] =
+    metric === "tokens"
+      ? model.variants.toSorted(
+          (left, right) => right.totalTokens - left.totalTokens || right.costUsd - left.costUsd,
+        )
+      : model.variants;
+  const soleRenamedVariant =
+    model.variants.length === 1 && model.variants[0]?.model !== model.model
+      ? model.variants[0]?.model
+      : null;
   const stats = [
     { label: gt`Cost`, value: costUnknown ? gt`Unpriced` : formatUsd(model.costUsd, locale) },
     { label: gt`Tokens`, value: formatTokens(model.totalTokens, locale) },
@@ -94,6 +110,7 @@ export function UsageModelDialog({
             {costUnknown
               ? ""
               : `, ${gt`${{ share: formatPercent(model.costShare, undefined, locale) }} of cost`}`}
+            {soleRenamedVariant ? ` (${soleRenamedVariant})` : ""}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -143,6 +160,79 @@ export function UsageModelDialog({
                 />
               ) : null}
             </div>
+
+            {sortedVariants.length > 1 ? (
+              <section className="flex flex-col gap-2">
+                <h3 className="text-xs font-medium text-muted-foreground">
+                  <T>Variants</T>
+                </h3>
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-border text-right text-muted-foreground">
+                      <th className="w-full py-1.5 text-left font-normal">
+                        <T>Model</T>
+                      </th>
+                      <th className="py-1.5 pl-4 font-normal">
+                        <T>Cost</T>
+                      </th>
+                      <th className="hidden py-1.5 pl-4 font-normal sm:table-cell">
+                        <T context="column heading, percentage share">Share</T>
+                      </th>
+                      <th className="hidden py-1.5 pl-4 font-normal whitespace-nowrap sm:table-cell">
+                        <T>Cache hit</T>
+                      </th>
+                      <th className="py-1.5 pl-4 font-normal">
+                        <T>Tokens</T>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sortedVariants.map((variant) => {
+                      const variantUnknown = isModelCostUnknown(variant);
+                      const variantShare =
+                        metric === "tokens"
+                          ? model.totalTokens > 0
+                            ? variant.totalTokens / model.totalTokens
+                            : null
+                          : variantUnknown || model.costUsd <= 0
+                            ? null
+                            : variant.costUsd / model.costUsd;
+                      const variantHitRate = cacheHitRate(variant.tokens);
+                      return (
+                        <tr
+                          key={variant.model}
+                          className="border-b border-border/50 text-right whitespace-nowrap text-muted-foreground tabular-nums last:border-b-0"
+                        >
+                          <td className="py-2 text-left whitespace-normal break-words text-foreground">
+                            {variant.model}
+                          </td>
+                          <td className="py-2 pl-4 text-foreground">
+                            {variantUnknown ? (
+                              <span className="text-muted-foreground">
+                                <T>Unpriced</T>
+                              </span>
+                            ) : (
+                              formatUsd(variant.costUsd, locale)
+                            )}
+                          </td>
+                          <td className="hidden py-2 pl-4 sm:table-cell">
+                            {variantShare === null
+                              ? ""
+                              : formatPercent(variantShare, undefined, locale)}
+                          </td>
+                          <td className="hidden py-2 pl-4 sm:table-cell">
+                            {variantHitRate === null
+                              ? gt`Not reported`
+                              : formatPercent(variantHitRate, undefined, locale)}
+                          </td>
+                          <td className="py-2 pl-4">{formatTokens(variant.totalTokens, locale)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </section>
+            ) : null}
           </div>
         </DialogPanel>
         {model.unpricedTokens > 0 ? (

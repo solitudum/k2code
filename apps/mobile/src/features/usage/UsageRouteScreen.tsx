@@ -3,7 +3,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  USAGE_CONTRACT_VERSION,
+  resolveEnvironmentMachineKind,
+  type UsageProviderKind,
+} from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
 import { toggleUsageProvider } from "@t3tools/client-runtime/state/usage";
 import {
@@ -45,7 +50,9 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { ENVIRONMENT_MACHINE_SYMBOLS } from "../../components/EnvironmentMachineSymbol";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -452,6 +459,17 @@ function UsageScreen(props: {
                           columns={width >= 900 ? 6 : wide ? 3 : 2}
                         />
                         <BreakdownSection merged={merged} metric={metric} wide={wide} />
+                        {merged.environments.length > 1 ? (
+                          <SettingsSection title={gt`By environment`}>
+                            <View className="p-4">
+                              <EnvironmentUsageRows
+                                entries={merged.environments}
+                                metric={metric}
+                                columns={wide ? 2 : 1}
+                              />
+                            </View>
+                          </SettingsSection>
+                        ) : null}
                         {merged.models.length > 0 ? (
                           <SettingsSection title={gt`By model`}>
                             <View className="p-4">
@@ -593,6 +611,13 @@ function sessionLabel(count: number, locale: string, resolve: MessageResolver) {
   );
 }
 
+function variantLabel(count: number, locale: string, resolve: MessageResolver) {
+  const formatted = formatCount(count, locale);
+  return resolve(
+    msg`${plural({ count }, { one: part`${{ formatted }} variant`, other: part`${{ formatted }} variants` })}`,
+  );
+}
+
 function tokenLabel(count: number, tokens: string, resolve: MessageResolver) {
   return resolve(
     msg`${plural({ count }, { one: part`${{ tokens }} token`, other: part`${{ tokens }} tokens` })}`,
@@ -725,7 +750,14 @@ function UsageRows({
             ? null
             : formatPercent(cost ? entry.costShare : entry.tokenShare, undefined, locale);
         const name = model ? entry.model : PROVIDER_LABEL[provider];
-        const detail = model ? PROVIDER_LABEL[provider] : sessionLabel(entry.sessions, locale, m);
+        const detail = model
+          ? [
+              PROVIDER_LABEL[provider],
+              entry.variants.length > 1 ? variantLabel(entry.variants.length, locale, m) : null,
+            ]
+              .filter(Boolean)
+              .join(", ")
+          : sessionLabel(entry.sessions, locale, m);
         const spokenTokens = tokenLabel(
           entry.totalTokens,
           formatCount(entry.totalTokens, locale),
@@ -765,6 +797,93 @@ function UsageRows({
                   {[share, detail].filter(Boolean).join(", ")}
                 </Text>
               </View>
+            </View>
+            <View className="max-w-[46%] items-end gap-0.5">
+              <Text className="text-base font-t3-medium tabular-nums text-foreground">
+                {cost ? amount : tokens}
+              </Text>
+              <Text className="text-sm tabular-nums text-foreground-muted">
+                {cost ? tokenLabel(entry.totalTokens, tokens, m) : amount}
+              </Text>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function EnvironmentUsageRows({
+  entries,
+  metric,
+  columns = 1,
+}: {
+  readonly entries: MergedUsage["environments"];
+  readonly metric: UsageChartMetric;
+  readonly columns?: 1 | 2;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
+  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
+  if (entries.length === 0) return null;
+  const cost = metric === "cost";
+  // Hermes lacks toSorted.
+  const ordered = [...entries].sort((a, b) =>
+    cost
+      ? b.costUsd - a.costUsd || b.totalTokens - a.totalTokens || a.label.localeCompare(b.label)
+      : b.totalTokens - a.totalTokens || b.costUsd - a.costUsd || a.label.localeCompare(b.label),
+  );
+  return (
+    <View className="flex-row flex-wrap gap-y-4">
+      {ordered.map((entry, index) => {
+        const serverConfig = presentations.get(entry.environmentId)?.serverConfig ?? null;
+        const unpriced = isModelCostUnknown(entry);
+        const amount = unpriced
+          ? gt({ context: "model with no known price" })`Unpriced`
+          : formatUsd(entry.costUsd, locale);
+        const tokens = formatTokens(entry.totalTokens, locale);
+        const share =
+          cost && unpriced
+            ? null
+            : formatPercent(cost ? entry.costShare : entry.tokenShare, undefined, locale);
+        const detail = sessionLabel(entry.sessions, locale, m);
+        const spokenTokens = tokenLabel(
+          entry.totalTokens,
+          formatCount(entry.totalTokens, locale),
+          m,
+        );
+        return (
+          <View
+            key={entry.environmentId}
+            accessible
+            accessibilityLabel={[
+              entry.label,
+              detail,
+              cost ? amount : spokenTokens,
+              share && (cost ? gt`${{ share }} of cost` : gt`${{ share }} of tokens`),
+              cost ? spokenTokens : amount,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            className={cn(
+              "flex-row items-center gap-3",
+              columns === 1 ? "w-full" : index % 2 === 0 ? "w-1/2 pr-4" : "w-1/2 pl-4",
+            )}
+          >
+            <SymbolView
+              name={ENVIRONMENT_MACHINE_SYMBOLS[resolveEnvironmentMachineKind(serverConfig)]}
+              size={20}
+              tintColorClassName="accent-foreground-muted"
+              type="monochrome"
+            />
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text className="text-base font-t3-medium text-foreground" numberOfLines={2}>
+                {entry.label}
+              </Text>
+              <Text className="shrink text-sm tabular-nums text-foreground-muted">
+                {[share, detail].filter(Boolean).join(", ")}
+              </Text>
             </View>
             <View className="max-w-[46%] items-end gap-0.5">
               <Text className="text-base font-t3-medium tabular-nums text-foreground">

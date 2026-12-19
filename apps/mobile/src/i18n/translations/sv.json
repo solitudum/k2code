@@ -2940,6 +2940,10 @@
   "99bb2928628f0d6e": "grenprefix",
   "e1bf0806ee9ffbe2": "submoduler",
   "8256c42ae74786f2": "starta från fjärrgren",
+  "7a687707c3d297ac": "diskrensning",
+  "f6c8c5b26b44b3f1": "frigör",
+  "12071be116382728": "lagring",
+  "f843a877c6236e61": "rensa",
   "d4f8c09b90b099fd": "uppdateringar",
   "d35062d3bf8aee3b": "leverantörsuppdateringar",
   "231fe0fdc5cf87a1": "starta om",
@@ -3280,6 +3284,275 @@
     ". Modellen måste hämtas igen för att kunna användas."
   ],
   "3a77f85dc1edd82f": ["Ta bort ", ["model"]],
+  "6332a536952809ad": "Aktiv",
+  "e463a1bc79c09653": "Ändrad",
+  "6b1082ede8c73ae0": "Sammanslagen",
+  "65422db1d2ae6f0a": "Övergiven",
+  "8f9bc05b545b41cf": "Inaktiv",
+  "49330b9284e975a2": "Den här anslutningen har inte behörighet att skanna worktrees.",
+  "211e4ba4262f20ee": "Kunde inte skanna worktrees.",
+  "b2e3edc91cf18d4f": [["environment"], ": ", ["message"]],
+  "5343df645f6dbc9c": "Den här anslutningen har inte behörighet att ta bort worktrees.",
+  "334bedce4852d6e0": "Kunde inte ta bort worktrees.",
+  "91b46906e7279ab0": [
+    "Tog bort ",
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree"],
+        "other": [["removed"], " worktrees"]
+      }
+    ],
+    ", raderade ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " sammanslagen gren"],
+        "other": [["branches"], " sammanslagna grenar"]
+      }
+    ],
+    " och frigjorde ",
+    ["size"],
+    "."
+  ],
+  "f72a50ae43d5900d": [
+    "Tog bort ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " och frigjorde ",
+    ["size"],
+    "."
+  ],
+  "93e5b60032084d3f": [
+    "Tog bort ",
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree"],
+        "other": [["removed"], " worktrees"]
+      }
+    ],
+    " och raderade ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " sammanslagen gren"],
+        "other": [["branches"], " sammanslagna grenar"]
+      }
+    ],
+    "."
+  ],
+  "947542cd5bfbe3a5": [
+    "Tog bort ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    "."
+  ],
+  "63d361b5be778aa2": [
+    [
+      "failed",
+      "plural",
+      {
+        "one": [["failed"], " borttagning misslyckades"],
+        "other": [["failed"], " borttagningar misslyckades"]
+      }
+    ],
+    ", ",
+    [
+      "skipped",
+      "plural",
+      {
+        "one": [["skipped"], " hoppades över"],
+        "other": [["skipped"], " hoppades över"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "bcba0d01d1e49c4d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " borttagning misslyckades"],
+        "other": [["count"], " borttagningar misslyckades"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "b44c6084c03c55e6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree hoppades över"],
+        "other": [["count"], " worktrees hoppades över"]
+      }
+    ],
+    ": ",
+    ["reason"]
+  ],
+  "421cd6fc781b1ebb": "Inga worktrees togs bort.",
+  "fa5ed25fd01d9113": [
+    "Detta tar bort ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " säker worktree"],
+        "other": [["count"], " säkra worktrees"]
+      }
+    ],
+    " (cirka ",
+    ["size"],
+    ") och tar bort deras sammanslagna lokala grenar. Aktiva och ändrade worktrees påverkas inte."
+  ],
+  "9225d7244a59626c": [
+    "Detta tar bort ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " säker worktree"],
+        "other": [["count"], " säkra worktrees"]
+      }
+    ],
+    " och tar bort deras sammanslagna lokala grenar. Aktiva och ändrade worktrees påverkas inte."
+  ],
+  "ccfa0e06b98a447a": [
+    "Detta tar bort ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " säker worktree"],
+        "other": [["count"], " säkra worktrees"]
+      }
+    ],
+    " (cirka ",
+    ["size"],
+    "). Aktiva och ändrade worktrees påverkas inte."
+  ],
+  "49bb291c665f0bd4": [
+    "Detta tar bort ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " säker worktree"],
+        "other": [["count"], " säkra worktrees"]
+      }
+    ],
+    ". Aktiva och ändrade worktrees påverkas inte."
+  ],
+  "907732db4474ebe7": "Ta bort säkra worktrees?",
+  "07a58540557d0c06": "Ta bort",
+  "e2518df72ec06d76": [
+    "Den här worktreen (",
+    ["size"],
+    ") har ocommittade ändringar. Att ta bort den raderar permanent alla ocommittade ändringar och kan inte ångras."
+  ],
+  "a588ecd2646163a0": "Den här worktreen har ocommittade ändringar. Att ta bort den raderar permanent alla ocommittade ändringar och kan inte ångras.",
+  "c1249306e01d394b": [
+    "Den här mappen (",
+    ["size"],
+    ") refereras fortfarande av en tråd. Att ta bort den raderar filerna permanent från disken."
+  ],
+  "8ca3e2a7b60c7ba0": "Den här mappen refereras fortfarande av en tråd. Att ta bort den raderar filerna permanent från disken.",
+  "92b43fb38ba2b994": [
+    "Detta tar bort worktreen (",
+    ["size"],
+    ") från disken och raderar den sammanslagna lokala grenen ",
+    ["branch"],
+    "."
+  ],
+  "2e0feae8547b39dc": [
+    "Detta tar bort worktreen från disken och raderar den sammanslagna lokala grenen ",
+    ["branch"],
+    "."
+  ],
+  "67606d50c7d7f7ef": ["Detta tar bort worktreen (", ["size"], ") från disken."],
+  "ab32d486b40585fe": "Detta tar bort worktreen från disken.",
+  "3d82e47755a19e14": ["Ta bort ", ["name"], "?"],
+  "9f726840517d4446": "Kassera och ta bort",
+  "865b83feb1c7a00f": "Ta bort",
+  "780e0ed892ae5367": "Granska länkade worktrees och kvarlämnade mappar för att frigöra diskutrymme.",
+  "35d2cc101a099a9d": "Inga länkade worktrees eller kvarlämnade mappar hittades.",
+  "ec82a25e6edc103a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " (",
+    ["total"],
+    " totalt, ",
+    ["reclaimable"],
+    " kan frigöras)."
+  ],
+  "1faff29cd5d68537": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " (",
+    ["total"],
+    " totalt)."
+  ],
+  "0a2ef1fb0c035374": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " objekt"],
+        "other": [["count"], " objekt"]
+      }
+    ],
+    ", ",
+    ["size"]
+  ],
+  "de3f2fa2c1500ee8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " objekt"],
+        "other": [["count"], " objekt"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Diskrensning för worktrees",
+  "d66fb5526257009b": "Skannar…",
+  "1ee7d745991d2241": "Skanna worktrees igen",
+  "ad3e268a806b68db": "Skanna worktrees",
+  "273d8f49c2a47194": "Ta bort sammanslagna lokala grenar",
+  "ccd2a03916d0918a": "Ta även bort lokala git-grenar som redan har slagits samman med standardgrenen.",
+  "7e4e2c3e46cdedb4": "Ta bort säkra worktrees",
+  "ce49b247b8f81962": "Okänd storlek",
   "1fb72ef67210fc7b": "Ange ett namn för kontot.",
   "a51bc05af73b61af": ["Ange ", ["provider"], "-konfigurationsmappen som kontot är inloggat med."],
   "5b811fe10c8da6b8": "Inte tillgängligt än",
@@ -4015,6 +4288,16 @@
       }
     ]
   ],
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " variant"],
+        "other": [["formatted"], " varianter"]
+      }
+    ]
+  ],
   "b8edb943bfbbf168": [["share"], " av kostnaden"],
   "c7450e8d6a3fcc4a": [["share"], " av alla token"],
   "d818fe0e2e529c56": "API-uppskattning",
@@ -4080,6 +4363,7 @@
   "4b827ffba959c157": "Genomsöker leverantörstranskript…",
   "7c77c69eb7aa0d05": "Anslut en miljö för att se användning.",
   "9f69134e21a5865e": "Välj en miljö för att se användning.",
+  "2c81f6d78c3f3d0e": "Per miljö",
   "85cec19205032d9a": "Användning",
   "2a9c310dfe03acff": "Delad användning i ChatGPT",
   "3ef8f53ea80006dd": [["accounts"], ". Öppna ChatGPT med kontot du anslöt."],

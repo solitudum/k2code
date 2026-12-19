@@ -33,6 +33,7 @@ import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { IssueTrackerSection } from "./components/IssueTrackerSection";
 import { SourceControlProvidersSection } from "./components/SourceControlProvidersSection";
+import { WorktreeDiskCleanerSection } from "./components/WorktreeDiskCleanerSection";
 import { SettingsProjectOverridesSection } from "./components/SettingsProjectOverridesSection";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { useSettingsWriter } from "./useSettingsWriter";
@@ -633,6 +634,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   }}
                   onChange={write}
                 />
+                <WorktreeDiskCleanerSection targets={targets} projectSelected={projectSelected} />
               </>
             ) : null}
 
@@ -706,6 +708,9 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     />
                   </View>
                 </SettingsSection>
+                {!projectSelected ? (
+                  <WorktreeDiskCleanerSection targets={targets} projectSelected={false} />
+                ) : null}
               </>
             ) : null}
           </>

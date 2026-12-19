@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AuthSettingsWriteScope, type EnvironmentId, sessionGrantsScope } from "@t3tools/contracts";
+import { usageModelGroup } from "@t3tools/shared/usageMerge";
 import { ChevronDownIcon, PlusIcon, RotateCcwIcon, XIcon } from "lucide-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
@@ -148,7 +149,13 @@ export function UsagePriceOverrides({
         .filter((environment) =>
           selected.some((target) => target.environmentId === environment.environmentId),
         )
-        .flatMap((environment) => environment.summary?.buckets.map((bucket) => bucket.model) ?? []),
+        .flatMap(
+          (environment) =>
+            environment.summary?.buckets.flatMap((bucket) => [
+              usageModelGroup(bucket.provider, bucket.model),
+              bucket.model,
+            ]) ?? [],
+        ),
     ]),
   ].sort();
   const newModels = new Set(

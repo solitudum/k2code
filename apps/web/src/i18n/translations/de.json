@@ -20856,6 +20856,59 @@
   ],
   "625f25278bc683ba": "Gewählte Umgebung (nicht verfügbar)",
   "e69e34d4f44d4136": "Integriert",
+  "cb021e9111276a8d": "Aktiv",
+  "aa95d7d33333626d": "Geändert",
+  "6a20b969c3062a16": "Gemergt",
+  "51ead9cbea2b1bf5": "Verwaist",
+  "09f94509650a6c44": "Inaktiv",
+  "98aa6e7833e2835c": [["name"], " auswählen"],
+  "ce49b247b8f81962": "Unbekannte Größe",
+  "ba4f6300c70856ac": ["Worktrees auf ", ["environment"], " konnten nicht gescannt werden"],
+  "87cb01b8a27cb0d9": ["Worktrees auf ", ["environment"], " konnten nicht entfernt werden"],
+  "c5746dd4b4f2305f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Worktree entfernt"],
+        "other": [["count"], " Worktrees entfernt"]
+      }
+    ]
+  ],
+  "d1036a31cf59e0c5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["bytes"], " freigegeben, ", ["count"], " gemergter Branch gelöscht."],
+        "other": [["bytes"], " freigegeben, ", ["count"], " gemergte Branches gelöscht."]
+      }
+    ]
+  ],
+  "09f90a7d27b5f4db": [["bytes"], " freigegeben."],
+  "dbd43c71ec7bac8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Worktree konnte nicht entfernt werden"],
+        "other": [["count"], " Worktrees konnten nicht entfernt werden"]
+      }
+    ]
+  ],
+  "b7276207b89fe321": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Worktree wurde übersprungen"],
+        "other": [["count"], " Worktrees wurden übersprungen"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Worktree-Speicherbereinigung",
+  "6f3a44774d65d815": "Verknüpfte Worktrees und verbliebene Ordner scannen, um die Speicherbelegung zu messen und nicht mehr benötigte Einträge zu entfernen.",
+  "ab913438dd79251c": "Diese Verbindung hat keine Berechtigung zum Scannen von Worktrees.",
   "cddc988a3dec56bf": "Verwendet den neuesten Commit des verfolgten Remote-Branches des Basis-Branches, auch wenn der Name abweicht. Andernfalls den gleichnamigen Branch auf origin. Fehlt dieser Remote-Branch, wird dein lokaler Branch verwendet.",
   "16c4d5f3c37666d0": "Neue Worktrees starten vom Remote auf Standard zurücksetzen",
   "d013fecdabd3c75f": "Neue Worktrees standardmäßig vom Remote starten",
@@ -21014,6 +21067,7 @@
   "12c1de79bb31a6e0": "speicher bereinigung jetzt ausführen ergebnisse bericht entfernt behalten fehlgeschlagen",
   "97338960aeefa5d8": "Worktree-Bereinigung",
   "28bd74dbcf420b82": "festplatte speicher automatisch löschen gelöscht archivierte threads alt inaktiv gemergt erledigt unverändert worktrees aufbewahrung tage projekt erben aus benutzerdefiniert",
+  "6f944e8d7d9b8bff": "worktree speicherbereinigung festplatte speicherplatz freigeben bereinigen prune verwaist gemergt geändert inaktiv branches entfernen",
   "f144f369ccedfeb3": "worktree speicherort ordner verzeichnis pfad laufwerk externe festplatte",
   "4bd0a9f2670abf4d": "festplatte speicher löschen alte browser-artefakte bildschirmfotos aufnahmen rotierte logs bereinigung aufbewahrung",
   "86ec9e3898be8799": "Projektstandards und Überschreibungen",
@@ -22159,6 +22213,7 @@
       }
     ]
   ],
+  "25ec70d333472a18": "Varianten",
   "bdd13272e8285146": "Preis festlegen",
   "0d636809b805bdd5": [
     "Premium",
@@ -22208,6 +22263,16 @@
   "d31a081b889a9bd7": "Nutzungsaufschlüsselung",
   "867635f7b1a0258b": "Stunde",
   "1a0bf0162853daed": "Tag",
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " Variante"],
+        "other": [["formatted"], " Varianten"]
+      }
+    ]
+  ],
   "0aa37dcd9bafb7d8": "Nutzungsaufschlüsselung nach Zeit",
   "59e2cb8caa77614c": [
     "Einmal gezählt über Umgebungen mit gemeinsamem Transkriptverzeichnis: ",
@@ -22226,6 +22291,116 @@
   "6595ad358d877e28": "Umgebungen filtern",
   "05df841368f3c7ec": "Einige Umgebungen konnten keine Nutzung melden",
   "d66fb5526257009b": "Wird gescannt…",
+  "48c179da7ad0221e": "Erneut scannen",
+  "ad3e268a806b68db": "Worktrees scannen",
+  "dbd18348df38fd38": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Worktree, ", ["total"], " gesamt, ", ["reclaimable"], " freigebbar"],
+        "other": [["count"], " Worktrees, ", ["total"], " gesamt, ", ["reclaimable"], " freigebbar"]
+      }
+    ]
+  ],
+  "5f4f1ec3ade72ee1": "Auswahl aufheben",
+  "c1f5bf8dcdda3151": ["Auswahl entfernen (", ["count"], ", ", ["size"], ")"],
+  "be2b01d3e30e9332": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " Worktree entfernen?"],
+        "other": [["count"], " Worktrees entfernen?"]
+      }
+    ]
+  ],
+  "ef59db41bb19daa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Dadurch wird ",
+          ["count"],
+          " ausgewählter Worktree entfernt und etwa ",
+          ["size"],
+          " freigegeben."
+        ],
+        "other": [
+          "Dadurch werden ",
+          ["count"],
+          " ausgewählte Worktrees entfernt und etwa ",
+          ["size"],
+          " freigegeben."
+        ]
+      }
+    ]
+  ],
+  "45cd13d11ea2780c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Dadurch wird ", ["count"], " ausgewählter Worktree entfernt."],
+        "other": ["Dadurch werden ", ["count"], " ausgewählte Worktrees entfernt."]
+      }
+    ]
+  ],
+  "2d7ba9ded477c06e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " ausgewählter Worktree enthält nicht committete Änderungen, die dauerhaft verworfen werden."
+        ],
+        "other": [
+          ["count"],
+          " ausgewählte Worktrees enthalten nicht committete Änderungen, die dauerhaft verworfen werden."
+        ]
+      }
+    ]
+  ],
+  "e5b68fefaf995450": [
+    "Projekt: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e99fdea1810716cb": [
+    "Branch:",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "44c232d1a9a3f7d3": [
+    "Thread: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9feddac30e3916a0": "Keine verknüpften Worktrees oder verbliebenen Ordner gefunden.",
+  "20cfb7668f6b77a7": "Gemergte lokale Branches löschen",
+  "a3ecc8bee4ce09f2": "Sichere auswählen",
+  "ff81313b894a4dfd": [
+    "Gemergte lokale Branches werden sicher mit ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "git branch -d"
+    },
+    " gelöscht."
+  ],
   "9e0cde6ba449c59f": "Bereit",
   "cd31d4062208981f": "Alle Anbieter",
   "8a34e6f68c332c58": "Keine Anbieter",
@@ -22255,6 +22430,7 @@
   "fc41173bcd7495a4": "Anteil",
   "b4ae29a86f8a6ade": "Tokens",
   "49c4cd88ca4d260a": "Keine Aktivität in diesem Zeitraum.",
+  "cc5d2f5ce8ee576e": "Umgebung",
   "0a492183a4c7bb3d": "Ohne Preis",
   "7853bd9e23f25bb6": "Gesamt",
   "873ae13250e5bc5c": "Alle Umgebungen",

@@ -22327,6 +22327,67 @@
   ],
   "625f25278bc683ba": "Wybrane środowisko (niedostępne)",
   "e69e34d4f44d4136": "Wbudowane",
+  "cb021e9111276a8d": "Aktywne",
+  "aa95d7d33333626d": "Zmodyfikowane",
+  "6a20b969c3062a16": "Scalone",
+  "51ead9cbea2b1bf5": "Osierocone",
+  "09f94509650a6c44": "Bezczynne",
+  "98aa6e7833e2835c": ["Zaznacz ", ["name"]],
+  "ce49b247b8f81962": "Nieznany rozmiar",
+  "ba4f6300c70856ac": ["Nie udało się przeskanować worktree na ", ["environment"]],
+  "87cb01b8a27cb0d9": ["Nie udało się usunąć worktree na ", ["environment"]],
+  "c5746dd4b4f2305f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usunięto ", ["count"], " worktree"],
+        "few": ["Usunięto ", ["count"], " worktree"],
+        "many": ["Usunięto ", ["count"], " worktree"],
+        "other": ["Usunięto ", ["count"], " worktree"]
+      }
+    ]
+  ],
+  "d1036a31cf59e0c5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Odzyskano ", ["bytes"], ", usunięto ", ["count"], " scaloną gałąź."],
+        "few": ["Odzyskano ", ["bytes"], ", usunięto ", ["count"], " scalone gałęzie."],
+        "many": ["Odzyskano ", ["bytes"], ", usunięto ", ["count"], " scalonych gałęzi."],
+        "other": ["Odzyskano ", ["bytes"], ", usunięto ", ["count"], " scalonych gałęzi."]
+      }
+    ]
+  ],
+  "09f90a7d27b5f4db": ["Odzyskano ", ["bytes"], "."],
+  "dbd43c71ec7bac8a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Nie udało się usunąć ", ["count"], " worktree"],
+        "few": ["Nie udało się usunąć ", ["count"], " worktree"],
+        "many": ["Nie udało się usunąć ", ["count"], " worktree"],
+        "other": ["Nie udało się usunąć ", ["count"], " worktree"]
+      }
+    ]
+  ],
+  "b7276207b89fe321": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pominięto ", ["count"], " worktree"],
+        "few": ["Pominięto ", ["count"], " worktree"],
+        "many": ["Pominięto ", ["count"], " worktree"],
+        "other": ["Pominięto ", ["count"], " worktree"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Czyszczenie dysku worktree",
+  "6f3a44774d65d815": "Przeskanuj powiązane worktree i pozostałe foldery, aby sprawdzić zajętość dysku i usunąć niepotrzebne.",
+  "ab913438dd79251c": "To połączenie nie ma uprawnień do skanowania worktree.",
   "cddc988a3dec56bf": "Używa najnowszego commita gałęzi zdalnej śledzonej przez gałąź bazową, nawet gdy jej nazwa się różni. W przeciwnym razie używa gałęzi o tej samej nazwie na origin. Jeśli takiej gałęzi zdalnej nie ma, używa Twojej gałęzi lokalnej.",
   "16c4d5f3c37666d0": "Zresetuj początek nowych worktree od zdalnego repo do domyślnego",
   "d013fecdabd3c75f": "Domyślnie zaczynaj nowe worktree od zdalnego repo",
@@ -22495,6 +22556,7 @@
   "12c1de79bb31a6e0": "czyszczenie dysku uruchom teraz wyniki raport usunięte zachowane nieudane",
   "97338960aeefa5d8": "Czyszczenie worktree",
   "28bd74dbcf420b82": "dysk pamięć automatyczne usuwanie usunięte zarchiwizowane wątki stare nieaktywne scalone dokończone niezmienione worktree przechowywanie dni projekt dziedzicz wyłącz własne",
+  "6f944e8d7d9b8bff": "worktree czyszczenie dysku miejsce odzyskaj prune osierocone scalone zmodyfikowane bezczynne usuń gałęzie",
   "f144f369ccedfeb3": "worktree lokalizacja folder katalog ścieżka napęd zewnętrzny dysk",
   "4bd0a9f2670abf4d": "dysk pamięć usuwanie stare artefakty przeglądarki zrzuty ekranu przechwytywania rotowane logi czyszczenie przechowywanie",
   "86ec9e3898be8799": "Wartości domyślne projektu i nadpisania",
@@ -23764,6 +23826,7 @@
   "9be2f7b6831b596e": "Tokeny według typu",
   "c29302a15d3678f6": "Koszt według szybkości",
   "aba7794d3615402e": ["Tokeny: ", ["tokens"], " bez znanej ceny"],
+  "25ec70d333472a18": "Warianty",
   "bdd13272e8285146": "Ustaw cenę",
   "0d636809b805bdd5": [
     "Premium",
@@ -23815,6 +23878,18 @@
   "d31a081b889a9bd7": "Podział użycia",
   "867635f7b1a0258b": "Godzina",
   "1a0bf0162853daed": "Dzień",
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "few": [["formatted"], " warianty"],
+        "many": [["formatted"], " wariantów"],
+        "one": [["formatted"], " wariant"],
+        "other": [["formatted"], " wariantów"]
+      }
+    ]
+  ],
   "0aa37dcd9bafb7d8": "Podział użycia w czasie",
   "59e2cb8caa77614c": [
     "Liczone raz w środowiskach współdzielących katalog transkrypcji: ",
@@ -23835,6 +23910,144 @@
   "6595ad358d877e28": "Filtruj środowiska",
   "05df841368f3c7ec": "Niektóre środowiska nie mogły raportować użycia",
   "d66fb5526257009b": "Skanowanie…",
+  "48c179da7ad0221e": "Skanuj ponownie",
+  "ad3e268a806b68db": "Skanuj worktree",
+  "dbd18348df38fd38": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree, łącznie ", ["total"], ", do odzyskania ", ["reclaimable"]],
+        "few": [["count"], " worktree, łącznie ", ["total"], ", do odzyskania ", ["reclaimable"]],
+        "many": [["count"], " worktree, łącznie ", ["total"], ", do odzyskania ", ["reclaimable"]],
+        "other": [["count"], " worktree, łącznie ", ["total"], ", do odzyskania ", ["reclaimable"]]
+      }
+    ]
+  ],
+  "5f4f1ec3ade72ee1": "Wyczyść",
+  "c1f5bf8dcdda3151": ["Usuń zaznaczone (", ["count"], ", ", ["size"], ")"],
+  "be2b01d3e30e9332": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Usunąć ", ["count"], " worktree?"],
+        "few": ["Usunąć ", ["count"], " worktree?"],
+        "many": ["Usunąć ", ["count"], " worktree?"],
+        "other": ["Usunąć ", ["count"], " worktree?"]
+      }
+    ]
+  ],
+  "ef59db41bb19daa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Spowoduje to usunięcie ",
+          ["count"],
+          " zaznaczonego worktree i zwolnienie około ",
+          ["size"],
+          "."
+        ],
+        "few": [
+          "Spowoduje to usunięcie ",
+          ["count"],
+          " zaznaczonych worktree i zwolnienie około ",
+          ["size"],
+          "."
+        ],
+        "many": [
+          "Spowoduje to usunięcie ",
+          ["count"],
+          " zaznaczonych worktree i zwolnienie około ",
+          ["size"],
+          "."
+        ],
+        "other": [
+          "Spowoduje to usunięcie ",
+          ["count"],
+          " zaznaczonych worktree i zwolnienie około ",
+          ["size"],
+          "."
+        ]
+      }
+    ]
+  ],
+  "45cd13d11ea2780c": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Spowoduje to usunięcie ", ["count"], " zaznaczonego worktree."],
+        "few": ["Spowoduje to usunięcie ", ["count"], " zaznaczonych worktree."],
+        "many": ["Spowoduje to usunięcie ", ["count"], " zaznaczonych worktree."],
+        "other": ["Spowoduje to usunięcie ", ["count"], " zaznaczonych worktree."]
+      }
+    ]
+  ],
+  "2d7ba9ded477c06e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " zaznaczone worktree ma niezatwierdzone zmiany, które zostaną trwale odrzucone."
+        ],
+        "few": [
+          ["count"],
+          " zaznaczone worktree mają niezatwierdzone zmiany, które zostaną trwale odrzucone."
+        ],
+        "many": [
+          ["count"],
+          " zaznaczonych worktree ma niezatwierdzone zmiany, które zostaną trwale odrzucone."
+        ],
+        "other": [
+          ["count"],
+          " zaznaczonych worktree ma niezatwierdzone zmiany, które zostaną trwale odrzucone."
+        ]
+      }
+    ]
+  ],
+  "e5b68fefaf995450": [
+    "Projekt: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "e99fdea1810716cb": [
+    "Gałąź:",
+    " ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "44c232d1a9a3f7d3": [
+    "Wątek: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "9feddac30e3916a0": "Nie znaleziono powiązanych worktree ani pozostałych folderów.",
+  "20cfb7668f6b77a7": "Usuń scalone gałęzie lokalne",
+  "a3ecc8bee4ce09f2": "Zaznacz bezpieczne",
+  "ff81313b894a4dfd": [
+    "Scalone gałęzie lokalne zostaną bezpiecznie usunięte za pomocą ",
+    {
+      "t": "code",
+      "i": 1,
+      "c": "git branch -d"
+    },
+    "."
+  ],
   "9e0cde6ba449c59f": "Gotowe",
   "cd31d4062208981f": "Wszyscy dostawcy",
   "8a34e6f68c332c58": "Brak dostawców",
@@ -23866,6 +24079,7 @@
   "fc41173bcd7495a4": "Udział",
   "b4ae29a86f8a6ade": "Tokeny",
   "49c4cd88ca4d260a": "Brak aktywności w tym oknie.",
+  "cc5d2f5ce8ee576e": "Środowisko",
   "0a492183a4c7bb3d": "Bez ceny",
   "7853bd9e23f25bb6": "Razem",
   "873ae13250e5bc5c": "Wszystkie środowiska",

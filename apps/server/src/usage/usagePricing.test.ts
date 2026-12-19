@@ -268,6 +268,39 @@ describe("usage pricing", () => {
     );
   });
 
+  it("applies a base-model price override to effort and context variants unless overridden directly", () => {
+    const table = parseRateTable({});
+    const overrides = createOverrideRateTable({
+      "gemini-4-neon": {
+        inputCostPerMillionTokens: 2,
+        outputCostPerMillionTokens: 10,
+        cacheReadCostPerMillionTokens: 0.2,
+        cacheWriteCostPerMillionTokens: 2,
+      },
+      "gemini-4-neon-xhigh": {
+        inputCostPerMillionTokens: 4,
+        outputCostPerMillionTokens: 20,
+        cacheReadCostPerMillionTokens: 0.4,
+        cacheWriteCostPerMillionTokens: 4,
+      },
+    });
+
+    expect(
+      priceUsage(table, { ...record("gemini-4-neon-high"), rateModel: "gemini-4-neon" }, overrides),
+    ).toMatchObject({ costUsd: 14.2, costSource: "modelPriced" });
+    expect(priceUsage(table, record("gemini-4-neon[1m]"), overrides)).toMatchObject({
+      costUsd: 14.2,
+      costSource: "modelPriced",
+    });
+    expect(
+      priceUsage(
+        table,
+        { ...record("gemini-4-neon-xhigh"), rateModel: "gemini-4-neon" },
+        overrides,
+      ),
+    ).toMatchObject({ costUsd: 28.4, costSource: "modelPriced" });
+  });
+
   it("prices a bare name at the model maker's rate when a reseller marks it up", () => {
     const reseller = { "kyma/gemini-4-argon": rate(5.4e-6) };
     const makers = {

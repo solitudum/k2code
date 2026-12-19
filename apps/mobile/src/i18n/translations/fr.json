@@ -2982,6 +2982,10 @@
   "99bb2928628f0d6e": "préfixe de branche",
   "e1bf0806ee9ffbe2": "sous-modules",
   "8256c42ae74786f2": "partir du distant",
+  "7a687707c3d297ac": "nettoyeur de disque",
+  "f6c8c5b26b44b3f1": "libérer",
+  "12071be116382728": "stockage",
+  "f843a877c6236e61": "purger",
   "d4f8c09b90b099fd": "mises à jour",
   "d35062d3bf8aee3b": "mises à jour des fournisseurs",
   "231fe0fdc5cf87a1": "redémarrer",
@@ -3322,6 +3326,271 @@
     ". Il faudra télécharger à nouveau le modèle pour le réutiliser."
   ],
   "3a77f85dc1edd82f": ["Supprimer ", ["model"]],
+  "6332a536952809ad": "Actif",
+  "e463a1bc79c09653": "Modifié",
+  "6b1082ede8c73ae0": "Fusionné",
+  "65422db1d2ae6f0a": "Orphelin",
+  "8f9bc05b545b41cf": "Inactif",
+  "49330b9284e975a2": "Cette connexion n’a pas l’autorisation d’analyser les worktrees.",
+  "211e4ba4262f20ee": "Impossible d’analyser les worktrees.",
+  "b2e3edc91cf18d4f": [["environment"], " : ", ["message"]],
+  "5343df645f6dbc9c": "Cette connexion n’a pas l’autorisation de supprimer les worktrees.",
+  "334bedce4852d6e0": "Impossible de supprimer les worktrees.",
+  "91b46906e7279ab0": [
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree supprimé"],
+        "other": [["removed"], " worktrees supprimés"]
+      }
+    ],
+    ", ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " branche fusionnée supprimée"],
+        "other": [["branches"], " branches fusionnées supprimées"]
+      }
+    ],
+    " et ",
+    ["size"],
+    " libérés."
+  ],
+  "f72a50ae43d5900d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree supprimé"],
+        "other": [["count"], " worktrees supprimés"]
+      }
+    ],
+    " et ",
+    ["size"],
+    " libérés."
+  ],
+  "93e5b60032084d3f": [
+    [
+      "removed",
+      "plural",
+      {
+        "one": [["removed"], " worktree supprimé"],
+        "other": [["removed"], " worktrees supprimés"]
+      }
+    ],
+    " et ",
+    [
+      "branches",
+      "plural",
+      {
+        "one": [["branches"], " branche fusionnée supprimée"],
+        "other": [["branches"], " branches fusionnées supprimées"]
+      }
+    ],
+    "."
+  ],
+  "947542cd5bfbe3a5": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree supprimé"],
+        "other": [["count"], " worktrees supprimés"]
+      }
+    ],
+    "."
+  ],
+  "63d361b5be778aa2": [
+    [
+      "failed",
+      "plural",
+      {
+        "one": [["failed"], " suppression échouée"],
+        "other": [["failed"], " suppressions échouées"]
+      }
+    ],
+    ", ",
+    [
+      "skipped",
+      "plural",
+      {
+        "one": [["skipped"], " ignoré"],
+        "other": [["skipped"], " ignorés"]
+      }
+    ],
+    " : ",
+    ["reason"]
+  ],
+  "bcba0d01d1e49c4d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " suppression échouée"],
+        "other": [["count"], " suppressions échouées"]
+      }
+    ],
+    " : ",
+    ["reason"]
+  ],
+  "b44c6084c03c55e6": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree ignoré"],
+        "other": [["count"], " worktrees ignorés"]
+      }
+    ],
+    " : ",
+    ["reason"]
+  ],
+  "421cd6fc781b1ebb": "Aucun worktree n’a été supprimé.",
+  "fa5ed25fd01d9113": [
+    "Cela supprime ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree sûr"],
+        "other": [["count"], " worktrees sûrs"]
+      }
+    ],
+    " (environ ",
+    ["size"],
+    ") et leurs branches locales fusionnées. Les worktrees actifs et modifiés ne sont pas affectés."
+  ],
+  "9225d7244a59626c": [
+    "Cela supprime ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree sûr"],
+        "other": [["count"], " worktrees sûrs"]
+      }
+    ],
+    " et leurs branches locales fusionnées. Les worktrees actifs et modifiés ne sont pas affectés."
+  ],
+  "ccfa0e06b98a447a": [
+    "Cela supprime ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree sûr"],
+        "other": [["count"], " worktrees sûrs"]
+      }
+    ],
+    " (environ ",
+    ["size"],
+    "). Les worktrees actifs et modifiés ne sont pas affectés."
+  ],
+  "49bb291c665f0bd4": [
+    "Cela supprime ",
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree sûr"],
+        "other": [["count"], " worktrees sûrs"]
+      }
+    ],
+    ". Les worktrees actifs et modifiés ne sont pas affectés."
+  ],
+  "907732db4474ebe7": "Supprimer les worktrees sûrs ?",
+  "07a58540557d0c06": "Supprimer",
+  "e2518df72ec06d76": [
+    "Ce worktree (",
+    ["size"],
+    ") contient des modifications non validées. Sa suppression détruira définitivement toutes les modifications non validées et est irréversible."
+  ],
+  "a588ecd2646163a0": "Ce worktree contient des modifications non validées. Sa suppression détruira définitivement toutes les modifications non validées et est irréversible.",
+  "c1249306e01d394b": [
+    "Ce dossier (",
+    ["size"],
+    ") est encore référencé par un fil. Sa suppression effacera définitivement ses fichiers du disque."
+  ],
+  "8ca3e2a7b60c7ba0": "Ce dossier est encore référencé par un fil. Sa suppression effacera définitivement ses fichiers du disque.",
+  "92b43fb38ba2b994": [
+    "Cela supprime le worktree (",
+    ["size"],
+    ") du disque et la branche locale fusionnée ",
+    ["branch"],
+    "."
+  ],
+  "2e0feae8547b39dc": [
+    "Cela supprime le worktree du disque et la branche locale fusionnée ",
+    ["branch"],
+    "."
+  ],
+  "67606d50c7d7f7ef": ["Cela supprime le worktree (", ["size"], ") du disque."],
+  "ab32d486b40585fe": "Cela supprime le worktree du disque.",
+  "3d82e47755a19e14": ["Supprimer ", ["name"], " ?"],
+  "9f726840517d4446": "Ignorer et supprimer",
+  "865b83feb1c7a00f": "Supprimer",
+  "780e0ed892ae5367": "Inspectez les worktrees liés et dossiers résiduels pour récupérer de l’espace disque.",
+  "35d2cc101a099a9d": "Aucun worktree lié ni dossier résiduel trouvé.",
+  "ec82a25e6edc103a": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " (",
+    ["total"],
+    " au total, ",
+    ["reclaimable"],
+    " récupérables)."
+  ],
+  "1faff29cd5d68537": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " worktree"],
+        "other": [["count"], " worktrees"]
+      }
+    ],
+    " (",
+    ["total"],
+    " au total)."
+  ],
+  "0a2ef1fb0c035374": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " élément"],
+        "other": [["count"], " éléments"]
+      }
+    ],
+    ", ",
+    ["size"]
+  ],
+  "de3f2fa2c1500ee8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " élément"],
+        "other": [["count"], " éléments"]
+      }
+    ]
+  ],
+  "743a6e7018dc75a5": "Nettoyeur disque de worktrees",
+  "d66fb5526257009b": "Analyse…",
+  "1ee7d745991d2241": "Réanalyser les worktrees",
+  "ad3e268a806b68db": "Analyser les worktrees",
+  "273d8f49c2a47194": "Supprimer les branches locales fusionnées",
+  "ccd2a03916d0918a": "Supprimer également les branches git locales déjà fusionnées dans la branche par défaut.",
+  "7e4e2c3e46cdedb4": "Supprimer les worktrees sûrs",
+  "ce49b247b8f81962": "Taille inconnue",
   "1fb72ef67210fc7b": "Saisissez un nom pour ce compte.",
   "a51bc05af73b61af": [
     "Saisissez le dossier de configuration ",
@@ -4062,6 +4331,16 @@
       }
     ]
   ],
+  "ac339c5a9a7448a9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " variante"],
+        "other": [["formatted"], " variantes"]
+      }
+    ]
+  ],
   "b8edb943bfbbf168": [["share"], " du coût"],
   "c7450e8d6a3fcc4a": [["share"], " des tokens"],
   "d818fe0e2e529c56": "Estimation API",
@@ -4139,6 +4418,7 @@
   "4b827ffba959c157": "Analyse des transcriptions des fournisseurs…",
   "7c77c69eb7aa0d05": "Connectez un environnement pour voir l’utilisation.",
   "9f69134e21a5865e": "Sélectionnez un environnement pour voir l’utilisation.",
+  "2c81f6d78c3f3d0e": "Par environnement",
   "85cec19205032d9a": "Utilisation",
   "2a9c310dfe03acff": "Utilisation partagée ChatGPT",
   "3ef8f53ea80006dd": [["accounts"], ". Ouvrez ChatGPT avec le compte que vous avez connecté."],
