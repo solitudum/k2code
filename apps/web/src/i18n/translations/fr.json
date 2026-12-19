@@ -5927,6 +5927,7 @@
   "897828fd7229e34a": "Grok, Composer et Auto utilisent ce quota.",
   "d434264a12bbb47c": "Autres modèles",
   "8fd193dc021bfb86": "Quota d’utilisation des modèles tiers comme Claude, GPT et Gemini.",
+  "dad37c1e14e00615": [["label"], " : ~", ["remaining"], " % restant (est.)"],
   "0f3a7823d6ec8641": [["provider"], " sur ", ["environment"]],
   "bab82f0afb2e27af": "Autorisez l'accès à l'utilisation pour afficher les limites de cet agent.",
   "8d4299c18369f2e4": "Ce compte n’a pas de limites d’abonnement.",
@@ -5982,6 +5983,13 @@
   "39adbae8d6cc5a6e": ["dans ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["réinitialisation dans ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Personnalisé",
+  "cb8e46b272d75660": "Désactivé",
+  "17eabaaddb03ca6a": "Hebdomadaire (dim. 00:00 PT)",
+  "39177c8038793172": "7 jours glissants",
   "57b9b005b24f55c5": "Texte brut",
   "d09775b3946ffc98": "Assembleur",
   "2e90146a23faa738": "Demandez ce que vous voulez. @ fichiers, $ skills, / commandes",
@@ -9777,6 +9785,8 @@
   "5050d02bde9c371f": "Afficher/masquer le nom du compte",
   "5c40f1cc9782862d": "Cliquez pour afficher le compte",
   "e8077c880effb48e": "Cliquez pour masquer le compte",
+  "d5a4e1ce18db7c60": [["preset"], " (Déduit), ", ["spent"], " / ", ["budget"]],
+  "bd9a93f56e6e51cf": [["preset"], ", ", ["spent"], " / ", ["budget"]],
   "6df4c22a9ae17336": "Gérer l’utilisation",
   "afdcf9a76edcdcff": [["additions"], " ajouts, ", ["deletions"], " suppressions"],
   "4c363d865e9f082e": "Choisir un projet",
@@ -10171,6 +10181,8 @@
   "c4c0a9a5a182aa6b": [["label"], " : pas prêt."],
   "c77fb2068a5a56ec": "Fournisseurs",
   "3b205a1c17c06fbd": "Favoris",
+  "0c46efdbafc099ca": [["spent"], " / ", ["budget"]],
+  "cb86d2d12e291849": "Est.",
   "d567966a45ff32be": "Travail des sous-agents",
   "4740c38b2edd194d": "Lecture seule. Ces sous-agents ne peuvent pas recevoir de messages.",
   "5a0125dd9241cdec": "Chargement…",
@@ -10709,6 +10721,7 @@
   "b2623d5adf5b4887": [["label"], " : ", ["left"], " % restant"],
   "8e3bdf76bd97ef90": "Comptes connectés",
   "cc79e9adf707d227": ["Depuis ", ["sources"]],
+  "e03142020a6270fa": "Estimation locale. Bascule automatiquement sur les limites en direct si elles sont signalées.",
   "bdcef6cf8a531442": [["label"], " : ", ["left"], " % restants sur ", ["accounts"], " comptes"],
   "fb9a968239b0bfc2": [["label"], " : ", ["value"]],
   "3484ce88f43275a5": "L’API Presse-papiers n’est pas disponible pour copier la demande à l’administrateur.",
@@ -21881,6 +21894,60 @@
   "4e3651869ea68676": "Progression de la configuration",
   "e7bc1ae8c3cc7ad1": [["step"], ", étape ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", étape ", ["number"]],
+  "8daed5d6684821b5": "Connectez-vous à cet environnement pour configurer les limites estimées.",
+  "213fd4fe98d8f5ae": "Mettez à jour K2 Code sur cet environnement pour configurer les limites estimées.",
+  "29fe4686334c2a7b": ["Saisissez un budget hebdomadaire entre ", ["min"], " et ", ["max"], "."],
+  "dca186176e0a6af6": "Impossible d'enregistrer les paramètres d'estimation. Veuillez réessayer.",
+  "258544e15cbf2083": "Préréglage du budget hebdomadaire",
+  "a1a5927935f7ef61": "Cycle de réinitialisation",
+  "4b4eaaacba6ca983": "Limite d'utilisation estimée",
+  "bbf31a8ed488efb8": "Estime l'allocation hebdomadaire à partir de l'utilisation enregistrée localement lorsque le fournisseur ne signale pas de limites en direct.",
+  "2197b9739509c605": "Préréglage du budget hebdomadaire",
+  "5fefea2ed071ef52": [
+    "Déduit Team Standard (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/sem.) ou Team Premium (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "/sem.) selon le forfait et la dépense."
+  ],
+  "4df370ee7ed0cf5f": "Déduit automatiquement le palier hebdomadaire selon le forfait et la dépense enregistrée.",
+  "f05f4577aacfd1e7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / semaine"
+  ],
+  "bc5a032120fec8bb": "5× l'allocation Team Standard",
+  "58a218d51a2af569": "Allocation hebdomadaire de base (~1× Pro)",
+  "fb9418437a1790ba": "Définissez un budget hebdomadaire personnalisé en USD équivalent API.",
+  "5ac948855dcd9461": "Budget hebdomadaire (USD)",
+  "91d773fc53d15b21": "/ semaine",
+  "61916db2dbff0d2c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " –",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " / semaine"
+  ],
+  "122b808698157061": "Désactiver l'estimation locale et afficher uniquement l'avis du fournisseur.",
+  "d0c1fa0b142003fd": "Cycle de réinitialisation",
+  "5d24e79c66a26e8e": "Depuis la première activité du cycle",
+  "9880405403e34eca": "Réinitialisation hebdomadaire fixe",
+  "494a4ff17d363c15": "Les limites réelles du fournisseur prennent toujours automatiquement le dessus s'il commence à les signaler.",
+  "baeb10ac496fa3f5": "Enregistrer l'estimation",
   "8d802467f2a7f93b": "Afficher l’utilisation des agents ?",
   "d0eb90f0a42166b7": "Ne pas autoriser",
   "c23c1f8ee3808edb": "Autoriser",
@@ -21895,6 +21962,44 @@
   "4a026afae5f2ff86": "Rien à réinitialiser pour le moment.",
   "31f9b9adac633168": "Plus aucun crédit de réinitialisation.",
   "24b652dda26e8062": "Ce crédit a déjà été utilisé.",
+  "877eda8798780bd7": [["label"], " : ~", ["used"], " % utilisé (estimé), ", ["resetsIn"]],
+  "bbe54d2e208d588a": [["label"], " : ~", ["used"], " % utilisé (estimé)"],
+  "8483bbb4c4803452": [
+    ["label"],
+    " : ~",
+    ["used"],
+    " % utilisé (estimé), ",
+    ["timeLeft"],
+    " % de la fenêtre restant, ",
+    ["resetsIn"]
+  ],
+  "ccacfd9834333663": [
+    ["label"],
+    " : ~",
+    ["used"],
+    " % utilisé (estimé), ",
+    ["timeLeft"],
+    " % de la fenêtre restant"
+  ],
+  "34343e0c99733ae4": [["label"], " : ~", ["remaining"], " % restant (estimé), ", ["resetsIn"]],
+  "70157bc8126bb1d7": [["label"], " : ~", ["remaining"], " % restant (estimé)"],
+  "a250ebdf91070faf": [
+    ["label"],
+    " : ~",
+    ["remaining"],
+    " % restant (estimé), ",
+    ["timeLeft"],
+    " % de la fenêtre restant, ",
+    ["resetsIn"]
+  ],
+  "0859985f8d053d1b": [
+    ["label"],
+    " : ~",
+    ["remaining"],
+    " % restant (estimé), ",
+    ["timeLeft"],
+    " % de la fenêtre restant"
+  ],
   "db30cb90467b0d08": [["label"], " : ", ["remaining"], " % restant, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], " : ", ["remaining"], " % restant"],
   "c87fc6747c147890": [
@@ -21914,18 +22019,60 @@
     ["timeLeft"],
     " % de la fenêtre restant"
   ],
+  "5e987b8203dd9407": ["~", ["used"], " % utilisé, ", ["timeLeft"], " % de la fenêtre restant"],
+  "5f44173c99942d94": ["~", ["used"], " % utilisé"],
+  "c715f1ad3652c168": [
+    "~",
+    ["remaining"],
+    " % restant, ",
+    ["timeLeft"],
+    " % de la fenêtre restant"
+  ],
+  "217a33be25fcd37f": ["~", ["remaining"], " % restant"],
   "89bf5de66bc543db": [["used"], " % utilisé, ", ["timeLeft"], " % de la fenêtre restant"],
   "222149e7e6962bd5": [["remaining"], " % restant, ", ["timeLeft"], " % de la fenêtre restant"],
   "b7d2b3e87fd73e81": [["remaining"], " % restant"],
+  "1116e0e64268a6bc": ["Dépense estimée : ", ["spent"], " / ", ["budget"]],
   "e6e1d2904e941e90": ["Réinitialisation ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Réinitialisation ", ["resetsAt"]],
   "c517732cc9303a51": "Utilisation…",
   "59e6cdf357f52c19": "La ligne indique où en serait une consommation régulière.",
+  "47fd930174f400a5": "Estimation locale. Bascule automatiquement sur les limites en direct si elles sont signalées.",
   "82f94ffdb2c10992": "Utiliser un crédit de réinitialisation ?",
   "2ddc8e12899a5f25": "Utiliser le crédit",
   "41f3328940bf1211": ["Compte ", ["initials"]],
   "21fbd82ecb2862c7": "Forfait",
+  "2fb76dcd33bcbeb8": "Palier",
+  "6d6cac48ab4d4ff3": [["preset"], " (Déduit)"],
   "542b6cc324265cb6": "Via",
+  "fac3489b47f23fa6": "Dépense",
+  "7fe8fbfdfb9fd23e": [["spent"], " / ", ["budget"], " (éq. API)"],
+  "4e02ea5dabf918a0": "5 dern. h",
+  "282578e9a38a375b": "Activité",
+  "686a0a8b66b2bd87": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " appel"],
+        "other": [["formatted"], " appels"]
+      }
+    ],
+    ", ",
+    ["tokens"],
+    " jetons"
+  ],
+  "6f4b4908bd29b565": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " non tarifé"],
+        "other": [["formatted"], " non tarifés"]
+      }
+    ]
+  ],
+  "18925dda63ca91fb": "Fenêtre",
   "b542cf2e60ab1a0a": "Restant",
   "d842db45f35ec58e": "Réinitialisation",
   "e686e0ac1986b577": "Rythme régulier",
@@ -21933,10 +22080,18 @@
   "1c882890d60a10ff": "Restaure",
   "978ddc74c8ebe025": ["+", ["percent"], " % du quota"],
   "1d276746d73a51bd": "Utilisation du crédit de réinitialisation…",
+  "105c91ba5b35f4e6": [["name"], " : ~", ["used"], " % utilisé (estimé)"],
   "06ec0d8964fa64d8": [["name"], " : ", ["remaining"], " % restant"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "Plafond de 0 $",
   "809a44f7d19a7a67": "Gérer l’utilisation",
+  "3e8c1094920d7dee": ["Estimer ", ["name"]],
+  "8adfce00811e0b0d": "Estimer l'utilisation",
+  "4c0964aa81b43628": [
+    ["subject"],
+    " : Les limites d'utilisation en direct ne sont pas signalées pour ce compte Workspace."
+  ],
+  "fd3ccb9d2b968dbc": "Configurer l'estimation",
   "a00e74aaa421c524": "restant",
   "79dc57b3b1a40f91": [
     {
@@ -21959,6 +22114,7 @@
     }
   ],
   "8bd6f07136317c8f": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
+  "c19e26dbf8b99d08": "Estimer l'utilisation",
   "d57eef71f53204b9": "Coût",
   "794c799ae95f95cd": "Sans prix",
   "f22f04439026c7a9": "Tokens",
@@ -23136,6 +23292,7 @@
     " % de la fenêtre restant"
   ],
   "aaece382549a115a": [["name"], " : ", ["used"], " % utilisé"],
+  "fd656f86b50a3642": [["name"], " : ~", ["remaining"], " % restant (estimé)"],
   "ca834f7ebabb9f37": [["label"], " : ", ["used"], " % utilisé sur ", ["accounts"], " comptes"],
   "39b83a62239554fc": "Réinitialiser le sens des barres de limite d’utilisation à la valeur par défaut",
   "1d28859f957f9a4b": "Utilisé",

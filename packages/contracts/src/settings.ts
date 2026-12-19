@@ -27,6 +27,7 @@ import {
 } from "./baseSchemas.ts";
 import { canonicalJsonDigest } from "./canonicalDigest.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
+import { EstimatedUsageLimitPreset, EstimatedUsageLimitResetMode } from "./providerUsageLimits.ts";
 import { UsageModelFilter } from "./usage.ts";
 import { SecretProviderId, SecretProviderSlug } from "./secretReference.ts";
 import { containsSecretReference, SettingsSecretValue } from "./settingsSecretValue.ts";
@@ -695,6 +696,22 @@ export const UsageModelPriceOverride = Schema.Struct({
   cacheWriteCostPerMillionTokens: Schema.optionalKey(UsageModelTokenPrice),
 });
 export type UsageModelPriceOverride = typeof UsageModelPriceOverride.Type;
+
+const EstimatedUsageWeeklyBudgetUsd = Schema.Number.check(
+  Schema.isFinite(),
+  Schema.isBetween({ minimum: 1, maximum: 100_000 }),
+);
+
+export const EstimatedUsageLimitOverride = Schema.Struct({
+  preset: EstimatedUsageLimitPreset.pipe(
+    Schema.withDecodingDefault(Effect.succeed("auto" as const)),
+  ),
+  weeklyBudgetUsd: Schema.optionalKey(EstimatedUsageWeeklyBudgetUsd),
+  resetMode: EstimatedUsageLimitResetMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("rolling-7d" as const)),
+  ),
+});
+export type EstimatedUsageLimitOverride = typeof EstimatedUsageLimitOverride.Type;
 
 export const makeBinaryPathSetting = (fallback: string) =>
   TrimmedString.pipe(
@@ -1830,6 +1847,10 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed({})),
   ),
 
+  usageLimitEstimates: Schema.Record(ProviderInstanceId, EstimatedUsageLimitOverride).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
+
   /** Sent by the Usage tab with each summary request to this environment; edit in settings.json. Invalid values are ignored. */
   usageModelFilter: ForwardCompatibleOptional(UsageModelFilter),
   /** MCP servers T3 adds to every provider session, keyed by server name. */
@@ -2553,6 +2574,10 @@ export const ServerSettingsPatch = Schema.Struct({
 
   usageModelAliases: Schema.optionalKey(
     Schema.Record(TrimmedNonEmptyString, Schema.NullOr(TrimmedNonEmptyString)),
+  ),
+
+  usageLimitEstimates: Schema.optionalKey(
+    Schema.Record(ProviderInstanceId, Schema.NullOr(EstimatedUsageLimitOverride)),
   ),
   /**
    * Each entry replaces one server; `null` removes it. A sensitive variable

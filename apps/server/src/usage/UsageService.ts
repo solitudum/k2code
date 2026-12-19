@@ -2,6 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 import {
   defaultInstanceIdForDriver,
+  type ProviderDriverKind,
   providerInstanceConfigEnabledFlag,
   type ProviderInstanceConfig,
   ProviderInstanceId,
@@ -45,18 +46,22 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import { makeThreadUsageReader } from "./threadUsageReport.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
+import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
+import * as CodexSampleUsage from "./CodexSampleUsage.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
-import type {
-  ProviderUsageInstance,
-  TranscriptUsageFormat,
-  UsageRecord,
+import {
+  totalTokens,
+  type ProviderUsageInstance,
+  type TranscriptUsageFormat,
+  type UsageRecord,
 } from "@t3tools/provider-core/server/usage";
 import { grokUsageFormat } from "./grokTranscriptUsage.ts";
 import {
   canonicalModelFilter,
   makeUsageDayFormatter,
+  mergeUsageCopies,
   preAggregateFileRecords,
   resolveModelAliases,
   usageTimestampFilter,
@@ -66,7 +71,9 @@ import {
 import {
   createOverrideRateTable,
   isUnlistedModel,
+  lookupRate,
   parseRateTable,
+  priceUsage,
   type RateTable,
   sameRateTable,
 } from "./usagePricing.ts";
@@ -113,6 +120,29 @@ const SUMMARY_CACHE_CAPACITY = 16;
 const PERSISTED_SUMMARY_LIMIT = 6;
 const SUMMARY_DISK_CACHE_FILE_NAME = "usage-summary-cache-v1.json";
 const FILE_ROLLUP_CONTEXT_LIMIT = 2;
+const INSTANCE_USAGE_MAX_STALE_MS = 15_000;
+
+const CLAUDE_ISOLATION_ENV_KEYS = new Set(["CLAUDE_CONFIG_DIR", "HOME", "USERPROFILE"]);
+const CODEX_ISOLATION_ENV_KEYS = new Set(["CODEX_HOME", "HOME", "USERPROFILE"]);
+const OPENCODE_ISOLATION_ENV_KEYS = new Set([
+  "OPENCODE_DATA_DIR",
+  "XDG_DATA_HOME",
+  "HOME",
+  "USERPROFILE",
+]);
+const PI_ISOLATION_ENV_KEYS = new Set([
+  "PI_CODING_AGENT_SESSION_DIR",
+  "PI_CODING_AGENT_DIR",
+  "HOME",
+  "USERPROFILE",
+]);
+const GROK_ISOLATION_ENV_KEYS = new Set(["GROK_HOME", "HOME", "USERPROFILE"]);
+const MUSE_ISOLATION_ENV_KEYS = new Set(["MUSE_HOME", "HOME", "USERPROFILE"]);
+
+const hasEnvOverride = (
+  environment: ProviderInstanceConfig["environment"],
+  names: ReadonlySet<string>,
+): boolean => (environment ?? []).some((variable) => names.has(variable.name.toUpperCase()));
 
 const transcriptReaders = BUILT_IN_USAGE_DRIVERS.flatMap((driver) =>
   driver.usage?.kind === "transcripts" ? [{ driver, reader: driver.usage }] : [],
@@ -337,10 +367,25 @@ const decodeCachedSources = Schema.decodeUnknownOption(
   }),
 );
 
+export interface InstanceUsageRecord {
+  readonly timestampMs: number;
+  readonly costUsd: number;
+  readonly priced: boolean;
+  readonly totalTokens: number;
+}
+
 export class UsageService extends Context.Service<
   UsageService,
   {
     readonly readSummary: (input: UsageSummaryInput) => Effect.Effect<UsageSummary, UsageReadError>;
+    readonly readInstanceUsage: (input: {
+      readonly instanceId: ProviderInstanceId;
+      readonly driver: ProviderDriverKind;
+      readonly sinceMs: number;
+      readonly fresh?: boolean;
+    }) => Effect.Effect<{
+      readonly records: ReadonlyArray<InstanceUsageRecord>;
+    }>;
     readonly threadUsageReport: (
       input: ThreadUsageReportInput,
     ) => Effect.Effect<ThreadUsageReport, ThreadUsageReportError>;
@@ -2717,8 +2762,387 @@ export const make = Effect.gen(function* () {
     return yield* readThreadUsage.summary(input, yield* threadUsageSettings(input), rates);
   });
 
+  const readInstanceUsage = Effect.fn("UsageService.readInstanceUsage")(
+    function* (input: {
+      readonly instanceId: ProviderInstanceId;
+      readonly driver: ProviderDriverKind;
+      readonly sinceMs: number;
+      readonly fresh?: boolean;
+    }) {
+      const settings = yield* settingsService.getSettings;
+      const configuredEntry = Object.hasOwn(settings.providerInstances, input.instanceId)
+        ? settings.providerInstances[input.instanceId]
+        : undefined;
+      if (configuredEntry !== undefined && configuredEntry.driver !== input.driver) {
+        return { records: [] };
+      }
+      const isDefaultInstance = input.instanceId === defaultInstanceIdForDriver(input.driver);
+      if (
+        configuredEntry?.usageAccess === "denied" ||
+        configuredEntry?.enabled === false ||
+        (input.driver !== "antigravity" && configuredEntry === undefined && !isDefaultInstance)
+      ) {
+        return { records: [] };
+      }
+      const effectiveEntry = configuredEntry ?? { driver: input.driver };
+
+      const maxStaleMs = input.fresh === true ? 0 : INSTANCE_USAGE_MAX_STALE_MS;
+      const startedAtMs = yield* Clock.currentTimeMillis;
+      const sinceMs = Math.max(0, input.sinceMs);
+      let rawFiles: ReadonlyArray<{
+        readonly path: string;
+        readonly records: readonly UsageRecord[];
+      }> = [];
+      let filterCodexToInstanceOnly = false;
+      let codexSampleDir: string | undefined;
+
+      if (input.driver === "antigravity") {
+        const antigravityUsage = Context.get(readerContext, AntigravityUsage.AntigravityUsage);
+        const files = yield* antigravityUsage.scanProfile({
+          instanceId: input.instanceId,
+          windowStartMs: sinceMs,
+          ...(maxStaleMs > 0 ? { maxStaleMs } : {}),
+        });
+        rawFiles = files;
+      } else {
+        const matchedDriver = BUILT_IN_USAGE_DRIVERS.find(
+          (candidate) => candidate.driverKind === input.driver,
+        );
+        const rawConfigObj =
+          typeof effectiveEntry.config === "object" && effectiveEntry.config !== null
+            ? (effectiveEntry.config as Record<string, unknown>)
+            : undefined;
+        const hasHomePath =
+          typeof rawConfigObj?.["homePath"] === "string" &&
+          rawConfigObj["homePath"].trim().length > 0;
+
+        if (matchedDriver?.usage?.kind === "scan" && input.driver === "opencode") {
+          const isolated =
+            isDefaultInstance ||
+            hasEnvOverride(effectiveEntry.environment, OPENCODE_ISOLATION_ENV_KEYS);
+          if (!isolated) return { records: [] };
+          const decodeConfig = Schema.decodeUnknownOption(matchedDriver.configSchema);
+          const usageInstance: ProviderUsageInstance<unknown> = {
+            instanceId: input.instanceId,
+            config: Option.getOrUndefined(decodeConfig(effectiveEntry.config ?? {})),
+            environment: yield* mergeProviderInstanceEnvironment(
+              effectiveEntry.environment,
+              hostEnvironment,
+            ),
+            configured: configuredEntry !== undefined,
+          };
+          const scanned = yield* matchedDriver.usage
+            .scan({
+              instances: [usageInstance],
+              settings,
+              windowStartMs: sinceMs,
+              retentionCutoffMs: sinceMs,
+              awaitRefresh: false,
+              ...(maxStaleMs > 0 ? { maxStaleMs } : {}),
+              stateDir: config.stateDir,
+            })
+            .pipe(Effect.provideContext(readerContext));
+          rawFiles = scanned.flatMap((entry) => entry.files ?? []);
+        } else if (matchedDriver?.usage?.kind === "transcripts" || input.driver === "grok") {
+          const isIsolated = (() => {
+            if (isDefaultInstance) return true;
+            switch (input.driver) {
+              case "claudeAgent":
+                return (
+                  hasHomePath ||
+                  hasEnvOverride(effectiveEntry.environment, CLAUDE_ISOLATION_ENV_KEYS)
+                );
+              case "codex": {
+                const isolatedCodex =
+                  hasHomePath ||
+                  hasEnvOverride(effectiveEntry.environment, CODEX_ISOLATION_ENV_KEYS);
+                filterCodexToInstanceOnly = !isolatedCodex;
+                return true;
+              }
+              case "pi":
+                return (
+                  (typeof rawConfigObj?.["launchArgs"] === "string" &&
+                    piLaunchSessionDir(rawConfigObj["launchArgs"]) !== undefined) ||
+                  hasEnvOverride(effectiveEntry.environment, PI_ISOLATION_ENV_KEYS)
+                );
+              case "grok":
+                return hasEnvOverride(effectiveEntry.environment, GROK_ISOLATION_ENV_KEYS);
+              case "muse":
+                return hasEnvOverride(effectiveEntry.environment, MUSE_ISOLATION_ENV_KEYS);
+              default:
+                return false;
+            }
+          })();
+          if (!isIsolated) return { records: [] };
+
+          yield* ensureScanCacheLoaded;
+          const windowStartMs = Math.max(0, sinceMs - MTIME_SLACK_MS);
+          let providerKind: UsageProviderKind;
+          let format: TranscriptUsageFormat<unknown>;
+          let resolvedDirectories: ReadonlyArray<{
+            readonly dir: string;
+            readonly transcriptDirs?: readonly string[];
+            readonly fileName?: string;
+            readonly refreshing?: true;
+          }>;
+          let resolveRecords:
+            | ((
+                records: readonly UsageRecord[],
+              ) => Effect.Effect<
+                ReadonlyMap<UsageRecord, UsageRecord>,
+                never,
+                BuiltInUsageReadersEnv
+              >)
+            | undefined;
+
+          if (input.driver === "grok") {
+            providerKind = "grok";
+            format = grokUsageFormat;
+            const environment = yield* mergeProviderInstanceEnvironment(
+              effectiveEntry.environment?.filter(({ name }) => name.toUpperCase() === "GROK_HOME"),
+              hostEnvironment,
+            );
+            const home = yield* HostProcess.HomeDirectory;
+            resolvedDirectories = [
+              {
+                dir: path.resolve(
+                  expandHomePath(environment.GROK_HOME?.trim() || path.join(home, ".grok"), home),
+                  "sessions",
+                ),
+                fileName: "updates.jsonl",
+              },
+            ];
+          } else {
+            const reader = matchedDriver!.usage as Extract<
+              NonNullable<typeof matchedDriver>["usage"],
+              { readonly kind: "transcripts" }
+            >;
+            providerKind = reader.provider;
+            format = reader.format;
+            resolveRecords = reader.resolveRecords;
+            const decodeConfig = Schema.decodeUnknownOption(matchedDriver!.configSchema);
+            const usageInstance: ProviderUsageInstance<unknown> = {
+              instanceId: input.instanceId,
+              config: Option.getOrUndefined(decodeConfig(effectiveEntry.config ?? {})),
+              environment: yield* mergeProviderInstanceEnvironment(
+                effectiveEntry.environment,
+                hostEnvironment,
+              ),
+              configured: configuredEntry !== undefined,
+            };
+            resolvedDirectories = yield* reader
+              .directories(usageInstance, { awaitRefresh: false })
+              .pipe(Effect.provideContext(readerContext));
+            if (input.driver === "codex") {
+              const rawSampleDir = CodexSampleUsage.instanceDirectory(
+                path,
+                config.stateDir,
+                input.instanceId,
+              );
+              codexSampleDir = yield* fileSystem
+                .realPath(rawSampleDir)
+                .pipe(Effect.orElseSucceed(() => rawSampleDir));
+            }
+          }
+
+          const resolvePath = (targetPath: string) =>
+            fileSystem.realPath(targetPath).pipe(
+              Effect.catch(() => {
+                const parent = path.dirname(targetPath);
+                if (parent === targetPath) return Effect.succeed(targetPath);
+                return fileSystem.realPath(parent).pipe(
+                  Effect.map((realParent) => path.join(realParent, path.basename(targetPath))),
+                  Effect.orElseSucceed(() => targetPath),
+                );
+              }),
+            );
+
+          const collectedFiles: Array<ScannedFile> = [];
+          for (const entry of resolvedDirectories) {
+            if (entry.refreshing) continue;
+            const dir = yield* resolvePath(entry.dir);
+            const requestedRoots =
+              entry.transcriptDirs !== undefined && entry.transcriptDirs.length > 0
+                ? entry.transcriptDirs
+                : [entry.dir];
+            const roots = [
+              ...new Set(
+                yield* Effect.forEach(requestedRoots, (root) =>
+                  root === entry.dir ? Effect.succeed(dir) : resolvePath(root),
+                ),
+              ),
+            ];
+            const source: TranscriptSource = {
+              provider: providerKind,
+              format,
+              dir,
+              volumeId: "",
+              transcriptDirs: roots,
+              ...(entry.fileName === undefined ? {} : { fileName: entry.fileName }),
+            };
+            const freshAt =
+              maxStaleMs > 0
+                ? freshFullScanAtMs(source, windowStartMs, startedAtMs, maxStaleMs)
+                : undefined;
+            const scanned = yield* scanTranscriptDir(source, windowStartMs, freshAt !== undefined);
+            const liveFiles = scanned.files ?? [];
+            const livePaths = new Set(liveFiles.map((file) => file.path));
+            collectedFiles.push(...liveFiles);
+            for (const [filePath, cached] of fileCache) {
+              if (
+                cached.provider !== providerKind ||
+                cached.mtimeMs < windowStartMs ||
+                livePaths.has(filePath) ||
+                !roots.some((root) => isWithinDirectory(filePath, root))
+              ) {
+                continue;
+              }
+              collectedFiles.push({
+                path: filePath,
+                records:
+                  cached.tailRecords.length === 0
+                    ? cached.records
+                    : [...cached.records, ...cached.tailRecords],
+                malformedRecords: cached.malformedRecords,
+                cached,
+              });
+            }
+          }
+
+          if (resolveRecords !== undefined) {
+            const pending = new Set<UsageRecord>();
+            for (const file of collectedFiles) {
+              if (file.cached !== undefined && !getFileMeta(file.cached).hasUnresolvedAttribution) {
+                continue;
+              }
+              for (const raw of file.records) {
+                const record = correctedRecord(raw);
+                if (
+                  record.provider === providerKind &&
+                  (record.unresolvedServiceTierTurnId !== undefined ||
+                    (record.nativeTurnId !== undefined &&
+                      record.providerInstanceId === undefined)) &&
+                  record.timestampMs >= sinceMs
+                ) {
+                  pending.add(record);
+                }
+              }
+            }
+            if (pending.size > 0) {
+              const resolved = yield* resolveRecords([...pending]).pipe(
+                Effect.provideContext(readerContext),
+              );
+              for (const [record, enriched] of resolved) {
+                resolvedRecords.set(record, enriched);
+              }
+            }
+          }
+
+          if (cacheDirty) yield* schedulePersist;
+          rawFiles = collectedFiles;
+        } else {
+          return { records: [] };
+        }
+      }
+
+      const crossFileSessions = sharedSessions(rawFiles);
+      const seen = new Map<string, UsageRecord>();
+      const unkeyed: UsageRecord[] = [];
+      for (const file of rawFiles) {
+        const isCodexSampleFile =
+          codexSampleDir !== undefined && isWithinDirectory(file.path, codexSampleDir);
+        const eventOccurrences = new Map<string, number>();
+        for (const rawRecord of file.records) {
+          const record = correctedRecord(rawRecord);
+          if (input.driver === "codex" && !isCodexSampleFile) {
+            if (filterCodexToInstanceOnly) {
+              if (record.providerInstanceId !== input.instanceId) continue;
+            } else if (
+              record.providerInstanceId !== undefined &&
+              record.providerInstanceId !== input.instanceId
+            ) {
+              continue;
+            }
+          }
+          let usageRecord = record;
+          if (
+            sharedSessionProviders.has(record.provider) &&
+            crossFileSessions.has(record.sessionId)
+          ) {
+            const key = encodeUsageRecordKey([
+              record.provider,
+              record.sessionId,
+              record.timestampMs,
+              record.model,
+              record.totals,
+            ]);
+            const occurrence = (eventOccurrences.get(key) ?? 0) + 1;
+            eventOccurrences.set(key, occurrence);
+            usageRecord = { ...record, dedupeKey: key + ":" + occurrence };
+          }
+          if (usageRecord.dedupeKey !== null) {
+            const held = seen.get(usageRecord.dedupeKey);
+            seen.set(
+              usageRecord.dedupeKey,
+              held === undefined ? usageRecord : mergeUsageCopies(held, usageRecord),
+            );
+          } else if (usageRecord.timestampMs >= sinceMs) {
+            unkeyed.push(usageRecord);
+          }
+        }
+      }
+
+      const dedupedRecords: UsageRecord[] = [...unkeyed];
+      for (const record of seen.values()) {
+        if (record.timestampMs >= sinceMs) dedupedRecords.push(record);
+      }
+      if (dedupedRecords.length === 0) return { records: [] };
+
+      yield* ensureRates(false);
+      const scanRates = rates;
+      const priceOverrides = createOverrideRateTable(settings.usagePriceOverrides);
+      const modelAliases = resolveModelAliases(settings.usageModelAliases);
+      const rateModelResolver = (provider: UsageProviderKind, model: string) =>
+        providerRateModels.get(provider)?.(model);
+
+      const records: InstanceUsageRecord[] = dedupedRecords.map((record) => {
+        const aliasedModel = modelAliases.get(record.model);
+        let effective = record;
+        if (aliasedModel !== undefined) {
+          const { rateModel: _rateModel, ...rest } = record;
+          const rateModel =
+            lookupRate(scanRates, aliasedModel) === null
+              ? rateModelResolver(record.provider, aliasedModel)
+              : undefined;
+          effective =
+            rateModel === undefined
+              ? { ...rest, model: aliasedModel }
+              : { ...rest, model: aliasedModel, rateModel };
+        } else if (record.rateModel === undefined) {
+          const rateModel = rateModelResolver(record.provider, record.model);
+          if (rateModel !== undefined && rateModel !== record.model) {
+            effective = { ...record, rateModel };
+          }
+        }
+        const priced = priceUsage(scanRates, effective, priceOverrides);
+        return {
+          timestampMs: effective.timestampMs,
+          costUsd: priced.costUsd,
+          priced: priced.costSource !== "unpriced",
+          totalTokens: totalTokens(effective.totals),
+        };
+      });
+
+      return { records };
+    },
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.interrupt : Effect.succeed({ records: [] }),
+    ),
+  );
+
   return {
     readSummary,
+    readInstanceUsage,
     threadUsageReport,
     threadUsageSummary,
     refreshRates,

@@ -9,6 +9,43 @@ import {
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
 import { UsageLimitSourceId } from "./usageLimitSourceId.ts";
 
+const NonNegativeUsd = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0));
+const PositiveUsd = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThan(0));
+
+export const EstimatedUsageLimitPreset = Schema.Literals([
+  "auto",
+  "team-premium",
+  "team-standard",
+  "custom",
+  "off",
+]);
+export type EstimatedUsageLimitPreset = typeof EstimatedUsageLimitPreset.Type;
+
+export const EstimatedUsageLimitActivePreset = Schema.Literals([
+  "team-premium",
+  "team-standard",
+  "custom",
+]);
+export type EstimatedUsageLimitActivePreset = typeof EstimatedUsageLimitActivePreset.Type;
+
+export const EstimatedUsageLimitResetMode = Schema.Literals(["rolling-7d", "weekly-sunday-pt"]);
+export type EstimatedUsageLimitResetMode = typeof EstimatedUsageLimitResetMode.Type;
+
+export const EstimatedUsageLimitBasis = Schema.Struct({
+  preset: EstimatedUsageLimitActivePreset,
+  /** True when the tier was inferred automatically rather than explicitly selected. */
+  inferred: Schema.Boolean,
+  resetMode: EstimatedUsageLimitResetMode,
+  weeklyBudgetUsd: PositiveUsd,
+  spentUsd: NonNegativeUsd,
+  recent5hUsd: NonNegativeUsd,
+  windowRecords: NonNegativeInt,
+  unpricedRecords: NonNegativeInt,
+  windowTokens: NonNegativeInt,
+  upstreamNotice: Schema.optional(TrimmedNonEmptyString),
+});
+export type EstimatedUsageLimitBasis = typeof EstimatedUsageLimitBasis.Type;
+
 /** Stable per-provider ids let sparse updates merge with full probes. */
 export const ServerProviderUsageWindow = Schema.Struct({
   id: TrimmedNonEmptyString,
@@ -20,6 +57,8 @@ export const ServerProviderUsageWindow = Schema.Struct({
   usedPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
   resetsAt: Schema.optional(IsoDateTime),
   windowDurationMins: Schema.optional(NonNegativeInt),
+  /** True when derived locally from recorded usage because the provider reports no limits. */
+  estimated: Schema.optional(Schema.Boolean),
 });
 export type ServerProviderUsageWindow = typeof ServerProviderUsageWindow.Type;
 
@@ -59,6 +98,10 @@ export const ServerProviderUsageLimits = Schema.Struct({
   ),
   /** Limits need T3 to read the provider's sign-in, and the user has not allowed usage access yet. */
   needsUsageAccess: Schema.optional(Schema.Literal(true)),
+  /** True when the upstream probe confirmed workspace-managed quota with no reported buckets. */
+  workspaceManaged: Schema.optional(Schema.Literal(true)),
+  /** Populated when `windows` are locally estimated from recorded usage instead of reported live. */
+  estimate: Schema.optional(EstimatedUsageLimitBasis),
   unavailable: Schema.optional(
     Schema.Struct({
       reason: Schema.Literals(["unsupported", "probeFailed"]),

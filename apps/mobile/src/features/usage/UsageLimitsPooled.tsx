@@ -1,10 +1,21 @@
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
-import { useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { EnvironmentId } from "@t3tools/contracts";
+import {
+  AuthSettingsWriteScope,
+  EnvironmentId,
+  type EstimatedUsageLimitBasis,
+  type EstimatedUsageLimitOverride,
+  type EstimatedUsageLimitPreset,
+  type EstimatedUsageLimitResetMode,
+  type ProviderInstanceId,
+} from "@t3tools/contracts";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { formatCount, formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import {
+  ANTIGRAVITY_TEAM_PREMIUM_WEEKLY_USD,
+  ANTIGRAVITY_TEAM_STANDARD_WEEKLY_USD,
   collectHttpQuotaSources,
   collectLimitAccounts,
   collectLimitPools,
@@ -19,9 +30,11 @@ import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  formatEstimatePresetLabel,
+  formatEstimateResetModeLabel,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
-import { type ReactNode, use, useId, useState } from "react";
+import { type ReactNode, use, useContext, useId, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -32,13 +45,47 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
+import { useFormattingLocale } from "../../i18n/formattingLocale";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
+import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
+import { refreshEnvironmentLimits } from "./usageLimitsRefresh";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+
+const wholeUsdFormatters = new Map<string, Intl.NumberFormat>();
+
+function formatWholeUsd(value: number, locale: string): string {
+  const resolved = locale === "en" ? "en-US" : locale;
+  let formatter = wholeUsdFormatters.get(resolved);
+  if (formatter === undefined) {
+    formatter = new Intl.NumberFormat(resolved, {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 0,
+    });
+    wholeUsdFormatters.set(resolved, formatter);
+  }
+  return formatter.format(value);
+}
+
+function EstimatedBadge({ full = false }: { readonly full?: boolean }) {
+  const gt = useGT();
+  return (
+    <View className="rounded-full border border-dashed border-border bg-subtle px-1.5 py-0.5">
+      <Text className="text-3xs font-t3-medium text-foreground-muted">
+        {full
+          ? gt({ context: "usage limit estimate badge" })`Estimated`
+          : gt({ context: "short usage limit estimate badge" })`Est.`}
+      </Text>
+    </View>
+  );
+}
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -134,15 +181,20 @@ function AccountSegment({
   color,
   refillPercent,
   solid = false,
+  estimated = false,
 }: {
   readonly remaining: number;
   readonly color: string;
   readonly refillPercent: number;
   readonly solid?: boolean;
+  readonly estimated?: boolean;
 }) {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const patternId = useId().replace(/:/g, "");
+  const estPatternId = `${patternId}-est`;
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const displayed = usageLimitDisplayPercent(remaining, showUsed);
+  const borderRadius = solid ? size.height / 2 : 6;
   return (
     <View
       pointerEvents="none"
@@ -161,19 +213,47 @@ function AccountSegment({
             <Pattern id={patternId} width={6} height={6} patternUnits="userSpaceOnUse">
               <Path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" stroke={color} strokeWidth={1} opacity={0.22} />
             </Pattern>
+            {estimated ? (
+              <Pattern id={estPatternId} width={6} height={6} patternUnits="userSpaceOnUse">
+                <Path
+                  d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
+                  stroke={color}
+                  strokeWidth={1.25}
+                  opacity={solid ? 0.42 : 0.34}
+                />
+              </Pattern>
+            ) : null}
           </Defs>
           <Rect
-            width={`${usageLimitDisplayPercent(remaining, showUsed)}%`}
+            width={`${displayed}%`}
             height="100%"
             fill={color}
-            opacity={solid ? 0.85 : 0.35}
+            opacity={estimated ? (solid ? 0.48 : 0.2) : solid ? 0.85 : 0.35}
           />
+          {estimated && displayed > 0 ? (
+            <Rect width={`${displayed}%`} height="100%" fill={`url(#${estPatternId})`} />
+          ) : null}
           {refillPercent > 0 ? (
             <Rect
               x={`${showUsed ? Math.max(0, 100 - remaining - refillPercent) : 100 - Math.min(100 - remaining, refillPercent)}%`}
               width={`${Math.min(100 - remaining, refillPercent)}%`}
               height="100%"
               fill={`url(#${patternId})`}
+            />
+          ) : null}
+          {estimated && size.width > 2 && size.height > 2 ? (
+            <Rect
+              x={0.5}
+              y={0.5}
+              width={size.width - 1}
+              height={size.height - 1}
+              rx={borderRadius}
+              ry={borderRadius}
+              fill="none"
+              stroke={color}
+              strokeWidth={1}
+              strokeOpacity={0.5}
+              strokeDasharray="3 2.5"
             />
           ) : null}
         </Svg>
@@ -207,6 +287,7 @@ function PoolWindowRow({
   const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
+  const locale = useFormattingLocale();
   const [barWidth, setBarWidth] = useState(0);
   // Each segment needs room for its account, percent and reset to label itself.
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
@@ -228,17 +309,33 @@ function PoolWindowRow({
   const reset = refill ?? (single && resetLabels(single.window, now, m)?.full);
   const timeLeft = single ? paceRemainingPercent(single.window, now) : null;
   const quotaLabel = showUsed
-    ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
-    : gt`${{ remaining: pool.remainingPercent }}% left`;
+    ? pool.estimated
+      ? gt`~${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
+      : gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
+    : pool.estimated
+      ? gt`~${{ remaining: pool.remainingPercent }}% left`
+      : gt`${{ remaining: pool.remainingPercent }}% left`;
+  const spendCaption =
+    pool.estimated && pool.estimatedSpentUsd !== null && pool.estimatedBudgetUsd !== null
+      ? `${formatUsd(pool.estimatedSpentUsd, locale)} / ${formatUsd(pool.estimatedBudgetUsd, locale)}`
+      : null;
   const summary = (
     <View className="gap-1.5">
       <View className="flex-row items-center gap-2">
         {heading ??
           (label !== null ? (
-            <Text className="min-w-0 flex-1 text-base font-t3-medium text-foreground">
-              {label ?? pool.label}
-            </Text>
+            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+              <Text className="shrink text-base font-t3-medium text-foreground">
+                {label ?? pool.label}
+              </Text>
+              {pool.estimated ? <EstimatedBadge /> : null}
+            </View>
+          ) : pool.estimated ? (
+            <View className="min-w-0 flex-1 flex-row items-center">
+              <EstimatedBadge />
+            </View>
           ) : null)}
+        {heading && pool.estimated ? <EstimatedBadge /> : null}
         <Text className="text-base font-t3-medium tabular-nums text-foreground">{quotaLabel}</Text>
         {single ? (
           <SymbolView
@@ -260,16 +357,22 @@ function PoolWindowRow({
                 color={normalizeProviderAccentColor(single.account.accentColor) ?? color}
                 refillPercent={single.window.resetsAt ? single.refillPercent : 0}
                 solid
+                estimated={pool.estimated}
               />
             </View>
           </PaceGap>
         </View>
       ) : null}
-      {reset || pool.pace ? (
+      {spendCaption || reset || pool.pace ? (
         <View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1">
-          {reset ? (
-            <Text className="text-sm tabular-nums text-foreground-muted">{reset}</Text>
-          ) : null}
+          <View className="flex-row flex-wrap items-center gap-x-2 gap-y-0.5">
+            {spendCaption ? (
+              <Text className="text-xs tabular-nums text-foreground-muted">{spendCaption}</Text>
+            ) : null}
+            {reset ? (
+              <Text className="text-sm tabular-nums text-foreground-muted">{reset}</Text>
+            ) : null}
+          </View>
           {pool.pace ? (
             <Text className="text-sm text-foreground-muted">{m(PACE_LABEL[pool.pace])}</Text>
           ) : null}
@@ -284,8 +387,10 @@ function PoolWindowRow({
         accessibilityLabel={[
           accountLabel,
           label === null ? null : (label ?? pool.label),
+          pool.estimated ? gt({ context: "usage limit estimate badge" })`Estimated` : null,
           description,
           quotaLabel,
+          spendCaption,
           timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
           reset,
           pool.pace && m(PACE_LABEL[pool.pace]),
@@ -314,23 +419,27 @@ function PoolWindowRow({
             />
           );
         const { account, window } = member;
+        const segmentEstimated = window.estimated === true;
         const remaining = remainingPercent(window);
         const used = usageLimitDisplayPercent(remaining, true);
         const timeLeft = paceRemainingPercent(window, now);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const resetsIn = resetLabels(window, now, m)?.compact;
+        const baseSegmentLabel = showUsed
+          ? timeLeft === null
+            ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
+            : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ timeLeft }}% of the window left`
+          : timeLeft === null
+            ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`
+            : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
         return (
           <Pressable
             key={account.key}
             accessibilityRole="button"
             accessibilityLabel={
-              showUsed
-                ? timeLeft === null
-                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
-                  : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ timeLeft }}% of the window left`
-                : timeLeft === null
-                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`
-                  : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ timeLeft }}% of the window left`
+              segmentEstimated
+                ? `${baseSegmentLabel}, ${gt({ context: "usage limit estimate badge" })`Estimated`}`
+                : baseSegmentLabel
             }
             accessibilityHint={gt`Show account details`}
             onPress={() => openAccount(account)}
@@ -345,6 +454,7 @@ function PoolWindowRow({
                   remaining={remainingPercent(window)}
                   color={normalizeProviderAccentColor(account.accentColor) ?? color}
                   refillPercent={window.resetsAt ? member.refillPercent : 0}
+                  estimated={segmentEstimated}
                 />
               </View>
             </PaceGap>
@@ -364,6 +474,7 @@ function PoolWindowRow({
                     </Text>
                   )}
                   <Text className="text-sm font-t3-bold tabular-nums text-foreground">
+                    {segmentEstimated ? "~" : ""}
                     {usageLimitDisplayPercent(remainingPercent(window), showUsed)}%
                   </Text>
                 </View>
@@ -415,65 +526,75 @@ function PoolWindowRow({
       {pool.columns.map(({ account, window }, index) => {
         if (!window) return null;
         const segmentColor = normalizeProviderAccentColor(account.accentColor) ?? color;
+        const segmentEstimated = window.estimated === true;
         const remaining = remainingPercent(window);
         const used = usageLimitDisplayPercent(remaining, true);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const reset = resetLabels(window, now, m);
         const resetsIn = reset?.full;
+        const baseLegendLabel = showUsed
+          ? resetsIn && credits
+            ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ resetsIn }}, ${plural(
+                { credits },
+                {
+                  one: part`${{ credits }} reset credit banked`,
+                  other: part`${{ credits }} reset credits banked`,
+                },
+              )}`
+            : resetsIn
+              ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ resetsIn }}`
+              : credits
+                ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${plural(
+                    { credits },
+                    {
+                      one: part`${{ credits }} reset credit banked`,
+                      other: part`${{ credits }} reset credits banked`,
+                    },
+                  )}`
+                : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
+          : resetsIn && credits
+            ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ resetsIn }}, ${plural(
+                { credits },
+                {
+                  one: part`${{ credits }} reset credit banked`,
+                  other: part`${{ credits }} reset credits banked`,
+                },
+              )}`
+            : resetsIn
+              ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ resetsIn }}`
+              : credits
+                ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${plural(
+                    { credits },
+                    {
+                      one: part`${{ credits }} reset credit banked`,
+                      other: part`${{ credits }} reset credits banked`,
+                    },
+                  )}`
+                : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`;
         return (
           <Pressable
             key={account.key}
             accessibilityRole="button"
             accessibilityLabel={
-              showUsed
-                ? resetsIn && credits
-                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ resetsIn }}, ${plural(
-                      { credits },
-                      {
-                        one: part`${{ credits }} reset credit banked`,
-                        other: part`${{ credits }} reset credits banked`,
-                      },
-                    )}`
-                  : resetsIn
-                    ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ resetsIn }}`
-                    : credits
-                      ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${plural(
-                          { credits },
-                          {
-                            one: part`${{ credits }} reset credit banked`,
-                            other: part`${{ credits }} reset credits banked`,
-                          },
-                        )}`
-                      : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
-                : resetsIn && credits
-                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ resetsIn }}, ${plural(
-                      { credits },
-                      {
-                        one: part`${{ credits }} reset credit banked`,
-                        other: part`${{ credits }} reset credits banked`,
-                      },
-                    )}`
-                  : resetsIn
-                    ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ resetsIn }}`
-                    : credits
-                      ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${plural(
-                          { credits },
-                          {
-                            one: part`${{ credits }} reset credit banked`,
-                            other: part`${{ credits }} reset credits banked`,
-                          },
-                        )}`
-                      : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`
+              segmentEstimated
+                ? `${baseLegendLabel}, ${gt({ context: "usage limit estimate badge" })`Estimated`}`
+                : baseLegendLabel
             }
             accessibilityHint={gt`Show account details`}
             onPress={() => openAccount(account)}
             className="min-h-[44px] flex-row items-center gap-2 active:opacity-60"
           >
-            <View className="relative size-5 items-center justify-center overflow-hidden rounded-md bg-subtle-strong">
+            <View
+              className={
+                segmentEstimated
+                  ? "relative size-5 items-center justify-center overflow-hidden rounded-md border border-dashed border-border bg-subtle-strong"
+                  : "relative size-5 items-center justify-center overflow-hidden rounded-md bg-subtle-strong"
+              }
+            >
               <View
                 pointerEvents="none"
                 className="absolute inset-0"
-                style={{ backgroundColor: segmentColor, opacity: 0.35 }}
+                style={{ backgroundColor: segmentColor, opacity: segmentEstimated ? 0.22 : 0.35 }}
               />
               <Text className="text-xs font-t3-medium tabular-nums text-foreground">
                 {index + 1}
@@ -486,6 +607,7 @@ function PoolWindowRow({
               {accountName(account, m)}
             </Text>
             <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+              {segmentEstimated ? "~" : ""}
               {usageLimitDisplayPercent(remainingPercent(window), showUsed)}%
             </Text>
             <View className="flex-row items-center gap-2.5">
@@ -648,7 +770,7 @@ export function UsageLimitsSection({
             {inlineHeading ? null : heading}
             {rows.map(({ window, details }) => (
               <PoolWindowRow
-                key={`${window.kind}:${window.id}`}
+                key={`${window.estimated ? "estimated:" : ""}${window.kind}:${window.id}`}
                 pool={window}
                 color={colors[usageProviderKind(pool.driver) ?? "codex"]}
                 now={now}
@@ -742,6 +864,204 @@ type AccountScreenProps = StaticScreenProps<{
   environmentIds: readonly string[] | null;
 }>;
 
+function EstimateBreakdownRow({
+  label,
+  value,
+}: {
+  readonly label: string;
+  readonly value: string;
+}) {
+  return (
+    <View className="flex-row items-baseline justify-between gap-3">
+      <Text className="text-xs text-foreground-muted">{label}</Text>
+      <Text className="shrink text-right text-xs font-t3-medium tabular-nums text-foreground">
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function EstimateControls({
+  environmentId,
+  instanceId,
+  workspaceManaged,
+  estimate,
+  override,
+  locale,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly instanceId: ProviderInstanceId;
+  readonly workspaceManaged: boolean;
+  readonly estimate: EstimatedUsageLimitBasis;
+  readonly override: EstimatedUsageLimitOverride | undefined;
+  readonly locale: string;
+}) {
+  const registry = useContext(RegistryContext);
+  const canWriteScope = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
+  const canUpdateSettings = useAtomValue(
+    serverEnvironment.updateSettings.permissionAtom(environmentId),
+  );
+  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
+    reportFailure: false,
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const gt = useGT();
+  const m = useMessages();
+
+  if (!canWriteScope || !canUpdateSettings) return null;
+
+  const currentPreset: EstimatedUsageLimitPreset = override?.preset ?? "auto";
+  const currentResetMode: EstimatedUsageLimitResetMode = override?.resetMode ?? estimate.resetMode;
+
+  const saveEstimate = async (next: EstimatedUsageLimitOverride | null) => {
+    if (!readEnvironmentScope(environmentId, AuthSettingsWriteScope)) return;
+    setSaving(true);
+    setError(null);
+    const result = await updateSettings({
+      environmentId,
+      input: {
+        patch: {
+          usageLimitEstimates: {
+            [instanceId]: next,
+          },
+        },
+      },
+    });
+    setSaving(false);
+    if (result._tag === "Success") {
+      void refreshEnvironmentLimits(registry, environmentId);
+      return;
+    }
+    setError(gt`Could not update estimate settings.`);
+  };
+
+  const selectPreset = (preset: "auto" | "team-standard" | "team-premium" | "off") => {
+    if (saving || preset === currentPreset) return;
+    const next: EstimatedUsageLimitOverride | null =
+      preset === "auto" && currentResetMode === "rolling-7d" && workspaceManaged
+        ? null
+        : { preset, resetMode: currentResetMode };
+    void saveEstimate(next);
+  };
+
+  const selectResetMode = (resetMode: EstimatedUsageLimitResetMode) => {
+    if (saving || resetMode === currentResetMode) return;
+    const next: EstimatedUsageLimitOverride | null =
+      currentPreset === "auto" && resetMode === "rolling-7d" && workspaceManaged
+        ? null
+        : {
+            preset: currentPreset,
+            resetMode,
+            ...(currentPreset === "custom" && override?.weeklyBudgetUsd !== undefined
+              ? { weeklyBudgetUsd: override.weeklyBudgetUsd }
+              : {}),
+          };
+    void saveEstimate(next);
+  };
+
+  const presetOptions = [
+    { preset: "auto" as const, label: formatEstimatePresetLabel("auto", m) },
+    {
+      preset: "team-standard" as const,
+      label: gt`${{ preset: formatEstimatePresetLabel("team-standard", m) }} (${{ amount: formatWholeUsd(ANTIGRAVITY_TEAM_STANDARD_WEEKLY_USD, locale) }})`,
+    },
+    {
+      preset: "team-premium" as const,
+      label: gt`${{ preset: formatEstimatePresetLabel("team-premium", m) }} (${{ amount: formatWholeUsd(ANTIGRAVITY_TEAM_PREMIUM_WEEKLY_USD, locale) }})`,
+    },
+    { preset: "off" as const, label: formatEstimatePresetLabel("off", m) },
+  ];
+
+  const resetOptions = [
+    {
+      mode: "rolling-7d" as const,
+      label: gt({ context: "short rolling 7-day reset cadence" })`Rolling 7d`,
+      accessibilityLabel: formatEstimateResetModeLabel("rolling-7d", m),
+    },
+    {
+      mode: "weekly-sunday-pt" as const,
+      label: gt({ context: "short Sunday midnight Pacific reset cadence" })`Sun PT`,
+      accessibilityLabel: formatEstimateResetModeLabel("weekly-sunday-pt", m),
+    },
+  ];
+
+  return (
+    <View className="gap-3 border-t border-border-subtle pt-3">
+      <View className="gap-1.5">
+        <Text className="text-xs font-t3-medium text-foreground-muted">
+          <T>Estimate preset</T>
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          {presetOptions.map((option) => {
+            const selected = currentPreset === option.preset;
+            return (
+              <Pressable
+                key={option.preset}
+                accessibilityRole="button"
+                accessibilityState={{ selected, disabled: saving }}
+                disabled={saving}
+                onPress={() => selectPreset(option.preset)}
+                className={
+                  selected
+                    ? "min-h-[36px] justify-center rounded-full border border-primary bg-primary px-3 py-1.5 disabled:opacity-[0.45]"
+                    : "min-h-[36px] justify-center rounded-full border border-border-subtle bg-subtle px-3 py-1.5 active:opacity-60 disabled:opacity-[0.45]"
+                }
+              >
+                <Text
+                  className={
+                    selected
+                      ? "text-xs font-t3-medium text-primary-foreground"
+                      : "text-xs font-t3-medium text-foreground"
+                  }
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      <View className="gap-1.5">
+        <Text className="text-xs font-t3-medium text-foreground-muted">
+          <T>Reset cadence</T>
+        </Text>
+        <View className="flex-row flex-wrap gap-2">
+          {resetOptions.map((option) => {
+            const selected = currentResetMode === option.mode;
+            return (
+              <Pressable
+                key={option.mode}
+                accessibilityRole="button"
+                accessibilityLabel={option.accessibilityLabel}
+                accessibilityState={{ selected, disabled: saving }}
+                disabled={saving}
+                onPress={() => selectResetMode(option.mode)}
+                className={
+                  selected
+                    ? "min-h-[36px] justify-center rounded-full border border-primary bg-primary px-3 py-1.5 disabled:opacity-[0.45]"
+                    : "min-h-[36px] justify-center rounded-full border border-border-subtle bg-subtle px-3 py-1.5 active:opacity-60 disabled:opacity-[0.45]"
+                }
+              >
+                <Text
+                  className={
+                    selected
+                      ? "text-xs font-t3-medium text-primary-foreground"
+                      : "text-xs font-t3-medium text-foreground"
+                  }
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+      {error ? <Text className="text-xs text-danger-foreground">{error}</Text> : null}
+    </View>
+  );
+}
+
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
@@ -758,12 +1078,31 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const account = accounts.find((candidate) => candidate.key === accountKey);
   const pool = collectLimitPools(accounts, now)
     .find((candidate) => candidate.driver === account?.driver)
-    ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
+    ?.windows.find(
+      (candidate) =>
+        candidate.id === windowId &&
+        candidate.kind === windowKind &&
+        candidate.members.some((member) => member.account.key === accountKey),
+    );
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
+  const estimate = account?.limits.estimate;
+  const isEstimated = window?.estimated === true || estimate !== undefined;
+  const primaryEnvironment = account?.environments[0];
+  const primaryConfig = primaryEnvironment
+    ? (presentations.get(primaryEnvironment.environmentId)?.serverConfig ?? null)
+    : null;
+  const canConfigureEstimate =
+    estimate !== undefined &&
+    account?.instanceId !== null &&
+    account?.instanceId !== undefined &&
+    primaryEnvironment !== undefined &&
+    primaryConfig?.environment.capabilities.usageLimitEstimates === true;
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();
+  const m = useMessages();
+  const locale = useFormattingLocale();
   return (
     <SettingsScreen title={gt({ context: "screen title" })`Account`}>
       <ScrollView
@@ -805,11 +1144,24 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
               ) : null}
             </View>
             <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
-              <Text className="text-sm font-t3-medium text-foreground">{window.label}</Text>
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="text-sm font-t3-medium text-foreground">{window.label}</Text>
+                {isEstimated ? <EstimatedBadge full /> : null}
+              </View>
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
                 {showUsed ? (
+                  isEstimated ? (
+                    <T>
+                      ~<Var>{usageLimitDisplayPercent(remainingPercent(window), true)}</Var>% used
+                    </T>
+                  ) : (
+                    <T>
+                      <Var>{usageLimitDisplayPercent(remainingPercent(window), true)}</Var>% used
+                    </T>
+                  )
+                ) : isEstimated ? (
                   <T>
-                    <Var>{usageLimitDisplayPercent(remainingPercent(window), true)}</Var>% used
+                    ~<Var>{remainingPercent(window)}</Var>% left
                   </T>
                 ) : (
                   <T>
@@ -849,6 +1201,66 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                     Restores <Var>{reset.restoresPercent}</Var>% of the pool
                   </T>
                 </Text>
+              ) : null}
+              {estimate ? (
+                <View className="gap-2 border-t border-border-subtle pt-3">
+                  <EstimateBreakdownRow
+                    label={gt({ context: "estimated usage limit tier" })`Plan`}
+                    value={
+                      estimate.inferred
+                        ? gt`${{ preset: formatEstimatePresetLabel(estimate.preset, m) }} (Inferred)`
+                        : formatEstimatePresetLabel(estimate.preset, m)
+                    }
+                  />
+                  <EstimateBreakdownRow
+                    label={gt({ context: "estimated usage spend vs budget" })`Spend`}
+                    value={`${formatUsd(estimate.spentUsd, locale)} / ${formatUsd(estimate.weeklyBudgetUsd, locale)}`}
+                  />
+                  {estimate.recent5hUsd > 0 ? (
+                    <EstimateBreakdownRow
+                      label={gt({ context: "spend over the last 5 hours" })`Last 5h`}
+                      value={formatUsd(estimate.recent5hUsd, locale)}
+                    />
+                  ) : null}
+                  <EstimateBreakdownRow
+                    label={gt({ context: "estimated usage calls and tokens" })`Activity`}
+                    value={gt`${plural(
+                      { calls: estimate.windowRecords },
+                      {
+                        one: part`${{ formatted: formatCount(estimate.windowRecords, locale) }} call`,
+                        other: part`${{ formatted: formatCount(estimate.windowRecords, locale) }} calls`,
+                      },
+                    )}, ${plural(
+                      { tokenCount: estimate.windowTokens },
+                      {
+                        one: part`${{ tokens: formatTokens(estimate.windowTokens, locale) }} token`,
+                        other: part`${{ tokens: formatTokens(estimate.windowTokens, locale) }} tokens`,
+                      },
+                    )}`}
+                  />
+                  <EstimateBreakdownRow
+                    label={gt({ context: "estimated usage reset schedule" })`Reset cadence`}
+                    value={formatEstimateResetModeLabel(estimate.resetMode, m)}
+                  />
+                  <Text className="pt-1 text-xs text-foreground-tertiary">
+                    <T>Local estimate. Switches to live limits automatically if reported.</T>
+                  </Text>
+                  {estimate.upstreamNotice ? (
+                    <Text className="text-xs text-foreground-tertiary">
+                      {estimate.upstreamNotice}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+              {canConfigureEstimate && account.instanceId && primaryEnvironment ? (
+                <EstimateControls
+                  environmentId={primaryEnvironment.environmentId}
+                  instanceId={account.instanceId}
+                  workspaceManaged={account.limits.workspaceManaged === true}
+                  estimate={estimate}
+                  override={primaryConfig?.settings.usageLimitEstimates[account.instanceId]}
+                  locale={locale}
+                />
               ) : null}
             </View>
             <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">

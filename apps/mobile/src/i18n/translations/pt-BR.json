@@ -232,6 +232,16 @@
     ]
   ],
   "3625dcd6c3fe7c45": "Nenhum limite disponível",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " conta estimada"],
+        "other": [["count"], " contas estimadas"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -242,6 +252,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Restante estimado",
+  "060e906bb8ee0f97": [["label"], " (Est.)"],
   "4254e3d054697333": ["Próxima redefinição ", ["time"]],
   "d476966d0432c477": ["Redefinição ", ["time"]],
   "d4111b58decfa721": "Horário de redefinição indisponível",
@@ -3517,6 +3529,8 @@
   "6cd96f5df77bdddd": "abaixo do ritmo",
   "0d005f86cce397b6": "Este provedor não informa limites no momento.",
   "809a44f7d19a7a67": "Gerenciar uso",
+  "8ba4d210280707c9": "Est.",
+  "5f44173c99942d94": ["~", ["used"], "% usado"],
   "6742616f8bdf1698": ["Fork de ", ["title"]],
   "df92dd799e6892c1": "Não foi possível confirmar a ramificação",
   "56ecc44609d48e5f": "Reconecte e verifique a lista de threads antes de tentar novamente.",
@@ -4010,6 +4024,10 @@
   "4a026afae5f2ff86": "Nada para redefinir no momento.",
   "31f9b9adac633168": "Nenhum crédito de redefinição restante.",
   "24b652dda26e8062": "Esse crédito já foi resgatado.",
+  "95fa13043fa9b26d": "Não foi possível atualizar as configurações de estimativa.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Predefinição de estimativa",
+  "4d17fd10b36f5b42": "Ciclo de redefinição",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -4039,9 +4057,36 @@
   "29178d667d6088bb": "Usar crédito",
   "b7a969be583e9bde": "Esta conexão não pode gerenciar contas de provedores.",
   "f4371ee0a9c00c07": "Esta conta não está mais informando limites nos ambientes selecionados.",
+  "e893475b1fee1f40": "Estimado",
   "48ccf4190b671dc7": ["Renova ", ["time"]],
   "5b31351313f09d8a": ["Ritmo constante: ", ["evenPace"], "% restante até agora"],
   "2de85d59e0eebe92": ["Restaura ", ["percent"], "% do pool"],
+  "c62a81788c91c5bb": "Plano",
+  "6d6cac48ab4d4ff3": [["preset"], " (Inferido)"],
+  "143b7be8536f3301": "Gasto",
+  "a1218bf2ef33a2a7": "Últimas 5 h",
+  "1a93cb9eff3e4069": "Atividade",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " chamada"],
+        "other": [["formatted"], " chamadas"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " token"],
+        "other": [["tokens"], " tokens"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Ciclo de redefinição",
+  "e03142020a6270fa": "Estimativa local. Muda automaticamente para limites em tempo real se forem informados.",
   "fb2fe827fc0ce688": "Conectado",
   "689e6589f69aad05": "Origem",
   "70fa821e7d835c51": "Créditos de redefinição",
@@ -10372,6 +10417,7 @@
   "897828fd7229e34a": "Grok, Composer e Auto usam esta cota.",
   "d434264a12bbb47c": "Outros modelos",
   "8fd193dc021bfb86": "Cota de uso para modelos de terceiros, como Claude, GPT e Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], "% restante (est.)"],
   "0f3a7823d6ec8641": [["provider"], " em ", ["environment"]],
   "bab82f0afb2e27af": "Permita o acesso ao uso para mostrar os limites deste agente.",
   "8d4299c18369f2e4": "Esta conta não tem limites de assinatura.",
@@ -10421,6 +10467,13 @@
   "83f1507db48c66df": "renova agora",
   "39adbae8d6cc5a6e": ["em ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Personalizado",
+  "cb8e46b272d75660": "Desativado",
+  "17eabaaddb03ca6a": "Semanal (Dom 00:00 PT)",
+  "39177c8038793172": "7 dias corridos",
   "5a9071da109c45cb": "Esse arquivo de tema não é um JSON válido.",
   "891e0ec4c7b45484": "Tema do VS Code",
   "a7bcc4ed3e4e3383": "Esse tema do VS Code não tem a cor \"editor.background\", então não há base para criar uma paleta.",
@@ -13243,6 +13296,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "7 d corridos",
+  "da3116b86db4629b": "Dom PT",
   "d0fa717d49d42313": "Ocultar e-mail da conta",
   "9028c87074e02483": "Mostrar e-mail da conta",
   "ef6f24ec951d5f6b": [
@@ -13252,7 +13307,17 @@
     },
     " não conseguiu atualizar os limites. Mostrando os últimos valores conhecidos."
   ],
+  "4c5788b991b3376d": "Predefinição de estimativa",
+  "f45227b70baa4c94": "Ciclo de redefinição",
   "726ece0c7139ce8a": "Esta conta não está mais informando limites nos ambientes selecionados.",
+  "9e2aa856b21349b7": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% usado"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13284,9 +13349,11 @@
     },
     "% do total"
   ],
+  "47fd930174f400a5": "Estimativa local. Muda automaticamente para limites em tempo real se forem informados.",
   "427c46cf712e8cb6": "Créditos de redefinição",
   "79846f578813afa9": "Ocultar rótulo da conta",
   "405bf172f0f71621": "Mostrar rótulo da conta",
+  "507f644c26c9c995": "Est.",
   "fd121a8a212b5242": "Esta conexão não pode gerenciar contas de provedores.",
   "808c9b0a602e6e89": "Últimas 24 horas",
   "dffc5fdf9ef947ab": "Últimos 7 dias",
@@ -14072,6 +14139,14 @@
     },
     "% usado"
   ],
+  "d00e0ce0ee6fb698": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% restante"
+  ],
   "38d68ba0b865e92e": ["Segmento ", ["index"], ", ", ["account"], ", ", ["used"], "% usado"],
   "97ae0f5d60afd341": [
     "Segmento ",
@@ -14138,6 +14213,7 @@
   "60c30249e2f08911": "cota",
   "d3763974939986f2": "porcentagem",
   "0f31682a17c49180": [["used"], "% usado"],
+  "217a33be25fcd37f": ["~", ["remaining"], "% restante"],
   "c7f781342da64658": ["Ritmo constante: ", ["elapsed"], "% usado até agora"],
   "e38451cf750023a4": [
     "Ritmo uniforme: ",

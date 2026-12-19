@@ -284,7 +284,7 @@ export function ThreadDetailsUsage({
                     {summary.map(({ key, reading: { window, displayed, tone } }) => (
                       <span key={key} className={limitValueColor(tone)}>
                         {!weekly && <span className="sr-only">{window.label} </span>}
-                        {displayed}%
+                        {window.estimated === true ? `~${displayed}%` : `${displayed}%`}
                       </span>
                     ))}
                     {overflow > 0 ? (
@@ -573,6 +573,7 @@ function LimitRow({
           time: formatUpcomingTimestamp(resetsAt, timestampFormat, now, undefined, m),
         }
       : null;
+  const estimated = window.estimated === true;
   const timing = [
     pace && timeLeft !== null
       ? `${m(PACE_LABEL[pace])}, ${gt`${{ timeLeft }}% of the window left`}`
@@ -583,6 +584,7 @@ function LimitRow({
         : gt`Resets in ${{ duration: reset.duration }} (${{ time: reset.time }})`
       : null,
     sourceLabels.length > 0 ? gt`From ${{ sources: sourceLabels.join(", ") }}` : null,
+    estimated ? gt`Local estimate. Switches to live limits automatically if reported.` : null,
   ].filter((detail) => detail !== null);
   const account = identity || accountLabel;
   const details = account ? [account, ...timing] : timing;
@@ -617,7 +619,10 @@ function LimitRow({
       >
         <span
           aria-hidden
-          className="pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]"
+          className={cn(
+            "pointer-events-none absolute inset-0 -z-10 overflow-hidden rounded-[inherit] bg-foreground/[0.035] dark:bg-foreground/[0.055]",
+            estimated && "border border-dashed border-border/60",
+          )}
         >
           <span
             className={cn(
@@ -653,7 +658,7 @@ function LimitRow({
           )}
         >
           {ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
-          {displayed}%
+          {estimated ? `~${displayed}%` : `${displayed}%`}
         </span>
       </TooltipTrigger>
       <TooltipPopup anchor={anchor} side="left" sideOffset={16}>

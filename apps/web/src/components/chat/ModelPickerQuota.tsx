@@ -1,19 +1,26 @@
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import {
   formatResetsIn,
   pickerQuotaFamilies,
   type pickerQuotaDetails,
 } from "@t3tools/shared/usageLimitsCopy";
-import { msg, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { ClockIcon } from "lucide-react";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
+import { Badge } from "../ui/badge";
 
 type PickerQuota = ReturnType<typeof pickerQuotaDetails>["windows"][number];
 
 const RING_RADIUS = 6;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-export function QuotaRing(props: { remaining: number; active?: boolean; className?: string }) {
+export function QuotaRing(props: {
+  remaining: number;
+  active?: boolean;
+  estimated?: boolean;
+  className?: string;
+}) {
   const remaining = Math.max(0, Math.min(100, props.remaining));
   const exhausted = remaining === 0;
   const low = !exhausted && remaining <= 20;
@@ -31,6 +38,7 @@ export function QuotaRing(props: { remaining: number; active?: boolean; classNam
         cx={8}
         cy={8}
         r={RING_RADIUS}
+        strokeDasharray={props.estimated ? "2.2 1.8" : undefined}
         className={cn(
           exhausted ? "stroke-destructive/35" : low ? "stroke-warning/25" : "stroke-foreground/12",
         )}
@@ -44,7 +52,17 @@ export function QuotaRing(props: { remaining: number; active?: boolean; classNam
           transform="rotate(-90 8 8)"
           strokeLinecap={remaining >= 100 ? "butt" : "round"}
           className={cn(
-            low ? "stroke-warning" : props.active ? "stroke-success" : "stroke-success/80",
+            low
+              ? props.estimated
+                ? "stroke-warning/75"
+                : "stroke-warning"
+              : props.estimated
+                ? props.active
+                  ? "stroke-success/70"
+                  : "stroke-success/55"
+                : props.active
+                  ? "stroke-success"
+                  : "stroke-success/80",
           )}
         />
       ) : null}
@@ -61,19 +79,36 @@ export function ModelPickerResetStrip({
   quotas: ReadonlyArray<PickerQuota>;
   className?: string;
 }) {
+  const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const now = Date.parse(`${useNowMinute()}Z`);
   let previousFamily: string | undefined;
-  const resets: Array<{ id: string; label: string; reset: string }> = [];
+  const resets: Array<{
+    id: string;
+    label: string;
+    reset: string | null;
+    estimated: boolean;
+    spend: string | null;
+  }> = [];
   for (const quota of quotas) {
     const reset = formatResetsIn(quota.window, now, m);
-    if (!reset) continue;
+    const spend = quota.estimate
+      ? gt`${{ spent: formatUsd(quota.estimate.spentUsd, locale) }} / ${{ budget: formatUsd(quota.estimate.weeklyBudgetUsd, locale) }}`
+      : null;
+    if (!reset && !spend) continue;
     const label =
       quota.family !== undefined && quota.family === previousFamily
         ? quota.windowLabel
         : quota.label;
     previousFamily = quota.family;
-    resets.push({ id: quota.window.id, label: label.replaceAll(" · ", " "), reset });
+    resets.push({
+      id: quota.window.id,
+      label: label.replaceAll(" · ", " "),
+      reset,
+      estimated: quota.estimated,
+      spend,
+    });
   }
   if (resets.length === 0) return null;
 
@@ -97,7 +132,13 @@ export function ModelPickerResetStrip({
           )}
         >
           <span>{item.label}</span>
-          <span className="font-medium text-foreground/85">{item.reset}</span>
+          {item.estimated ? (
+            <Badge variant="secondary" size="sm">
+              <T context="short label for estimated usage limit">Est.</T>
+            </Badge>
+          ) : null}
+          {item.spend ? <span className="text-muted-foreground">{item.spend}</span> : null}
+          {item.reset ? <span className="font-medium text-foreground/85">{item.reset}</span> : null}
         </span>
       ))}
     </div>
@@ -111,15 +152,20 @@ function ModelPickerQuotaMeters({
   quotas: ReadonlyArray<PickerQuota>;
   now: number;
 }) {
+  const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   return (
     <span
       className={cn("grid gap-x-5 gap-y-1.5", quotas.length === 1 ? "grid-cols-1" : "grid-cols-2")}
     >
-      {quotas.map(({ window, label, remaining }) => {
+      {quotas.map(({ window, label, remaining, estimated, estimate }) => {
         const exhausted = remaining === 0;
         const low = !exhausted && remaining <= 20;
         const reset = formatResetsIn(window, now, m);
+        const spend = estimate
+          ? gt`${{ spent: formatUsd(estimate.spentUsd, locale) }} / ${{ budget: formatUsd(estimate.weeklyBudgetUsd, locale) }}`
+          : null;
 
         return (
           <span
@@ -127,7 +173,7 @@ function ModelPickerQuotaMeters({
             className="relative flex min-w-0 flex-col gap-0.5 text-xs tabular-nums last:odd:col-span-full @min-[30rem]:flex-row @min-[30rem]:items-center @min-[30rem]:gap-1.5 even:before:absolute even:before:-start-2.5 even:before:inset-y-0.5 even:before:border-s even:before:border-border/70"
           >
             <span className="flex min-w-0 items-center gap-1.5">
-              <QuotaRing remaining={remaining} active />
+              <QuotaRing remaining={remaining} active estimated={estimated} />
               <span
                 className={cn(
                   "shrink-0 font-semibold",
@@ -138,15 +184,21 @@ function ModelPickerQuotaMeters({
                       : "text-foreground",
                 )}
               >
-                {remaining}%
+                {estimated ? `~${remaining}%` : `${remaining}%`}
               </span>
               <span className="truncate text-2xs text-muted-foreground">
                 {label.replaceAll(" · ", " ")}
               </span>
+              {estimated ? (
+                <Badge variant="secondary" size="sm">
+                  <T context="short label for estimated usage limit">Est.</T>
+                </Badge>
+              ) : null}
             </span>
-            {reset ? (
-              <span className="ps-4.5 text-2xs text-muted-foreground/80 first-letter:uppercase @min-[30rem]:ms-auto @min-[30rem]:shrink-0 @min-[30rem]:ps-0">
-                {reset}
+            {spend || reset ? (
+              <span className="flex items-center gap-2 ps-4.5 text-2xs text-muted-foreground/80 @min-[30rem]:ms-auto @min-[30rem]:shrink-0 @min-[30rem]:ps-0">
+                {spend ? <span>{spend}</span> : null}
+                {reset ? <span className="first-letter:uppercase">{reset}</span> : null}
               </span>
             ) : null}
           </span>

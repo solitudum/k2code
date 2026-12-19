@@ -1,7 +1,8 @@
 import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
-import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
-import { mSource, msg, T, useGT, useMessages, plural, part } from "gt-react";
+import { formatUsd } from "@t3tools/shared/usageFormat";
+import { formatEstimatePresetLabel, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { mSource, msg, T, useGT, useLocale, useMessages, plural, part } from "gt-react";
 import { GaugeIcon } from "lucide-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -136,7 +137,9 @@ function UsageLimitsBannerBody({
   readonly report: UsageLimitsReport;
   readonly environmentId: EnvironmentId;
 }) {
+  const gt = useGT();
   const messages = useMessages();
+  const locale = useLocale();
   const now = Date.parse(report.createdAt);
   return (
     <ComposerBanner.Scroll>
@@ -148,6 +151,7 @@ function UsageLimitsBannerBody({
           const notice = limitsNotice(account.limits, messages);
           const externalUsage = account.limits.externalUsage;
           const unavailableAction = account.limits.unavailable?.action;
+          const estimate = account.limits.estimate;
           return (
             <div key={account.id} className="flex min-w-0 flex-col gap-1">
               {report.accounts.length > 1 ? (
@@ -158,13 +162,23 @@ function UsageLimitsBannerBody({
               {notice ? (
                 <span className="text-xs text-muted-foreground">{notice}</span>
               ) : (
-                <LimitWindows
-                  compact
-                  driver={account.driver}
-                  accentColor={account.accentColor}
-                  windows={account.limits.windows}
-                  now={now}
-                />
+                <>
+                  <LimitWindows
+                    compact
+                    driver={account.driver}
+                    accentColor={account.accentColor}
+                    windows={account.limits.windows}
+                    estimate={estimate}
+                    now={now}
+                  />
+                  {estimate ? (
+                    <span className="text-2xs text-muted-foreground tabular-nums">
+                      {estimate.inferred
+                        ? gt`${{ preset: formatEstimatePresetLabel(estimate.preset, messages) }} (Inferred), ${{ spent: formatUsd(estimate.spentUsd, locale) }} / ${{ budget: formatUsd(estimate.weeklyBudgetUsd, locale) }}`
+                        : gt`${{ preset: formatEstimatePresetLabel(estimate.preset, messages) }}, ${{ spent: formatUsd(estimate.spentUsd, locale) }} / ${{ budget: formatUsd(estimate.weeklyBudgetUsd, locale) }}`}
+                    </span>
+                  ) : null}
+                </>
               )}
               {unavailableAction ? (
                 <Button

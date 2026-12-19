@@ -180,7 +180,12 @@ function AccountLimits(props: {
         </Text>
       ) : (
         account.limits.windows.map((window) => (
-          <WindowRow key={window.id} window={window} color={color} now={now} />
+          <WindowRow
+            key={`${window.estimated ? "estimated:" : ""}${window.id}`}
+            window={window}
+            color={color}
+            now={now}
+          />
         ))
       )}
       {account.limits.unavailable?.action ? (
@@ -230,6 +235,7 @@ function WindowRow(props: {
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
   const theme = useTheme();
   const m = useMessages();
+  const estimated = window.estimated === true;
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
   const timeLeft = paceRemainingPercent(window, now);
@@ -242,20 +248,63 @@ function WindowRow(props: {
   const fill = remaining <= 10 ? "#fb2c36" : remaining <= 30 ? "#fe9a00" : props.color;
   return (
     <View layout={{ gap: 4 }}>
-      <View layout={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-        <Text fontSize={14} color={theme.foreground} layout={{ flexShrink: 1 }}>
-          {window.label}
-        </Text>
+      <View
+        layout={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+        }}
+      >
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 }}>
+          <Text fontSize={14} color={theme.foreground} layout={{ flexShrink: 1 }}>
+            {window.label}
+          </Text>
+          {estimated ? (
+            <View
+              layout={{
+                paddingLeft: 6,
+                paddingRight: 6,
+                paddingTop: 1,
+                paddingBottom: 1,
+                borderWidth: 1,
+              }}
+              style={{ background: theme.subtle, borderColor: theme.border, cornerRadius: 999 }}
+            >
+              <Text fontSize={11} fontWeight="medium" color={theme.secondary}>
+                {m(msg({ context: "short usage limit estimate badge" })`Est.`)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-          {showUsed ? m(msg`${{ used: displayed }}% used`) : m(msg`${{ remaining }}% left`)}
+          {showUsed
+            ? estimated
+              ? m(msg`~${{ used: displayed }}% used`)
+              : m(msg`${{ used: displayed }}% used`)
+            : estimated
+              ? m(msg`~${{ remaining }}% left`)
+              : m(msg`${{ remaining }}% left`)}
         </Text>
       </View>
       <View layout={{ height: 12, justifyContent: "center" }}>
         <View
-          layout={{ height: 6, flexDirection: "row", overflow: "hidden" }}
-          style={{ background: theme.subtle, cornerRadius: 3 }}
+          layout={{
+            height: 6,
+            flexDirection: "row",
+            overflow: "hidden",
+            ...(estimated ? { borderWidth: 1 } : {}),
+          }}
+          style={{
+            background: theme.subtle,
+            cornerRadius: 3,
+            ...(estimated ? { borderColor: theme.border } : {}),
+          }}
         >
-          <View layout={{ flex: displayed }} style={{ background: fill, cornerRadius: 3 }} />
+          <View
+            layout={{ flex: displayed }}
+            style={{ background: fill, cornerRadius: 3, ...(estimated ? { opacity: 0.6 } : {}) }}
+          />
           <View layout={{ flex: 100 - displayed }} />
         </View>
         {tick === null ? null : (

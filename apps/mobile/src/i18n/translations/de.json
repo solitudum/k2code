@@ -239,6 +239,16 @@
     ]
   ],
   "3625dcd6c3fe7c45": "Keine Limits verfügbar",
+  "4f056cb9a6dfa625": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " geschätztes Konto"],
+        "other": [["count"], " geschätzte Konten"]
+      }
+    ]
+  ],
   "b4bb4d82caaad59c": [
     [
       "count",
@@ -249,6 +259,8 @@
       }
     ]
   ],
+  "ab75fcc55bc104f3": "Geschätzt verbleibend",
+  "060e906bb8ee0f97": [["label"], " (Gesch.)"],
   "4254e3d054697333": ["Nächste Zurücksetzung ", ["time"]],
   "d476966d0432c477": ["Zurücksetzung ", ["time"]],
   "d4111b58decfa721": "Zeitpunkt der Zurücksetzung nicht verfügbar",
@@ -3492,6 +3504,8 @@
   "6cd96f5df77bdddd": "unter dem Tempo",
   "0d005f86cce397b6": "Dieser Anbieter meldet derzeit keine Limits.",
   "809a44f7d19a7a67": "Nutzung verwalten",
+  "8ba4d210280707c9": "Gesch.",
+  "5f44173c99942d94": ["~", ["used"], " % verbraucht"],
   "6742616f8bdf1698": ["Fork von ", ["title"]],
   "df92dd799e6892c1": "Fork konnte nicht bestätigt werden",
   "56ecc44609d48e5f": "Verbinde dich erneut und prüfe die Thread-Liste, bevor du es noch einmal versuchst.",
@@ -3991,6 +4005,10 @@
   "4a026afae5f2ff86": "Gerade gibt es nichts zurückzusetzen.",
   "31f9b9adac633168": "Kein Reset-Guthaben mehr.",
   "24b652dda26e8062": "Dieses Guthaben wurde bereits eingelöst.",
+  "95fa13043fa9b26d": "Schätzungseinstellungen konnten nicht aktualisiert werden.",
+  "f539dd9f67e21f9b": [["preset"], " (", ["amount"], ")"],
+  "e22e16e985c99120": "Schätzungs-Voreinstellung",
+  "4d17fd10b36f5b42": "Zurücksetzungszyklus",
   "fb8d1b27c581abb5": [
     [
       "count",
@@ -4020,9 +4038,36 @@
   "29178d667d6088bb": "Guthaben verwenden",
   "b7a969be583e9bde": "Diese Verbindung kann keine Anbieterkonten verwalten.",
   "f4371ee0a9c00c07": "Dieses Konto meldet in den ausgewählten Umgebungen keine Limits mehr.",
+  "e893475b1fee1f40": "Geschätzt",
   "48ccf4190b671dc7": ["Zurücksetzung ", ["time"]],
   "5b31351313f09d8a": ["Gleichmäßiges Tempo: jetzt ", ["evenPace"], " % übrig"],
   "2de85d59e0eebe92": ["Stellt ", ["percent"], " % des Pools wieder her"],
+  "c62a81788c91c5bb": "Tarif",
+  "6d6cac48ab4d4ff3": [["preset"], " (Abgeleitet)"],
+  "143b7be8536f3301": "Verbrauch",
+  "a1218bf2ef33a2a7": "Letzte 5 Std.",
+  "1a93cb9eff3e4069": "Aktivität",
+  "eada4e3e104ea899": [
+    [
+      "calls",
+      "plural",
+      {
+        "one": [["formatted"], " Aufruf"],
+        "other": [["formatted"], " Aufrufe"]
+      }
+    ],
+    ", ",
+    [
+      "tokenCount",
+      "plural",
+      {
+        "one": [["tokens"], " Token"],
+        "other": [["tokens"], " Tokens"]
+      }
+    ]
+  ],
+  "efe4312efe620a1a": "Zurücksetzungszyklus",
+  "e03142020a6270fa": "Lokale Schätzung. Wechselt automatisch zu Live-Limits, sobald diese gemeldet werden.",
   "fb2fe827fc0ce688": "Angemeldet",
   "689e6589f69aad05": "Quelle",
   "70fa821e7d835c51": "Reset-Guthaben",
@@ -10401,6 +10446,7 @@
   "897828fd7229e34a": "Grok, Composer und Auto nutzen dieses Kontingent.",
   "d434264a12bbb47c": "Andere Modelle",
   "8fd193dc021bfb86": "Nutzungskontingent für Modelle von Drittanbietern wie Claude, GPT und Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], " % übrig (geschätzt)"],
   "0f3a7823d6ec8641": [["provider"], " auf ", ["environment"]],
   "bab82f0afb2e27af": "Erlaube den Nutzungszugriff, um die Limits dieses Agenten anzuzeigen.",
   "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
@@ -10451,6 +10497,13 @@
   "83f1507db48c66df": "wird jetzt zurückgesetzt",
   "39adbae8d6cc5a6e": ["in ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Benutzerdefiniert",
+  "cb8e46b272d75660": "Aus",
+  "17eabaaddb03ca6a": "Wöchentlich (So 00:00 PT)",
+  "39177c8038793172": "Gleitende 7 Tage",
   "5a9071da109c45cb": "Diese Design-Datei ist kein gültiges JSON.",
   "891e0ec4c7b45484": "VS-Code-Design",
   "a7bcc4ed3e4e3383": "Dieses VS-Code-Design hat keine Farbe „editor.background“, daher lässt sich keine Palette daraus erstellen.",
@@ -13280,6 +13333,8 @@
       }
     ]
   ],
+  "b5c518d81fa777db": "Gleitend 7 T.",
+  "da3116b86db4629b": "So PT",
   "d0fa717d49d42313": "Konto-E-Mail ausblenden",
   "9028c87074e02483": "Konto-E-Mail anzeigen",
   "ef6f24ec951d5f6b": [
@@ -13289,7 +13344,17 @@
     },
     " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
   ],
+  "4c5788b991b3376d": "Schätzungs-Voreinstellung",
+  "f45227b70baa4c94": "Zurücksetzungszyklus",
   "726ece0c7139ce8a": "Dieses Konto meldet in den ausgewählten Umgebungen keine Limits mehr.",
+  "9e2aa856b21349b7": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % verbraucht"
+  ],
   "3ef5c308620f2dd2": [
     {
       "i": 1,
@@ -13321,9 +13386,11 @@
     },
     " % des Kontingents wieder her"
   ],
+  "47fd930174f400a5": "Lokale Schätzung. Wechselt automatisch zu Live-Limits, sobald diese gemeldet werden.",
   "427c46cf712e8cb6": "Reset-Guthaben",
   "79846f578813afa9": "Kontobezeichnung ausblenden",
   "405bf172f0f71621": "Kontobezeichnung anzeigen",
+  "507f644c26c9c995": "Gesch.",
   "fd121a8a212b5242": "Diese Verbindung kann keine Anbieterkonten verwalten.",
   "808c9b0a602e6e89": "Letzte 24 Stunden",
   "dffc5fdf9ef947ab": "Letzte 7 Tage",
@@ -14112,6 +14179,14 @@
     },
     "% verbraucht"
   ],
+  "d00e0ce0ee6fb698": [
+    "~",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " % übrig"
+  ],
   "38d68ba0b865e92e": ["Segment ", ["index"], ", ", ["account"], ", ", ["used"], " % verbraucht"],
   "97ae0f5d60afd341": [
     "Segment ",
@@ -14178,6 +14253,7 @@
   "60c30249e2f08911": "kontingent",
   "d3763974939986f2": "prozent",
   "0f31682a17c49180": [["used"], " % verbraucht"],
+  "217a33be25fcd37f": ["~", ["remaining"], " % übrig"],
   "c7f781342da64658": ["Gleichmäßiges Tempo: jetzt ", ["elapsed"], " % verbraucht"],
   "e38451cf750023a4": [
     "Gleichmäßiges Tempo: ",

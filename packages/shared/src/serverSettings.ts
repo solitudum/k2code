@@ -435,6 +435,7 @@ export function applyServerSettingsPatch(
     sourceControlHosts: sourceControlHostsPatch,
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
+    usageLimitEstimates: usageLimitEstimatesPatch,
     mcpServers: mcpServersPatch,
     removeProjectMcpServer,
     rememberCodexMcpToolApproval,
@@ -710,6 +711,14 @@ export function applyServerSettingsPatch(
           usageModelAliases: mergeSettingsEntries(
             current.usageModelAliases,
             usageModelAliasesPatch,
+          ),
+        }
+      : {}),
+    ...(usageLimitEstimatesPatch !== undefined
+      ? {
+          usageLimitEstimates: mergeSettingsEntries(
+            current.usageLimitEstimates,
+            usageLimitEstimatesPatch,
           ),
         }
       : {}),

@@ -57,7 +57,8 @@ const PICKER_TOOLTIP_SIDE = "left" as const;
 const PICKER_TOOLTIP_SIDE_OFFSET = 8;
 const RAIL_BUTTON_CLASS_NAME =
   "group relative flex w-full min-w-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:border-border/80 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs dark:aria-pressed:border-foreground/[0.07] dark:aria-pressed:bg-foreground/[0.075] dark:aria-pressed:shadow-none dark:aria-pressed:inset-shadow-2xs dark:aria-pressed:inset-shadow-foreground/5";
-const QUOTA_COLUMNS_CLASS_NAME = "sm:grid sm:grid-cols-[minmax(0,1fr)_3rem_3rem] sm:gap-x-1.5";
+const QUOTA_COLUMNS_CLASS_NAME =
+  "sm:grid sm:grid-cols-[minmax(0,1fr)_3.25rem_3.25rem] sm:gap-x-1.5";
 
 function slotSidebarQuotas(
   quotas: ReadonlyArray<PickerQuota>,
@@ -72,12 +73,12 @@ function slotSidebarQuotas(
 
 function SidebarQuotaCell(props: { quota: PickerQuota | null; active: boolean }) {
   if (!props.quota) return <span />;
-  const { remaining } = props.quota;
+  const { remaining, estimated } = props.quota;
   const exhausted = remaining === 0;
   const low = !exhausted && remaining <= 20;
   return (
     <span className="flex min-w-0 items-center gap-1 tabular-nums">
-      <QuotaRing remaining={remaining} active={props.active} />
+      <QuotaRing remaining={remaining} active={props.active} estimated={estimated} />
       <span
         className={cn(
           "text-2xs leading-none",
@@ -90,7 +91,7 @@ function SidebarQuotaCell(props: { quota: PickerQuota | null; active: boolean })
                 : "font-medium text-muted-foreground",
         )}
       >
-        {remaining}%
+        {estimated ? `~${remaining}%` : `${remaining}%`}
       </span>
     </span>
   );
@@ -195,8 +196,12 @@ const ModelPickerSidebarItem = memo(function ModelPickerSidebarItem(props: {
             : "text-warning-foreground",
         )}
       >
-        <QuotaRing remaining={props.limiting.remaining} />
-        <span>{props.limiting.remaining}%</span>
+        <QuotaRing remaining={props.limiting.remaining} estimated={props.limiting.estimated} />
+        <span>
+          {props.limiting.estimated
+            ? `~${props.limiting.remaining}%`
+            : `${props.limiting.remaining}%`}
+        </span>
       </span>
     ) : null;
 
@@ -317,7 +322,7 @@ export const ModelPickerSidebar = memo(function ModelPickerSidebar(props: {
     <Toolbar.Root
       className={cn(
         "flex min-h-0 shrink-0 flex-col overflow-hidden border-e border-border/70 bg-background/15 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:gap-1 max-sm:border-e-0 max-sm:border-b max-sm:p-1.5",
-        hasQuotas ? "sm:w-[15rem]" : "sm:w-[33%]",
+        hasQuotas ? "sm:w-[15.5rem]" : "sm:w-[33%]",
       )}
       data-model-picker-sidebar="true"
       aria-label={m(msg("Providers"))}

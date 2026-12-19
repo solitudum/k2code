@@ -126,11 +126,14 @@ function antigravityUsageOutputToLimits(
   }
   const { groups } = decoded.value.command.data;
   if (groups.length > 0 && groups.every((group) => (group.buckets?.length ?? 0) === 0)) {
-    return makeUnavailableUsageLimits({
-      checkedAt,
-      reason: "unsupported",
-      message: WORKSPACE_MANAGED_MESSAGE,
-    });
+    return {
+      ...makeUnavailableUsageLimits({
+        checkedAt,
+        reason: "unsupported",
+        message: WORKSPACE_MANAGED_MESSAGE,
+      }),
+      workspaceManaged: true as const,
+    };
   }
   const windows: ServerProviderUsageWindow[] = [];
   for (const group of groups) {
@@ -299,7 +302,7 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     }
     if (Number(exitCode) === 0) {
       const limits = antigravityUsageOutputToLimits(stdout.text, checkedAt);
-      if (!limits.windows.length) return limits;
+      if (!limits.windows.length && limits.workspaceManaged !== true) return limits;
 
       // The JSON omits identity; prefer this invocation's auth log over a token file without an email.
       const log = yield* collectUint8StreamText({

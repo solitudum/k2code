@@ -5952,6 +5952,7 @@
   "897828fd7229e34a": "Grok, Composer und Auto nutzen dieses Kontingent.",
   "d434264a12bbb47c": "Andere Modelle",
   "8fd193dc021bfb86": "Nutzungskontingent für Modelle von Drittanbietern wie Claude, GPT und Gemini.",
+  "dad37c1e14e00615": [["label"], ": ~", ["remaining"], " % übrig (geschätzt)"],
   "0f3a7823d6ec8641": [["provider"], " auf ", ["environment"]],
   "bab82f0afb2e27af": "Erlaube den Nutzungszugriff, um die Limits dieses Agenten anzuzeigen.",
   "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
@@ -6004,6 +6005,13 @@
   "39adbae8d6cc5a6e": ["in ", ["duration"]],
   "ef8e07afd76da1f0": ["↻ ", ["duration"]],
   "cae675e4fe1f0bae": ["wird in ", ["duration"], " zurückgesetzt"],
+  "b8a8608e29767aaa": "Auto",
+  "93d82e4306b3ec02": "Team Premium",
+  "639464ea7f33ba27": "Team Standard",
+  "e700d5c2e35ba98b": "Benutzerdefiniert",
+  "cb8e46b272d75660": "Aus",
+  "17eabaaddb03ca6a": "Wöchentlich (So 00:00 PT)",
+  "39177c8038793172": "Gleitende 7 Tage",
   "57b9b005b24f55c5": "Nur Text",
   "d09775b3946ffc98": "Assembly",
   "2e90146a23faa738": "Frag einfach. @ Dateien, $ Skills, / Befehle",
@@ -9791,6 +9799,8 @@
   "5050d02bde9c371f": "Sichtbarkeit der Kontobezeichnung umschalten",
   "5c40f1cc9782862d": "Klicken, um das Konto anzuzeigen",
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
+  "d5a4e1ce18db7c60": [["preset"], " (Abgeleitet), ", ["spent"], " / ", ["budget"]],
+  "bd9a93f56e6e51cf": [["preset"], ", ", ["spent"], " / ", ["budget"]],
   "6df4c22a9ae17336": "Nutzung verwalten",
   "afdcf9a76edcdcff": [["additions"], " Hinzufügungen, ", ["deletions"], " Löschungen"],
   "4c363d865e9f082e": "Projekt wählen",
@@ -10186,6 +10196,8 @@
   "c4c0a9a5a182aa6b": [["label"], ": Nicht bereit."],
   "c77fb2068a5a56ec": "Anbieter",
   "3b205a1c17c06fbd": "Favoriten",
+  "0c46efdbafc099ca": [["spent"], " / ", ["budget"]],
+  "cb86d2d12e291849": "Gesch.",
   "d567966a45ff32be": "Arbeit der Subagenten",
   "4740c38b2edd194d": "Nur lesen. Diese Subagenten können keine Nachrichten annehmen.",
   "5a0125dd9241cdec": "Wird geladen…",
@@ -10756,6 +10768,7 @@
   "b2623d5adf5b4887": [["label"], ": ", ["left"], " % übrig"],
   "8e3bdf76bd97ef90": "Angemeldete Konten",
   "cc79e9adf707d227": ["Von ", ["sources"]],
+  "e03142020a6270fa": "Lokale Schätzung. Wechselt automatisch zu Live-Limits, sobald diese gemeldet werden.",
   "bdcef6cf8a531442": [["label"], ": ", ["left"], " % übrig über ", ["accounts"], " Konten"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "Die Zwischenablage-API ist beim Kopieren der Admin-Anfrage nicht verfügbar.",
@@ -21839,6 +21852,60 @@
   "4e3651869ea68676": "Einrichtungsfortschritt",
   "e7bc1ae8c3cc7ad1": [["step"], ", Schritt ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", Schritt ", ["number"]],
+  "8daed5d6684821b5": "Verbinde dich mit dieser Umgebung, um geschätzte Limits zu konfigurieren.",
+  "213fd4fe98d8f5ae": "Aktualisiere K2 Code in dieser Umgebung, um geschätzte Limits zu konfigurieren.",
+  "29fe4686334c2a7b": ["Gib ein Wochenbudget zwischen ", ["min"], " und ", ["max"], " ein."],
+  "dca186176e0a6af6": "Einstellungen für geschätzte Limits konnten nicht gespeichert werden. Bitte erneut versuchen.",
+  "258544e15cbf2083": "Wochenbudget-Voreinstellung",
+  "a1a5927935f7ef61": "Zurücksetzungszyklus",
+  "4b4eaaacba6ca983": "Geschätztes Nutzungslimit",
+  "bbf31a8ed488efb8": "Schätzt das wöchentliche Kontingent anhand lokal aufgezeichneter Nutzung, wenn der Anbieter keine Live-Limits meldet.",
+  "2197b9739509c605": "Wochenbudget-Voreinstellung",
+  "5fefea2ed071ef52": [
+    "Leitet Team Standard (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "/Wo.) oder Team Premium (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "/Wo.) aus Tarif und Verbrauch ab."
+  ],
+  "4df370ee7ed0cf5f": "Leitet die wöchentliche Stufe automatisch aus Tarif und aufgezeichnetem Verbrauch ab.",
+  "f05f4577aacfd1e7": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " / Woche"
+  ],
+  "bc5a032120fec8bb": "5× Kontingent von Team Standard",
+  "58a218d51a2af569": "Basis-Wochenkontingent (~1× Pro)",
+  "fb9418437a1790ba": "Lege ein eigenes API-äquivalentes Wochenbudget in USD fest.",
+  "5ac948855dcd9461": "Wochenbudget (USD)",
+  "91d773fc53d15b21": "/ Woche",
+  "61916db2dbff0d2c": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " –",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " / Woche"
+  ],
+  "122b808698157061": "Lokale Schätzung deaktivieren und nur den Hinweis des Anbieters anzeigen.",
+  "d0c1fa0b142003fd": "Zurücksetzungszyklus",
+  "5d24e79c66a26e8e": "Ab erster Aktivität im Zyklus",
+  "9880405403e34eca": "Fester wöchentlicher Kalender-Reset",
+  "494a4ff17d363c15": "Echte Anbieter-Limits haben automatisch Vorrang, sobald der Anbieter sie meldet.",
+  "baeb10ac496fa3f5": "Schätzung speichern",
   "8d802467f2a7f93b": "Agenten-Nutzung anzeigen?",
   "d0eb90f0a42166b7": "Nicht erlauben",
   "c23c1f8ee3808edb": "Erlauben",
@@ -21853,6 +21920,44 @@
   "4a026afae5f2ff86": "Gerade gibt es nichts zurückzusetzen.",
   "31f9b9adac633168": "Kein Reset-Guthaben mehr.",
   "24b652dda26e8062": "Dieses Guthaben wurde bereits eingelöst.",
+  "877eda8798780bd7": [["label"], ": ~", ["used"], " % verbraucht (geschätzt), ", ["resetsIn"]],
+  "bbe54d2e208d588a": [["label"], ": ~", ["used"], " % verbraucht (geschätzt)"],
+  "8483bbb4c4803452": [
+    ["label"],
+    ": ~",
+    ["used"],
+    " % verbraucht (geschätzt), ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig, ",
+    ["resetsIn"]
+  ],
+  "ccacfd9834333663": [
+    ["label"],
+    ": ~",
+    ["used"],
+    " % verbraucht (geschätzt), ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig"
+  ],
+  "34343e0c99733ae4": [["label"], ": ~", ["remaining"], " % übrig (geschätzt), ", ["resetsIn"]],
+  "70157bc8126bb1d7": [["label"], ": ~", ["remaining"], " % übrig (geschätzt)"],
+  "a250ebdf91070faf": [
+    ["label"],
+    ": ~",
+    ["remaining"],
+    " % übrig (geschätzt), ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig, ",
+    ["resetsIn"]
+  ],
+  "0859985f8d053d1b": [
+    ["label"],
+    ": ~",
+    ["remaining"],
+    " % übrig (geschätzt), ",
+    ["timeLeft"],
+    " % des Zeitfensters übrig"
+  ],
   "db30cb90467b0d08": [["label"], ": ", ["remaining"], " % übrig, ", ["resetsIn"]],
   "2e9a6585b67178ab": [["label"], ": ", ["remaining"], " % übrig"],
   "c87fc6747c147890": [
@@ -21872,18 +21977,54 @@
     ["timeLeft"],
     " % des Zeitfensters übrig"
   ],
+  "5e987b8203dd9407": ["~", ["used"], " % verbraucht, ", ["timeLeft"], " % des Zeitfensters übrig"],
+  "5f44173c99942d94": ["~", ["used"], " % verbraucht"],
+  "c715f1ad3652c168": ["~", ["remaining"], " % übrig, ", ["timeLeft"], " % des Zeitfensters übrig"],
+  "217a33be25fcd37f": ["~", ["remaining"], " % übrig"],
   "89bf5de66bc543db": [["used"], " % verbraucht, ", ["timeLeft"], " % des Zeitfensters übrig"],
   "222149e7e6962bd5": [["remaining"], " % übrig, ", ["timeLeft"], " % des Zeitfensters übrig"],
   "b7d2b3e87fd73e81": [["remaining"], " % übrig"],
+  "1116e0e64268a6bc": ["Geschätzter Verbrauch: ", ["spent"], " / ", ["budget"]],
   "e6e1d2904e941e90": ["Zurückgesetzt ", ["resetsAt"], " (", ["resetsIn"], ")"],
   "655e5ff47f47156c": ["Zurückgesetzt ", ["resetsAt"]],
   "c517732cc9303a51": "Wird verwendet…",
   "59e6cdf357f52c19": "Die Linie zeigt, wo gleichmäßiger Verbrauch läge.",
+  "47fd930174f400a5": "Lokale Schätzung. Wechselt automatisch zu Live-Limits, sobald diese gemeldet werden.",
   "82f94ffdb2c10992": "Ein Reset-Guthaben verwenden?",
   "2ddc8e12899a5f25": "Guthaben verwenden",
   "41f3328940bf1211": ["Konto ", ["initials"]],
   "21fbd82ecb2862c7": "Tarif",
+  "2fb76dcd33bcbeb8": "Stufe",
+  "6d6cac48ab4d4ff3": [["preset"], " (Abgeleitet)"],
   "542b6cc324265cb6": "Über",
+  "fac3489b47f23fa6": "Verbrauch",
+  "7fe8fbfdfb9fd23e": [["spent"], " / ", ["budget"], " (API-Äqv.)"],
+  "4e02ea5dabf918a0": "Letzte 5 Std.",
+  "282578e9a38a375b": "Aktivität",
+  "686a0a8b66b2bd87": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " Aufruf"],
+        "other": [["formatted"], " Aufrufe"]
+      }
+    ],
+    ", ",
+    ["tokens"],
+    " Tokens"
+  ],
+  "6f4b4908bd29b565": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["formatted"], " ohne Preis"],
+        "other": [["formatted"], " ohne Preis"]
+      }
+    ]
+  ],
+  "18925dda63ca91fb": "Zeitfenster",
   "b542cf2e60ab1a0a": "Übrig",
   "d842db45f35ec58e": "Zurücksetzung",
   "e686e0ac1986b577": "Gleichmäßiges Tempo",
@@ -21891,10 +22032,18 @@
   "1c882890d60a10ff": "Stellt wieder her",
   "978ddc74c8ebe025": ["+", ["percent"], " % des Kontingents"],
   "1d276746d73a51bd": "Reset-Guthaben wird verwendet…",
+  "105c91ba5b35f4e6": [["name"], ": ~", ["used"], " % verbraucht (geschätzt)"],
   "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], " % übrig"],
   "a8a79aa2f38c0d46": "Segment",
   "6bbf019322d4310a": "0-$-Limit",
   "809a44f7d19a7a67": "Nutzung verwalten",
+  "3e8c1094920d7dee": [["name"], " schätzen"],
+  "8adfce00811e0b0d": "Nutzung schätzen",
+  "4c0964aa81b43628": [
+    ["subject"],
+    ": Für dieses Workspace-Konto werden keine Live-Nutzungslimits gemeldet."
+  ],
+  "fd3ccb9d2b968dbc": "Schätzung konfigurieren",
   "a00e74aaa421c524": "übrig",
   "79dc57b3b1a40f91": [
     {
@@ -21917,6 +22066,7 @@
     }
   ],
   "8bd6f07136317c8f": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
+  "c19e26dbf8b99d08": "Nutzung schätzen",
   "d57eef71f53204b9": "Kosten",
   "794c799ae95f95cd": "Ohne Preis",
   "f22f04439026c7a9": "Tokens",
@@ -23085,6 +23235,7 @@
     " % des Zeitfensters übrig"
   ],
   "aaece382549a115a": [["name"], ": ", ["used"], " % verbraucht"],
+  "fd656f86b50a3642": [["name"], ": ~", ["remaining"], " % übrig (geschätzt)"],
   "ca834f7ebabb9f37": [["label"], ": ", ["used"], " % verbraucht über ", ["accounts"], " Konten"],
   "39b83a62239554fc": "Richtung der Nutzungslimit-Balken auf Standard zurücksetzen",
   "1d28859f957f9a4b": "Verbraucht",

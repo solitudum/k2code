@@ -10,6 +10,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   type LimitAccount,
+  collectEstimatableAccounts,
   collectProviderUsageLimits,
   sameUsageLimitCommandCoverage,
   withUsageLimitsCommands,
@@ -748,6 +749,7 @@ describe("pools", () => {
     const account = (id: string, windows: LimitAccount["limits"]["windows"]): LimitAccount => ({
       key: id,
       driver: ProviderDriverKind.make("codex"),
+      instanceId: null,
       displayName: id,
       email: undefined,
       plan: undefined,
@@ -916,6 +918,7 @@ describe("pools", () => {
         {
           key: "go",
           driver: claude,
+          instanceId: null,
           displayName: "Go",
           email: undefined,
           plan: undefined,
@@ -965,6 +968,7 @@ describe("pools", () => {
           readings.map((usedPercent, index) => ({
             key: `pooled-${index}`,
             driver: claude,
+            instanceId: null,
             displayName: `Pooled ${index}`,
             email: undefined,
             plan: undefined,
@@ -993,6 +997,7 @@ describe("pooled account columns", () => {
   const account = (key: string, windows: LimitAccount["limits"]["windows"]): LimitAccount => ({
     key,
     driver: ProviderDriverKind.make("claudeAgent"),
+    instanceId: null,
     displayName: key,
     email: undefined,
     plan: undefined,
@@ -1101,6 +1106,7 @@ describe("pooled account columns", () => {
         {
           key: "antigravity:a@example.com",
           driver: antigravity,
+          instanceId: null,
           displayName: "Antigravity",
           email: "a@example.com",
           plan: undefined,
@@ -1419,5 +1425,233 @@ describe("Antigravity picker quotas", () => {
     expect(pickerQuotaDetails(provider, undefined, "claude-opus-5-5").limiting?.description).toBe(
       "5h: 40% left",
     );
+  });
+});
+
+describe("estimated usage limits", () => {
+  const antigravity = ProviderDriverKind.make("antigravity");
+  const estimatedBasis = (
+    spentUsd: number,
+    weeklyBudgetUsd: number,
+    preset: "team-premium" | "team-standard" = "team-premium",
+  ) => ({
+    preset,
+    inferred: false,
+    resetMode: "rolling-7d" as const,
+    weeklyBudgetUsd,
+    spentUsd,
+    recent5hUsd: 12.5,
+    windowRecords: 400,
+    unpricedRecords: 0,
+    windowTokens: 50_000_000,
+  });
+
+  it("never triggers hard exhaustion or model fallback for estimated windows", () => {
+    const estimatedProvider = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_team"),
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        workspaceManaged: true,
+        estimate: estimatedBasis(620, 600),
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 100,
+            resetsAt: "2026-09-10T11:00:00.000Z",
+            windowDurationMins: 7 * 24 * 60,
+            estimated: true,
+          },
+        ],
+      },
+    });
+    expect(exhaustedUsageWindow(estimatedProvider, now, "gemini-4-neon")).toBeUndefined();
+    expect(pickerQuotaDetails(estimatedProvider, undefined, "gemini-4-neon").summary).toBe(
+      "Weekly: ~0% left (est.)",
+    );
+  });
+
+  it("isolates real and estimated pools and weights estimated pools by weekly budget", () => {
+    const realAccount = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_pro"),
+      displayName: "Pro",
+      auth: { status: "authenticated", email: "pro@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 20,
+            resetsAt: "2026-09-08T11:00:00.000Z",
+            windowDurationMins: 7 * 24 * 60,
+          },
+        ],
+      },
+    });
+    const premiumAccount = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_prem"),
+      displayName: "Premium",
+      auth: { status: "authenticated", email: "prem@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        workspaceManaged: true,
+        estimate: estimatedBasis(300, 600, "team-premium"),
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 50,
+            resetsAt: "2026-09-10T11:00:00.000Z",
+            windowDurationMins: 7 * 24 * 60,
+            estimated: true,
+          },
+        ],
+      },
+    });
+    const standardAccount = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_std"),
+      displayName: "Standard",
+      auth: { status: "authenticated", email: "std@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        workspaceManaged: true,
+        estimate: estimatedBasis(120, 120, "team-standard"),
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 100,
+            resetsAt: "2026-09-10T11:00:00.000Z",
+            windowDurationMins: 7 * 24 * 60,
+            estimated: true,
+          },
+        ],
+      },
+    });
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Laptop" } },
+          serverConfig: { providers: [realAccount, premiumAccount, standardAccount] },
+        },
+      ],
+    ]);
+    const [pool] = collectLimitPools(collectLimitAccounts(presentations), now);
+    expect(pool?.windows).toHaveLength(2);
+    const [realWindow, estWindow] = pool?.windows ?? [];
+    expect(realWindow).toMatchObject({
+      estimated: false,
+      remainingPercent: 80,
+      estimatedSpentUsd: null,
+      estimatedBudgetUsd: null,
+    });
+    expect(realWindow?.columns).toHaveLength(1);
+    // Dollar-weighted: (300 + 120) / (600 + 120) = 420 / 720 = 58.33% used => 42% remaining.
+    expect(estWindow).toMatchObject({
+      estimated: true,
+      usedPercent: 58,
+      remainingPercent: 42,
+      estimatedSpentUsd: 420,
+      estimatedBudgetUsd: 720,
+    });
+    expect(estWindow?.columns).toHaveLength(2);
+  });
+
+  it("prefers live upstream limits over fresher local estimates for the same account", () => {
+    const email = "team@example.com";
+    const liveAccount = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_live"),
+      displayName: "Team",
+      auth: { status: "authenticated", email },
+      usageLimits: {
+        checkedAt: "2026-09-03T10:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 15,
+            windowDurationMins: 7 * 24 * 60,
+          },
+        ],
+      },
+    });
+    const estAccount = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_est"),
+      displayName: "Team",
+      auth: { status: "authenticated", email },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:30:00.000Z",
+        workspaceManaged: true,
+        estimate: estimatedBasis(300, 600),
+        windows: [
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 50,
+            windowDurationMins: 7 * 24 * 60,
+            estimated: true,
+          },
+        ],
+      },
+    });
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        { entry: { target: { label: "A" } }, serverConfig: { providers: [estAccount] } },
+      ],
+      [
+        EnvironmentId.make("env-b"),
+        { entry: { target: { label: "B" } }, serverConfig: { providers: [liveAccount] } },
+      ],
+    ]);
+    const accounts = collectLimitAccounts(presentations);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]?.limits.estimate).toBeUndefined();
+    expect(accounts[0]?.limits.windows[0]?.usedPercent).toBe(15);
+  });
+
+  it("collects authenticated unsupported accounts for opt-in estimation", () => {
+    const unsupportedAccount = provider({
+      driver: antigravity,
+      instanceId: ProviderInstanceId.make("antigravity_off"),
+      displayName: "Workspace Off",
+      auth: { status: "authenticated", email: "ws@example.com" },
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        workspaceManaged: true,
+        windows: [],
+        unavailable: { reason: "unsupported", message: "Managed by workspace." },
+      },
+    });
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Laptop" } },
+          serverConfig: { providers: [unsupportedAccount] },
+        },
+      ],
+    ]);
+    expect(collectEstimatableAccounts(presentations)).toMatchObject([
+      {
+        instanceId: ProviderInstanceId.make("antigravity_off"),
+        displayName: "Workspace Off",
+        workspaceManaged: true,
+      },
+    ]);
   });
 });

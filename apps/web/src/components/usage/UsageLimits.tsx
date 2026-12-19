@@ -1,6 +1,7 @@
 import {
   AuthProvidersManageScope,
   type EnvironmentId,
+  type EstimatedUsageLimitBasis,
   type ProviderConsumeResetCreditOutcome,
   ProviderConsumeResetCreditInput,
   ServerProvider,
@@ -11,6 +12,7 @@ import {
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
+import { formatUsd } from "@t3tools/shared/usageFormat";
 import {
   type LimitPace,
   paceOf,
@@ -20,11 +22,12 @@ import {
   type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { Fragment, useLayoutEffect, useState } from "react";
 
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
+import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
 import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
@@ -39,6 +42,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
+import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
 import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
@@ -124,18 +128,22 @@ export function usePaceMark(timeLeft: number | null) {
 function WindowBar({
   color,
   window,
+  estimate,
   now,
 }: {
   readonly color: string;
   readonly window: ServerProviderUsageWindow;
+  readonly estimate?: EstimatedUsageLimitBasis | undefined;
   readonly now: number;
 }) {
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
+  const estimated = window.estimated === true;
   const timeLeft = paceRemainingPercent(window, now);
   const [barRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
@@ -145,21 +153,37 @@ function WindowBar({
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
   const label = window.label;
-  const summary = showUsed
-    ? timeLeft === null
-      ? resetsIn
-        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ used: displayed }}% used`
-      : resetsIn
-        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
-    : timeLeft === null
-      ? resetsIn
-        ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ remaining }}% left`
-      : resetsIn
-        ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
+  const summary = estimated
+    ? showUsed
+      ? timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ~${{ used: displayed }}% used (estimated), ${{ resetsIn }}`
+          : gt`${{ label }}: ~${{ used: displayed }}% used (estimated)`
+        : resetsIn
+          ? gt`${{ label }}: ~${{ used: displayed }}% used (estimated), ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ~${{ used: displayed }}% used (estimated), ${{ timeLeft }}% of the window left`
+      : timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ~${{ remaining }}% left (estimated), ${{ resetsIn }}`
+          : gt`${{ label }}: ~${{ remaining }}% left (estimated)`
+        : resetsIn
+          ? gt`${{ label }}: ~${{ remaining }}% left (estimated), ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ~${{ remaining }}% left (estimated), ${{ timeLeft }}% of the window left`
+    : showUsed
+      ? timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ used: displayed }}% used`
+        : resetsIn
+          ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+      : timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ remaining }}% left`
+        : resetsIn
+          ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
 
   return (
     <SharedTooltipTrigger
@@ -176,14 +200,27 @@ function WindowBar({
         <>
           <div className="flex flex-col gap-0.5">
             <span className="text-foreground">
-              {showUsed
-                ? timeLeft !== null
-                  ? gt`${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
-                  : gt`${{ used: displayed }}% used`
-                : timeLeft !== null
-                  ? gt`${{ remaining }}% left, ${{ timeLeft }}% of the window left`
-                  : gt`${{ remaining }}% left`}
+              {estimated
+                ? showUsed
+                  ? timeLeft !== null
+                    ? gt`~${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+                    : gt`~${{ used: displayed }}% used`
+                  : timeLeft !== null
+                    ? gt`~${{ remaining }}% left, ${{ timeLeft }}% of the window left`
+                    : gt`~${{ remaining }}% left`
+                : showUsed
+                  ? timeLeft !== null
+                    ? gt`${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+                    : gt`${{ used: displayed }}% used`
+                  : timeLeft !== null
+                    ? gt`${{ remaining }}% left, ${{ timeLeft }}% of the window left`
+                    : gt`${{ remaining }}% left`}
             </span>
+            {estimated && estimate ? (
+              <span className="text-muted-foreground tabular-nums">
+                {gt`Estimated spend: ${{ spent: formatUsd(estimate.spentUsd, locale) }} / ${{ budget: formatUsd(estimate.weeklyBudgetUsd, locale) }}`}
+              </span>
+            ) : null}
             {timeLeft !== null ? (
               <span className="text-muted-foreground">
                 <T>The line is where even spending would be.</T>
@@ -196,18 +233,44 @@ function WindowBar({
                   : gt`Resets ${{ resetsAt }}`}
               </span>
             ) : null}
+            {estimated ? (
+              <span className="text-muted-foreground">
+                <T>Local estimate. Switches to live limits automatically if reported.</T>
+              </span>
+            ) : null}
           </div>
         </>
       }
     >
       {/* Clip both layers so the gap exposes even a translucent composer surface. */}
       <div className="absolute inset-0" style={paceMark?.gap}>
-        <div className="absolute inset-x-0 inset-y-1.5 rounded-full bg-muted" />
+        <div
+          className={cn(
+            "absolute inset-x-0 inset-y-1.5 rounded-full bg-muted",
+            estimated && "border border-dashed border-border/70",
+          )}
+        />
         {displayed > 0 ? (
           <div
-            className="absolute inset-y-1.5 left-0 rounded-full"
-            style={{ width: `${displayed}%`, backgroundColor: color }}
-          />
+            className="absolute inset-y-1.5 left-0 overflow-hidden rounded-full"
+            style={{ width: `${displayed}%` }}
+          >
+            <div
+              className={cn("absolute inset-0", estimated && "opacity-75")}
+              style={{ backgroundColor: color }}
+            />
+            {estimated ? (
+              <div
+                aria-hidden
+                className="absolute inset-0 opacity-35"
+                style={{
+                  backgroundImage:
+                    "repeating-linear-gradient(135deg, transparent 0 2px, var(--background) 2px 3px, transparent 3px 50%)",
+                  backgroundSize: "6px 6px",
+                }}
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
       {paceMark ? (
@@ -225,12 +288,14 @@ export function LimitWindows({
   driver,
   accentColor,
   windows,
+  estimate,
   now,
   compact = false,
 }: {
   readonly driver: ServerProvider["driver"];
   readonly accentColor?: string | undefined;
   readonly windows: ReadonlyArray<ServerProviderUsageWindow>;
+  readonly estimate?: EstimatedUsageLimitBasis | undefined;
   readonly now: number;
   readonly compact?: boolean;
 }) {
@@ -238,28 +303,47 @@ export function LimitWindows({
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
+  const hasEstimated = windows.some((window) => window.estimated === true);
   return (
     <div
       className={
         compact
-          ? "grid grid-cols-[minmax(0,9rem)_minmax(3rem,1fr)_auto] gap-x-3 gap-y-0.5"
+          ? hasEstimated
+            ? "grid grid-cols-[minmax(0,10.5rem)_minmax(3rem,1fr)_auto] gap-x-3 gap-y-0.5"
+            : "grid grid-cols-[minmax(0,9rem)_minmax(3rem,1fr)_auto] gap-x-3 gap-y-0.5"
           : "grid grid-cols-[11rem_minmax(0,1fr)_7rem] gap-x-4 gap-y-1"
       }
     >
       {windows.map((window) => {
         const pace = paceOf(window, now);
         const resetsIn = formatResetsIn(window, now, m);
+        const remaining = remainingPercent(window);
+        const used = usageLimitDisplayPercent(remaining, true);
         return (
           <Fragment key={window.id}>
-            <span className="flex min-w-0 items-center gap-2 text-xs">
+            <span className="flex min-w-0 items-center gap-1.5 text-xs">
               <span className="truncate text-muted-foreground">{window.label}</span>
+              {window.estimated ? (
+                <Badge variant="secondary" size="sm">
+                  <T context="short label for estimated usage limit">Est.</T>
+                </Badge>
+              ) : null}
               <span className="ms-auto shrink-0 font-medium text-foreground tabular-nums">
                 {showUsed
-                  ? gt`${{ used: usageLimitDisplayPercent(remainingPercent(window), true) }}% used`
-                  : gt`${{ remaining: remainingPercent(window) }}% left`}
+                  ? window.estimated
+                    ? gt`~${{ used }}% used`
+                    : gt`${{ used }}% used`
+                  : window.estimated
+                    ? gt`~${{ remaining }}% left`
+                    : gt`${{ remaining }}% left`}
               </span>
             </span>
-            <WindowBar color={color} window={window} now={now} />
+            <WindowBar
+              color={color}
+              window={window}
+              estimate={window.estimated ? estimate : undefined}
+              now={now}
+            />
             <span className="flex items-center gap-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
               {pace ? <PaceIcon pace={pace} /> : null}
               <span className="ms-auto shrink-0">{resetsIn ?? ""}</span>
