@@ -318,4 +318,125 @@ describe("usage pricing", () => {
       );
     }
   });
+
+  it("resolves LiteLLM alias_of entries, chained aliases, and first-party bare aliases while ignoring cycles", () => {
+    const table = parseRateTable({
+      "gemini/gemini-helium": {
+        ...rate(1.5e-6, 7.5e-8),
+        input_cost_per_token_priority: 2.7e-6,
+        output_cost_per_token_priority: 13.5e-6,
+        cache_read_input_token_cost_priority: 1.35e-7,
+      },
+      "gemini/gemini-4-helium": { alias_of: "gemini/gemini-helium" },
+      "gemini-helium-latest": { alias_of: "gemini-4-helium" },
+      "claude-opus-5-5": rate(4e-6, 2e-7),
+      "claude-opus-latest": { alias_of: "claude-opus-5-5" },
+      "cycle-a": { alias_of: "cycle-b" },
+      "cycle-b": { alias_of: "cycle-a" },
+      "dangling-alias": { alias_of: "missing-model" },
+    });
+
+    const helium = lookupRate(table, "gemini/gemini-helium");
+    expect(helium).not.toBeNull();
+    expect(lookupRate(table, "gemini/gemini-4-helium")).toEqual(helium);
+    expect(lookupRate(table, "gemini-4-helium")).toEqual(helium);
+    expect(lookupRate(table, "gemini-helium")).toEqual(helium);
+    expect(lookupRate(table, "gemini-helium-latest")).toEqual(helium);
+    expect(lookupRate(table, "claude-opus-latest")).toEqual(lookupRate(table, "claude-opus-5-5"));
+    expect(lookupRate(table, "cycle-a")).toBeNull();
+    expect(lookupRate(table, "dangling-alias")).toBeNull();
+  });
+
+  it("parses LiteLLM tiered_pricing entries into base rates and context tiers", () => {
+    const table = parseRateTable({
+      "dashscope/qwen3.6-plus": {
+        tiered_pricing: [
+          {
+            range: [0, 256_000],
+            input_cost_per_token: 5e-7,
+            output_cost_per_token: 3e-6,
+            explicit_cache_read_input_token_cost: 5e-8,
+            cache_creation_input_token_cost: 6.25e-7,
+          },
+          {
+            range: [256_000, 1_000_000],
+            input_cost_per_token: 2e-6,
+            output_cost_per_token: 6e-6,
+            explicit_cache_read_input_token_cost: 2e-7,
+            cache_creation_input_token_cost: 2.5e-6,
+          },
+        ],
+      },
+      "reseller/qwen3.6-plus": rate(9e-7, 9e-8),
+      "exa_ai/search": {
+        tiered_pricing: [{ input_cost_per_query: 0.005, max_results_range: [0, 25] }],
+      },
+    });
+
+    const shortPrompt = {
+      model: "qwen3.6-plus",
+      speed: "standard" as const,
+      reportedCostUsd: null,
+      totals: {
+        uncachedInputTokens: 10_000,
+        cachedInputTokens: 10_000,
+        cacheCreationTokens: 0,
+        outputTokens: 1_000,
+        reasoningTokens: 0,
+      },
+    };
+    const longPrompt = {
+      ...shortPrompt,
+      totals: {
+        uncachedInputTokens: 10_000,
+        cachedInputTokens: 290_000,
+        cacheCreationTokens: 0,
+        outputTokens: 1_000,
+        reasoningTokens: 0,
+      },
+    };
+
+    expect(priceUsage(table, shortPrompt).costUsd).toBeCloseTo(
+      10_000 * 5e-7 + 10_000 * 5e-8 + 1_000 * 3e-6,
+      12,
+    );
+    expect(priceUsage(table, longPrompt).costUsd).toBeCloseTo(
+      10_000 * 2e-6 + 290_000 * 2e-7 + 1_000 * 6e-6,
+      12,
+    );
+    expect(lookupRate(table, "exa_ai/search")).toBeNull();
+  });
+
+  it("fills omitted cache rates when merging reseller bare aliases and scopes DashScope first-party precedence to Qwen", () => {
+    const document = {
+      "gmi/anthropic/claude-opus-4": {
+        input_cost_per_token: 1.5e-5,
+        output_cost_per_token: 7.5e-5,
+      },
+      "vercel_ai_gateway/anthropic/claude-opus-4": {
+        input_cost_per_token: 1.5e-5,
+        output_cost_per_token: 7.5e-5,
+        cache_read_input_token_cost: 1.5e-6,
+        cache_creation_input_token_cost: 1.875e-5,
+      },
+      "provider-a/conflicting-cache": rate(2e-6, 1e-7),
+      "provider-b/conflicting-cache": rate(2e-6, 3e-7),
+      "zai/glm-5.3": rate(1.4e-6, 2.6e-7),
+      "kyma/glm-5.3": rate(2e-6, 4e-7),
+      "deepseek/deepseek-v4-pro": rate(1.32e-6, 4.4e-8),
+      "dashscope/deepseek-v4-pro": rate(2e-6, 2e-7),
+    };
+    const forward = parseRateTable(document);
+    const reversed = parseRateTable(Object.fromEntries(Object.entries(document).toReversed()));
+
+    expect(sameRateTable(forward, reversed)).toBe(true);
+    expect(lookupRate(forward, "claude-opus-4")).toEqual(
+      lookupRate(forward, "vercel_ai_gateway/anthropic/claude-opus-4"),
+    );
+    expect(lookupRate(forward, "conflicting-cache")).toBeNull();
+    expect(lookupRate(forward, "glm-5.3")).toEqual(lookupRate(forward, "zai/glm-5.3"));
+    expect(lookupRate(forward, "deepseek-v4-pro")).toEqual(
+      lookupRate(forward, "deepseek/deepseek-v4-pro"),
+    );
+  });
 });

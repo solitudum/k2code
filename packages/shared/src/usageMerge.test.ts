@@ -759,7 +759,19 @@ describe("usageModelGroup", () => {
     expect(usageModelGroup("antigravity", "gemini-4-neon-high")).toBe("gemini-4-neon");
     expect(usageModelGroup("antigravity", "gemini-4-neon-h")).toBe("gemini-4-neon");
     expect(usageModelGroup("antigravity", "gemini-neon-xhigh")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-helium-minimal")).toBe("gemini-4-helium");
     expect(usageModelGroup("antigravity", "gemini-pro-orchestrator-neon")).toBe("gemini-4-neon");
+    expect(usageModelGroup("antigravity", "gemini-pro-orchestrator-helium")).toBe(
+      "gemini-4-helium",
+    );
+    expect(usageModelGroup("antigravity", "gemini-pro-orchestrator-hydrogen")).toBe(
+      "gemini-4-hydrogen",
+    );
+    expect(usageModelGroup("antigravity", "gemini-pro-orchestrator-carbon")).toBe(
+      "gemini-4-carbon",
+    );
+    expect(usageModelGroup("antigravity", "gemini-pro-agent")).toBe("gemini-3.1-pro-preview");
+    expect(usageModelGroup("antigravity", "gemini-3.1-pro-low")).toBe("gemini-3.1-pro-preview");
     expect(usageModelGroup("antigravity", "gemini-4-hydrogen-tiered-high")).toBe(
       "gemini-4-hydrogen",
     );
@@ -769,6 +781,7 @@ describe("usageModelGroup", () => {
     expect(usageModelGroup("antigravity", "gemini-2.5-flash-lite")).toBe("gemini-2.5-flash-lite");
 
     expect(usageModelGroup("cursor", "claude-4.6-opus-thinking-high-fast")).toBe("claude-opus-4-6");
+    expect(usageModelGroup("cursor", "claude-fable-5.2-high")).toBe("claude-fable-5-2");
     expect(usageModelGroup("cursor", "cursor-claude-sonnet-4-6-max-fast")).toBe(
       "claude-sonnet-4-6",
     );

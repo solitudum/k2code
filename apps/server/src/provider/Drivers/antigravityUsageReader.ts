@@ -175,26 +175,42 @@ const GEMINI_4_SHORT_ALIASES = new Map<string, string>([
 // Effort and routing variants share the base model's price. `-h` is
 // Gemini-only: LiteLLM prices other `-h` ids (e.g. glm-4.7-h) separately.
 export const antigravityRateModel = (model: string) => {
-  const base =
-    model.startsWith("gemini-") && model.endsWith("-h")
-      ? model.slice(0, -2)
-      : model.replace(
-          /(?:-(?:extra-low|low|medium|xhigh|high|tiered|control|thinking|agent|orchestrator|trial|n|r))+$/,
-          "",
-        );
+  let base = model;
+  for (;;) {
+    let next = base.replace(
+      /(?:-(?:extra-low|minimal|low|medium|xhigh|high|tiered|control|thinking|agent|orchestrator|trial|n|r))+$/,
+      "",
+    );
+    if (next.startsWith("gemini-") && next.endsWith("-h")) {
+      next = next.slice(0, -2);
+    }
+    if (next === base) break;
+    base = next;
+  }
   return /^gemini-3-flash-(?:agent(?:-[ab])?|[ab])$/.test(model)
     ? "gemini-3.5-flash"
     : model === "gemini-3.7-flash-safety-le"
       ? "gemini-3.7-flash"
-      : model === "gemini-pro-orchestrator-neon"
-        ? "gemini-4-neon"
-        : model === "gemini-pro-orchestrator-argon" || model === "gemini-pro-orchestrator-g1-pro"
-          ? "gemini-4-argon"
-          : model === "gemini-pro-orchestrator"
-            ? "gemini-4-carbon"
-            : base === "gemini-3-flash"
-              ? "gemini-3-flash-preview"
-              : (GEMINI_4_SHORT_ALIASES.get(base) ?? base);
+      : model === "gemini-pro-agent"
+        ? "gemini-3.1-pro-preview"
+        : model === "gemini-pro-orchestrator-neon"
+          ? "gemini-4-neon"
+          : model === "gemini-pro-orchestrator-helium"
+            ? "gemini-4-helium"
+            : model === "gemini-pro-orchestrator-hydrogen"
+              ? "gemini-4-hydrogen"
+              : model === "gemini-pro-orchestrator-argon" ||
+                  model === "gemini-pro-orchestrator-g1-pro"
+                ? "gemini-4-argon"
+                : model === "gemini-pro-orchestrator" || model === "gemini-pro-orchestrator-carbon"
+                  ? "gemini-4-carbon"
+                  : base === "gemini-3-flash"
+                    ? "gemini-3-flash-preview"
+                    : base === "gemini-3.1-pro"
+                      ? "gemini-3.1-pro-preview"
+                      : base === "gemini-3-pro"
+                        ? "gemini-3-pro-preview"
+                        : (GEMINI_4_SHORT_ALIASES.get(base) ?? base);
 };
 
 function withRateModel(record: UsageRecord): UsageRecord {

@@ -29,9 +29,23 @@ function tokens(value: unknown): number {
 
 // Grok's xAI first-party rate entry has no bare alias.
 export function cursorRateModel(model: string): string {
-  const base = model
-    .replace(/^cursor-/, "")
-    .replace(/(?:-thinking)?(?:-(?:none|minimal|low|medium|high|xhigh|max))?(?:-fast)?$/, "");
+  let base = model.replace(/^cursor-/, "");
+  for (;;) {
+    let next = base.replace(/(?:-(?:none|minimal|low|medium|high|xhigh|thinking))+$/, "");
+    if (!next.startsWith("grok-")) {
+      next = next.replace(/-fast$/, "");
+    }
+    if (!/(?:^|-)codex-max$/.test(next) && !/^qwen.*-max$/.test(next)) {
+      next = next.replace(/-max$/, "");
+    }
+    if (next === base || next.length === 0) break;
+    base = next;
+  }
+  if (base.startsWith("claude-")) {
+    base = base
+      .replace(/^claude-((?:[4-9]|\d{2,})(?:\.\d+)?)-(sonnet|opus|haiku)/, "claude-$2-$1")
+      .replace(/^(claude-(?:sonnet|opus|haiku|fable)-\d+)\.(\d+)/, "$1-$2");
+  }
   return base.startsWith("grok-") ? `xai/${base}` : base;
 }
 
