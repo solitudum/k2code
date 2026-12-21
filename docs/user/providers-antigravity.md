@@ -59,6 +59,6 @@ Choose **Add account** in **Settings → Providers**, pick **Antigravity**, name
 
 ## Usage and troubleshooting
 
-- With a Google sign-in, Antigravity 1.5.22+, and [usage access](./usage.md) allowed, **Usage → Limits** shows your Gemini and Claude/GPT allowances. Google Workspace (Gemini for business) accounts have no 5-hour or weekly limits: their quota is managed by the Workspace administrator, so **Limits** shows a note instead of bars. For the default Google account instance, `agy usage` can also read the sign-in Antigravity stores in your system keyring. **Usage** shows tokens and cost from Antigravity's local history.
+- With a Google sign-in, Antigravity 1.5.22+, and [usage access](./usage.md) allowed, **Usage → Limits** shows your Gemini and Claude/GPT allowances. Google Workspace (Gemini for business) accounts do not report live 5-hour or weekly limits from Google because their quota is managed by the Workspace administrator; K2 Code automatically shows an estimated weekly bar from local API-equivalent spend (configurable or removable via **Configure estimate** in **Usage → Limits**). For the default Google account instance, `agy usage` can also read the sign-in Antigravity stores in your system keyring. **Usage** shows tokens and cost from Antigravity's local history.
 - Use **Refresh provider status** (web/desktop) or **Refresh models** (mobile) to reload models and access.
 - For `SUBSCRIPTION_REQUIRED` or account restriction errors, see [Google's account plans](https://antigravity.google/docs/plans).

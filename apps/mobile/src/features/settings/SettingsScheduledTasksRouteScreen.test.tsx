@@ -3,22 +3,32 @@ import {
   EnvironmentId,
   ProjectId,
   ProviderInstanceId,
+  ScheduledTaskError,
   ScheduledTaskId,
+  type ModelSelection,
   type Recipe,
   type ScheduledTask,
+  type ServerConfig,
 } from "@t3tools/contracts";
+import { Cause } from "effect";
 import { Atom } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import type { ModelOption } from "../../lib/modelOptions";
 
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
     upsert: vi.fn(),
     alert: vi.fn(),
+    confirm: vi.fn(),
+    navigate: vi.fn(),
     tasks: [] as ScheduledTask[],
     recipe: null as Recipe | null,
+    config: null as ServerConfig | null,
+    modelOptions: [] as ModelOption[],
+    defaultModelSelection: null as ModelSelection | null,
     timePicker: null as {
       value: Date;
       onValueChange: (event: unknown, selected: Date) => void;
@@ -27,14 +37,28 @@ const { Children, mocks } = vi.hoisted(() => ({
 }));
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
+  AppState: { addEventListener: () => ({ remove: () => {} }) },
   View: Children,
   TextInput: () => null,
-  Pressable: ({ children, onPress }: { children?: ReactNode; onPress: () => void }) => (
-    <button onClick={onPress}>{children}</button>
+  Pressable: ({
+    children,
+    onPress,
+    disabled,
+    accessibilityLabel,
+  }: {
+    children?: ReactNode;
+    onPress?: () => void;
+    disabled?: boolean;
+    accessibilityLabel?: string;
+  }) => (
+    <button aria-label={accessibilityLabel} disabled={disabled} onClick={onPress}>
+      {children}
+    </button>
   ),
 }));
 vi.mock("@react-navigation/native", () => ({
-  useNavigation: () => ({ isFocused: () => false }),
+  useFocusEffect: () => {},
+  useNavigation: () => ({ isFocused: () => false, navigate: mocks.navigate }),
   usePreventRemove: () => {},
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
@@ -44,7 +68,7 @@ vi.mock("@expo/ui/community/datetime-picker", () => ({
     return null;
   },
 }));
-vi.mock("../../components/ui/Dialog", () => ({ alert: mocks.alert }));
+vi.mock("../../components/ui/Dialog", () => ({ alert: mocks.alert, confirm: mocks.confirm }));
 vi.mock("../../components/ui/AppText", () => ({ AppText: Children }));
 vi.mock("../../components/ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("../../components/EnvironmentMachineSymbol", () => ({
@@ -102,11 +126,23 @@ vi.mock("../../components/ui/SegmentedControl", () => ({
 vi.mock("../../components/ui/ThemedSwitch", () => ({
   ThemedSwitch: ({
     value,
+    disabled,
+    accessibilityLabel,
     onValueChange,
   }: {
     value: boolean;
+    disabled?: boolean;
+    accessibilityLabel?: string;
     onValueChange: (value: boolean) => void;
-  }) => <button onClick={() => onValueChange(!value)}>Toggle enabled</button>,
+  }) => (
+    <button
+      aria-label={accessibilityLabel}
+      disabled={disabled}
+      onClick={() => onValueChange(!value)}
+    >
+      Toggle enabled
+    </button>
+  ),
 }));
 vi.mock("../../state/entities", () => ({
   useProjects: () => [
@@ -116,7 +152,8 @@ vi.mock("../../state/entities", () => ({
   ],
   useServerConfigs: () => new Map(),
   useEnvironmentServerConfig: () =>
-    mocks.recipe
+    mocks.config ??
+    (mocks.recipe
       ? {
           environment: {
             platform: { machine: "desktop" },
@@ -124,24 +161,30 @@ vi.mock("../../state/entities", () => ({
           },
           providers: [],
         }
-      : null,
+      : null),
   useQuietThreadShell: () => null,
 }));
 vi.mock("./settings-environment-filter", () => ({
   useSettingsEnvironmentFilter: () => ({
-    selectedTargets: [{ environmentId: "environment", label: "Environment" }],
+    selectedTargets: [
+      { environmentId: "environment", label: "Environment", serverConfig: mocks.config },
+    ],
     availableTargets: [
-      { environmentId: "environment", label: "Environment" },
-      { environmentId: "target", label: "Target" },
+      { environmentId: "environment", label: "Environment", serverConfig: mocks.config },
+      { environmentId: "target", label: "Target", serverConfig: null },
     ],
     selectedProjectKey: null,
     projectGroups: [],
   }),
 }));
 vi.mock("../../lib/modelOptions", () => ({
-  buildModelOptions: () => [],
-  resolveDefaultableModelSelection: () => null,
-  resolveNewTaskModelSelection: () => null,
+  buildModelOptions: () => mocks.modelOptions,
+  resolveDefaultableModelSelection: () => mocks.defaultModelSelection,
+  resolveNewTaskModelSelection: ({
+    projectDefaultSelection,
+  }: {
+    readonly projectDefaultSelection: ModelSelection | null;
+  }) => projectDefaultSelection ?? mocks.defaultModelSelection,
 }));
 vi.mock("../../state/session", () => ({
   readEnvironmentScope: () => true,
@@ -153,6 +196,9 @@ vi.mock("../../state/server", () => ({
     recipesLive: () => "recipes",
     getRecipe: () => "recipe",
     upsertScheduledTask: { permissionAtom: () => Atom.make(true) },
+    setScheduledTaskEnabled: { permissionAtom: () => Atom.make(true) },
+    runScheduledTaskNow: { permissionAtom: () => Atom.make(true) },
+    deleteScheduledTask: { permissionAtom: () => Atom.make(true) },
   },
 }));
 vi.mock("../../state/query", () => ({
@@ -175,10 +221,17 @@ vi.mock("../../state/queries", () => ({
 import { appAtomRegistry } from "../../state/atom-registry";
 import { editDraft } from "./scheduledTaskDraft";
 import {
+  clearStandaloneScheduledTaskModelPicker,
+  openStandaloneScheduledTaskModelPicker,
   scheduledTaskEditorSessionAtom,
+  standaloneScheduledTaskModelPickerAtom,
   startScheduledTaskEditor,
 } from "./scheduled-task-editor-state";
-import { SettingsScheduledTaskEditRouteScreen } from "./SettingsScheduledTasksRouteScreen";
+import {
+  MaintenanceTasks,
+  SettingsScheduledTaskEditRouteScreen,
+  SettingsScheduledTasksRouteScreen,
+} from "./SettingsScheduledTasksRouteScreen";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -187,9 +240,14 @@ beforeEach(() => {
   container = document.createElement("div");
   root = createRoot(container);
   mocks.alert.mockReset();
+  mocks.confirm.mockReset();
+  mocks.navigate.mockReset();
   mocks.upsert.mockReset();
   mocks.timePicker = null;
   mocks.recipe = null;
+  mocks.config = null;
+  mocks.modelOptions = [];
+  mocks.defaultModelSelection = null;
   mocks.upsert.mockResolvedValue({ _tag: "Success" });
   const task: ScheduledTask = {
     id: ScheduledTaskId.make("task"),
@@ -235,6 +293,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   appAtomRegistry.set(scheduledTaskEditorSessionAtom, null);
+  clearStandaloneScheduledTaskModelPicker();
 });
 function button(label: string) {
   const element = Array.from(container.querySelectorAll("button")).find(
@@ -370,5 +429,290 @@ describe("scheduled task batched edits", () => {
       if (previousZone === undefined) delete process.env.TZ;
       else process.env.TZ = previousZone;
     }
+  });
+  it("clears a stale standalone model picker target before opening the TaskForm picker", () => {
+    openStandaloneScheduledTaskModelPicker({
+      environmentId: EnvironmentId.make("environment"),
+      projectId: ProjectId.make("project"),
+      selection: mocks.tasks[0]!.modelSelection,
+      runtimeMode: "approval-required",
+      onSelectModel: vi.fn(),
+      onUpdateRuntimeMode: vi.fn(),
+    });
+    const modelButton = Array.from(container.querySelectorAll("button")).find((element) =>
+      element.getAttribute("aria-label")?.startsWith("Model,"),
+    );
+    if (!modelButton) throw new Error("Missing Model button");
+    act(() => modelButton.click());
+    expect(appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom)).toBeNull();
+    expect(mocks.navigate).toHaveBeenCalledWith("SettingsScheduledTaskModel");
+  });
+});
+
+describe("maintenance per-task model selection", () => {
+  const codexSelection: ModelSelection = {
+    instanceId: ProviderInstanceId.make("codex"),
+    model: "gpt-5.4",
+  };
+  const cursorSelection: ModelSelection = {
+    instanceId: ProviderInstanceId.make("cursor"),
+    model: "claude-sonnet-4-6",
+  };
+  const codexOption: ModelOption = {
+    key: "codex:gpt-5.4",
+    slug: "gpt-5.4",
+    label: "GPT-5.4",
+    subtitle: "",
+    providerKey: "codex",
+    providerLabel: "Codex",
+    providerDriver: "codex",
+    isDefault: true,
+    isLegacy: false,
+    capabilities: {
+      optionDescriptors: [
+        {
+          id: "reasoningEffort",
+          label: "Reasoning effort",
+          type: "select",
+          options: [
+            { id: "medium", label: "Medium", isDefault: true },
+            { id: "high", label: "High" },
+          ],
+        },
+      ],
+    },
+    selection: codexSelection,
+  };
+  const cursorOption: ModelOption = {
+    key: "cursor:claude-sonnet-4-6",
+    slug: "claude-sonnet-4-6",
+    label: "Claude Sonnet 4.6",
+    subtitle: "",
+    providerKey: "cursor",
+    providerLabel: "Cursor",
+    providerDriver: "cursor",
+    isDefault: false,
+    isLegacy: false,
+    capabilities: {
+      optionDescriptors: [{ id: "fastMode", label: "Fast", type: "boolean", currentValue: true }],
+    },
+    selection: cursorSelection,
+  };
+
+  function buttonByLabel(ariaLabel: string) {
+    const element = Array.from(container.querySelectorAll("button")).find(
+      (candidate) => candidate.getAttribute("aria-label") === ariaLabel,
+    );
+    if (!element) throw new Error(`Missing button with aria-label: ${ariaLabel}`);
+    return element;
+  }
+
+  it("preserves draft model and runtime mode across worktree fallback and clears draft on success", async () => {
+    mocks.tasks = [];
+    mocks.defaultModelSelection = codexSelection;
+    mocks.modelOptions = [codexOption, cursorOption];
+    mocks.config = {
+      providers: [
+        {
+          instanceId: ProviderInstanceId.make("cursor"),
+          models: [{ slug: "claude-sonnet-4-6", capabilities: cursorOption.capabilities }],
+        },
+      ],
+      managedPolicy: {
+        organization: "Acme",
+        lockedSettings: [],
+        limits: { maxRuntimeMode: "auto-accept-edits" },
+      },
+    } as unknown as ServerConfig;
+
+    act(() =>
+      root.render(
+        <RegistryContext.Provider value={appAtomRegistry}>
+          <MaintenanceTasks
+            environmentId={EnvironmentId.make("environment")}
+            projectId={ProjectId.make("project")}
+            label="Maintenance tasks"
+          />
+        </RegistryContext.Provider>,
+      ),
+    );
+
+    act(() => buttonByLabel("Model for Dependency updates: Codex: GPT-5.4").click());
+    expect(mocks.navigate).toHaveBeenCalledWith("SettingsScheduledTaskModel");
+
+    const standalone = appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom);
+    if (!standalone) throw new Error("Expected standalone picker target");
+    act(() => {
+      standalone.onSelectModel(cursorSelection);
+      standalone.onUpdateRuntimeMode("full-access");
+    });
+
+    expect(buttonByLabel("Model for Dependency updates: Cursor: Claude Sonnet 4.6")).toBeDefined();
+
+    mocks.upsert
+      .mockResolvedValueOnce({
+        _tag: "Failure",
+        cause: Cause.fail(
+          new ScheduledTaskError({
+            message: "Worktree unavailable",
+            worktreeUnavailable: true,
+          }),
+        ),
+      })
+      .mockResolvedValueOnce({ _tag: "Success" });
+
+    await act(async () => {
+      buttonByLabel("Dependency updates").click();
+    });
+
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    const confirmArgs = mocks.confirm.mock.calls[0]?.[0] as { onConfirm: () => void };
+    await act(async () => {
+      confirmArgs.onConfirm();
+    });
+
+    expect(mocks.upsert).toHaveBeenNthCalledWith(2, {
+      environmentId: "environment",
+      input: expect.objectContaining({
+        projectId: "project",
+        workspaceStrategy: { type: "root" },
+        runtimeMode: "auto-accept-edits",
+        modelSelection: {
+          instanceId: "cursor",
+          model: "claude-sonnet-4-6",
+          options: [{ id: "fastMode", value: false }],
+        },
+      }),
+    });
+
+    expect(buttonByLabel("Model for Dependency updates: Codex: GPT-5.4")).toBeDefined();
+  });
+
+  it("serializes back-to-back model and runtime mode edits on a created task without overwriting", async () => {
+    const existing: ScheduledTask = {
+      ...mocks.tasks[0]!,
+      id: ScheduledTaskId.make("maint-1"),
+      title: "Dependency updates",
+      enabled: false,
+      modelSelection: codexSelection,
+      runtimeMode: "approval-required",
+      maintenance: {
+        templateId: "dependencies",
+        templateVersion: 1,
+        action: "report",
+        skipUnchanged: true,
+        maxMinutes: 30,
+        defaultBranch: true,
+        notify: "findings",
+      },
+    };
+    const brokenRecipeTask: ScheduledTask = {
+      ...existing,
+      id: ScheduledTaskId.make("maint-recipe"),
+      title: "Broken recipe task",
+      recipe: { id: "deleted", values: {} },
+      recipeMissing: true,
+      maintenance: {
+        action: "report",
+        skipUnchanged: true,
+        maxMinutes: 30,
+        defaultBranch: true,
+        notify: "findings",
+      },
+    };
+    mocks.tasks = [existing, brokenRecipeTask];
+    mocks.modelOptions = [codexOption];
+    mocks.config = { providers: [] } as unknown as ServerConfig;
+
+    let resolveFirst!: (value: { _tag: "Success" }) => void;
+    const firstPromise = new Promise<{ _tag: "Success" }>((resolve) => {
+      resolveFirst = resolve;
+    });
+    mocks.upsert.mockReturnValueOnce(firstPromise).mockResolvedValueOnce({ _tag: "Success" });
+
+    act(() =>
+      root.render(
+        <RegistryContext.Provider value={appAtomRegistry}>
+          <MaintenanceTasks
+            environmentId={EnvironmentId.make("environment")}
+            projectId={ProjectId.make("project")}
+            label="Maintenance tasks"
+          />
+        </RegistryContext.Provider>,
+      ),
+    );
+
+    expect(buttonByLabel("Model for Broken recipe task: Codex: GPT-5.4").disabled).toBe(true);
+
+    act(() => buttonByLabel("Model for Dependency updates: Codex: GPT-5.4").click());
+    const standalone = appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom);
+    if (!standalone) throw new Error("Expected standalone picker target");
+
+    const highSelection: ModelSelection = {
+      ...codexSelection,
+      options: [{ id: "reasoningEffort", value: "high" }],
+    };
+
+    await act(async () => {
+      standalone.onSelectModel(highSelection);
+      await Promise.resolve();
+    });
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      standalone.onUpdateRuntimeMode("full-access");
+    });
+    expect(mocks.upsert).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirst({ _tag: "Success" });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mocks.upsert).toHaveBeenCalledTimes(2);
+    expect(mocks.upsert).toHaveBeenNthCalledWith(2, {
+      environmentId: "environment",
+      input: expect.objectContaining({
+        id: "maint-1",
+        enabled: false,
+        modelSelection: highSelection,
+        runtimeMode: "full-access",
+      }),
+    });
+  });
+
+  it("shows the formatted model label and unavailable fallback in Settings -> Scheduled tasks", () => {
+    mocks.tasks = [
+      {
+        ...mocks.tasks[0]!,
+        id: ScheduledTaskId.make("task-available"),
+        modelSelection: {
+          ...codexSelection,
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
+      },
+      {
+        ...mocks.tasks[0]!,
+        id: ScheduledTaskId.make("task-missing"),
+        title: "Missing model task",
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "retired-model",
+        },
+      },
+    ];
+    mocks.modelOptions = [codexOption];
+
+    act(() =>
+      root.render(
+        <RegistryContext.Provider value={appAtomRegistry}>
+          <SettingsScheduledTasksRouteScreen />
+        </RegistryContext.Provider>,
+      ),
+    );
+
+    expect(container.textContent).toContain("Codex: GPT-5.4 (High)");
+    expect(container.textContent).toContain("retired-model (Unavailable)");
   });
 });

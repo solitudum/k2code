@@ -4,6 +4,7 @@ import {
   type ModelSelection,
   type ProjectId,
   type RecipeReference,
+  type RuntimeMode,
   type ScheduledTask,
   type ScheduledTaskUpsertInput,
   renderRecipe,
@@ -93,6 +94,33 @@ export function resetMaintenance(
     requireExisting: true,
     enabled: task.enabled,
     title: task.recipe ? task.title : defaults.title,
+    creationSource: task.creationSource,
+  };
+}
+
+export function updateMaintenanceModel(
+  task: ScheduledTask,
+  modelSelection: ModelSelection,
+  runtimeMode: RuntimeMode = task.runtimeMode,
+): ScheduledTaskUpsertInput {
+  if (!task.maintenance) throw new Error("Missing maintenance options.");
+  if (task.schedule.type !== "fixed_time")
+    throw new Error("Maintenance tasks require a fixed-time schedule.");
+  return {
+    id: task.id,
+    requireExisting: true,
+    maintenance: task.maintenance,
+    ...(task.recipe ? { recipe: task.recipe } : { prompt: task.prompt }),
+    title: task.title,
+    enabled: task.enabled,
+    schedule: task.schedule,
+    projectId: task.projectId,
+    threadId: task.threadId,
+    threadMode: task.threadMode ?? "new_thread",
+    workspaceStrategy: task.workspaceStrategy,
+    modelSelection,
+    runtimeMode,
+    interactionMode: task.interactionMode,
     creationSource: task.creationSource,
   };
 }

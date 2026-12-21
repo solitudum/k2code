@@ -257,6 +257,7 @@ export const K2_SEARCH_ITEMS = [
         "New tasks run daily at 03:00 and report findings. To use a recipe, select it in Scheduled tasks and turn on Maintenance.",
       ),
       msg("Scheduled tasks"),
+      msg("Model"),
     ],
   },
   {

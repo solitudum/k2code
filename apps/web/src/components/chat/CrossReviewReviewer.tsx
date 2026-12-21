@@ -104,6 +104,7 @@ export function CrossReviewerPicker({
   disabled = false,
   className,
   triggerClassName,
+  triggerAriaLabel,
   getModelDisabledReason,
   modelLabel,
   onChange,
@@ -116,6 +117,7 @@ export function CrossReviewerPicker({
   readonly disabled?: boolean;
   readonly className?: string;
   readonly triggerClassName?: string;
+  readonly triggerAriaLabel?: string;
   readonly modelLabel?: string;
   readonly getModelDisabledReason?: (
     instanceId: ProviderInstanceId,
@@ -159,6 +161,7 @@ export function CrossReviewerPicker({
         environmentId={environmentId}
         activeInstanceId={selection.instanceId}
         {...(modelLabel ? { triggerLabel: modelLabel } : {})}
+        {...(triggerAriaLabel ? { triggerAriaLabel } : {})}
         {...(getModelDisabledReason ? { getModelDisabledReason } : {})}
         model={selection.model}
         lockedProvider={null}

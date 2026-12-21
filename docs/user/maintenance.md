@@ -1,8 +1,8 @@
 # Maintenance tasks
 
-In **Settings → K2 Code → Maintenance tasks**, choose a project and turn on a check. You can also search for **Set up maintenance** in the command palette. K2 Code creates a [scheduled task](./project-settings.md#scheduled-tasks-and-webhooks) that runs daily at 03:00 in the environment’s local time. Leave the host running overnight.
+In **Settings → K2 Code → Maintenance tasks**, choose a project, pick a model (and effort or speed) for each check if you want something other than the project default, and turn on the checks you want. You can also search for **Set up maintenance** in the command palette. K2 Code creates a [scheduled task](./project-settings.md#scheduled-tasks-and-webhooks) that runs daily at 03:00 in the environment’s local time. Leave the host running overnight.
 
-To use your own [recipe](./recipes.md), select it in **Scheduled tasks**, fill in its inputs and turn on **Maintenance**. Each run uses the current recipe text. The task has its own model, permissions and workspace settings.
+To use your own [recipe](./recipes.md), select it in **Scheduled tasks**, fill in its inputs and turn on **Maintenance**. Each run uses the current recipe text. The task has its own model, permissions and workspace settings, and you can change its model directly from its row in **Maintenance tasks**.
 
 ## Choose what happens overnight
 
@@ -26,4 +26,4 @@ Open the last run’s thread from **Maintenance** to read the report. By default
 
 A scheduled check skips a commit it already checked successfully with the same settings. Changing the scope, action, base, recipe or inputs makes it run again. Checks in the project folder always run. Turn off skipping for checks that can change without a new commit, such as security advisories. **Run now** ignores the unchanged-branch check. If you’re already running an agent in the project or worktree, maintenance skips the run and shows why.
 
-Switch a task off to pause it and back on to resume. Resetting to template defaults keeps a paused task paused. Delete it from **Scheduled tasks** to remove its saved configuration. In the Nitro mobile client, you can toggle a check, open its last report or reset it. Use the web, desktop or React Native app to edit its settings.
+Switch a task off to pause it and back on to resume. Resetting to template defaults keeps a paused task paused. Delete it from **Scheduled tasks** to remove its saved configuration. In the Nitro mobile client, you can toggle a check, choose its model, open its last report or reset it. Use the web, desktop or React Native app to edit other task settings.

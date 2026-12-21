@@ -2645,6 +2645,7 @@
   "323911d52a848a99": "Nova tarefa agendada",
   "151c342d587d346a": "Esta tarefa não existe mais.",
   "acd51e3666266cfb": "Escolher modelo",
+  "0be86227fb4a7c00": [["model"], " (indisponível)"],
   "a24d19fb446705f6": "Nenhum modelo disponível",
   "cc10e21581cfcf1b": "Limite de idade inválido",
   "7e3fe38a53ce718a": ["Informe minutos inteiros de 1 a ", ["max"], " ou deixe em branco."],
@@ -12566,6 +12567,7 @@
   "79d270b92d8840c2": "Copia a URL para a área de transferência",
   "a856c8aadc52ce1a": "Nenhuma tarefa neste projeto.",
   "381a989d1c911bf6": ["Editar ", ["title"]],
+  "08d345f0cbc7b574": ["Modelo para ", ["title"], ": ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filtro ",
     {

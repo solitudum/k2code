@@ -2620,6 +2620,7 @@
   "323911d52a848a99": "Ny schemalagd uppgift",
   "151c342d587d346a": "Uppgiften finns inte längre.",
   "acd51e3666266cfb": "Välj modell",
+  "0be86227fb4a7c00": [["model"], " (inte tillgänglig)"],
   "a24d19fb446705f6": "Inga modeller tillgängliga",
   "cc10e21581cfcf1b": "Ogiltig åldersgräns",
   "7e3fe38a53ce718a": ["Ange hela minuter från 1 till ", ["max"], ", eller lämna tomt."],
@@ -12478,6 +12479,7 @@
   "79d270b92d8840c2": "Kopierar URL:en till urklipp",
   "a856c8aadc52ce1a": "Inga uppgifter i det här projektet.",
   "381a989d1c911bf6": ["Redigera ", ["title"]],
+  "08d345f0cbc7b574": ["Modell för ", ["title"], ": ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filter ",
     {

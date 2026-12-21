@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ModelSelection, ProjectId, RuntimeMode } from "@t3tools/contracts";
 import type { NavigationState, PartialState } from "@react-navigation/native";
 import { Atom } from "effect/reactivity";
 
@@ -19,6 +19,42 @@ type ScheduledTaskEditorSession = {
   readonly current: ScheduledTaskEditor | null;
   readonly saving: boolean;
 };
+
+export type StandaloneScheduledTaskModelPickerTarget = {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId | null;
+  readonly selection: ModelSelection | null;
+  readonly runtimeMode: RuntimeMode;
+  readonly onSelectModel: (selection: ModelSelection) => void;
+  readonly onUpdateRuntimeMode: (runtimeMode: RuntimeMode) => void;
+};
+
+export const standaloneScheduledTaskModelPickerAtom =
+  Atom.make<StandaloneScheduledTaskModelPickerTarget | null>(null).pipe(Atom.keepAlive);
+
+export function openStandaloneScheduledTaskModelPicker(
+  target: StandaloneScheduledTaskModelPickerTarget,
+): void {
+  appAtomRegistry.set(standaloneScheduledTaskModelPickerAtom, target);
+}
+
+export function updateStandaloneScheduledTaskModelPicker(
+  update: (
+    current: StandaloneScheduledTaskModelPickerTarget,
+  ) => StandaloneScheduledTaskModelPickerTarget,
+): StandaloneScheduledTaskModelPickerTarget | null {
+  const current = appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom);
+  if (!current) return null;
+  const next = update(current);
+  appAtomRegistry.set(standaloneScheduledTaskModelPickerAtom, next);
+  return next;
+}
+
+export function clearStandaloneScheduledTaskModelPicker(): void {
+  if (appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom) !== null) {
+    appAtomRegistry.set(standaloneScheduledTaskModelPickerAtom, null);
+  }
+}
 
 export const scheduledTaskEditorSessionAtom = Atom.make<ScheduledTaskEditorSession | null>(
   null,

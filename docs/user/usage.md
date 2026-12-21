@@ -13,6 +13,9 @@ Usage aggregates history across Codex, Claude Code, Grok Build, OpenCode, Antigr
 
 **Usage by Codex account** shows token and estimated cost totals for the selected period once a turn can be linked to a Codex account. A thread can contribute to more than one account after a switch. Standalone CLI turns and older records without a matching turn appear as **Unattributed usage**.
 
+- **Breakdown by environment**: Switch **Breakdown** between **Model**, **Environment**, and **Day** / **Hour** on web and desktop (mobile shows **By environment** when more than one environment has usage). Environment totals deduplicate shared usage sources, show session counts and provider mix, and let you click a machine row on web or desktop to filter the page to it (click again to return to all environments).
+- **Grouped model variants**: Effort, thinking, context-window, snapshot-date, and routing variants (such as `gemini-4-neon-xhigh` and `gemini-4-neon-high`) are grouped under their canonical model across **Usage**, **Thread usage**, and **Model prices**. Click a grouped model row on web or desktop to open its **Variants** breakdown.
+
 - **Retention**: Servers keep scanned usage history for **92 days** by default (preserving Claude history after Claude's 30-day cleanup). Change `usageHistoryRetentionDays` in `<t3-home>/userdata/settings.json` (e.g. `365` or `"unlimited"`; views show up to 90 days).
 - **Legacy Grok Build ACP**: Usage history stays visible for instances previously granted usage access.
 - **Custom data directories**: Honors `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, `GROK_HOME`, `PI_CODING_AGENT_DIR` / `PI_CODING_AGENT_SESSION_DIR`, `OPENCODE_DATA_DIR`, `ANTIGRAVITY_DATA_DIR`, and `XDG_DATA_HOME` (Muse). Use absolute or `~/` paths. Set `T3CODE_HOST_ID` to pin a container's host identity.
@@ -47,10 +50,18 @@ The totals include the thread and every delegate, subagent, cross-review, and au
 - **Provider notes**:
   - **OpenCode**: OpenCode 2 servers with usage reporting show Go allowances and Console budgets for the connected workspace. Local servers can also report Go usage from a Go API key (`OPENCODE_API_KEY`).
   - **Grok Build**: Reports monthly Auto + API quotas via `CURSOR_AUTH_TOKEN` or default-endpoint sign-in/`CURSOR_API_KEY`.
-  - **Antigravity**: Personal Google sign-ins report the Gemini and Claude/GPT 5-hour and weekly limits through `agy usage`, which needs Antigravity 1.5.22 or newer. Google Workspace (Gemini for business) accounts have no 5-hour or weekly limits: their quota is managed by the Workspace administrator, so **Limits** shows a note instead of bars. The same Google account is not matched across environments, so it can appear once per environment.
+  - **Antigravity**: Personal Google sign-ins report the Gemini and Claude/GPT 5-hour and weekly limits through `agy usage`, which needs Antigravity 1.5.22 or newer. Google Workspace (Gemini for business) accounts have no live 5-hour or weekly limits reported by Google because quota is managed by the Workspace administrator; K2 Code automatically shows an estimated weekly bar from local API-equivalent spend unless you turn estimation **Off**. The same Google account is not matched across environments, so it can appear once per environment.
   - **Muse Code**: Reports session/weekly limits after running in a thread (not persisted across restarts).
   - Pure API-key accounts generally do not report subscription limits.
 - **Mobile widget**: Add the **Subscription usage** widget on iOS or Android to monitor Codex and Claude quotas from your home screen.
+
+### Estimated limits
+
+When an authenticated account does not report live subscription limits, K2 Code can estimate weekly allowance from locally recorded API-equivalent spend:
+
+- **Automatic for Workspace accounts**: Antigravity Google Workspace (Gemini for business) accounts enable estimation automatically in **Auto** mode, inferring **Team Standard** ($120/week) or **Team Premium** ($600/week) from the account plan and recorded spend.
+- **Opt-in for other accounts**: Open **Usage → Limits** and choose **Estimate usage** on an unsupported account (or **Configure estimate** on an account already showing an estimate) to pick **Auto**, **Team Standard**, **Team Premium**, a **Custom** weekly USD budget, or **Off**, and choose between **Rolling 7 days** (from first activity in the cycle) and **Weekly (Sun 00:00 PT)** reset cycles.
+- **Advisory only**: Estimated windows appear with `~` and dashed bars across **Usage → Limits**, the model picker, composer usage limits, thread details, and mobile widgets. They never block turns or trigger automatic model switching, and real upstream limits take precedence automatically if the provider begins reporting them.
 
 ## Connect a CLIProxyAPI hub
 

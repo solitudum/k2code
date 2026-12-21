@@ -2603,6 +2603,7 @@
   "323911d52a848a99": "New scheduled task",
   "151c342d587d346a": "This task no longer exists.",
   "acd51e3666266cfb": "Choose model",
+  "0be86227fb4a7c00": [["model"], " (Unavailable)"],
   "a24d19fb446705f6": "No models available",
   "cc10e21581cfcf1b": "Invalid age limit",
   "7e3fe38a53ce718a": ["Enter whole minutes from 1 to ", ["max"], ", or leave it blank."],
@@ -12392,6 +12393,7 @@
   "79d270b92d8840c2": "Copies the URL to the clipboard",
   "a856c8aadc52ce1a": "No tasks in this project.",
   "381a989d1c911bf6": ["Edit ", ["title"]],
+  "08d345f0cbc7b574": ["Model for ", ["title"], ": ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filter ",
     {
