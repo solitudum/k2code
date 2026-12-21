@@ -39,7 +39,7 @@ The Console's billing page shows what is left under **Promotional credits**.
 
 ## Compact long conversations
 
-- **Auto-compact threshold**: Set **Auto-compact after** (`100000`–`1000000` tokens) in **Settings → Providers → Claude → Runtime** to trigger summarization earlier without changing the model's context window.
+- **Auto-compact threshold**: Set a shared Claude default (`100000`–`1000000` tokens) under **Settings → K2 Code → Providers → Auto-compact after** (also under **Settings → Providers → Advanced** on web/desktop), or override individual accounts in **Settings → Providers → Claude → Runtime → Auto-compact after** to trigger summarization earlier without changing the model's context window.
 - **Background compaction** in **Settings → Labs** lets K2 Code prepare a summary on a copy of the conversation. Each summary [counts toward Claude usage](https://code.claude.com/docs/en/settings-reference#precomputecompactionenabled), even if you never use it. Set `"precomputeCompactionEnabled": false` in Claude's settings to skip background summaries while keeping automatic and manual compaction.
 - **Manual compaction**: Send `/compact` in chat.
 - **Idle compaction (>200k tokens)**: Configure **Settings → Providers → Advanced → Compact idle threads** (overridable per instance):

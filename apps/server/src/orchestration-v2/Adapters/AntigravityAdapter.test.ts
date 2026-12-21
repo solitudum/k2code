@@ -372,6 +372,7 @@ interface OpenAgyOptions {
   readonly modelSelection?: ModelSelection;
   readonly initialNativeThreadId?: string;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
+  readonly autoCompactAt?: AntigravityAdapterOptions["autoCompactAt"];
   readonly onSessionEvent?: AntigravityAdapterOptions["onSessionEvent"];
   readonly flavorOverrides?: Partial<AcpAdapterFlavor>;
   readonly enableContinuation?: boolean;
@@ -400,6 +401,7 @@ const openAgyHarness = Effect.fn("openAgyHarness")(function* (options: OpenAgyOp
     selfInvocation,
     withProcess: (_stop, task) => task,
     defaultModel: Effect.undefined,
+    ...(options.autoCompactAt ? { autoCompactAt: options.autoCompactAt } : {}),
     ...(options.profileDirectory ? { profileDirectory: options.profileDirectory } : {}),
     ...(options.supportsNativeGoals ? { supportsNativeGoals: options.supportsNativeGoals } : {}),
     ...(options.onSessionEvent ? { onSessionEvent: options.onSessionEvent } : {}),
@@ -3775,6 +3777,145 @@ describe("AntigravityAdapter forwarded child tool calls", () => {
             : [],
         );
         assert.deepEqual(rootReadStatuses, ["running", "completed"]);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect(
+    "publishes autoCompactThreshold from usage_update and recycles an idle runtime when autoCompactAt changes",
+    () =>
+      Effect.gen(function* () {
+        const autoCompactAt = yield* Ref.make("300000");
+        const spawnedLimits: Array<string | undefined> = [];
+        const agy = yield* openAgyHarness({
+          autoCompactAt: Ref.get(autoCompactAt),
+          runtime: (_index, runtimeInput) => {
+            spawnedLimits.push((runtimeInput as { readonly autoCompactAt?: string }).autoCompactAt);
+            return {
+              onPrompt: (_payload, _opts, ctrl) =>
+                Effect.gen(function* () {
+                  yield* ctrl.emitSessionUpdate(u.msg("ok"));
+                  yield* ctrl.emitSessionUpdate(AGY_USAGE);
+                  return END_TURN;
+                }),
+            };
+          },
+        });
+
+        yield* agy.thread.turn("first turn");
+        assert.equal(agy.spawnCount(), 1);
+        assert.deepEqual(spawnedLimits, ["300000"]);
+        const firstUsage = agy.harness
+          .eventsOf("provider_thread.updated")
+          .findLast((event) => event.providerThread.contextUsage !== null)
+          ?.providerThread.contextUsage;
+        assert.equal(firstUsage?.autoCompactThreshold, 300_000);
+
+        yield* Ref.set(autoCompactAt, "80%");
+        yield* agy.thread.turn("second turn");
+        assert.equal(agy.spawnCount(), 2);
+        assert.deepEqual(spawnedLimits, ["300000", "80%"]);
+        const secondUsage = agy.harness
+          .eventsOf("provider_thread.updated")
+          .findLast((event) => event.providerThread.contextUsage !== null)
+          ?.providerThread.contextUsage;
+        assert.equal(secondUsage?.autoCompactThreshold, Math.round((1_048_576 * 80) / 100));
+
+        yield* Ref.set(autoCompactAt, "");
+        yield* agy.thread.turn("third turn");
+        assert.equal(agy.spawnCount(), 3);
+        assert.deepEqual(spawnedLimits, ["300000", "80%", ""]);
+        const thirdUsage = agy.harness
+          .eventsOf("provider_thread.updated")
+          .findLast((event) => event.providerThread.contextUsage !== null)
+          ?.providerThread.contextUsage;
+        assert.isUndefined(thirdUsage?.autoCompactThreshold);
+      }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect(
+    "defers recycling on autoCompactAt change while a background command is still running",
+    () =>
+      Effect.gen(function* () {
+        const autoCompactAt = yield* Ref.make("300000");
+        const bgCommand = {
+          toolCallId: "call_bg_cmd",
+          kind: "execute",
+          title: "pnpm dev",
+          rawInput: { CommandLine: "pnpm dev", WaitMsBeforeAsync: 10000 },
+        } as const;
+        let promptIndex = 0;
+        const agy = yield* openAgyHarness({
+          autoCompactAt: Ref.get(autoCompactAt),
+          runtime: {
+            onPrompt: (_payload, _opts, ctrl) =>
+              Effect.gen(function* () {
+                const emitNorm = (update: EffectAcpSchema.SessionUpdate) =>
+                  ctrl.emitSessionUpdate(
+                    normalizeAntigravitySessionUpdate({ sessionId: SESSION_ID, update }).update,
+                  );
+                promptIndex += 1;
+                if (promptIndex === 1) {
+                  yield* emitNorm({
+                    sessionUpdate: "tool_call",
+                    ...bgCommand,
+                    status: "in_progress",
+                  } as EffectAcpSchema.SessionUpdate);
+                  yield* emitNorm(u.msg("started background command"));
+                  yield* emitNorm(AGY_USAGE);
+                  return END_TURN;
+                }
+                yield* emitNorm(u.msg("follow-up"));
+                yield* emitNorm(AGY_USAGE);
+                return END_TURN;
+              }),
+          },
+        });
+
+        const firstTurn = yield* agy.thread.startTurn("start background command");
+        yield* Queue.take(agy.promptSettledWithBackgroundWork);
+        yield* agy.harness.session.awaitBackgroundTasks!({
+          providerThread: agy.thread.currentProviderThread(),
+          taskIds: [`${SESSION_ID}/task-1`],
+          awaited: false,
+        });
+        yield* TestClock.adjust("5 seconds");
+        assert.equal((yield* firstTurn.awaitTerminal()).status, "completed");
+        assert.isTrue(yield* agy.harness.session.hasPendingBackgroundWork!);
+
+        // Detached command is still running -> changing autoCompactAt must not kill the process.
+        yield* Ref.set(autoCompactAt, "400000");
+        assert.equal(
+          (yield* agy.thread.turn("while background command runs")).terminal.status,
+          "completed",
+        );
+        assert.equal(agy.spawnCount(), 1);
+        const keptUsage = agy.harness
+          .eventsOf("provider_thread.updated")
+          .findLast((event) => event.providerThread.contextUsage !== null)
+          ?.providerThread.contextUsage;
+        assert.equal(keptUsage?.autoCompactThreshold, 300_000);
+
+        // Finishing the command wakes a continuation turn (which also does not recycle).
+        yield* agy.send(u.cmdDone(bgCommand));
+        const cont = yield* agy.thread.startTurn("wake", agy.continuation);
+        yield* agy.send(u.msg("command exited"));
+        yield* agy.send(AGY_USAGE);
+        yield* TestClock.adjust("3 seconds");
+        assert.equal((yield* cont.awaitTerminal()).status, "completed");
+        assert.equal(agy.spawnCount(), 1);
+        assert.isFalse(yield* agy.harness.session.hasPendingBackgroundWork!);
+
+        // Once truly idle, the next user turn recycles cleanly with the new autoCompactAt.
+        assert.equal(
+          (yield* agy.thread.turn("after command finishes")).terminal.status,
+          "completed",
+        );
+        assert.equal(agy.spawnCount(), 2);
+        const recycledUsage = agy.harness
+          .eventsOf("provider_thread.updated")
+          .findLast((event) => event.providerThread.contextUsage !== null)
+          ?.providerThread.contextUsage;
+        assert.equal(recycledUsage?.autoCompactThreshold, 400_000);
       }).pipe(Effect.provide(layerSession)),
   );
 });

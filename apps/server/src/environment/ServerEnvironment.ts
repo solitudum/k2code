@@ -270,6 +270,7 @@ export const make = Effect.gen(function* () {
       usageLimitSources: true,
       maintenance: true,
       recipes: true,
+      autoCompactDefaults: true,
       providerWorkspaceSnapshotsOnDemand: true,
       modelCatalogRefresh: true,
       usagePriceOverrides: true,

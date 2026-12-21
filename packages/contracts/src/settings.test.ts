@@ -12,7 +12,10 @@ import {
   ClientSettingsSchema,
   ClaudeSettings,
   DEFAULT_SERVER_SETTINGS,
+  isValidAutoCompactValue,
   requiredScopesForProjectMutation,
+  resolveAutoCompactThreshold,
+  resolveEffectiveAutoCompactValue,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -410,5 +413,56 @@ describe("ClientSettings blurAccountEmails", () => {
     const revealed = decodeClientSettings({ blurAccountEmails: false });
     expect(revealed.blurAccountEmails).toBe(false);
     expect(encodeClientSettings(revealed).blurAccountEmails).toBe(false);
+  });
+});
+
+describe("ServerSettings autoCompactDefaults", () => {
+  it("defaults to empty thresholds and validates partial patches", () => {
+    expect(DEFAULT_SERVER_SETTINGS.autoCompactDefaults).toEqual({
+      antigravity: "",
+      codex: "",
+      claudeAgent: "",
+    });
+    expect(
+      decodeServerSettings({
+        autoCompactDefaults: { antigravity: "80%", codex: "200000", claudeAgent: "300000" },
+      }).autoCompactDefaults,
+    ).toEqual({
+      antigravity: "80%",
+      codex: "200000",
+      claudeAgent: "300000",
+    });
+    expect(decodeServerSettingsPatch({ autoCompactDefaults: { antigravity: "80%" } })).toEqual({
+      autoCompactDefaults: { antigravity: "80%" },
+    });
+    expect(() =>
+      decodeServerSettingsPatch({ autoCompactDefaults: { antigravity: "5%" } }),
+    ).toThrow();
+    expect(() => decodeServerSettingsPatch({ autoCompactDefaults: { codex: "80%" } })).toThrow();
+    expect(() =>
+      decodeServerSettingsPatch({ autoCompactDefaults: { claudeAgent: "50000" } }),
+    ).toThrow();
+  });
+
+  it("validates, resolves precedence, and computes concrete token thresholds", () => {
+    expect(isValidAutoCompactValue("antigravity", "80%")).toBe(true);
+    expect(isValidAutoCompactValue("antigravity", "300000")).toBe(true);
+    expect(isValidAutoCompactValue("antigravity", "49999")).toBe(false);
+    expect(isValidAutoCompactValue("codex", "50000")).toBe(true);
+    expect(isValidAutoCompactValue("codex", "80%")).toBe(false);
+    expect(isValidAutoCompactValue("claudeAgent", "1000000")).toBe(true);
+    expect(isValidAutoCompactValue("claudeAgent", "99999")).toBe(false);
+
+    const defaults = { antigravity: "80%", codex: "200000", claudeAgent: "300000" };
+    expect(resolveEffectiveAutoCompactValue("antigravity", "", defaults)).toBe("80%");
+    expect(resolveEffectiveAutoCompactValue("antigravity", "400000", defaults)).toBe("400000");
+
+    expect(resolveAutoCompactThreshold("", 1_000_000)).toBeUndefined();
+    expect(resolveAutoCompactThreshold("80%", 1_000_000)).toBe(800_000);
+    expect(resolveAutoCompactThreshold("80%", null)).toBeUndefined();
+    expect(resolveAutoCompactThreshold("100%", 200_000)).toBe(200_000);
+    expect(resolveAutoCompactThreshold("300000", 1_000_000)).toBe(300_000);
+    expect(resolveAutoCompactThreshold("300000", 200_000)).toBeUndefined();
+    expect(resolveAutoCompactThreshold("300000", null)).toBe(300_000);
   });
 });

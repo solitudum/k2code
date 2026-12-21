@@ -19,6 +19,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
+  AUTO_COMPACT_INSTANCE_FIELDS,
   defaultInstanceIdForDriver,
   type EnvironmentId,
   type AcpRegistryUrlAuthAction,
@@ -122,6 +123,7 @@ import { getProviderReinstallCommand } from "./providerStatus";
 import { providerClients } from "./providerDriverMeta";
 import { useSearchableSetting } from "./settingsSearch";
 import { CompactIdleThreadsRow } from "./SettingsPanels";
+import { AutoCompactDefaultsRow, asAutoCompactDefaultDriver } from "./AutoCompactDefaultsSettings";
 import {
   backgroundActivityOverrideSettings,
   buildProviderInstanceUpdatePatch,
@@ -616,6 +618,10 @@ export function EnvironmentProviderSettings({
     serverEnvironment.configValueAtom(environmentId),
     (config) => config?.environment.capabilities.projectProviderInstanceOverrides === true,
   );
+  const supportsAutoCompactDefaults = useAtomValue(
+    serverEnvironment.configValueAtom(environmentId),
+    (config) => config?.environment.capabilities.autoCompactDefaults === true,
+  );
   const refreshServerProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -1041,6 +1047,9 @@ export function EnvironmentProviderSettings({
   const renderProviderInstance = (row: InstanceRow, mode: "list" | "editor") => {
     const showProjectOverride =
       representativeProjectId !== undefined && supportsProjectProviderOverrides;
+    const autoCompactDriver = supportsAutoCompactDefaults
+      ? asAutoCompactDefaultDriver(row.driver)
+      : null;
     return (
       <ProviderInstanceRow
         key={row.instanceId}
@@ -1076,6 +1085,9 @@ export function EnvironmentProviderSettings({
         }
         modelPreferences={settings.providerModelPreferences?.[row.instanceId]}
         favorites={favorites}
+        autoCompactDefault={
+          autoCompactDriver !== null ? settings.autoCompactDefaults[autoCompactDriver] : ""
+        }
         actions={actions}
       />
     );
@@ -1315,6 +1327,7 @@ export function EnvironmentProviderSettings({
           }
         />
         <CompactIdleThreadsRow />
+        {supportsAutoCompactDefaults ? <AutoCompactDefaultsRow /> : null}
       </SettingsSection>
 
       {isAddInstanceDialogOpen && !readOnly ? (
@@ -1405,6 +1418,7 @@ function ProviderInstanceRow({
   projectOverrideEffectiveEnabled,
   modelPreferences,
   favorites,
+  autoCompactDefault,
   actions,
 }: {
   readonly environmentId: EnvironmentId;
@@ -1427,6 +1441,7 @@ function ProviderInstanceRow({
     | { readonly hiddenModels: ReadonlyArray<string>; readonly modelOrder: ReadonlyArray<string> }
     | undefined;
   readonly favorites: UnifiedSettings["favorites"];
+  readonly autoCompactDefault: string;
   readonly actions: ProviderInstanceRowActions;
 }) {
   const gt = useGT();
@@ -1468,6 +1483,13 @@ function ProviderInstanceRow({
     Boolean(liveProvider.compatibilityAdvisory?.message) &&
     Boolean(recommendedVersion) &&
     liveProvider.versionAdvisory?.canInstallVersion === true;
+  const autoCompactDriver = asAutoCompactDefaultDriver(driver);
+  const autoCompactField =
+    autoCompactDriver !== null ? AUTO_COMPACT_INSTANCE_FIELDS[autoCompactDriver] : undefined;
+  const fieldPlaceholders =
+    autoCompactField !== undefined && autoCompactDefault.length > 0
+      ? { [autoCompactField]: gt`Default: ${{ value: autoCompactDefault }}` }
+      : undefined;
 
   return (
     <ProviderInstanceCard
@@ -1475,6 +1497,7 @@ function ProviderInstanceRow({
       secretSources={secretSources}
       acpProjects={acpProjects}
       projectOverride={projectOverride}
+      fieldPlaceholders={fieldPlaceholders}
       onAcceptUrlAuth={
         readOnly ? undefined : (action) => actions.acceptUrlAuthentication(instanceId, action)
       }

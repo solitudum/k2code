@@ -3,6 +3,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderSetupError,
+  resolveAutoCompactThreshold,
 } from "@t3tools/contracts";
 import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import type { SelfInvocation } from "@t3tools/shared/nodeRuntime";
@@ -94,6 +95,7 @@ export type AntigravityAdapterRuntimeInput = Omit<
 > & {
   readonly processEnvironment?: NodeJS.ProcessEnv;
   readonly profileMcpLogFile?: string;
+  readonly autoCompactAt?: string;
 };
 
 export interface AntigravityAdapterOptions {
@@ -108,6 +110,7 @@ export interface AntigravityAdapterOptions {
   >;
   readonly withProcess: AntigravityAuth["withProcess"];
   readonly defaultModel: Effect.Effect<string | undefined>;
+  readonly autoCompactAt?: Effect.Effect<string>;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
   readonly onSessionStarted?: (
     started: AcpSessionRuntime.AcpSessionRuntimeStartResult,
@@ -162,6 +165,17 @@ export function makeAntigravityAcpAdapterFlavor(
   options: AntigravityAdapterOptions & AntigravityFlavorServices,
 ): AcpAdapterFlavor {
   const { profileDirectory } = options;
+  const spawnedAutoCompactAtByRuntime = new WeakMap<
+    AcpSessionRuntime.AcpSessionRuntime["Service"],
+    string
+  >();
+  let lastSpawnedAutoCompactAt = "";
+  const spawnedAutoCompactAtFor = (
+    currentRuntime?: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  ) =>
+    currentRuntime === undefined
+      ? lastSpawnedAutoCompactAt
+      : (spawnedAutoCompactAtByRuntime.get(currentRuntime) ?? lastSpawnedAutoCompactAt);
   const antigravityClientFileRoots = (cwd: string | null, extraRoots: ReadonlyArray<string>) => [
     ...(cwd === null ? [] : [cwd]),
     ...extraRoots,
@@ -170,6 +184,8 @@ export function makeAntigravityAcpAdapterFlavor(
   const makeRuntime = Effect.fn("AntigravityAdapter.makeRuntime")(
     function* (input: AcpAdapterRuntimeInput) {
       const scope = yield* Scope.fork(yield* Effect.scope);
+      const effectiveAutoCompactAt =
+        options.autoCompactAt === undefined ? "" : yield* options.autoCompactAt;
       const profileMcpLogFile =
         profileDirectory === undefined
           ? undefined
@@ -186,6 +202,7 @@ export function makeAntigravityAcpAdapterFlavor(
           Scope.close(scope, Exit.void),
           options.makeRuntime({
             ...input,
+            autoCompactAt: effectiveAutoCompactAt,
             ...(profileMcpLogFile === undefined ? {} : { profileMcpLogFile }),
             clientFileReads: true,
             sessionSystemPromptAppend: PULL_REQUEST_LINKING_INSTRUCTIONS,
@@ -203,7 +220,7 @@ export function makeAntigravityAcpAdapterFlavor(
       let startupDone = false;
       let cancels = 0;
       let projectUpdate: Parameters<typeof runtime.handleSessionUpdate>[0] | undefined;
-      return {
+      const wrappedRuntime = {
         ...runtime,
         handleReadTextFile: (handler) =>
           runtime.handleReadTextFile((request, context) =>
@@ -351,6 +368,9 @@ export function makeAntigravityAcpAdapterFlavor(
           ),
         ),
       } satisfies typeof runtime;
+      spawnedAutoCompactAtByRuntime.set(wrappedRuntime, effectiveAutoCompactAt);
+      lastSpawnedAutoCompactAt = effectiveAutoCompactAt;
+      return wrappedRuntime;
     },
     Effect.provideService(SecureRandom.SecureRandom, options.random),
     Effect.mapError((cause): EffectAcpErrors.AcpError =>
@@ -371,6 +391,14 @@ export function makeAntigravityAcpAdapterFlavor(
     deferMcpTools: "proxy",
     sessionCarriesPullRequestLinking: antigravityAppendsSystemPrompt,
     makeRuntime,
+    autoCompactThreshold: (maxTokens, currentRuntime) =>
+      resolveAutoCompactThreshold(spawnedAutoCompactAtFor(currentRuntime), maxTokens),
+    needsRuntimeRestart: (currentRuntime) =>
+      options.autoCompactAt === undefined
+        ? Effect.succeed(false)
+        : options.autoCompactAt.pipe(
+            Effect.map((current) => current !== spawnedAutoCompactAtFor(currentRuntime)),
+          ),
     buildAttachmentPrompt: ({ text, attachments, resolveAttachmentPath, promptCapabilities }) =>
       buildAntigravityPrompt({
         input: text,

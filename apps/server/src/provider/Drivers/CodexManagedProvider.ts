@@ -359,6 +359,10 @@ export const makeManagedCodexProvider = Effect.fn("makeManagedCodexProvider")(fu
         onUsageLimits: (update) => snapshot.applyUsageLimits(update),
         models,
         resolveRuntime: runtime.resolve,
+        defaultAutoCompactTokenLimit: host.settings.get.pipe(
+          Effect.map((current) => current.autoCompactDefaults.codex),
+          Effect.orElseSucceed(() => ""),
+        ),
       }),
   });
   const nativeGeneration = yield* makeCodexTextGeneration(

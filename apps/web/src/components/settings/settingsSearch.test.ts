@@ -84,6 +84,9 @@ describe("searchSettings", () => {
       id: "blur-account-emails",
       to: "/settings/k2",
     });
+    for (const query of ["auto-compact", "antigravity", "codex", "claude", "compact"]) {
+      expect(searchSettings(query).map((item) => item.id)).toContain("auto-compact-after");
+    }
   });
 
   it("shows the Tools page in nav and search only when an environment has the Labs MCP gateway on", () => {

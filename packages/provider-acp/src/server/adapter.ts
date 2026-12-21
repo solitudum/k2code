@@ -588,6 +588,13 @@ export interface AcpAdapterFlavor {
     selection: ModelSelection,
     session: AcpSessionRuntime.AcpSessionRuntimeStartResult,
   ) => number | undefined;
+  readonly autoCompactThreshold?: (
+    maxTokens: number | undefined,
+    runtime?: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  ) => number | undefined;
+  readonly needsRuntimeRestart?: (
+    runtime?: AcpSessionRuntime.AcpSessionRuntime["Service"],
+  ) => Effect.Effect<boolean>;
   readonly applyModelSelection?: (input: {
     readonly runtime: AcpSessionRuntime.AcpSessionRuntime["Service"];
     readonly startResult: AcpSessionRuntime.AcpSessionRuntimeStartResult;
@@ -3755,16 +3762,39 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
 
         const emitProviderEvent = (event: ProviderAdapter.ProviderAdapterEvent) =>
           Queue.offer(events, event).pipe(Effect.asVoid);
+        const withAutoCompactThreshold = (
+          usage: ThreadTokenUsageSnapshot,
+        ): ThreadTokenUsageSnapshot => {
+          if (
+            usage.autoCompactThreshold !== undefined ||
+            flavor.autoCompactThreshold === undefined
+          ) {
+            return usage;
+          }
+          const threshold = flavor.autoCompactThreshold(usage.maxTokens ?? undefined, runtime);
+          return typeof threshold === "number" &&
+            Number.isFinite(threshold) &&
+            Number.isInteger(threshold) &&
+            threshold > 0
+            ? { ...usage, autoCompactThreshold: threshold }
+            : usage;
+        };
         const withModelContextWindow = Effect.fnUntraced(function* (
           sessionId: string,
           usage: ThreadTokenUsageSnapshot,
         ) {
-          if (sessionId !== (yield* Ref.get(activeSessionId))) return usage;
-          const selection = yield* Ref.get(activeSelection);
-          const setup = yield* Ref.get(activeSessionSetup);
-          if (selection === null || setup === null) return usage;
-          const maxTokens = flavor.getModelContextWindow?.(selection, setup);
-          return maxTokens === undefined ? usage : { ...usage, maxTokens };
+          let enriched = usage;
+          if (sessionId === (yield* Ref.get(activeSessionId))) {
+            const selection = yield* Ref.get(activeSelection);
+            const setup = yield* Ref.get(activeSessionSetup);
+            if (selection !== null && setup !== null) {
+              const maxTokens = flavor.getModelContextWindow?.(selection, setup);
+              if (maxTokens !== undefined) {
+                enriched = { ...enriched, maxTokens };
+              }
+            }
+          }
+          return withAutoCompactThreshold(enriched);
         });
         const publishProviderThreadState = Effect.fnUntraced(function* (
           sessionId: string,
@@ -3819,10 +3849,15 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           const reportedUsage = flavor.extractContextUsage?.(notification);
           if (reportedUsage === undefined) return;
           const previous = (yield* Ref.get(contextUsageBySessionId)).get(notification.sessionId);
-          const usage = yield* withModelContextWindow(notification.sessionId, {
-            ...previous,
-            ...reportedUsage,
-          });
+          const mergedUsage = (() => {
+            if (previous === undefined || flavor.autoCompactThreshold === undefined) {
+              return { ...previous, ...reportedUsage };
+            }
+            const { autoCompactThreshold: _previousThreshold, ...previousWithoutThreshold } =
+              previous;
+            return { ...previousWithoutThreshold, ...reportedUsage };
+          })();
+          const usage = yield* withModelContextWindow(notification.sessionId, mergedUsage);
           if (previous !== undefined && Equal.equals(previous, usage)) return;
           yield* Ref.update(contextUsageBySessionId, (current) =>
             new Map(current).set(notification.sessionId, usage),
@@ -8391,11 +8426,12 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             );
             if (stateEvent === undefined) return;
             if (stateEvent._tag === "UsageUpdated") {
+              const usage = yield* withModelContextWindow(notification.sessionId, stateEvent.usage);
               yield* Ref.update(contextUsageBySessionId, (current) =>
-                new Map(current).set(notification.sessionId, stateEvent.usage),
+                new Map(current).set(notification.sessionId, usage),
               );
               if (context?.nativeThreadId === notification.sessionId) {
-                context.contextUsage = stateEvent.usage;
+                context.contextUsage = usage;
               }
             } else {
               const metadata = yield* Ref.modify(nativeMetadataBySessionId, (current) => {
@@ -12364,6 +12400,17 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           yield* Ref.set(compactionMarkers, new Map());
           yield* Ref.set(completedCompactionIds, new Set());
           yield* Ref.set(snapshot, emptySnapshotState());
+          if (flavor.autoCompactThreshold !== undefined) {
+            yield* Ref.update(contextUsageBySessionId, (current) => {
+              if (current.size === 0) return current;
+              const next = new Map<string, ThreadTokenUsageSnapshot>();
+              for (const [id, usage] of current) {
+                const { autoCompactThreshold: _previous, ...rest } = usage;
+                next.set(id, withAutoCompactThreshold(rest));
+              }
+              return next;
+            });
+          }
           return true;
         });
 
@@ -12733,6 +12780,45 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         };
 
+        const sessionHasPendingBackgroundWork = Effect.gen(function* () {
+          if (pendingWirePrompts.size > 0) return true;
+          if (!postSettleContinuationEnabled && !followsAgentWorkState) return false;
+          const rootSessionId = yield* Ref.get(activeSessionId);
+          if (
+            followsAgentWorkState &&
+            rootSessionId !== null &&
+            hasWorkingDescendant(rootSessionId)
+          )
+            return true;
+          if (
+            followsAgentWorkState &&
+            (agentWork?.state === "running" ||
+              agentWork?.state === "requires_action" ||
+              agentRequests.size > 0)
+          )
+            return true;
+          if ((yield* Ref.get(wakeBuffer)).length > 0) return true;
+          if ((yield* Ref.get(midTurnUnreportedCompletedTaskIds)).size > 0) return true;
+          if (yield* Ref.get(continuationRequested)) return true;
+          if ((yield* Ref.get(runningBackgroundTaskIds)).size > 0) return true;
+          if (yield* hasRunningDetachedOutlivingCommands(rootSessionId)) return true;
+          // Any listed work counts, including a kind this client cannot show.
+          if (rootSessionId !== null && liveAgentBackgroundWork(rootSessionId).length > 0)
+            return true;
+          const active = yield* Ref.get(activeTurn);
+          if (
+            active !== null &&
+            [...active.subagents.values()].some(acpSubagentHasPendingBackgroundWork)
+          ) {
+            return true;
+          }
+          const carryover = yield* Ref.get(carryoverSubagents);
+          if (carryover !== null && carryover.subagents.some(acpSubagentHasPendingBackgroundWork)) {
+            return true;
+          }
+          return false;
+        });
+
         const startTurnUnlocked = Effect.fn("AcpAdapter.startTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterTurnInput) {
             yield* awaitRuntimeTeardown();
@@ -12748,6 +12834,24 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             // load/resume can invoke client methods; install the incoming policy before activation.
             latestRuntimePolicy = turnInput.runtimePolicy;
             const requestedSessionId = yield* nativeThreadId(driver, turnInput.providerThread);
+            if (
+              flavor.needsRuntimeRestart !== undefined &&
+              (canLoadSession || canResumeSession) &&
+              !(yield* Ref.get(runtimeRestartRequired)) &&
+              !acpIsProviderContinuationMessage(turnInput.message) &&
+              !acpIsAppOwnedWakeTurn(turnInput.message) &&
+              (yield* flavor.needsRuntimeRestart(runtime))
+            ) {
+              const hasIdleOutlivingSubagents =
+                flavor.backgroundTasksEndWithProcess === true &&
+                ([...idleOutlivingSubagents.values()].some((entries) => entries.size > 0) ||
+                  (flavor.outlivingSubagentsAtWork !== undefined &&
+                    (yield* flavor.outlivingSubagentsAtWork({ sessionId: requestedSessionId }))
+                      .length > 0));
+              if (!(yield* sessionHasPendingBackgroundWork) && !hasIdleOutlivingSubagents) {
+                yield* Ref.set(runtimeRestartRequired, true);
+              }
+            }
             const restartAfterInterrupt = yield* restartRuntimeAfterTeardownIfRequired(
               turnInput.threadId,
             );
@@ -12942,7 +13046,13 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               assistant: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               reasoning: { current: null, nextSegment: 0, closedNamedSegments: new Map() },
               closingAssistantSegments: [],
-              contextUsage: rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null,
+              contextUsage: (() => {
+                const base =
+                  rememberedContextUsage ?? turnInput.providerThread.contextUsage ?? null;
+                if (base === null || flavor.autoCompactThreshold === undefined) return base;
+                const { autoCompactThreshold: _previous, ...rest } = base;
+                return withAutoCompactThreshold(rest);
+              })(),
               nativeMetadata: initialNativeMetadata,
               tools: new Map(),
               claimedToolResults: new Map(),
@@ -13684,44 +13794,6 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           }),
         );
 
-        const sessionHasPendingBackgroundWork = Effect.gen(function* () {
-          if (pendingWirePrompts.size > 0) return true;
-          if (!postSettleContinuationEnabled && !followsAgentWorkState) return false;
-          const rootSessionId = yield* Ref.get(activeSessionId);
-          if (
-            followsAgentWorkState &&
-            rootSessionId !== null &&
-            hasWorkingDescendant(rootSessionId)
-          )
-            return true;
-          if (
-            followsAgentWorkState &&
-            (agentWork?.state === "running" ||
-              agentWork?.state === "requires_action" ||
-              agentRequests.size > 0)
-          )
-            return true;
-          if ((yield* Ref.get(wakeBuffer)).length > 0) return true;
-          if ((yield* Ref.get(midTurnUnreportedCompletedTaskIds)).size > 0) return true;
-          if (yield* Ref.get(continuationRequested)) return true;
-          if ((yield* Ref.get(runningBackgroundTaskIds)).size > 0) return true;
-          if (yield* hasRunningDetachedOutlivingCommands(rootSessionId)) return true;
-          // Any listed work counts, including a kind this client cannot show.
-          if (rootSessionId !== null && liveAgentBackgroundWork(rootSessionId).length > 0)
-            return true;
-          const active = yield* Ref.get(activeTurn);
-          if (
-            active !== null &&
-            [...active.subagents.values()].some(acpSubagentHasPendingBackgroundWork)
-          ) {
-            return true;
-          }
-          const carryover = yield* Ref.get(carryoverSubagents);
-          if (carryover !== null && carryover.subagents.some(acpSubagentHasPendingBackgroundWork)) {
-            return true;
-          }
-          return false;
-        });
         const sessionRuntime: ProviderAdapter.ProviderAdapterSessionRuntime = {
           instanceId: options.instanceId,
           driver,

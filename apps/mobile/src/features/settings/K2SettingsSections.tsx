@@ -21,6 +21,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { AutoCompactDefaultsSection } from "./AutoCompactDefaultsSection";
 import { ProjectStandardsSection } from "./ProjectStandardsSection";
 import { MaintenanceTasks } from "./SettingsScheduledTasksRouteScreen";
 import { SettingsRow } from "./components/SettingsRow";
@@ -72,6 +73,13 @@ export function K2SettingsSections({
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const project = projectGroups.find((group) => group.key === selectedProjectKey);
   const capable = targets.filter((target) => supportsSharedSettingsSync(target.environment));
+  const autoCompactCapable =
+    selectedProjectKey === null
+      ? capable.filter(
+          ({ environment }) =>
+            environment.serverConfig.environment.capabilities.autoCompactDefaults === true,
+        )
+      : [];
   const maintenance = targets.filter(
     ({ environment }) => environment.serverConfig.environment.capabilities.maintenance,
   );
@@ -84,6 +92,7 @@ export function K2SettingsSections({
       (target) => target.serverConfig.environment.capabilities.threadGroups,
     ),
     accounts: selectedTargets.length > 0,
+    autoCompact: autoCompactCapable.length > 0,
     standards: standards.length > 0,
     maintenance: maintenance.length > 0,
     voice: true,
@@ -120,6 +129,13 @@ export function K2SettingsSections({
             target="SettingsProviderAccounts"
           />
         </SettingsSection>
+      )}
+      {visible.has("autoCompact") && (
+        <AutoCompactDefaultsSection
+          targets={autoCompactCapable}
+          disabled={disabled}
+          write={write}
+        />
       )}
       {visible.has("voice") && <HandsFreeDelay />}
       {visible.has("recipes") && (

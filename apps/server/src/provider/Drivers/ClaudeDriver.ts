@@ -232,6 +232,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
             onSessionInit: (cwd) => Queue.offer(workspaceRescans, cwd).pipe(Effect.asVoid),
             modelCatalog,
             routeModelCatalog: modelRoutes.route,
+            defaultAutoCompactWindow: host.settings.get.pipe(
+              Effect.map((current) => current.autoCompactDefaults.claudeAgent),
+              Effect.orElseSucceed(() => ""),
+            ),
           },
         ),
     });
