@@ -637,6 +637,7 @@ describe("SERVER_SETTINGS_DEFAULTS_DIGEST", () => {
       defaults: encodedDefaults,
       nested: [
         "agentFeedback",
+        "autoCompactDefaults",
         "cloudSpeechCredentials",
         "crossReview",
         "observability",
