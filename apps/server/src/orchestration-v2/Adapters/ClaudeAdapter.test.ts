@@ -186,6 +186,7 @@ interface ClaudeHarnessOptions {
   readonly onSessionInit?: ClaudeAdapter.ClaudeAdapterOptions["onSessionInit"];
   readonly installationGate?: ProviderInstallationGate.ProviderInstallationGate["Service"];
   readonly resolveSettings?: typeof ClaudeSdk.resolveSettings;
+  readonly defaultAutoCompactWindow?: Effect.Effect<string>;
   readonly fileSystem?: FileSystem.FileSystem;
   readonly query?: FakeClaudeQueryOptions;
   readonly threadId?: ThreadId;
@@ -266,6 +267,9 @@ const makeClaudeHarness = Effect.fn("ClaudeAdapter.test.makeHarness")(function* 
     ...(options.installationGate === undefined
       ? {}
       : { installationGate: options.installationGate }),
+    ...(options.defaultAutoCompactWindow === undefined
+      ? {}
+      : { defaultAutoCompactWindow: options.defaultAutoCompactWindow }),
     continuationRequests: {
       offer: (request) =>
         Effect.sync(() => {
@@ -6398,6 +6402,98 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
         [row.threshold, row.threshold, row.threshold],
       );
     }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "falls back to defaultAutoCompactWindow in query options and threshold reporting, and recycles idle queries when it changes",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-claude-default-" });
+        const project = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-claude-default-",
+        });
+        yield* fileSystem.writeFileString(
+          path.join(home, "settings.json"),
+          '{"autoCompactWindow":500000}',
+        );
+        const defaultWindow = yield* Ref.make("300000");
+        const h = yield* makeClaudeHarness({
+          settings: {
+            ...DEFAULT_CLAUDE_SETTINGS,
+            autoCompactWindow: "",
+            homePath: home,
+          },
+          defaultAutoCompactWindow: Ref.get(defaultWindow),
+          runtimePolicy: { cwd: project },
+          modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model: "claude-opus-5-5" },
+        });
+        const usage = {
+          input_tokens: 1_000,
+          output_tokens: 75,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        };
+        yield* h.startTurn("First turn.");
+        assert.equal(h.claude.processCount(), 1);
+        assert.deepEqual(h.claude.latestOptions()?.settings, {
+          autoCompactWindow: 300_000,
+          env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "300000" },
+          fastMode: false,
+          showThinkingSummaries: true,
+        });
+        yield* h.claude.emitAll([
+          F.assistantText("First.", { messageId: "msg_1", usage }),
+          F.result({ result: "First." }),
+        ]);
+        yield* h.awaitTerminal(1);
+        const firstThreshold = h.harness
+          .eventsOf("provider_turn.updated")
+          .findLast((e) => e.providerTurn.tokenUsage !== undefined)?.providerTurn
+          .tokenUsage?.autoCompactThreshold;
+        assert.equal(firstThreshold, 267_000);
+
+        // Changing the environment default recycles the idle process on the next turn.
+        yield* Ref.set(defaultWindow, "200000");
+        yield* h.startTurn("Second turn.");
+        assert.equal(h.claude.processCount(), 2);
+        assert.deepEqual(h.claude.latestOptions()?.settings, {
+          autoCompactWindow: 200_000,
+          env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000" },
+          fastMode: false,
+          showThinkingSummaries: true,
+        });
+        yield* h.claude.emitAll([
+          F.assistantText("Second.", { messageId: "msg_2", usage }),
+          F.result({ result: "Second." }),
+        ]);
+        yield* h.awaitTerminal(2);
+        const secondThreshold = h.harness
+          .eventsOf("provider_turn.updated")
+          .findLast((e) => e.providerTurn.tokenUsage !== undefined)?.providerTurn
+          .tokenUsage?.autoCompactThreshold;
+        assert.equal(secondThreshold, 167_000);
+
+        // Per-instance setting takes precedence over defaultAutoCompactWindow.
+        const overridden = yield* makeClaudeHarness({
+          settings: {
+            ...DEFAULT_CLAUDE_SETTINGS,
+            autoCompactWindow: "150000",
+            homePath: home,
+          },
+          defaultAutoCompactWindow: Effect.succeed("300000"),
+          runtimePolicy: { cwd: project },
+          modelSelection: { ...CLAUDE_TEST_MODEL_SELECTION, model: "claude-opus-5-5" },
+        });
+        yield* overridden.startTurn("Override turn.");
+        assert.deepEqual(overridden.claude.latestOptions()?.settings, {
+          autoCompactWindow: 150_000,
+          env: { CLAUDE_CODE_AUTO_COMPACT_WINDOW: "150000" },
+          fastMode: false,
+          showThinkingSummaries: true,
+        });
+      }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect(

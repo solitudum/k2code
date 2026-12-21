@@ -151,6 +151,8 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Honors `workspaceSnapshotsOnDemand`; older servers send every snapshot and drop them in the stream. */
   maintenance: Schema.optionalKey(Schema.Boolean),
   recipes: Schema.optionalKey(Schema.Boolean),
+  /** Server reads `autoCompactDefaults` as fallback thresholds for Antigravity, Codex, and Claude. */
+  autoCompactDefaults: Schema.optionalKey(Schema.Boolean),
   providerWorkspaceSnapshotsOnDemand: Schema.optionalKey(Schema.Boolean),
   /** Honors `modelCatalogOnly`; older servers drop the field and probe every provider. */
   modelCatalogRefresh: Schema.optionalKey(Schema.Boolean),

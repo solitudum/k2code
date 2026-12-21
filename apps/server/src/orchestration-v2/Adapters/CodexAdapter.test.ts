@@ -115,6 +115,52 @@ describe("CodexAdapter context usage", () => {
       reasoningOutputTokens: 1_000,
       updatedAt: "2026-08-29T00:00:00.000Z",
     });
+
+    const withThreshold = CodexAdapter.codexProviderTurnTokenUsage(
+      {
+        total: {
+          totalTokens: 180_000,
+          inputTokens: 160_000,
+          cachedInputTokens: 20_000,
+          outputTokens: 20_000,
+          reasoningOutputTokens: 5_000,
+        },
+        last: {
+          totalTokens: 50_000,
+          inputTokens: 45_000,
+          cachedInputTokens: 10_000,
+          outputTokens: 5_000,
+          reasoningOutputTokens: 1_000,
+        },
+        modelContextWindow: 200_000,
+      },
+      "2026-08-29T00:00:00.000Z",
+      "150000",
+    );
+    assert.equal(withThreshold.autoCompactThreshold, 150_000);
+
+    const aboveWindow = CodexAdapter.codexProviderTurnTokenUsage(
+      {
+        total: {
+          totalTokens: 180_000,
+          inputTokens: 160_000,
+          cachedInputTokens: 20_000,
+          outputTokens: 20_000,
+          reasoningOutputTokens: 5_000,
+        },
+        last: {
+          totalTokens: 50_000,
+          inputTokens: 45_000,
+          cachedInputTokens: 10_000,
+          outputTokens: 5_000,
+          reasoningOutputTokens: 1_000,
+        },
+        modelContextWindow: 200_000,
+      },
+      "2026-08-29T00:00:00.000Z",
+      "200000",
+    );
+    assert.isUndefined(aboveWindow.autoCompactThreshold);
   });
 });
 
@@ -666,6 +712,8 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     readonly sampleUsage?: CodexAdapter.CodexAdapterOptions["sampleUsage"];
     readonly promptSuggestions?: Effect.Effect<boolean>;
     readonly backgroundCompaction?: Effect.Effect<boolean>;
+    readonly settings?: Partial<typeof DEFAULT_CODEX_SETTINGS>;
+    readonly defaultAutoCompactTokenLimit?: Effect.Effect<string>;
     readonly attachmentsDir?: string;
     readonly runtimePolicy?: Partial<ProviderAdapter.ProviderAdapterRuntimePolicy>;
     readonly ensureThread?: boolean;
@@ -685,7 +733,7 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     : baseServerConfig;
   const adapter = yield* CodexAdapter.makeCodexAdapter({
     instanceId: CODEX_DEFAULT_INSTANCE_ID,
-    settings: DEFAULT_CODEX_SETTINGS,
+    settings: { ...DEFAULT_CODEX_SETTINGS, ...options.settings },
     environment: {},
     clientFactory: {
       open: () =>
@@ -698,6 +746,9 @@ const openCodexHarness = Effect.fn("CodexAdapter.test.openCodexHarness")(functio
     ...(options.compatibility === undefined ? {} : { compatibility: options.compatibility }),
     ...(options.onUsageLimits === undefined ? {} : { onUsageLimits: options.onUsageLimits }),
     ...(options.models === undefined ? {} : { models: options.models }),
+    ...(options.defaultAutoCompactTokenLimit === undefined
+      ? {}
+      : { defaultAutoCompactTokenLimit: options.defaultAutoCompactTokenLimit }),
     digest: yield* Digest.Digest,
     fileSystem: yield* FileSystem.FileSystem,
     idAllocator: yield* IdAllocator.IdAllocatorV2,
@@ -3053,6 +3104,77 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
           readonly config?: Record<string, unknown>;
         };
         assert.equal(unreadStart.config?.["features.async_compaction"], true);
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "resolves autoCompactTokenLimit with per-instance precedence, reloads on default change, and publishes autoCompactThreshold",
+    () =>
+      Effect.gen(function* () {
+        const defaultLimit = yield* Ref.make("150000");
+        const usage = {
+          totalTokens: 50_000,
+          inputTokens: 45_000,
+          cachedInputTokens: 0,
+          outputTokens: 5_000,
+          reasoningOutputTokens: 0,
+        };
+        const inherited = yield* openCodexHarness({
+          scenario: "codex-default-auto-compact",
+          defaultAutoCompactTokenLimit: Ref.get(defaultLimit),
+          client: {
+            onTurnStart: ({ threadId, turnId, controller }) =>
+              Effect.gen(function* () {
+                yield* controller.emitNotification("thread/tokenUsage/updated", {
+                  threadId,
+                  turnId,
+                  tokenUsage: { total: usage, last: usage, modelContextWindow: 200_000 },
+                });
+                yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+              }),
+          },
+        });
+        const startConfig = (
+          inherited.controller.requests().find((r) => r.method === "thread/start")?.params as {
+            readonly config?: Record<string, unknown>;
+          }
+        )?.config;
+        assert.equal(startConfig?.["model_auto_compact_token_limit"], 150_000);
+
+        yield* inherited.thread.turn("first turn");
+        const firstTokenUsage = inherited.harness
+          .eventsOf("provider_turn.updated")
+          .findLast((event) => event.providerTurn.tokenUsage !== undefined)
+          ?.providerTurn.tokenUsage;
+        assert.equal(firstTokenUsage?.autoCompactThreshold, 150_000);
+
+        // Changing the environment default reloads the thread before the next turn and updates the threshold.
+        yield* Ref.set(defaultLimit, "120000");
+        yield* inherited.thread.turn("second turn");
+        const resumeConfig = (
+          inherited.controller.requests().findLast((r) => r.method === "thread/resume")?.params as {
+            readonly config?: Record<string, unknown>;
+          }
+        )?.config;
+        assert.equal(resumeConfig?.["model_auto_compact_token_limit"], 120_000);
+        const secondTokenUsage = inherited.harness
+          .eventsOf("provider_turn.updated")
+          .findLast((event) => event.providerTurn.tokenUsage !== undefined)
+          ?.providerTurn.tokenUsage;
+        assert.equal(secondTokenUsage?.autoCompactThreshold, 120_000);
+
+        // Per-instance setting beats the environment default.
+        const overridden = yield* openCodexHarness({
+          scenario: "codex-override-auto-compact",
+          settings: { autoCompactTokenLimit: "180000" },
+          defaultAutoCompactTokenLimit: Effect.succeed("120000"),
+        });
+        const overrideStartConfig = (
+          overridden.controller.requests().find((r) => r.method === "thread/start")?.params as {
+            readonly config?: Record<string, unknown>;
+          }
+        )?.config;
+        assert.equal(overrideStartConfig?.["model_auto_compact_token_limit"], 180_000);
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 

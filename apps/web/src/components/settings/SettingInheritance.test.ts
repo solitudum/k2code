@@ -147,4 +147,44 @@ describe("settingInheritanceLayers agent feedback", () => {
       ["built-in", "Off", false],
     ]);
   });
+
+  it("formats autoCompactDefaults cleanly for built-in and customized environments", () => {
+    const defaultLayers = settingInheritanceLayers(
+      {
+        environmentId,
+        label: "Laptop",
+        projectId: null,
+        ...resolveProjectSettings(DEFAULT_SERVER_SETTINGS, projectId),
+      },
+      DEFAULT_SERVER_SETTINGS,
+      "autoCompactDefaults",
+    );
+    expect(defaultLayers.map((layer) => [layer.key, layer.value, layer.effective])).toEqual([
+      ["environment", "Inherits", false],
+      ["built-in", "Not set", true],
+    ]);
+    expect(isEnvironmentSettingCustomized(DEFAULT_SERVER_SETTINGS, "autoCompactDefaults")).toBe(
+      false,
+    );
+
+    const customized = {
+      ...DEFAULT_SERVER_SETTINGS,
+      autoCompactDefaults: { antigravity: "80%", codex: "200000", claudeAgent: "" },
+    };
+    const customLayers = settingInheritanceLayers(
+      {
+        environmentId,
+        label: "Laptop",
+        projectId: null,
+        ...resolveProjectSettings(customized, projectId),
+      },
+      customized,
+      "autoCompactDefaults",
+    );
+    expect(customLayers.map((layer) => [layer.key, layer.value, layer.effective])).toEqual([
+      ["environment", "Antigravity 80%, Codex 200000", true],
+      ["built-in", "Not set", false],
+    ]);
+    expect(isEnvironmentSettingCustomized(customized, "autoCompactDefaults")).toBe(true);
+  });
 });

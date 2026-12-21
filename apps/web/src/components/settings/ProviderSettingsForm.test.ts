@@ -10,6 +10,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 
 import { providerClients } from "./providerDriverMeta";
 import {
+  applyFieldPlaceholders,
   deriveProviderSettingsFields,
   nextProviderConfigWithFieldValue,
   reconcileRowsDraft,
@@ -105,6 +106,32 @@ describe("ProviderSettingsForm helpers", () => {
     expect(
       nextProviderConfigWithFieldValue({ launchArgs: "--x" }, autoCompactWindow!, "300000"),
     ).toEqual({ launchArgs: "--x", autoCompactWindow: "300000" });
+  });
+
+  it("maps updated auto-compact descriptions through package translations and applies dynamic placeholders", () => {
+    const cases = [
+      ["antigravity", "autoCompactAt", "Default: 80%"],
+      ["codex", "autoCompactTokenLimit", "Default: 200000"],
+      ["claudeAgent", "autoCompactWindow", "Default: 300000"],
+    ] as const;
+
+    for (const [driver, fieldKey, placeholderOverride] of cases) {
+      const definition = providerClients.get(ProviderDriverKind.make(driver));
+      expect(definition).toBeDefined();
+      const translated: string[] = [];
+      const fields = applyFieldPlaceholders(
+        deriveProviderSettingsFields(definition!, undefined, ((message: unknown) => {
+          const text = String(message);
+          translated.push(text);
+          return `tr:${text}`;
+        }) as never),
+        { [fieldKey]: placeholderOverride },
+      );
+      const field = fields.find((candidate) => candidate.key === fieldKey);
+      expect(field?.description).toMatch(/^tr:.*K2 Code settings/);
+      expect(field?.placeholder).toBe(placeholderOverride);
+      expect(translated.some((text) => text.includes("K2 Code settings"))).toBe(true);
+    }
   });
 });
 

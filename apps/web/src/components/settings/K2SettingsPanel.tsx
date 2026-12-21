@@ -25,6 +25,7 @@ import { useSidebarStageBackdropVariant } from "../SidebarStageBackdrop";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "../ui/input-group";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
+import { AutoCompactDefaultsRow } from "./AutoCompactDefaultsSettings";
 import { CrossReviewSettingsSection } from "./CrossReviewSettings";
 import { ProjectStandardsSettings } from "./ProjectStandardsSettings";
 import { MaintenanceSettings } from "./ScheduledTasksSettings";
@@ -245,6 +246,8 @@ export function K2SettingsPanel() {
   const capabilities = connectedEnvironments.map((e) => e.serverConfig?.environment.capabilities);
   const connected = capabilities.length > 0;
   const reviews = connected && !project && capabilities.every((c) => c?.crossReview);
+  const supportsAutoCompactDefaults =
+    connected && capabilities.every((c) => c?.autoCompactDefaults === true);
   const available = K2_SEARCH_ITEMS.filter((item) => {
     if (item.id === "k2") return false;
     if (item.id === "k2-mist") return mist;
@@ -350,18 +353,22 @@ export function K2SettingsPanel() {
             />
           )}
           {matches("blur-account-emails") && <BlurAccountEmailsRow />}
-          {matches("auto-compact-after") && (
-            <SettingsRow
-              {...setting("auto-compact-after")}
-              description={m(k2Descriptions.compact)}
-              control={
-                <div className="flex max-w-64 flex-wrap gap-1.5">
-                  <RuntimeLinks label="Codex" driver="codex" />
-                  <RuntimeLinks label="Antigravity" driver="antigravity" />
-                </div>
-              }
-            />
-          )}
+          {matches("auto-compact-after") &&
+            (supportsAutoCompactDefaults ? (
+              <AutoCompactDefaultsRow />
+            ) : (
+              <SettingsRow
+                {...setting("auto-compact-after")}
+                description={gt`Set the context limit for each Antigravity, Codex, or Claude account in Runtime.`}
+                control={
+                  <div className="flex max-w-64 flex-wrap gap-1.5">
+                    <RuntimeLinks label="Antigravity" driver="antigravity" />
+                    <RuntimeLinks label="Codex" driver="codex" />
+                    <RuntimeLinks label="Claude" driver="claudeAgent" />
+                  </div>
+                }
+              />
+            ))}
           {matches("use-api-credits") && (
             <SettingsRow
               {...setting("use-api-credits")}

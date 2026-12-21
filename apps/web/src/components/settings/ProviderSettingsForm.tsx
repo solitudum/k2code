@@ -142,15 +142,15 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Additional CLI arguments passed to codex app-server on session start."),
   ],
   [
-    "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use Antigravity's default.",
+    "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use the default in K2 Code settings or Antigravity's default.",
     msg(
-      "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use Antigravity's default.",
+      "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use the default in K2 Code settings or Antigravity's default.",
     ),
   ],
   [
-    "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
+    "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use the default in K2 Code settings or Codex's default.",
     msg(
-      "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
+      "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use the default in K2 Code settings or Codex's default.",
     ),
   ],
   [
@@ -166,8 +166,10 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     msg("Additional CLI arguments passed on session start."),
   ],
   [
-    "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
-    msg("Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default."),
+    "Compact after 100,000 to 1,000,000 tokens. Leave empty to use the default in K2 Code settings or Claude's default.",
+    msg(
+      "Compact after 100,000 to 1,000,000 tokens. Leave empty to use the default in K2 Code settings or Claude's default.",
+    ),
   ],
   [
     "Run sessions as Agent SDK usage, which a Claude plan's monthly API credit covers. Sign in with Anthropic Console, or set an API key from the organization the plan is linked to.",
@@ -261,7 +263,9 @@ const PACKAGE_FIELD_TEXT: ReadonlyMap<string, string | Msg> = new Map([
     ),
   ],
   ["e.g. --chrome", msg("e.g. --chrome")],
+  ["e.g. 200000", msg("e.g. 200000")],
   ["e.g. 300000", msg("e.g. 300000")],
+  ["e.g. 300000 or 80%", msg("e.g. 300000 or 80%")],
   ["Optional", msg({ context: "placeholder of an optional settings field" })`Optional`],
   ["Automatic", msg({ context: "placeholder, chosen automatically when empty" })`Automatic`],
   ["Registry default", msg("Registry default")],
@@ -603,6 +607,21 @@ interface ProviderSettingsFormProps {
   readonly environmentId?: EnvironmentId | undefined;
   /** Shows only these config keys. */
   readonly only?: ReadonlyArray<string> | undefined;
+  /** Dynamic placeholders overriding schema defaults for specific config keys. */
+  readonly fieldPlaceholders?: Readonly<Record<string, string>> | undefined;
+}
+
+export function applyFieldPlaceholders(
+  fields: ReadonlyArray<ProviderSettingsFieldModel>,
+  fieldPlaceholders: Readonly<Record<string, string>> | undefined,
+): ReadonlyArray<ProviderSettingsFieldModel> {
+  if (fieldPlaceholders === undefined) return fields;
+  return fields.map((field) => {
+    const override = Object.hasOwn(fieldPlaceholders, field.key)
+      ? fieldPlaceholders[field.key]
+      : undefined;
+    return override !== undefined ? { ...field, placeholder: override } : field;
+  });
 }
 
 function SecretSettingsControl({
@@ -1012,10 +1031,14 @@ export function ProviderSettingsForm({
   managed,
   environmentId,
   only,
+  fieldPlaceholders,
 }: ProviderSettingsFormProps) {
   const resolve = useMessages();
-  const fields = deriveProviderSettingsFields(definition, value ?? {}, resolve).filter(
-    (field) => only === undefined || only.includes(field.key),
+  const fields = applyFieldPlaceholders(
+    deriveProviderSettingsFields(definition, value ?? {}, resolve).filter(
+      (field) => only === undefined || only.includes(field.key),
+    ),
+    fieldPlaceholders,
   );
   const isLocalAcp =
     definition.driverKind === "acpRegistry" &&

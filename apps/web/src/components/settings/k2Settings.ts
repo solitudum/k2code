@@ -1,5 +1,6 @@
 import {
   k2AccountsDescription,
+  k2AutoCompactDescription,
   k2HandoffDescription,
   k2VoiceDescription,
 } from "@t3tools/client-runtime/k2-settings";
@@ -84,7 +85,7 @@ export const k2Descriptions = {
   blurEmails: msg(
     "Hide account emails and names until you click them. Turn off to always show them.",
   ),
-  compact: msg("Set the context limit for each Codex or Antigravity account in Runtime."),
+  compact: k2AutoCompactDescription,
   credits: msg("Choose whether a Claude account uses API credits in Runtime."),
   recipes: msg("Save a prompt, model and inputs to use again."),
   scheduled: msg("Use a recipe or customize a maintenance task."),

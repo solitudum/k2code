@@ -1560,4 +1560,70 @@ it.layer(layerTest)("AntigravityDriver", (it) => {
       yield* h.assertClosed;
     }),
   );
+
+  it.effect.skipIf(windowsHost)(
+    "applies autoCompactDefaults.antigravity dynamically and prefers per-instance autoCompactAt",
+    () =>
+      Effect.gen(function* () {
+        const settings = yield* ServerSettings.ServerSettingsService;
+        yield* settings.updateSettings({ autoCompactDefaults: { antigravity: "80%" } });
+        const inherited = yield* makeHarness();
+        const overridden = yield* makeHarness({ config: { autoCompactAt: "250000" } });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const workspace = yield* inherited.fs.makeTempDirectoryScoped({
+              prefix: "t3-ag-compact-default-",
+            });
+            const runtimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy.make({
+              runtimeMode: "approval-required",
+              interactionMode: "default",
+              cwd: workspace,
+            });
+            const inheritedSelection = {
+              instanceId: inherited.instance.instanceId,
+              model: "gemini-test-low",
+            };
+            const inheritedSession = yield* inherited.instance.orchestrationAdapter.openSession({
+              threadId: ThreadId.make("thread-ag-compact-inherited"),
+              providerSessionId: ProviderSessionId.make("provider-session-ag-compact-inherited"),
+              modelSelection: inheritedSelection,
+              runtimePolicy,
+            });
+            yield* inheritedSession.ensureThread({
+              threadId: ThreadId.make("thread-ag-compact-inherited"),
+              modelSelection: inheritedSelection,
+              runtimePolicy,
+            });
+
+            const overriddenSelection = {
+              instanceId: overridden.instance.instanceId,
+              model: "gemini-test-low",
+            };
+            const overriddenSession = yield* overridden.instance.orchestrationAdapter.openSession({
+              threadId: ThreadId.make("thread-ag-compact-overridden"),
+              providerSessionId: ProviderSessionId.make("provider-session-ag-compact-overridden"),
+              modelSelection: overriddenSelection,
+              runtimePolicy,
+            });
+            yield* overriddenSession.ensureThread({
+              threadId: ThreadId.make("thread-ag-compact-overridden"),
+              modelSelection: overriddenSelection,
+              runtimePolicy,
+            });
+          }),
+        );
+        expect(inherited.launches.at(-1)?.environment.AGY_CLI_AUTO_COMPACT_OVERRIDE).toBe("80%");
+        expect(overridden.launches.at(-1)?.environment.AGY_CLI_AUTO_COMPACT_OVERRIDE).toBe(
+          "250000",
+        );
+        yield* inherited.assertClosed;
+        yield* overridden.assertClosed;
+      }).pipe(
+        Effect.ensuring(
+          Effect.flatMap(ServerSettings.ServerSettingsService, (settings) =>
+            settings.updateSettings({ autoCompactDefaults: { antigravity: "" } }),
+          ).pipe(Effect.ignore),
+        ),
+      ),
+  );
 });

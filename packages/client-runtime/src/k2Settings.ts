@@ -8,6 +8,9 @@ export const k2HandoffDescription = msg(
 export const k2AccountsDescription = msg(
   "Add or remove ChatGPT, Claude and Antigravity accounts in Providers.",
 );
+export const k2AutoCompactDescription = msg(
+  "Default context limit for every account of each provider. Individual accounts can override this in Runtime.",
+);
 export const k2VoiceDescription = msg("Choose how long to wait after you stop speaking.");
 export const k2ProjectHint = msg("Select a project to review its rules and proposals.");
 export const k2GroupsHint = msg("Create and edit groups on web or desktop.");
@@ -33,6 +36,14 @@ const terms = {
     k2AccountsDescription,
     "Codex",
   ],
+  autoCompact: [
+    msg("Auto-compact after"),
+    k2AutoCompactDescription,
+    "Antigravity",
+    "Codex",
+    "Claude",
+    msg("context compaction token limit window percent summary"),
+  ],
   standards: [msg("Project standards"), msg("Proposed rule"), msg("Current rule"), k2ProjectHint],
   maintenance: [
     msg("Maintenance tasks"),
@@ -46,6 +57,7 @@ export const nitroK2Terms = [
   ...terms.limits,
   ...terms.groups,
   ...terms.accounts,
+  ...terms.autoCompact,
   ...terms.standards,
   ...terms.maintenance,
 ];

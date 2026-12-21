@@ -33,7 +33,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 - Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account. The account card shows the signed-in email and the plan Antigravity reports, for example Google AI Pro or Gemini Teams Premium.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
-- **Auto-compact**: To choose when Antigravity summarizes a long conversation, set **Auto-compact after** in the account's **Runtime** settings to a token count of 50,000 or more, or to a share of the model's context window such as `80%`.
+- **Auto-compact**: Set a shared Antigravity default under **Settings → K2 Code → Providers → Auto-compact after** (also under **Settings → Providers → Advanced** on web/desktop) to apply a token count of 50,000 or more, or a share of the model's context window such as `80%`, across every Antigravity account. You can still override individual accounts under **Settings → Providers → Runtime → Auto-compact after**, and the context meter shows the resolved threshold.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).
 - **Subagents**: Batched subagent activity is inspectable read-only via **Subagent work** (**Work** on mobile).

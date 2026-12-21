@@ -319,6 +319,10 @@ export const CodexDriver: ProviderDriver<
               Effect.map((value) => value.models),
             ),
             compatibility: installation.compatibility,
+            defaultAutoCompactTokenLimit: host.settings.get.pipe(
+              Effect.map((current) => current.autoCompactDefaults.codex),
+              Effect.orElseSucceed(() => ""),
+            ),
           },
         ),
     });

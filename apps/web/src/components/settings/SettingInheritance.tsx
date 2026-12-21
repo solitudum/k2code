@@ -1,5 +1,7 @@
 import { idleCompactionModeLabel } from "@t3tools/client-runtime/contract-labels";
 import {
+  AUTO_COMPACT_DEFAULT_DRIVERS,
+  type AutoCompactDefaultDriver,
   DEFAULT_SERVER_SETTINGS,
   globalIdleCompaction,
   IdleCompactionMode,
@@ -60,6 +62,12 @@ const BACKGROUND_ACTIVITY_PROFILE_LABELS: Record<string, string | Msg> = {
   custom: msg({ context: "background activity power profile" })`Advanced`,
 };
 
+const AUTO_COMPACT_DRIVER_LABELS: Readonly<Record<AutoCompactDefaultDriver, string>> = {
+  antigravity: "Antigravity",
+  codex: "Codex",
+  claudeAgent: "Claude",
+};
+
 function formatValue(
   key: keyof ServerSettings,
   value: unknown,
@@ -114,7 +122,9 @@ function formatValue(
       const mode = IdleCompactionMode.literals.find((candidate) => candidate === value);
       if (mode) return idleCompactionModeLabel(mode, resolve);
     }
-    return value === "" ? resolve(msg("Empty")) : value;
+    return value === ""
+      ? resolve(key === "autoCompactDefaults" ? msg("Not set") : msg("Empty"))
+      : value;
   }
   if (Array.isArray(value)) {
     return resolve(
@@ -128,6 +138,15 @@ function formatValue(
     );
   }
   if (typeof value === "object") {
+    if (key === "autoCompactDefaults") {
+      const record = value as Partial<Record<AutoCompactDefaultDriver, unknown>>;
+      const entries = AUTO_COMPACT_DEFAULT_DRIVERS.flatMap((driver) => {
+        const raw = record[driver];
+        const trimmed = typeof raw === "string" ? raw.trim() : "";
+        return trimmed.length > 0 ? [`${AUTO_COMPACT_DRIVER_LABELS[driver]} ${trimmed}`] : [];
+      });
+      return entries.length > 0 ? entries.join(", ") : resolve(msg("Not set"));
+    }
     if (key === "backgroundActivity" && "profile" in value && typeof value.profile === "string") {
       const label = BACKGROUND_ACTIVITY_PROFILE_LABELS[value.profile];
       return label ? resolve(label) : value.profile;

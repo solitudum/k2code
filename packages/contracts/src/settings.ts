@@ -863,7 +863,7 @@ export const CodexSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use Codex's default.",
+          "Compact when a thread's context reaches this many tokens, from 50,000 up. Leave empty to use the default in K2 Code settings or Codex's default.",
         providerSettingsForm: {
           placeholder: "e.g. 200000",
           clearWhenEmpty: "omit",
@@ -960,7 +960,7 @@ export const ClaudeSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
+          "Compact after 100,000 to 1,000,000 tokens. Leave empty to use the default in K2 Code settings or Claude's default.",
         providerSettingsForm: {
           placeholder: "e.g. 300000",
           clearWhenEmpty: "omit",
@@ -1083,7 +1083,7 @@ export const AntigravitySettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Auto-compact after",
         description:
-          "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use Antigravity's default.",
+          "Compact at this many tokens, from 50,000 up, or at a share of the model's context window, such as 80%. Leave empty to use the default in K2 Code settings or Antigravity's default.",
         providerSettingsForm: { placeholder: "e.g. 300000 or 80%", clearWhenEmpty: "omit" },
       }),
     ),
@@ -1097,6 +1097,83 @@ export const AntigravitySettings = makeProviderSettingsSchema(
   },
 );
 export type AntigravitySettings = typeof AntigravitySettings.Type;
+
+export const AUTO_COMPACT_DEFAULT_DRIVERS = ["antigravity", "codex", "claudeAgent"] as const;
+export type AutoCompactDefaultDriver = (typeof AUTO_COMPACT_DEFAULT_DRIVERS)[number];
+
+export const AUTO_COMPACT_INSTANCE_FIELDS = {
+  antigravity: "autoCompactAt",
+  codex: "autoCompactTokenLimit",
+  claudeAgent: "autoCompactWindow",
+} as const satisfies Record<AutoCompactDefaultDriver, string>;
+
+const AUTO_COMPACT_PATTERNS: Record<AutoCompactDefaultDriver, RegExp> = {
+  antigravity: ANTIGRAVITY_AUTO_COMPACT_AT_PATTERN,
+  codex: CODEX_AUTO_COMPACT_TOKEN_LIMIT_PATTERN,
+  claudeAgent: CLAUDE_AUTO_COMPACT_WINDOW_PATTERN,
+};
+
+export const AutoCompactDefaults = Schema.Struct({
+  antigravity: TrimmedString.check(Schema.isPattern(ANTIGRAVITY_AUTO_COMPACT_AT_PATTERN)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+  codex: TrimmedString.check(Schema.isPattern(CODEX_AUTO_COMPACT_TOKEN_LIMIT_PATTERN)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+  claudeAgent: TrimmedString.check(Schema.isPattern(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN)).pipe(
+    Schema.withDecodingDefault(Effect.succeed("")),
+  ),
+});
+export type AutoCompactDefaults = typeof AutoCompactDefaults.Type;
+
+export const AutoCompactDefaultsPatch = Schema.Struct({
+  antigravity: Schema.optionalKey(
+    TrimmedString.check(Schema.isPattern(ANTIGRAVITY_AUTO_COMPACT_AT_PATTERN)),
+  ),
+  codex: Schema.optionalKey(
+    TrimmedString.check(Schema.isPattern(CODEX_AUTO_COMPACT_TOKEN_LIMIT_PATTERN)),
+  ),
+  claudeAgent: Schema.optionalKey(
+    TrimmedString.check(Schema.isPattern(CLAUDE_AUTO_COMPACT_WINDOW_PATTERN)),
+  ),
+});
+export type AutoCompactDefaultsPatch = typeof AutoCompactDefaultsPatch.Type;
+
+export function isValidAutoCompactValue(driver: AutoCompactDefaultDriver, value: string): boolean {
+  return AUTO_COMPACT_PATTERNS[driver].test(value.trim());
+}
+
+export function resolveEffectiveAutoCompactValue(
+  driver: AutoCompactDefaultDriver,
+  instanceValue: string | undefined,
+  defaults: AutoCompactDefaults | undefined,
+): string {
+  const override = instanceValue?.trim() ?? "";
+  if (override.length > 0) return override;
+  return defaults?.[driver]?.trim() ?? "";
+}
+
+/**
+ * Resolves a token count or percentage auto-compact setting into a concrete token ceiling for
+ * context meters and handoff budgets. Returns undefined when empty or not below `maxTokens`.
+ */
+export function resolveAutoCompactThreshold(
+  value: string,
+  maxTokens: number | null | undefined,
+): number | undefined {
+  const trimmed = value.trim();
+  if (trimmed.length === 0) return undefined;
+  const hasMax = typeof maxTokens === "number" && Number.isFinite(maxTokens) && maxTokens > 0;
+  if (trimmed.endsWith("%")) {
+    const percent = Number(trimmed.slice(0, -1));
+    if (!hasMax || !Number.isFinite(percent) || percent <= 0 || percent > 100) return undefined;
+    return Math.max(1, Math.round((maxTokens * percent) / 100));
+  }
+  const tokens = Number(trimmed);
+  if (!Number.isInteger(tokens) || tokens <= 0) return undefined;
+  if (hasMax && tokens >= maxTokens) return undefined;
+  return tokens;
+}
 
 export const UsageLimitSourceConfig = Schema.Struct({
   kind: Schema.Literals(["cliproxy", "http"]),
@@ -1738,6 +1815,8 @@ export const ServerSettings = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed(false)),
   ),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
+  /** Default Auto-compact after thresholds inherited by instances without their own override. */
+  autoCompactDefaults: AutoCompactDefaults.pipe(Schema.withDecodingDefault(Effect.succeed({}))),
   snoozeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoHandoffLimitedLeads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   autoResumeLimitedThreads: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
@@ -1960,6 +2039,7 @@ const SPARSE_NESTED_SETTINGS_KEYS: ReadonlySet<string> = new Set([
   "storageCleanup",
   "agentFeedback",
   "crossReview",
+  "autoCompactDefaults",
   "cloudSpeechCredentials",
   "observability",
   "sourceControlWritingStyle",
@@ -2540,6 +2620,7 @@ export const ServerSettingsPatch = Schema.Struct({
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),
   idleCompaction: Schema.optionalKey(IdleCompactionMode),
+  autoCompactDefaults: Schema.optionalKey(AutoCompactDefaultsPatch),
   sidebarAutoSettleKeepPullRequests: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleOnMerge: Schema.optionalKey(Schema.Boolean),
   autoHandoffLimitedLeads: Schema.optionalKey(Schema.Boolean),

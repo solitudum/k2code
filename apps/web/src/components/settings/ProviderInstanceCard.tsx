@@ -780,6 +780,7 @@ interface ProviderInstanceCardProps {
   readonly headerAction?: ReactNode | undefined;
   readonly setup?: ReactNode;
   readonly runtime?: ReactNode;
+  readonly fieldPlaceholders?: Readonly<Record<string, string>> | undefined;
   readonly hiddenModels: ReadonlyArray<string>;
   readonly favoriteModels: ReadonlyArray<string>;
   readonly modelOrder: ReadonlyArray<string>;
@@ -854,6 +855,7 @@ export function ProviderInstanceCard({
   headerAction,
   setup,
   runtime,
+  fieldPlaceholders,
   hiddenModels,
   favoriteModels,
   modelOrder,
@@ -1448,6 +1450,7 @@ export function ProviderInstanceCard({
         managed={instanceLocks && { keys: instanceLocks.configKeys, reason: instanceLocks.reason }}
         environmentId={environmentId}
         only={only}
+        fieldPlaceholders={fieldPlaceholders}
       />
     ) : null;
   const runtimeFields = settingsForm() ?? (

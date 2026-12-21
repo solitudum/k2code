@@ -10,12 +10,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { TextInputDialogRequest } from "../../components/ui/Dialog.types";
+
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
     branchNaming: { onChange: (_patch: ServerSettingsPatch) => {} },
     updateSettings: vi.fn(),
     alert: vi.fn(),
+    prompt: vi.fn<(request: TextInputDialogRequest) => void>(),
     targets: [] as ReturnType<typeof environment>[],
     readOnly: new Set<string>(),
     projectSelected: false,
@@ -23,6 +26,7 @@ const { Children, mocks } = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: Children,
   Alert: { alert: mocks.alert },
   Pressable: ({
@@ -38,6 +42,34 @@ vi.mock("react-native", () => ({
   }) => (
     <button disabled={disabled} onClick={onPress} aria-label={accessibilityLabel}>
       {children}
+    </button>
+  ),
+}));
+vi.mock("../../components/ProviderIcon", () => ({ ProviderIcon: () => null }));
+vi.mock("../../components/ui/Dialog", () => ({
+  alert: mocks.alert,
+  prompt: mocks.prompt,
+}));
+vi.mock("../../components/ui/ListRow", () => ({
+  ListRow: ({
+    label,
+    detail,
+    description,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    detail?: string;
+    description?: string;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button
+      disabled={disabled}
+      onClick={onPress}
+      aria-label={[label, description, detail].filter(Boolean).join(", ")}
+    >
+      {label}: {detail ?? description}
     </button>
   ),
 }));
@@ -105,7 +137,23 @@ vi.mock("./components/DatabaseStorageNotice", () => ({ DatabaseStorageNotice: ()
 vi.mock("./components/WorktreeDiskCleanerSection", () => ({
   WorktreeDiskCleanerSection: () => null,
 }));
-vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
+vi.mock("./components/SettingsSection", () => ({
+  SettingsSection: ({
+    title,
+    footer,
+    children,
+  }: {
+    title?: string;
+    footer?: string;
+    children?: ReactNode;
+  }) => (
+    <section data-title={title}>
+      {title ? <h2>{title}</h2> : null}
+      {children}
+      {footer ? <p>{footer}</p> : null}
+    </section>
+  ),
+}));
 vi.mock("../../components/ui/ListChoiceRow", () => ({ ListChoiceRow: () => null }));
 vi.mock("./components/SettingsSwitchRow", () => ({
   SettingsSwitchRow: ({
@@ -155,11 +203,20 @@ vi.mock("./settings-environment-filter", () => ({
 }));
 
 import {
+  SettingsK2RouteScreen,
   SettingsThreadsRouteScreen,
   SettingsWorktreesRouteScreen,
 } from "./SettingsServerControlsRouteScreen";
 
-function environment(environmentId: string, label: string) {
+function environment(
+  environmentId: string,
+  label: string,
+  options?: {
+    autoCompactDefaults?: Partial<typeof DEFAULT_SERVER_SETTINGS.autoCompactDefaults>;
+    autoCompactCapability?: boolean;
+    managedPolicy?: { organization: string; lockedSettings: readonly string[] };
+  },
+) {
   return {
     environmentId,
     label,
@@ -169,9 +226,18 @@ function environment(environmentId: string, label: string) {
         ...DEFAULT_SERVER_SETTINGS,
         defaultAutoPull: false,
         sidebarAutoSettleOnMerge: false,
+        autoCompactDefaults: {
+          ...DEFAULT_SERVER_SETTINGS.autoCompactDefaults,
+          ...options?.autoCompactDefaults,
+        },
       },
+      ...(options?.managedPolicy ? { managedPolicy: options.managedPolicy } : {}),
       environment: {
-        capabilities: { projectSettingsOverrides: true, threadAutoSettlement: true },
+        capabilities: {
+          projectSettingsOverrides: true,
+          threadAutoSettlement: true,
+          ...(options?.autoCompactCapability ? { autoCompactDefaults: true } : {}),
+        },
       },
     },
   };
@@ -188,6 +254,7 @@ beforeEach(() => {
   mocks.projectSelected = false;
   mocks.readOnly = new Set();
   mocks.alert.mockReset();
+  mocks.prompt.mockReset();
   mocks.updateSettings.mockReset();
   mocks.updateSettings.mockResolvedValue(AsyncResult.success(undefined));
 });
@@ -294,5 +361,94 @@ describe("SettingsServerControlsRouteScreen", () => {
       environmentId: "remote",
       input: { patch: { revokeCodexMcpToolApprovals: [schedule] } },
     });
+  });
+
+  it("gates Auto-compact after on capability and environment scope", () => {
+    act(() => root.render(<SettingsK2RouteScreen key="no-capability" />));
+    expect(container.querySelector('section[data-title="Auto-compact after"]')).toBeNull();
+
+    mocks.targets = [environment("local", "Local", { autoCompactCapability: true })];
+    mocks.projectSelected = true;
+    act(() => root.render(<SettingsK2RouteScreen key="project-scoped" />));
+    expect(container.querySelector('section[data-title="Auto-compact after"]')).toBeNull();
+
+    mocks.projectSelected = false;
+    act(() => root.render(<SettingsK2RouteScreen key="env-scoped" />));
+    const section = container.querySelector('section[data-title="Auto-compact after"]')!;
+    expect(section).not.toBeNull();
+    expect(section.textContent).toContain("Antigravity: Default");
+    expect(section.textContent).toContain("Codex: Default");
+    expect(section.textContent).toContain("Claude: Default");
+  });
+
+  it("displays uniform and mixed auto-compact values, validates edits, and supports clearing", async () => {
+    mocks.targets = [
+      environment("local", "Local", {
+        autoCompactCapability: true,
+        autoCompactDefaults: { antigravity: "80%", codex: "200000", claudeAgent: "" },
+      }),
+      environment("remote", "Remote", {
+        autoCompactCapability: true,
+        autoCompactDefaults: { antigravity: "80%", codex: "300000", claudeAgent: "" },
+      }),
+    ];
+    act(() => root.render(<SettingsK2RouteScreen />));
+
+    const section = container.querySelector('section[data-title="Auto-compact after"]')!;
+    expect(section.textContent).toContain("Antigravity: 80%");
+    expect(section.textContent).toContain("Codex: Mixed");
+    expect(section.textContent).toContain("Claude: Default");
+
+    const codexButton = section.querySelector<HTMLButtonElement>(
+      'button[aria-label="Codex, Mixed"]',
+    )!;
+    act(() => codexButton.click());
+    expect(mocks.prompt).toHaveBeenCalledOnce();
+    const codexPrompt = mocks.prompt.mock.calls[0]![0];
+    expect(codexPrompt.initialValue).toBe("");
+
+    act(() => codexPrompt.onConfirm("80%"));
+    expect(mocks.alert).toHaveBeenCalledOnce();
+    expect(mocks.updateSettings).not.toHaveBeenCalled();
+
+    await act(async () => codexPrompt.onConfirm(" 250000 "));
+    expect(mocks.updateSettings).toHaveBeenCalledTimes(2);
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      environmentId: "local",
+      input: { patch: { autoCompactDefaults: { codex: "250000" } } },
+    });
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      environmentId: "remote",
+      input: { patch: { autoCompactDefaults: { codex: "250000" } } },
+    });
+
+    mocks.updateSettings.mockClear();
+    const antigravityButton = section.querySelector<HTMLButtonElement>(
+      'button[aria-label="Antigravity, 80%"]',
+    )!;
+    act(() => antigravityButton.click());
+    const antigravityPrompt = mocks.prompt.mock.calls[1]![0];
+    expect(antigravityPrompt.initialValue).toBe("80%");
+    await act(async () => antigravityPrompt.onConfirm(""));
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      environmentId: "local",
+      input: { patch: { autoCompactDefaults: { antigravity: "" } } },
+    });
+  });
+
+  it("disables Auto-compact after rows and shows manager notice when locked by policy", () => {
+    mocks.targets = [
+      environment("local", "Local", {
+        autoCompactCapability: true,
+        managedPolicy: { organization: "Example Corp", lockedSettings: ["autoCompactDefaults"] },
+      }),
+    ];
+    act(() => root.render(<SettingsK2RouteScreen />));
+
+    const section = container.querySelector('section[data-title="Auto-compact after"]')!;
+    expect(section.textContent).toContain("Managed by Example Corp.");
+    const buttons = [...section.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons).toHaveLength(3);
+    expect(buttons.every((button) => button.disabled)).toBe(true);
   });
 });

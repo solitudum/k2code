@@ -728,6 +728,8 @@ export function ServerSettingsScreen() {
           <K2SettingsSections
             query={query}
             targets={targets}
+            disabled={!canWrite || pending}
+            write={write}
             handoff={
               !projectSelected && autoSettleRef !== null
                 ? toggle(

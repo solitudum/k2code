@@ -5,6 +5,7 @@ import {
   ProviderDriverKind,
   type ProviderInstallState,
   ProviderSetupError,
+  resolveEffectiveAutoCompactValue,
   RuntimeMode,
   type ServerProvider,
   settingsSecretLiteral,
@@ -426,9 +427,18 @@ export const AntigravityDriver: ProviderDriver<
       gcpLocation: settings.gcpLocation,
     };
     const authConfigIssue = antigravityAuthConfigIssue(auth);
-    const autoCompactEnvironment = settings.autoCompactAt
-      ? { AGY_CLI_AUTO_COMPACT_OVERRIDE: settings.autoCompactAt }
-      : {};
+    const readAutoCompactAt = settings.autoCompactAt
+      ? Effect.succeed(settings.autoCompactAt)
+      : host.settings.get.pipe(
+          Effect.map((current) =>
+            resolveEffectiveAutoCompactValue(
+              "antigravity",
+              settings.autoCompactAt,
+              current.autoCompactDefaults,
+            ),
+          ),
+          Effect.orElseSucceed(() => ""),
+        );
     const processEnvironment = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment),
     );
@@ -629,6 +639,7 @@ export const AntigravityDriver: ProviderDriver<
       cwd: string,
       baseEnv: NodeJS.ProcessEnv,
       profileMcpLogFile?: string,
+      autoCompactAt?: string,
     ): Effect.fn.Return<
       {
         readonly executable: AntigravityInstallation.AntigravityExecutable;
@@ -693,6 +704,7 @@ export const AntigravityDriver: ProviderDriver<
                 Effect.as(profileMcpLogFile),
                 Effect.orElseSucceed(() => undefined),
               );
+      const effectiveAutoCompactAt = autoCompactAt ?? (yield* readAutoCompactAt);
       return {
         executable,
         profileMcpNames,
@@ -700,7 +712,12 @@ export const AntigravityDriver: ProviderDriver<
           installation: executable,
           profile,
           cwd,
-          baseEnv: { ...baseEnv, ...autoCompactEnvironment },
+          baseEnv: {
+            ...baseEnv,
+            ...(effectiveAutoCompactAt
+              ? { AGY_CLI_AUTO_COMPACT_OVERRIDE: effectiveAutoCompactAt }
+              : {}),
+          },
           auth,
           logFile,
         }),
@@ -767,13 +784,19 @@ export const AntigravityDriver: ProviderDriver<
     > {
       // `buildAntigravityAcpSpawnInput` sets `extendEnv: false`, so thread variables only reach the
       // agent's shell through `baseEnv`.
-      const { processEnvironment: threadEnvironment, profileMcpLogFile, ...runtimeInput } = input;
+      const {
+        processEnvironment: threadEnvironment,
+        profileMcpLogFile,
+        autoCompactAt,
+        ...runtimeInput
+      } = input;
       const { executable, spawn, profileMcpNames } = yield* prepareSpawn(
         runtimeInput.cwd,
         threadEnvironment === undefined
           ? processEnvironment
           : { ...processEnvironment, ...threadEnvironment },
         profileMcpLogFile,
+        autoCompactAt,
       );
       const { makeAntigravityAcpRuntime } = yield* loadAcpSupport;
       const runtime = yield* makeAntigravityAcpRuntime({
@@ -1232,6 +1255,7 @@ export const AntigravityDriver: ProviderDriver<
           makeRuntime,
           withProcess: authFlow.withProcess,
           defaultModel,
+          autoCompactAt: readAutoCompactAt,
           supportsNativeGoals,
           profileDirectory,
           onSessionStarted: (started, cwd, session) =>
