@@ -15,6 +15,7 @@ import * as Tracer from "effect/Tracer";
 import { parseRateTable, priceUsage } from "../../usage/usagePricing.ts";
 
 import {
+  antigravityRateModel,
   decodeAntigravityUsageCache,
   encodeAntigravityUsageCache,
   makeAntigravityUsageCache,
@@ -664,4 +665,24 @@ describe("readAntigravityUsage", () => {
       assert.isFalse(cache.dirty);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  it("maps Gemini Helium, minimal effort, orchestrator, and preview-only Gemini Pro slugs to LiteLLM rate models", () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["gemini-helium", "gemini-4-helium"],
+      ["gemini-helium-minimal", "gemini-4-helium"],
+      ["gemini-4-helium-xhigh", "gemini-4-helium"],
+      ["gemini-4-helium-tiered-h", "gemini-4-helium"],
+      ["gemini-4-helium-eap-high", "gemini-4-helium-eap"],
+      ["gemini-pro-orchestrator-helium", "gemini-4-helium"],
+      ["gemini-pro-orchestrator-hydrogen", "gemini-4-hydrogen"],
+      ["gemini-pro-orchestrator-carbon", "gemini-4-carbon"],
+      ["gemini-pro-agent", "gemini-3.1-pro-preview"],
+      ["gemini-3.1-pro-low", "gemini-3.1-pro-preview"],
+      ["gemini-3-pro", "gemini-3-pro-preview"],
+      ["glm-4.7-h", "glm-4.7-h"],
+    ];
+    for (const [model, expected] of cases) {
+      assert.strictEqual(antigravityRateModel(model), expected);
+    }
+  });
 });

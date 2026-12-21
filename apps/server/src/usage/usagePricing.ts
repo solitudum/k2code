@@ -63,44 +63,80 @@ export function createOverrideRateTable(
 
 type LiteLlmEntry = Readonly<Record<string, unknown>>;
 
+interface CachePresence {
+  readonly read: boolean;
+  readonly creation: boolean;
+  readonly creation1h: boolean;
+}
+
+interface ParsedTokenRates {
+  readonly rates: TokenRates;
+  readonly cache: CachePresence;
+}
+
+interface ParsedModelEntry {
+  readonly rate: ModelRate;
+  readonly cache: CachePresence;
+}
+
 function finiteNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
 // Missing cache rates fall back to input pricing, and a missing 1-hour write rate to the 5-minute one.
+function readParsedTokenRates(
+  entry: LiteLlmEntry,
+  suffix: string,
+  standard?: TokenRates,
+  outputFallback?: number,
+): ParsedTokenRates | null {
+  const input = finiteNumber(entry[`input_cost_per_token${suffix}`]);
+  const output = finiteNumber(entry[`output_cost_per_token${suffix}`]) ?? outputFallback ?? null;
+  if (input === null || output === null) return null;
+  const rawCacheRead =
+    finiteNumber(entry[`cache_read_input_token_cost${suffix}`]) ??
+    (suffix === "" ? finiteNumber(entry["explicit_cache_read_input_token_cost"]) : null);
+  const rawCacheCreation = finiteNumber(entry[`cache_creation_input_token_cost${suffix}`]);
+  const rawCacheCreation1h = finiteNumber(
+    entry[`cache_creation_input_token_cost_above_1hr${suffix}`],
+  );
+  const resolveCache = (
+    raw: number | null,
+    field: "cacheReadCostPerToken" | "cacheCreationCostPerToken" | "cacheCreation1hCostPerToken",
+    fallback = input,
+  ) =>
+    raw ??
+    (standard !== undefined && standard.inputCostPerToken > 0
+      ? (standard[field] / standard.inputCostPerToken) * input
+      : fallback);
+  const cacheCreationCostPerToken = resolveCache(rawCacheCreation, "cacheCreationCostPerToken");
+  return {
+    rates: {
+      inputCostPerToken: input,
+      outputCostPerToken: output,
+      cacheReadCostPerToken: resolveCache(rawCacheRead, "cacheReadCostPerToken"),
+      cacheCreationCostPerToken,
+      cacheCreation1hCostPerToken: resolveCache(
+        rawCacheCreation1h,
+        "cacheCreation1hCostPerToken",
+        cacheCreationCostPerToken,
+      ),
+    },
+    cache: {
+      read: rawCacheRead !== null,
+      creation: rawCacheCreation !== null,
+      creation1h: rawCacheCreation1h !== null,
+    },
+  };
+}
+
 function readTokenRates(
   entry: LiteLlmEntry,
   suffix: string,
   standard?: TokenRates,
   outputFallback?: number,
 ): TokenRates | null {
-  const input = finiteNumber(entry[`input_cost_per_token${suffix}`]);
-  const output = finiteNumber(entry[`output_cost_per_token${suffix}`]) ?? outputFallback ?? null;
-  if (input === null || output === null) return null;
-  const cacheRate = (
-    name: string,
-    field: "cacheReadCostPerToken" | "cacheCreationCostPerToken" | "cacheCreation1hCostPerToken",
-    fallback = input,
-  ) =>
-    finiteNumber(entry[`${name}${suffix}`]) ??
-    (standard !== undefined && standard.inputCostPerToken > 0
-      ? (standard[field] / standard.inputCostPerToken) * input
-      : fallback);
-  const cacheCreationCostPerToken = cacheRate(
-    "cache_creation_input_token_cost",
-    "cacheCreationCostPerToken",
-  );
-  return {
-    inputCostPerToken: input,
-    outputCostPerToken: output,
-    cacheReadCostPerToken: cacheRate("cache_read_input_token_cost", "cacheReadCostPerToken"),
-    cacheCreationCostPerToken,
-    cacheCreation1hCostPerToken: cacheRate(
-      "cache_creation_input_token_cost_above_1hr",
-      "cacheCreation1hCostPerToken",
-      cacheCreationCostPerToken,
-    ),
-  };
+  return readParsedTokenRates(entry, suffix, standard, outputFallback)?.rates ?? null;
 }
 
 function scaleTokenRates(rates: TokenRates, multiple: number): TokenRates {
@@ -154,53 +190,163 @@ function readContextTiers(entry: LiteLlmEntry, base: TokenRates): ContextTier[] 
     .toSorted((a, b) => b.thresholdTokens - a.thresholdTokens);
 }
 
+function readTieredPricing(
+  entry: LiteLlmEntry,
+  fallbackBase?: TokenRates,
+): {
+  readonly base: ParsedTokenRates | null;
+  readonly contextTiers: readonly ContextTier[];
+} {
+  const rawTiers = entry["tiered_pricing"];
+  if (!Array.isArray(rawTiers)) return { base: null, contextTiers: [] };
+
+  const ordered: Array<{ readonly min: number; readonly tierEntry: LiteLlmEntry }> = [];
+  for (const raw of rawTiers) {
+    if (typeof raw !== "object" || raw === null) continue;
+    const tierEntry = raw as LiteLlmEntry;
+    const range = tierEntry["range"];
+    if (!Array.isArray(range) || range.length === 0) continue;
+    const min = finiteNumber(range[0]);
+    if (min === null || min < 0) continue;
+    ordered.push({ min, tierEntry });
+  }
+  ordered.sort((a, b) => a.min - b.min);
+
+  let base: ParsedTokenRates | null = null;
+  const contextTiers: ContextTier[] = [];
+  for (const { min, tierEntry } of ordered) {
+    if (min === 0) {
+      if (base === null) base = readParsedTokenRates(tierEntry, "");
+      continue;
+    }
+    const parsed = readParsedTokenRates(tierEntry, "", base?.rates ?? fallbackBase);
+    if (parsed === null) continue;
+    contextTiers.push({
+      thresholdTokens: min,
+      rate: readSpeedRates(tierEntry, parsed.rates),
+    });
+  }
+  contextTiers.sort((a, b) => b.thresholdTokens - a.thresholdTokens);
+  return { base, contextTiers };
+}
+
+function parseModelEntry(entry: LiteLlmEntry): ParsedModelEntry | null {
+  const direct = readParsedTokenRates(entry, "");
+  if (direct !== null) {
+    const explicitTiers = readContextTiers(entry, direct.rates);
+    const contextTiers =
+      explicitTiers.length > 0
+        ? explicitTiers
+        : readTieredPricing(entry, direct.rates).contextTiers;
+    return {
+      rate: { ...readSpeedRates(entry, direct.rates), contextTiers },
+      cache: direct.cache,
+    };
+  }
+  const tiered = readTieredPricing(entry);
+  if (tiered.base === null) return null;
+  return {
+    rate: { ...readSpeedRates(entry, tiered.base.rates), contextTiers: tiered.contextTiers },
+    cache: tiered.base.cache,
+  };
+}
+
 // LiteLLM prefixes for the model makers' own APIs; their price beats a cloud's or reseller's for a bare name.
 const FIRST_PARTY_PROVIDERS = new Set([
   "anthropic",
+  "cohere",
   "deepseek",
   "gemini",
   "meta",
+  "minimax",
   "mistral",
+  "moonshot",
   "openai",
   "xai",
+  "zai",
 ]);
+
+function isFirstPartyProvider(provider: string, alias: string): boolean {
+  if (FIRST_PARTY_PROVIDERS.has(provider)) return true;
+  // DashScope is Alibaba's first-party API for Qwen models, but also resells third-party models.
+  return provider === "dashscope" && /^(?:qwen|qwq|qvq)/.test(alias);
+}
+
+function resolveRawAliases(
+  entries: Map<string, ParsedModelEntry>,
+  rawAliases: Map<string, string>,
+): void {
+  const visiting = new Set<string>();
+  const resolve = (key: string): ParsedModelEntry | undefined => {
+    const existing = entries.get(key);
+    if (existing !== undefined) return existing;
+    const target = rawAliases.get(key);
+    if (target === undefined || visiting.has(key)) return undefined;
+    visiting.add(key);
+    const resolved = resolve(target);
+    visiting.delete(key);
+    if (resolved !== undefined) {
+      entries.set(key, resolved);
+      rawAliases.delete(key);
+    }
+    return resolved;
+  };
+  for (const key of rawAliases.keys()) {
+    resolve(key);
+  }
+}
 
 /** Drops models missing input or output rates to avoid understating cost. */
 export function parseRateTable(document: unknown): RateTable {
   const table = new Map<string, ModelRate>();
   if (typeof document !== "object" || document === null) return table;
 
+  const entries = new Map<string, ParsedModelEntry>();
+  const rawAliases = new Map<string, string>();
   for (const [name, raw] of Object.entries(document as Record<string, unknown>)) {
     if (typeof raw !== "object" || raw === null) continue;
-    const entry = raw as LiteLlmEntry;
-    const standard = readTokenRates(entry, "");
-    if (standard === null) continue;
-
     const key = normalizeRateKey(name);
     if (key.length === 0) continue;
-    table.set(key, {
-      ...readSpeedRates(entry, standard),
-      contextTiers: readContextTiers(entry, standard),
-    });
-  }
-
-  const aliasCandidates = new Map<string, { rate: ModelRate | null; firstParty: boolean }>();
-  for (const [key, rate] of table) {
-    const slash = key.indexOf("/");
-    const alias = slash === -1 ? bedrockBaseModelName(key) : bareModelName(key);
-    if (alias.length === 0 || alias === key || table.has(alias)) continue;
-    const firstParty = slash !== -1 && FIRST_PARTY_PROVIDERS.has(key.slice(0, slash));
-    const held = aliasCandidates.get(alias);
-    if (held === undefined || (firstParty && !held.firstParty)) {
-      aliasCandidates.set(alias, { rate, firstParty });
-    } else if (held.rate !== null && firstParty === held.firstParty) {
-      aliasCandidates.set(alias, { rate: mergeAliasRate(held.rate, rate), firstParty });
+    const entry = raw as LiteLlmEntry;
+    const parsed = parseModelEntry(entry);
+    if (parsed !== null) {
+      entries.set(key, parsed);
+      continue;
+    }
+    const aliasOf = entry["alias_of"];
+    if (typeof aliasOf === "string") {
+      const target = normalizeRateKey(aliasOf);
+      if (target.length > 0 && target !== key) rawAliases.set(key, target);
     }
   }
-  for (const [alias, { rate }] of aliasCandidates) {
-    if (rate !== null) table.set(alias, rate);
+
+  resolveRawAliases(entries, rawAliases);
+
+  const aliasCandidates = new Map<
+    string,
+    { entry: ParsedModelEntry | null; firstParty: boolean }
+  >();
+  for (const [key, entry] of entries) {
+    const slash = key.indexOf("/");
+    const alias = slash === -1 ? bedrockBaseModelName(key) : bareModelName(key);
+    if (alias.length === 0 || alias === key || entries.has(alias)) continue;
+    const firstParty = slash !== -1 && isFirstPartyProvider(key.slice(0, slash), alias);
+    const held = aliasCandidates.get(alias);
+    if (held === undefined || (firstParty && !held.firstParty)) {
+      aliasCandidates.set(alias, { entry, firstParty });
+    } else if (held.entry !== null && firstParty === held.firstParty) {
+      aliasCandidates.set(alias, { entry: mergeAliasEntry(held.entry, entry), firstParty });
+    }
+  }
+  for (const [alias, { entry }] of aliasCandidates) {
+    if (entry !== null) entries.set(alias, entry);
   }
 
+  resolveRawAliases(entries, rawAliases);
+
+  for (const [key, { rate }] of entries) {
+    table.set(key, rate);
+  }
   return table;
 }
 
@@ -247,7 +393,73 @@ export function sameRateTable(a: RateTable, b: RateTable): boolean {
   return true;
 }
 
-// Resellers often omit speed and context tiers, so a missing tier fills from the other entry instead of conflicting.
+function mergeCacheChannel(
+  aValue: number,
+  aExplicit: boolean,
+  bValue: number,
+  bExplicit: boolean,
+  fallback: number,
+): { readonly value: number; readonly explicit: boolean } | null {
+  if (aExplicit && bExplicit) {
+    return aValue === bValue ? { value: aValue, explicit: true } : null;
+  }
+  if (aExplicit) return { value: aValue, explicit: true };
+  if (bExplicit) return { value: bValue, explicit: true };
+  return { value: fallback, explicit: false };
+}
+
+// Resellers often omit cache rates, speed tiers and context tiers, so omitted fields fill from the other entry.
+function mergeBaseTokenRates(
+  a: TokenRates,
+  aCache: CachePresence,
+  b: TokenRates,
+  bCache: CachePresence,
+): ParsedTokenRates | null {
+  if (
+    a.inputCostPerToken !== b.inputCostPerToken ||
+    a.outputCostPerToken !== b.outputCostPerToken
+  ) {
+    return null;
+  }
+  const read = mergeCacheChannel(
+    a.cacheReadCostPerToken,
+    aCache.read,
+    b.cacheReadCostPerToken,
+    bCache.read,
+    a.inputCostPerToken,
+  );
+  const creation = mergeCacheChannel(
+    a.cacheCreationCostPerToken,
+    aCache.creation,
+    b.cacheCreationCostPerToken,
+    bCache.creation,
+    a.inputCostPerToken,
+  );
+  if (read === null || creation === null) return null;
+  const creation1h = mergeCacheChannel(
+    a.cacheCreation1hCostPerToken,
+    aCache.creation1h,
+    b.cacheCreation1hCostPerToken,
+    bCache.creation1h,
+    creation.value,
+  );
+  if (creation1h === null) return null;
+  return {
+    rates: {
+      inputCostPerToken: a.inputCostPerToken,
+      outputCostPerToken: a.outputCostPerToken,
+      cacheReadCostPerToken: read.value,
+      cacheCreationCostPerToken: creation.value,
+      cacheCreation1hCostPerToken: creation1h.value,
+    },
+    cache: {
+      read: read.explicit,
+      creation: creation.explicit,
+      creation1h: creation1h.explicit,
+    },
+  };
+}
+
 function mergeSpeedRates(a: SpeedRates, b: SpeedRates): SpeedRates | null {
   const fast = a.fast ?? b.fast;
   const ultrafast = a.ultrafast ?? b.ultrafast;
@@ -278,10 +490,23 @@ function mergeContextTiers(
   return merged;
 }
 
-function mergeAliasRate(a: ModelRate, b: ModelRate): ModelRate | null {
-  const speeds = mergeSpeedRates(a, b);
-  const contextTiers = mergeContextTiers(a.contextTiers, b.contextTiers);
-  return speeds === null || contextTiers === null ? null : { ...speeds, contextTiers };
+function mergeAliasEntry(a: ParsedModelEntry, b: ParsedModelEntry): ParsedModelEntry | null {
+  const base = mergeBaseTokenRates(a.rate, a.cache, b.rate, b.cache);
+  if (base === null) return null;
+  const fast = a.rate.fast ?? b.rate.fast;
+  const ultrafast = a.rate.ultrafast ?? b.rate.ultrafast;
+  if (
+    !sameTokenRates(fast, b.rate.fast ?? fast) ||
+    !sameTokenRates(ultrafast, b.rate.ultrafast ?? ultrafast)
+  ) {
+    return null;
+  }
+  const contextTiers = mergeContextTiers(a.rate.contextTiers, b.rate.contextTiers);
+  if (contextTiers === null) return null;
+  return {
+    rate: { ...base.rates, fast, ultrafast, contextTiers },
+    cache: base.cache,
+  };
 }
 
 function promptTokens(totals: UsageTokenTotals): number {

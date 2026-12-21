@@ -35,8 +35,8 @@ function stripSuffixPreservingBase(value: string, pattern: RegExp): string {
 function normalizeClaudeModelName(leaf: string): string {
   if (!/^claude-/i.test(leaf)) return leaf;
   return leaf
-    .replace(/^claude-((?:[4-9]|\d{2,})(?:\.\d+)?)-(sonnet|opus|haiku)/i, "claude-$2-$1")
-    .replace(/^(claude-(?:sonnet|opus|haiku)-\d+)\.(\d+)/i, "$1-$2");
+    .replace(/^claude-((?:[4-9]|\d{2,})(?:\.\d+)?)-(sonnet|opus|haiku|fable)/i, "claude-$2-$1")
+    .replace(/^(claude-(?:sonnet|opus|haiku|fable)-\d+)\.(\d+)/i, "$1-$2");
 }
 
 function stripSafeMaxSuffix(value: string): string {
@@ -75,13 +75,22 @@ export function usageModelGroup(
     if (lower === "gemini-3.7-flash-safety-le") {
       return `${prefix}gemini-3.7-flash`;
     }
+    if (lower === "gemini-pro-agent") {
+      return `${prefix}gemini-3.1-pro-preview`;
+    }
     if (lower === "gemini-pro-orchestrator-neon") {
       return `${prefix}gemini-4-neon`;
+    }
+    if (lower === "gemini-pro-orchestrator-helium") {
+      return `${prefix}gemini-4-helium`;
+    }
+    if (lower === "gemini-pro-orchestrator-hydrogen") {
+      return `${prefix}gemini-4-hydrogen`;
     }
     if (lower === "gemini-pro-orchestrator-argon" || lower === "gemini-pro-orchestrator-g1-pro") {
       return `${prefix}gemini-4-argon`;
     }
-    if (lower === "gemini-pro-orchestrator") {
+    if (lower === "gemini-pro-orchestrator" || lower === "gemini-pro-orchestrator-carbon") {
       return `${prefix}gemini-4-carbon`;
     }
     let next = leaf;
@@ -100,7 +109,11 @@ export function usageModelGroup(
     const mapped =
       lowerNext === "gemini-3-flash"
         ? "gemini-3-flash-preview"
-        : (GEMINI_4_SHORT_ALIASES.get(lowerNext) ?? normalizeClaudeModelName(next));
+        : lowerNext === "gemini-3.1-pro"
+          ? "gemini-3.1-pro-preview"
+          : lowerNext === "gemini-3-pro"
+            ? "gemini-3-pro-preview"
+            : (GEMINI_4_SHORT_ALIASES.get(lowerNext) ?? normalizeClaudeModelName(next));
     return `${prefix}${mapped}`;
   }
 

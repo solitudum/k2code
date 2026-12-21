@@ -15,7 +15,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as CursorAccountReader from "./CursorAccountReader.ts";
 
-import { makeCursorAccountUsageReader } from "./accountUsage.ts";
+import { cursorRateModel, makeCursorAccountUsageReader } from "./accountUsage.ts";
 import type { CursorCredentialSource } from "./accountCache.ts";
 
 interface DashboardRequest {
@@ -406,4 +406,20 @@ describe("readCursorAccountUsage", () => {
         );
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
+
+  it("normalizes Cursor Claude, Codex, Gemini, and Grok model slugs for rate lookups", () => {
+    const cases: ReadonlyArray<readonly [string, string]> = [
+      ["claude-4.6-opus-thinking-high-fast", "claude-opus-4-6"],
+      ["claude-4.5-sonnet-high-thinking", "claude-sonnet-4-5"],
+      ["claude-opus-5.5-max-fast", "claude-opus-5-5"],
+      ["claude-fable-5.2-high", "claude-fable-5-2"],
+      ["cursor-claude-sonnet-4-6-max-fast", "claude-sonnet-4-6"],
+      ["gpt-5.1-codex-max-high-fast", "gpt-5.1-codex-max"],
+      ["grok-code-fast", "xai/grok-code-fast"],
+      ["gemini-helium-high", "gemini-helium"],
+    ];
+    for (const [model, expected] of cases) {
+      assert.strictEqual(cursorRateModel(model), expected);
+    }
+  });
 });
