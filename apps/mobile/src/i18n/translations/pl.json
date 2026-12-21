@@ -2747,6 +2747,7 @@
   "323911d52a848a99": "Nowe zaplanowane zadanie",
   "151c342d587d346a": "To zadanie już nie istnieje.",
   "acd51e3666266cfb": "Wybierz model",
+  "0be86227fb4a7c00": [["model"], " (niedostępny)"],
   "a24d19fb446705f6": "Brak dostępnych modeli",
   "cc10e21581cfcf1b": "Nieprawidłowy limit wieku",
   "7e3fe38a53ce718a": ["Wprowadź pełne minuty od 1 do ", ["max"], " albo zostaw puste."],
@@ -13654,6 +13655,7 @@
   "79d270b92d8840c2": "Kopiuje adres URL do schowka",
   "a856c8aadc52ce1a": "Brak zadań w tym projekcie.",
   "381a989d1c911bf6": ["Edytuj ", ["title"]],
+  "08d345f0cbc7b574": ["Model dla ", ["title"], ": ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filtr ",
     {

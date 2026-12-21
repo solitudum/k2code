@@ -1,17 +1,24 @@
-import { EnvironmentId } from "@t3tools/contracts";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { EnvironmentId, ProjectId, ProviderInstanceId } from "@t3tools/contracts";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../../state/atom-registry";
 import { createDraft } from "./scheduledTaskDraft";
 import {
+  clearStandaloneScheduledTaskModelPicker,
+  openStandaloneScheduledTaskModelPicker,
   readScheduledTaskEditor,
   scheduledTaskEditorSessionAtom,
+  standaloneScheduledTaskModelPickerAtom,
   startScheduledTaskEditor,
   takeScheduledTaskNewLink,
+  updateStandaloneScheduledTaskModelPicker,
   updateScheduledTaskEditor,
 } from "./scheduled-task-editor-state";
 
-afterEach(() => appAtomRegistry.set(scheduledTaskEditorSessionAtom, null));
+afterEach(() => {
+  appAtomRegistry.set(scheduledTaskEditorSessionAtom, null);
+  clearStandaloneScheduledTaskModelPicker();
+});
 
 describe("scheduled task voice draft", () => {
   const editor = {
@@ -60,5 +67,47 @@ describe("new scheduled task link", () => {
     startScheduledTaskEditor(editing);
     expect(takeScheduledTaskNewLink(newTaskLink)).toBe(newTaskLink);
     expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)).toBeNull();
+  });
+});
+
+describe("standalone scheduled task model picker", () => {
+  it("opens, updates live selection and runtime mode, and clears cleanly", () => {
+    const onSelectModel = vi.fn();
+    const onUpdateRuntimeMode = vi.fn();
+    const initialSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.4",
+    };
+
+    expect(updateStandaloneScheduledTaskModelPicker((current) => current)).toBeNull();
+
+    openStandaloneScheduledTaskModelPicker({
+      environmentId: EnvironmentId.make("environment"),
+      projectId: ProjectId.make("project"),
+      selection: initialSelection,
+      runtimeMode: "approval-required",
+      onSelectModel,
+      onUpdateRuntimeMode,
+    });
+
+    const updated = updateStandaloneScheduledTaskModelPicker((current) => ({
+      ...current,
+      selection: {
+        ...initialSelection,
+        options: [{ id: "reasoningEffort", value: "high" }],
+      },
+      runtimeMode: "full-access",
+    }));
+
+    expect(updated?.selection).toEqual({
+      instanceId: "codex",
+      model: "gpt-5.4",
+      options: [{ id: "reasoningEffort", value: "high" }],
+    });
+    expect(updated?.runtimeMode).toBe("full-access");
+    expect(appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom)).toBe(updated);
+
+    clearStandaloneScheduledTaskModelPicker();
+    expect(appAtomRegistry.get(standaloneScheduledTaskModelPickerAtom)).toBeNull();
   });
 });

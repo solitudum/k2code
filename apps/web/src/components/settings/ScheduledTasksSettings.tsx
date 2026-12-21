@@ -8,8 +8,18 @@ import {
   maintenanceNotifications,
   maintenanceStatus,
 } from "@t3tools/client-runtime/maintenance";
-import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
-import type { MaintenanceOptions, MaintenanceTemplateId } from "@t3tools/contracts";
+import {
+  maintenanceDefaults,
+  resetMaintenance,
+  updateMaintenanceModel,
+} from "@t3tools/shared/maintenance";
+import type {
+  MaintenanceOptions,
+  MaintenanceTemplateId,
+  ModelSelection,
+  ServerProvider,
+  UnifiedSettings,
+} from "@t3tools/contracts";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
 import { RecipeChoice, RecipeInputs } from "./RecipeFields";
@@ -93,7 +103,7 @@ import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } fr
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
-import { providerInstanceEntriesFor } from "../../providerInstances";
+import { providerInstanceEntriesFor, type ProviderInstanceEntry } from "../../providerInstances";
 import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
@@ -157,9 +167,10 @@ import { Menu, MenuTrigger, MenuPopup, MenuItem, MenuSeparator } from "../ui/men
 import { ToggleGroup, Toggle } from "../ui/toggle-group";
 import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyMedia } from "../ui/empty";
 import { Skeleton } from "../ui/skeleton";
+import { CrossReviewerPicker, crossReviewerModelLabel } from "../chat/CrossReviewReviewer";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
-import { createModelSelection } from "@t3tools/shared/model";
+import { createModelSelection, modelSelectionsEqual } from "@t3tools/shared/model";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import {
@@ -188,6 +199,7 @@ import { Textarea } from "../ui/textarea";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { useSearchableSetting } from "./settingsSearch";
 import {
+  SettingResetButton,
   SettingsPageContainer,
   SettingsRow,
   SettingsSection,
@@ -479,22 +491,13 @@ function MaintenanceEnvironment({
   const gt = useGT();
   const m = useMessages();
   const { scope } = useSettingsScope();
-  const projects = useProjects().filter(
-    (p) =>
-      p.environmentId === environmentId &&
-      p.archivedAt == null &&
-      matchesScheduledTaskScope(scope, environmentId, p.id),
-  );
+  const allProjects = useProjects();
   const [selected, setSelected] = useState<ProjectId>();
-  const project = projects.find((p) => p.id === selected) ?? projects[0];
   const [editor, setEditor] = useState<ScheduledTask | null>(null);
+  const [draftModels, setDraftModels] = useState<Record<string, ModelSelection>>({});
+  const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set());
   const settings = useEnvironmentSettings(environmentId);
   const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
-  const selection = scheduledTaskDefaultModel(
-    settings,
-    project ?? null,
-    providerInstanceEntriesFor(providers, settings, project?.id ?? null),
-  );
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
   );
@@ -502,11 +505,51 @@ function MaintenanceEnvironment({
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
-  const [busy, setBusy] = useState(false);
-  const enable = async (id: MaintenanceTemplateId) => {
-    if (!project || !selection || busy || !canOperate) return;
-    setBusy(true);
-    const input = maintenanceDefaults(project.id, selection, id);
+  const projects = allProjects.filter(
+    (p) =>
+      p.environmentId === environmentId &&
+      p.archivedAt == null &&
+      matchesScheduledTaskScope(scope, environmentId, p.id),
+  );
+  const project = projects.find((p) => p.id === selected) ?? projects[0];
+  const instanceEntries = providerInstanceEntriesFor(providers, settings, project?.id ?? null);
+  const selection = scheduledTaskDefaultModel(settings, project ?? null, instanceEntries);
+  const setRowBusy = (rowKey: string, nextBusy: boolean) => {
+    setBusyKeys((current) => {
+      const next = new Set(current);
+      if (nextBusy) next.add(rowKey);
+      else next.delete(rowKey);
+      return next;
+    });
+  };
+  const clearDraftModel = (draftKey: string) => {
+    setDraftModels((current) => {
+      if (!(draftKey in current)) return current;
+      const next = { ...current };
+      delete next[draftKey];
+      return next;
+    });
+  };
+  const setDraftModel = (draftKey: string, nextSelection: ModelSelection) => {
+    setDraftModels((current) => {
+      if (selection && modelSelectionsEqual(nextSelection, selection)) {
+        if (!(draftKey in current)) return current;
+        const next = { ...current };
+        delete next[draftKey];
+        return next;
+      }
+      return { ...current, [draftKey]: nextSelection };
+    });
+  };
+  const enable = async (
+    id: MaintenanceTemplateId,
+    chosenSelection: ModelSelection,
+    draftKey: string,
+    rowKey: string,
+  ) => {
+    if (!project || busyKeys.has(rowKey) || !canOperate) return;
+    setRowBusy(rowKey, true);
+    const input = maintenanceDefaults(project.id, chosenSelection, id);
     let result = await upsert({ environmentId, input });
     if (
       result._tag === "Failure" &&
@@ -522,11 +565,42 @@ function MaintenanceEnvironment({
           input: { ...input, workspaceStrategy: { type: "root" } },
         });
       else {
-        setBusy(false);
+        setRowBusy(rowKey, false);
         return;
       }
     }
-    setBusy(false);
+    setRowBusy(rowKey, false);
+    if (result._tag === "Success") {
+      clearDraftModel(draftKey);
+      return;
+    }
+    if (!isAtomCommandInterrupted(result))
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not save scheduled task`,
+          description: String(squashAtomCommandFailure(result)),
+        }),
+      );
+  };
+  const updateModel = async (
+    task: ScheduledTask,
+    nextSelection: ModelSelection,
+    rowKey: string,
+  ) => {
+    if (
+      busyKeys.has(rowKey) ||
+      !canOperate ||
+      task.recipeMissing ||
+      !task.maintenance ||
+      task.schedule.type !== "fixed_time" ||
+      modelSelectionsEqual(task.modelSelection, nextSelection)
+    )
+      return;
+    const input = updateMaintenanceModel(task, nextSelection);
+    setRowBusy(rowKey, true);
+    const result = await upsert({ environmentId, input });
+    setRowBusy(rowKey, false);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result))
       toastManager.add(
         stackedThreadToast({
@@ -536,15 +610,6 @@ function MaintenanceEnvironment({
         }),
       );
   };
-  const row = (task: ScheduledTask) => (
-    <ScheduledTaskRow
-      key={task.id}
-      task={task}
-      environmentId={environmentId}
-      timeZone={tasks.data?.timeZone}
-      onEdit={() => setEditor(task)}
-    />
-  );
   return (
     <SettingsSection title={label}>
       {project ? (
@@ -569,23 +634,39 @@ function MaintenanceEnvironment({
           ) : (
             <>
               {maintenanceRows(tasks.data.tasks, project.id).map(({ id, task }) => {
-                if (task) return row(task);
-                if (!id) return null;
-                const [name, description] = maintenanceCatalog[id];
-                const title = m(name);
+                if (!task && !id) return null;
+                const draftKey = id ? `${environmentId}:${project.id}:${id}` : null;
+                const rowKey = task ? `task:${task.id}` : `draft:${draftKey}`;
+                const draftModel = !task && draftKey ? draftModels[draftKey] : undefined;
                 return (
-                  <SettingsRow
-                    key={id}
-                    title={title}
-                    description={m(description)}
-                    control={
-                      <Switch
-                        checked={false}
-                        disabled={!canOperate || !selection || busy}
-                        aria-label={gt`Enable ${{ title }}`}
-                        onCheckedChange={() => void enable(id)}
-                      />
-                    }
+                  <MaintenanceTaskRow
+                    key={task ? task.id : id!}
+                    environmentId={environmentId}
+                    templateId={id}
+                    task={task}
+                    timeZone={tasks.data?.timeZone}
+                    providers={providers}
+                    settings={settings}
+                    instanceEntries={instanceEntries}
+                    defaultSelection={selection}
+                    draftSelection={draftModel}
+                    canOperate={canOperate}
+                    busy={busyKeys.has(rowKey)}
+                    onEnable={(chosenSelection) => {
+                      if (id && draftKey) void enable(id, chosenSelection, draftKey, rowKey);
+                    }}
+                    onDraftModelChange={(nextSelection) => {
+                      if (draftKey) setDraftModel(draftKey, nextSelection);
+                    }}
+                    onResetDraft={() => {
+                      if (draftKey) clearDraftModel(draftKey);
+                    }}
+                    onUpdateModel={(nextSelection) => {
+                      if (task) void updateModel(task, nextSelection, rowKey);
+                    }}
+                    onEdit={() => {
+                      if (task) setEditor(task);
+                    }}
                   />
                 );
               })}
@@ -593,6 +674,7 @@ function MaintenanceEnvironment({
           )}
           {editor && (
             <ScheduledTaskEditorDialog
+              key={`${environmentId}:${editor.id}`}
               initialEnvironmentId={environmentId}
               task={editor}
               onClose={() => setEditor(null)}
@@ -603,6 +685,265 @@ function MaintenanceEnvironment({
         <SettingsRow title={gt`No projects available`} />
       )}
     </SettingsSection>
+  );
+}
+
+function MaintenanceTaskRow({
+  environmentId,
+  templateId,
+  task,
+  timeZone,
+  providers,
+  settings,
+  instanceEntries,
+  defaultSelection,
+  draftSelection,
+  canOperate,
+  busy,
+  onEnable,
+  onDraftModelChange,
+  onResetDraft,
+  onUpdateModel,
+  onEdit,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly templateId: MaintenanceTemplateId | null;
+  readonly task: ScheduledTask | null;
+  readonly timeZone: string | undefined;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly settings: UnifiedSettings;
+  readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly defaultSelection: ModelSelection | null;
+  readonly draftSelection: ModelSelection | undefined;
+  readonly canOperate: boolean;
+  readonly busy: boolean;
+  readonly onEnable: (selection: ModelSelection) => void;
+  readonly onDraftModelChange: (selection: ModelSelection) => void;
+  readonly onResetDraft: () => void;
+  readonly onUpdateModel: (selection: ModelSelection) => void;
+  readonly onEdit: () => void;
+}) {
+  const messages = useMessages();
+  const locale = useLocale();
+  const gt = useGT();
+  const timestampFormat = useClientSettings((clientSettings) => clientSettings.timestampFormat);
+  const [actionBusy, setActionBusy] = useState(false);
+  const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
+    label: "scheduled task enabled",
+  });
+  const run = useAtomCommand(serverEnvironment.runScheduledTaskNow, {
+    label: "scheduled task run now",
+  });
+  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
+    label: "scheduled task delete",
+  });
+
+  const isBusy = busy || actionBusy;
+  const resolvedTemplateId = task?.maintenance?.templateId ?? templateId;
+  const title = task
+    ? scheduledTaskTitle(task, messages)
+    : resolvedTemplateId
+      ? messages(maintenanceCatalog[resolvedTemplateId][0])
+      : "";
+  const activeSelection = task ? task.modelSelection : (draftSelection ?? defaultSelection);
+  const entry = activeSelection
+    ? instanceEntries.find((candidate) => candidate.instanceId === activeSelection.instanceId)
+    : undefined;
+  const entryAvailable = entry !== undefined && entry.enabled;
+  const modelName = activeSelection
+    ? (entry?.models.find((model) => model.slug === activeSelection.model)?.name ??
+      activeSelection.model)
+    : "";
+  const showReset =
+    task === null &&
+    draftSelection !== undefined &&
+    defaultSelection !== null &&
+    !modelSelectionsEqual(draftSelection, defaultSelection);
+  const maintenanceAt = task ? (task.maintenanceRun?.skippedAt ?? task.lastRunAt) : null;
+
+  const act = async (action: "toggle" | "run" | "delete") => {
+    if (
+      !task ||
+      isBusy ||
+      !canOperate ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+    )
+      return;
+    if (action === "delete") {
+      const message = `${gt`Delete "${{ title }}"?`}\n${gt`This cannot be undone.`}`;
+      const confirmed =
+        (await requestConfirmDialog(message, { variant: "destructive" })) ??
+        window.confirm(message);
+      if (!confirmed) return;
+    }
+    setActionBusy(true);
+    const result =
+      action === "toggle"
+        ? await toggle({ environmentId, input: { id: task.id, enabled: !task.enabled } })
+        : action === "run"
+          ? await run({ environmentId, input: { id: task.id } })
+          : await remove({ environmentId, input: { id: task.id } });
+    setActionBusy(false);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: gt`Could not update scheduled task`,
+          description: String(squashAtomCommandFailure(result)),
+        }),
+      );
+    }
+  };
+
+  return (
+    <div
+      tabIndex={-1}
+      data-slot="settings-row"
+      className="group/settings-row @container/settings-row rounded-xl px-3 py-3 sm:px-4"
+    >
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2.5 @min-[42rem]/settings-row:grid-cols-[minmax(0,1fr)_auto_auto] @min-[42rem]/settings-row:items-center @min-[42rem]/settings-row:gap-x-4">
+        <div className="col-start-1 row-start-1 min-w-0 space-y-1">
+          <div className="flex min-h-5 items-center gap-1.5">
+            <h3 className="min-w-0 text-sm font-medium text-foreground">
+              <span dir={textDirection(title)}>{title}</span>
+            </h3>
+            {showReset ? (
+              <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
+                <SettingResetButton
+                  ariaLabel={gt`Reset model for ${{ title }} to default`}
+                  disabled={isBusy}
+                  onClick={onResetDraft}
+                />
+              </span>
+            ) : null}
+          </div>
+          <p className="max-w-2xl text-pretty text-xs leading-normal text-muted-foreground">
+            <span className="line-clamp-2">
+              {task?.recipeMissing ? (
+                <span className="text-destructive">
+                  {gt`Recipe deleted. Choose another recipe.`}
+                </span>
+              ) : resolvedTemplateId ? (
+                messages(maintenanceCatalog[resolvedTemplateId][1])
+              ) : (
+                task?.prompt
+              )}
+            </span>
+          </p>
+          {task ? (
+            <div className="pt-0.5 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>
+                  {scheduleLabel(
+                    task.schedule,
+                    timestampFormat,
+                    timeZone,
+                    task.nextRunAt,
+                    messages,
+                    locale,
+                  )}
+                </span>
+                <span>
+                  {task.blockedByPolicy !== undefined ? (
+                    task.blockedByPolicy
+                  ) : !task.enabled ? (
+                    gt`Paused`
+                  ) : task.nextRunAt ? (
+                    <T>
+                      Next run <ScheduledRelativeLabel value={task.nextRunAt} />
+                    </T>
+                  ) : (
+                    gt`Not scheduled`
+                  )}
+                </span>
+                <span>{maintenanceStatus(task, messages)}</span>
+                {maintenanceAt && <ScheduledRelativeLabel value={maintenanceAt} />}
+                {task.maintenanceRun?.threadId && (
+                  <ScheduledTaskThreadLink
+                    environmentId={environmentId}
+                    threadId={task.maintenanceRun.threadId}
+                  />
+                )}
+                {task.lastRunError ? (
+                  <span className="text-destructive">{task.lastRunError}</span>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+        </div>
+        {activeSelection ? (
+          <CrossReviewerPicker
+            environmentId={environmentId}
+            selection={activeSelection}
+            instanceEntries={instanceEntries}
+            providers={providers}
+            settings={settings}
+            disabled={isBusy || !canOperate || Boolean(task?.recipeMissing)}
+            triggerAriaLabel={gt`Model for ${{ title }}`}
+            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+            className="col-span-2 row-start-2 @min-[42rem]/settings-row:col-span-1 @min-[42rem]/settings-row:col-start-2 @min-[42rem]/settings-row:row-start-1 @min-[42rem]/settings-row:justify-end"
+            {...(!entryAvailable ? { modelLabel: gt`${{ model: modelName }} (Unavailable)` } : {})}
+            onChange={(nextSelection) => {
+              if (task) onUpdateModel(nextSelection);
+              else onDraftModelChange(nextSelection);
+            }}
+          />
+        ) : null}
+        <div className="col-start-2 row-start-1 flex shrink-0 items-center gap-2 @min-[42rem]/settings-row:col-start-3">
+          {task ? (
+            <>
+              <Switch
+                checked={task.enabled}
+                disabled={isBusy || !canOperate}
+                aria-label={gt`Enable ${{ title }}`}
+                onCheckedChange={() => void act("toggle")}
+              />
+              <Menu>
+                <MenuTrigger
+                  render={
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      disabled={isBusy || !canOperate}
+                      aria-label={gt`Actions for ${{ title }}`}
+                    />
+                  }
+                >
+                  <MoreHorizontalIcon className="size-4" />
+                </MenuTrigger>
+                <MenuPopup align="end">
+                  <MenuItem onClick={onEdit}>
+                    <PencilIcon />
+                    <T>Edit</T>
+                  </MenuItem>
+                  <MenuItem onClick={() => void act("run")}>
+                    <PlayIcon />
+                    <T>Run now</T>
+                  </MenuItem>
+                  <MenuSeparator />
+                  <MenuItem onClick={() => void act("delete")}>
+                    <Trash2Icon />
+                    <T context="verb, delete the scheduled task">Delete</T>
+                  </MenuItem>
+                </MenuPopup>
+              </Menu>
+            </>
+          ) : (
+            <>
+              <Switch
+                checked={false}
+                disabled={!canOperate || !activeSelection || isBusy}
+                aria-label={gt`Enable ${{ title }}`}
+                onCheckedChange={() => {
+                  if (activeSelection) onEnable(activeSelection);
+                }}
+              />
+              <span aria-hidden className="size-8 shrink-0 sm:size-7" />
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1124,18 +1465,13 @@ function ScheduledTaskRow({
   const messages = useMessages();
   const locale = useLocale();
   const gt = useGT();
+  const providers = useAtomValue(providersIgnoringCheckedAtAtom(environmentId));
   const canOperate = useAtomValue(
     serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
   );
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
-  const title = scheduledTaskTitle(task, messages);
-  const maintenanceAt = task.maintenanceRun?.skippedAt ?? task.lastRunAt;
-  const templateId = task.maintenance?.templateId;
-  const templateName = templateId ? messages(maintenanceCatalog[templateId][0]) : undefined;
-  const isWebhook = task.schedule.type === "webhook";
-  const runStatus = reportedScheduledRunStatus(task);
   const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
     label: "scheduled task enabled",
   });
@@ -1145,6 +1481,13 @@ function ScheduledTaskRow({
   const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
     label: "scheduled task delete",
   });
+  const title = scheduledTaskTitle(task, messages);
+  const modelLabel = crossReviewerModelLabel(providers, task.modelSelection, messages);
+  const maintenanceAt = task.maintenanceRun?.skippedAt ?? task.lastRunAt;
+  const templateId = task.maintenance?.templateId;
+  const templateName = templateId ? messages(maintenanceCatalog[templateId][0]) : undefined;
+  const isWebhook = task.schedule.type === "webhook";
+  const runStatus = reportedScheduledRunStatus(task);
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
@@ -1213,6 +1556,7 @@ function ScheduledTaskRow({
               gt`Not scheduled`
             )}
           </span>
+          {modelLabel ? <span>{modelLabel}</span> : null}
           {task.maintenance ? (
             <>
               <Badge variant="secondary">

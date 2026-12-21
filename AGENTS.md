@@ -63,7 +63,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Reverse states.** Every way in needs a way out and a way to see it (snooze/unsnooze, close/reopen). A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel; multi-device and multi-environment.
 - **Languages.** Translate user-facing copy in `apps/{web,mobile}/src/i18n/translations` (`vp run i18n:generate` / `vp run i18n:check`) and `apps/marketing/src/i18n`. See [14_i18n.md](docs/internals/14_i18n.md).
-- **Docs.** Check whether the change makes existing guidance inaccurate. Follow [Documentation](#documentation).
+- **Docs.** Whenever you add, remove, or change a user-facing K2 Code feature, update [README.md](README.md) (under `What K2 Code adds`) and any affected `docs/user/` guides automatically without being asked. Follow [Documentation](#documentation).
 
 ## Dev servers and test data
 
@@ -105,6 +105,7 @@ Most code changes do not need an internal documentation change. Agents can read 
 - Do not document every feature, enumerate fields, methods, constants, timeouts, or migration numbers, narrate control flow, maintain file catalogs, or append PR summaries. Anything that can drift will drift; types, tests, and code already record the implementation. The glossary defines shared vocabulary; it is not a feature index.
 - A local reason the code can't show goes in a short nearby code comment. Use an internal doc when the reasoning crosses boundaries or needs context the code cannot carry well. Link to the relevant source instead of copying it.
 - When a documented decision or constraint changes, rewrite or remove the affected text. Do not append another account of the new behavior. A new internal page needs a distinct, durable reason to exist.
+- `README.md` is the source of truth for what K2 Code adds on top of T3 Code. Whenever you add, remove, or change a user-facing K2 Code feature, update `README.md` (and the linked `docs/user/` guide if its behavior changed) in the same change without waiting to be asked.
 - `docs/user/` helps users accomplish tasks in the shipped product's voice, without implementation details or contributor tooling. Focus on what a feature does, how to start, and anything unintuitive—not descriptions of buttons, layouts, or UI tweaks.
 - `docs/operations/` holds maintainer setup, release, and debugging runbooks. Keep end-user server instructions in `docs/user/`.
 

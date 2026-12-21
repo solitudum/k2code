@@ -78,6 +78,8 @@ K2 Code is an open-source control plane for coding agents. It gives the coding a
 
 - [Settings and project overrides](./project-settings.md) — Scope inheritance, pinning/archiving projects, worktree cleanup, scheduled tasks, and webhooks.
 - [Project standards](./project-standards.md) — Share instructions across agents and review proposed rules.
+- [Recipes](./recipes.md) — Save a thread's prompt, launch settings, and template inputs to run again or schedule.
+- [Maintenance tasks](./maintenance.md) — Nightly maintenance templates for outdated dependencies, flaky tests, and documentation drift.
 - [Project configuration (`t3.json`) and actions](./t3-json.md) — Checked-in repo config, setup/dev/settle scripts, and schema reference.
 - [Projects with several repositories](./multi-repo-projects.md) — Multi-repo folders, external folders, submodules, and custom worktree layouts.
 - [Workflows](./workflows.md) — Durable multi-stage TypeScript workflows (Labs) with schedules, webhooks, and approvals.

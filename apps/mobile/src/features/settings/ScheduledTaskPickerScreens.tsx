@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
@@ -7,7 +8,7 @@ import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-
 import { trimAsciiWhitespace } from "@t3tools/contracts";
 import { refSearchMatches } from "@t3tools/shared/git";
 import * as Haptics from "expo-haptics";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -25,6 +26,11 @@ import { BranchPickerScreen } from "../threads/NewTaskContextPickerScreens";
 import { ThreadSettingsPickerScreen } from "../threads/ThreadSettingsSheet";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { useScheduledTaskDestinationLabel, useScheduledTaskEditor } from "./scheduled-task-editor";
+import {
+  clearStandaloneScheduledTaskModelPicker,
+  standaloneScheduledTaskModelPickerAtom,
+  updateStandaloneScheduledTaskModelPicker,
+} from "./scheduled-task-editor-state";
 
 function MissingTaskDraft() {
   const gt = useGT();
@@ -39,15 +45,61 @@ function MissingTaskDraft() {
 
 export function ScheduledTaskModelPickerRouteScreen() {
   const navigation = useNavigation();
+  const standalone = useAtomValue(standaloneScheduledTaskModelPickerAtom);
   const { editor, setEditor } = useScheduledTaskEditor();
-  const config = useEnvironmentServerConfig(editor?.environmentId ?? null);
-  const selectedModel = editor?.draft.modelSelection ?? null;
-  const projectId = editor?.draft.projectId ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the standalone picker target if the sheet closes via gesture or back navigation
+  useEffect(() => () => clearStandaloneScheduledTaskModelPicker(), []);
+
+  const environmentId = standalone?.environmentId ?? editor?.environmentId ?? null;
+  const config = useEnvironmentServerConfig(environmentId);
+  const selectedModel = standalone ? standalone.selection : (editor?.draft.modelSelection ?? null);
+  const projectId = standalone ? standalone.projectId : (editor?.draft.projectId ?? null);
   const models = useMemo(
     () => buildModelOptions(config, selectedModel, undefined, projectId),
     [config, selectedModel, projectId],
   );
   const providerGroups = useMemo(() => groupByProvider(models), [models]);
+
+  if (standalone !== null) {
+    return (
+      <ThreadSettingsPickerScreen
+        environmentId={standalone.environmentId}
+        projectId={standalone.projectId}
+        cwd={null}
+        providerGroups={providerGroups}
+        selectedModel={standalone.selection}
+        prompt=""
+        onPromptChange={() => {}}
+        onSelectModel={(option) => {
+          const next = updateStandaloneScheduledTaskModelPicker((current) => ({
+            ...current,
+            selection: option.selection,
+          }));
+          (next ?? standalone).onSelectModel(option.selection);
+        }}
+        onUpdateOptionSelections={(options) => {
+          const next = updateStandaloneScheduledTaskModelPicker((current) =>
+            current.selection
+              ? { ...current, selection: { ...current.selection, options } }
+              : current,
+          );
+          if (next?.selection) next.onSelectModel(next.selection);
+        }}
+        runtimeMode={standalone.runtimeMode}
+        onUpdateRuntimeMode={(runtimeMode) => {
+          const next = updateStandaloneScheduledTaskModelPicker((current) => ({
+            ...current,
+            runtimeMode,
+          }));
+          (next ?? standalone).onUpdateRuntimeMode(runtimeMode);
+        }}
+        onClose={() => {
+          clearStandaloneScheduledTaskModelPicker();
+          navigation.goBack();
+        }}
+      />
+    );
+  }
 
   if (!editor) return <MissingTaskDraft />;
 

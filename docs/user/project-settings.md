@@ -46,6 +46,14 @@ Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by defau
 - **Manual run**: Click **Delete now** to run rules immediately and inspect what was removed, kept, or orphaned (untracked folders are listed but never auto-deleted).
 - **Captures and logs**: Browser captures and rotated logs have separate machine-wide retention periods.
 
+### Worktree disk cleaner
+
+To inspect worktree disk usage and remove stale worktrees on demand, open **Settings → Worktrees → Worktree disk cleaner** (for an environment or a single project) or **Settings → Maintenance** (environment-wide) on desktop, web, or mobile, then choose **Scan worktrees**.
+
+- **Status and size**: Lists linked Git worktrees and leftover managed worktree folders with measured disk size and status (**Active**, **Dirty**, **Merged**, **Orphaned**, or **Idle**).
+- **Protected paths**: Main project checkouts and active worktrees (running or queued threads, open terminals, live provider sessions, enabled scheduled tasks, or the server's working directory) are disabled and always refused by the server. Open threads are never marked safe by default.
+- **Bulk and branch cleanup**: Choose **Select safe** on desktop or web (**Remove safe worktrees** on mobile) to pick merged and orphaned worktrees at once. Turn on **Delete merged local branches** to also prune merged local branches (`git branch -d`). Dirty worktrees with uncommitted changes require explicit confirmation before removal.
+
 ## Keep the default branch current
 
 Enable **Settings → Source control & issues → Automatically pull** to fast-forward clean default-branch checkouts from their configured upstream. Skips checkouts with local changes, untracked files, local commits, other branches, or no upstream.

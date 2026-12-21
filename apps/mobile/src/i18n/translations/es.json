@@ -2641,6 +2641,7 @@
   "323911d52a848a99": "Nueva tarea programada",
   "151c342d587d346a": "Esta tarea ya no existe.",
   "acd51e3666266cfb": "Elegir modelo",
+  "0be86227fb4a7c00": [["model"], " (no disponible)"],
   "a24d19fb446705f6": "No hay modelos disponibles",
   "cc10e21581cfcf1b": "Límite de antigüedad no válido",
   "7e3fe38a53ce718a": ["Introduce minutos enteros del 1 al ", ["max"], ", o déjalo en blanco."],
@@ -12583,6 +12584,7 @@
   "79d270b92d8840c2": "Copia la URL al portapapeles",
   "a856c8aadc52ce1a": "No hay tareas en este proyecto.",
   "381a989d1c911bf6": ["Editar ", ["title"]],
+  "08d345f0cbc7b574": ["Modelo para ", ["title"], ": ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filtro ",
     {

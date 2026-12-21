@@ -20,7 +20,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import { act, render } from "../../../test/render";
-import { maintenanceDefaults } from "@t3tools/shared/maintenance";
+import { maintenanceDefaults, updateMaintenanceModel } from "@t3tools/shared/maintenance";
 import { MaintenanceSettings, ScheduledTasksSettings } from "./ScheduledTasksSettings";
 import { ConfirmDialogHost } from "../ConfirmDialogHost";
 
@@ -312,6 +312,78 @@ describe("ScheduledTasksSettings", () => {
         maintenance: { ...defaults.maintenance, scope: "guides" },
       }),
     });
+  });
+
+  it("lets an uncreated maintenance check pick a model, reset to default, and enable with the chosen model", async () => {
+    const defaultSelection = setupEffortTask();
+    const chosenSelection = { instanceId: defaultSelection.instanceId, model: "plain" };
+    await using screen = await render(<MaintenanceSettings />);
+    const picker = screen.getByRole("button", { name: "Model for Documentation drift" });
+    await picker.click();
+    await page.getByRole("option", { name: /Plain model/ }).click();
+    await expect.element(picker).toHaveTextContent("Plain model");
+    const reset = screen.getByRole("button", {
+      name: "Reset model for Documentation drift to default",
+    });
+    await expect.element(reset).toBeVisible();
+    await reset.click();
+    await expect.element(picker).toHaveTextContent("GPT-5.4");
+    expect(
+      screen
+        .getByRole("button", { name: "Reset model for Documentation drift to default" })
+        .query(),
+    ).toBeNull();
+
+    await picker.click();
+    await page.getByRole("option", { name: /Plain model/ }).click();
+    await screen.getByRole("switch", { name: "Enable Documentation drift" }).click();
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        environmentId,
+        input: maintenanceDefaults(projectId, chosenSelection, "docs"),
+      }),
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Reset model for Documentation drift to default" })
+        .query(),
+    ).toBeNull();
+  });
+
+  it("updates the model inline on an existing maintenance task while preserving its configuration", async () => {
+    const defaultSelection = setupEffortTask();
+    const chosenSelection = { instanceId: defaultSelection.instanceId, model: "plain" };
+    const existingTask: ScheduledTask = {
+      ...task,
+      title: "Documentation drift",
+      prompt: "Check the docs",
+      enabled: false,
+      threadId: null,
+      schedule: { type: "fixed_time", timeOfDay: "04:30", weekdays: [1, 3, 5] },
+      workspaceStrategy: { type: "worktree", baseRef: "release", startFromOrigin: false },
+      modelSelection: defaultSelection,
+      runtimeMode: "full-access",
+      maintenance: {
+        templateId: "docs",
+        templateVersion: 1,
+        action: "fix",
+        notify: "always",
+        skipUnchanged: false,
+        maxMinutes: 45,
+        defaultBranch: false,
+        scope: "guides",
+      },
+    };
+    state.tasks = [existingTask];
+    await using screen = await render(<MaintenanceSettings />);
+    await screen.getByRole("button", { name: "Model for Documentation drift" }).click();
+    await page.getByRole("option", { name: /Plain model/ }).click();
+    await vi.waitFor(() =>
+      expect(state.upsert).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
+        environmentId,
+        input: updateMaintenanceModel(existingTask, chosenSelection),
+      }),
+    );
   });
 
   it("only deletes a scheduled task after confirmation, including after cancelling", async () => {

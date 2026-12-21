@@ -9,7 +9,13 @@ import {
   maintenanceNotifications,
   maintenanceStatus,
 } from "@t3tools/client-runtime/maintenance";
-import { maintenanceDefaults, resetMaintenance } from "@t3tools/shared/maintenance";
+import {
+  maintenanceDefaults,
+  resetMaintenance,
+  updateMaintenanceModel,
+} from "@t3tools/shared/maintenance";
+import { getProviderOptionCurrentLabel, modelSelectionsEqual } from "@t3tools/shared/model";
+import { localizeModelOptions, serviceTierSpeed } from "@t3tools/client-runtime/model-traits";
 import type { MaintenanceOptions, MaintenanceTemplateId } from "@t3tools/contracts";
 import { RUNTIME_MODE_CHOICES } from "../threads/thread-settings-options";
 import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
@@ -29,10 +35,13 @@ import {
 import { readEnvironmentScope } from "../../state/session";
 import type {
   EnvironmentId,
+  ModelSelection,
   ProjectId,
+  RuntimeMode,
   ScheduledTask,
   ScheduledTaskThreadMode,
   ScheduledTaskUpsertInput,
+  ServerConfig,
 } from "@t3tools/contracts";
 import {
   MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
@@ -91,7 +100,10 @@ import {
 import { tryCopyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { usePreparedConnection } from "../../state/session";
 import { buildModelOptions } from "../../lib/modelOptions";
-import { withImplicitFastModeSelection } from "../../lib/providerOptions";
+import {
+  resolveProviderOptionDescriptors,
+  withImplicitFastModeSelection,
+} from "../../lib/providerOptions";
 import { useProjects, useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePaginatedBranches } from "../../state/queries";
@@ -120,8 +132,10 @@ import {
   useScheduledTaskThread,
 } from "./scheduled-task-editor";
 import {
+  clearStandaloneScheduledTaskModelPicker,
   discardScheduledTaskEditor,
   markScheduledTaskEditorSaved,
+  openStandaloneScheduledTaskModelPicker,
 } from "./scheduled-task-editor-state";
 import {
   formatNextScheduledTaskRun,
@@ -143,6 +157,51 @@ const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
   continue: msg("One thread, same conversation"),
   fresh_session: msg("One thread, fresh session"),
 };
+
+function formatScheduledTaskModelLabel(
+  config: ServerConfig | null,
+  selection: ModelSelection | null,
+  projectId: ProjectId | null,
+  resolve: MessageResolver,
+): string {
+  if (!selection) return resolve(msg("Choose model"));
+  const modelOptions = buildModelOptions(config, selection, undefined, projectId);
+  if (!config && modelOptions.length === 0) return selection.model;
+  const option = modelOptions.find(
+    (candidate) =>
+      candidate.selection.instanceId === selection.instanceId &&
+      (candidate.selection.model === selection.model || candidate.slug === selection.model),
+  );
+  if (!option || option.isUnavailable || option.isRetired) {
+    return resolve(msg`${{ model: option?.label ?? selection.model }} (Unavailable)`);
+  }
+  const base = option.providerLabel ? `${option.providerLabel}: ${option.label}` : option.label;
+  if (!selection.options?.length || !option.capabilities) return base;
+  const descriptors = localizeModelOptions(
+    resolveProviderOptionDescriptors({
+      capabilities: option.capabilities,
+      selections: selection.options,
+    }),
+    resolve,
+  );
+  const explicitIds = new Set(selection.options.map((entry) => entry.id));
+  const details: string[] = [];
+  for (const descriptor of descriptors) {
+    if (descriptor.type === "boolean") {
+      if (descriptor.currentValue === true) details.push(descriptor.label);
+      continue;
+    }
+    if (!explicitIds.has(descriptor.id)) continue;
+    if (descriptor.id === "serviceTier") {
+      const choice = descriptor.options.find((entry) => entry.id === descriptor.currentValue);
+      if (!serviceTierSpeed(choice)) continue;
+    }
+    if (descriptor.id === "contextWindow" && descriptor.currentValue === "default") continue;
+    const label = getProviderOptionCurrentLabel(descriptor, selection);
+    if (label) details.push(label);
+  }
+  return details.length > 0 ? `${base} (${details.join(", ")})` : base;
+}
 
 function describeSchedule(
   task: ScheduledTask,
@@ -1123,7 +1182,10 @@ function TaskForm({
                 shownSelection?.model ??
                 (modelOptions.length ? gt`Choose model` : gt`No models available`)
               }
-              onPress={() => navigation.navigate("SettingsScheduledTaskModel")}
+              onPress={() => {
+                clearStandaloneScheduledTaskModelPicker();
+                navigation.navigate("SettingsScheduledTaskModel");
+              }}
               // The saved selection only seeds new threads; bound runs ignore it.
               disabled={
                 saving || dictationPending || environmentUnavailable || draft.threadId !== null
@@ -1786,6 +1848,7 @@ function EnvironmentTasks({
   const m = useMessages();
   const locale = useLocale();
   const environmentId = environment.environmentId;
+  const config = useEnvironmentServerConfig(environmentId);
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
   );
@@ -1888,6 +1951,9 @@ function EnvironmentTasks({
                     ? gt`${{ schedule: describeSchedule(task, tasks.data?.timeZone, m, locale) }} (${{ nextRun: formatNextScheduledTaskRun(task.nextRunAt, now, m) }})`
                     : describeSchedule(task, tasks.data?.timeZone, m, locale)}
               </Text>
+              <Text className="text-sm text-foreground-muted" numberOfLines={1}>
+                {formatScheduledTaskModelLabel(config, task.modelSelection, task.projectId, m)}
+              </Text>
               {task.recipeMissing && (
                 <Text className="text-sm text-danger-foreground">{gt`Recipe deleted. Choose another recipe.`}</Text>
               )}
@@ -1974,6 +2040,11 @@ function EnvironmentTasks({
   );
 }
 
+type MaintenanceRowDraft = {
+  readonly modelSelection: ModelSelection;
+  readonly runtimeMode?: RuntimeMode;
+};
+
 export function MaintenanceTasks({
   environmentId,
   projectId,
@@ -1994,9 +2065,14 @@ export function MaintenanceTasks({
       (!projectId || p.id === projectId),
   );
   const [selected, setSelected] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const pendingCountRef = useRef(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const busy = pendingCount > 0;
+  const [drafts, setDrafts] = useState<Record<string, MaintenanceRowDraft>>({});
   const project = projects.find((p) => p.id === selected) ?? projects[0];
   const selection = scheduledTaskDefaultModel(config, project ?? null);
+  const defaultRuntimeMode =
+    clampManagedRuntimeMode(config?.managedPolicy, "approval-required") ?? "approval-required";
   const tasks = useEnvironmentQuery(
     serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
   );
@@ -2014,38 +2090,191 @@ export function MaintenanceTasks({
   const { startEditor } = useScheduledTaskEditor();
   const navigation = useNavigation<NativeStackNavigationProp<ScheduledTaskRoutes>>();
   const selectDetail = useSelectWorkspaceDetail();
+
+  const beginPending = () => {
+    pendingCountRef.current += 1;
+    setPendingCount(pendingCountRef.current);
+  };
+  const endPending = () => {
+    pendingCountRef.current = Math.max(0, pendingCountRef.current - 1);
+    setPendingCount(pendingCountRef.current);
+  };
+
   const update = async (
     id: MaintenanceTemplateId | null,
     task: ScheduledTask | null,
     root = false,
+    chosenDraft?: MaintenanceRowDraft,
   ) => {
-    if (!project || busy || !canOperate) return;
-    setBusy(true);
-    const result = task
-      ? await toggle({ environmentId, input: { id: task.id, enabled: !task.enabled } })
-      : id && selection
-        ? await create({
-            environmentId,
-            input: {
-              ...maintenanceDefaults(project.id, selection, id),
-              ...(root ? { workspaceStrategy: { type: "root" as const } } : {}),
-              creationSource: "mobile",
-            },
-          })
-        : null;
-    setBusy(false);
+    if (!project || pendingCountRef.current > 0 || !canOperate) return;
+    const draftKey = !task && id ? `${environmentId}:${project.id}:${id}` : null;
+    const activeDraft = chosenDraft ?? (draftKey ? drafts[draftKey] : undefined);
+    const effectiveModelSelection = activeDraft?.modelSelection ?? selection;
+    if (!task && (!id || !effectiveModelSelection)) return;
+    beginPending();
+    let result: AtomCommandResult<unknown, unknown> | null = null;
+    if (task) {
+      result = await toggle({ environmentId, input: { id: task.id, enabled: !task.enabled } });
+    } else if (id && effectiveModelSelection) {
+      const normalizedModel = withImplicitFastModeSelection(
+        effectiveModelSelection,
+        config?.providers ?? [],
+      );
+      const defaults = maintenanceDefaults(project.id, normalizedModel, id);
+      const requestedRuntimeMode = activeDraft?.runtimeMode ?? defaults.runtimeMode;
+      const runtimeMode =
+        clampManagedRuntimeMode(config?.managedPolicy, requestedRuntimeMode) ??
+        requestedRuntimeMode;
+      result = await create({
+        environmentId,
+        input: {
+          ...defaults,
+          runtimeMode,
+          ...(root ? { workspaceStrategy: { type: "root" as const } } : {}),
+          creationSource: "mobile",
+        },
+      });
+    }
+    endPending();
+    if (result?._tag === "Success" && !task && draftKey) {
+      setDrafts((current) => {
+        if (!(draftKey in current)) return current;
+        const next = { ...current };
+        delete next[draftKey];
+        return next;
+      });
+      return;
+    }
     if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
-      if (!task && !root && maintenanceWorktreeUnavailable(error))
+      if (!task && !root && maintenanceWorktreeUnavailable(error)) {
+        const preservedDraft: MaintenanceRowDraft | undefined = effectiveModelSelection
+          ? {
+              modelSelection: effectiveModelSelection,
+              ...(activeDraft?.runtimeMode ? { runtimeMode: activeDraft.runtimeMode } : {}),
+            }
+          : activeDraft;
         Dialog.confirm({
           title: m(maintenanceWorkspaceChoice),
           message: m(maintenanceWorkspaceWarning),
           confirmText: m(maintenanceWorkspaceChoice),
-          onConfirm: () => void update(id, null, true),
+          onConfirm: () => void update(id, null, true, preservedDraft),
         });
-      else Dialog.alert(gt`Could not save task`, String(error));
+      } else {
+        Dialog.alert(gt`Could not save task`, String(error));
+      }
     }
   };
+
+  const openModelPicker = (
+    id: MaintenanceTemplateId | null,
+    task: ScheduledTask | null,
+    rowSelection: ModelSelection | null,
+    rowRuntimeMode: RuntimeMode,
+    draft: MaintenanceRowDraft | undefined,
+  ) => {
+    if (!project || !canOperate || pendingCountRef.current > 0 || task?.recipeMissing === true) {
+      return;
+    }
+    if (!task) {
+      if (!id) return;
+      const draftKey = `${environmentId}:${project.id}:${id}`;
+      let draftRuntimeMode = rowRuntimeMode;
+      let hasCustomRuntimeMode = draft?.runtimeMode !== undefined;
+      openStandaloneScheduledTaskModelPicker({
+        environmentId,
+        projectId: project.id,
+        selection: rowSelection,
+        runtimeMode: rowRuntimeMode,
+        onSelectModel: (modelSelection) =>
+          setDrafts((current) => ({
+            ...current,
+            [draftKey]: {
+              ...current[draftKey],
+              modelSelection,
+              ...(hasCustomRuntimeMode ? { runtimeMode: draftRuntimeMode } : {}),
+            },
+          })),
+        onUpdateRuntimeMode: (runtimeMode) => {
+          draftRuntimeMode = runtimeMode;
+          hasCustomRuntimeMode = true;
+          setDrafts((current) => {
+            const existing = current[draftKey];
+            const baseModel = existing?.modelSelection ?? rowSelection;
+            if (!baseModel) return current;
+            return {
+              ...current,
+              [draftKey]: {
+                ...existing,
+                modelSelection: baseModel,
+                runtimeMode,
+              },
+            };
+          });
+        },
+      });
+      navigation.navigate("SettingsScheduledTaskModel");
+      return;
+    }
+
+    const providers = config?.providers ?? [];
+    const managedPolicy = config?.managedPolicy;
+    let latest = {
+      modelSelection: task.modelSelection,
+      runtimeMode: task.runtimeMode,
+    };
+    let lastSaved = {
+      modelSelection: task.modelSelection,
+      runtimeMode: task.runtimeMode,
+    };
+    let latestVersion = 0;
+    let startedVersion = 0;
+    let chain = Promise.resolve();
+    const enqueueSave = () => {
+      latestVersion += 1;
+      chain = chain.then(async () => {
+        if (startedVersion === latestVersion) return;
+        startedVersion = latestVersion;
+        const normalizedModel = withImplicitFastModeSelection(latest.modelSelection, providers);
+        const clampedRuntimeMode =
+          clampManagedRuntimeMode(managedPolicy, latest.runtimeMode) ?? latest.runtimeMode;
+        if (
+          modelSelectionsEqual(normalizedModel, lastSaved.modelSelection) &&
+          clampedRuntimeMode === lastSaved.runtimeMode
+        ) {
+          return;
+        }
+        const input = updateMaintenanceModel(task, normalizedModel, clampedRuntimeMode);
+        beginPending();
+        const result = await create({ environmentId, input });
+        endPending();
+        if (result._tag === "Failure") {
+          if (!isAtomCommandInterrupted(result)) {
+            Dialog.alert(gt`Could not save task`, String(squashAtomCommandFailure(result)));
+          }
+          return;
+        }
+        lastSaved = { modelSelection: normalizedModel, runtimeMode: clampedRuntimeMode };
+      });
+    };
+
+    openStandaloneScheduledTaskModelPicker({
+      environmentId,
+      projectId: project.id,
+      selection: task.modelSelection,
+      runtimeMode: task.runtimeMode,
+      onSelectModel: (modelSelection) => {
+        latest = { ...latest, modelSelection };
+        enqueueSave();
+      },
+      onUpdateRuntimeMode: (runtimeMode) => {
+        latest = { ...latest, runtimeMode };
+        enqueueSave();
+      },
+    });
+    navigation.navigate("SettingsScheduledTaskModel");
+  };
+
   return (
     <SettingsSection title={label}>
       <SelectRow
@@ -2061,55 +2290,88 @@ export function MaintenanceTasks({
           const title = task ? scheduledTaskTitle(task, m) : id ? m(maintenanceCatalog[id][0]) : "";
           const at = task?.maintenanceRun?.skippedAt ?? task?.lastRunAt;
           const threadId = task?.maintenanceRun?.threadId;
+          const draftKey = !task && id ? `${environmentId}:${project.id}:${id}` : null;
+          const draft = draftKey ? drafts[draftKey] : undefined;
+          const rowSelection = task ? task.modelSelection : (draft?.modelSelection ?? selection);
+          const rowRuntimeMode = task
+            ? task.runtimeMode
+            : (draft?.runtimeMode ?? defaultRuntimeMode);
+          const modelLabel = formatScheduledTaskModelLabel(config, rowSelection, project.id, m);
+          const modelDisabled = !canOperate || busy || task?.recipeMissing === true;
           return (
-            <View
-              key={task?.id ?? id}
-              className="flex-row items-center gap-2 border-t border-border-subtle px-4 py-3"
-            >
-              <View className="min-w-0 flex-1 gap-1">
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={!task}
-                  onPress={() => {
-                    if (!task) return;
-                    startEditor({ environmentId, environmentLabel: label, draft: editDraft(task) });
-                    navigation.navigate("SettingsScheduledTaskEdit");
-                  }}
-                >
-                  <Text textRole="body" className="text-foreground">
-                    {title}
-                  </Text>
-                  {id && (
-                    <Text className="text-sm text-foreground-muted">
-                      {m(maintenanceCatalog[id][1])}
-                    </Text>
-                  )}
-                  {task && (
-                    <Text className="text-sm text-foreground-muted">
-                      {describeSchedule(task, tasks.data?.timeZone, m, locale)}
-                      {"\n"}
-                      {maintenanceStatus(task, m)}
-                      {at && ` (${new Date(at).toLocaleString()})`}
-                    </Text>
-                  )}
-                </Pressable>
-                {threadId && (
+            <View key={task?.id ?? id} className="gap-2 border-t border-border-subtle px-4 py-3">
+              <View className="flex-row items-center gap-2">
+                <View className="min-w-0 flex-1 gap-1">
                   <Pressable
-                    accessibilityRole="link"
-                    onPress={() =>
-                      selectDetail({ name: "Thread", params: { environmentId, threadId } })
-                    }
+                    accessibilityRole="button"
+                    disabled={!task}
+                    onPress={() => {
+                      if (!task) return;
+                      startEditor({
+                        environmentId,
+                        environmentLabel: label,
+                        draft: editDraft(task),
+                      });
+                      navigation.navigate("SettingsScheduledTaskEdit");
+                    }}
                   >
-                    <Text className="text-primary">{gt`Open thread`}</Text>
+                    <Text textRole="body" className="text-foreground">
+                      {title}
+                    </Text>
+                    {id && (
+                      <Text className="text-sm text-foreground-muted">
+                        {m(maintenanceCatalog[id][1])}
+                      </Text>
+                    )}
+                    {task && (
+                      <Text className="text-sm text-foreground-muted">
+                        {describeSchedule(task, tasks.data?.timeZone, m, locale)}
+                        {"\n"}
+                        {maintenanceStatus(task, m)}
+                        {at && ` (${new Date(at).toLocaleString()})`}
+                      </Text>
+                    )}
                   </Pressable>
-                )}
+                  {threadId && (
+                    <Pressable
+                      accessibilityRole="link"
+                      onPress={() =>
+                        selectDetail({ name: "Thread", params: { environmentId, threadId } })
+                      }
+                    >
+                      <Text className="text-primary">{gt`Open thread`}</Text>
+                    </Pressable>
+                  )}
+                </View>
+                <ThemedSwitch
+                  accessibilityLabel={title}
+                  disabled={busy || !canOperate || (!task && !rowSelection)}
+                  value={task?.enabled ?? false}
+                  onValueChange={() => void update(id, task)}
+                />
               </View>
-              <ThemedSwitch
-                accessibilityLabel={title}
-                disabled={busy || !canOperate || (!task && !selection)}
-                value={task?.enabled ?? false}
-                onValueChange={() => void update(id, task)}
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Model for ${{ title }}: ${{ model: modelLabel }}`}
+                accessibilityState={{ disabled: modelDisabled }}
+                disabled={modelDisabled}
+                onPress={() => openModelPicker(id, task, rowSelection, rowRuntimeMode, draft)}
+                className="min-h-10 flex-row items-center gap-2 rounded-xl border border-border-subtle bg-subtle px-3 py-2 active:opacity-70 disabled:opacity-50"
+              >
+                <Text className="text-sm font-t3-medium text-foreground-muted">{gt`Model`}</Text>
+                <Text
+                  className="min-w-0 flex-1 text-right text-sm text-foreground"
+                  numberOfLines={1}
+                >
+                  {modelLabel}
+                </Text>
+                <SymbolView
+                  name="chevron.right"
+                  size={12}
+                  tintColorClassName="accent-chevron"
+                  type="monochrome"
+                />
+              </Pressable>
             </View>
           );
         })}

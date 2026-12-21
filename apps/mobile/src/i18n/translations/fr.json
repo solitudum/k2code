@@ -2654,6 +2654,7 @@
   "323911d52a848a99": "Nouvelle tâche planifiée",
   "151c342d587d346a": "Cette tâche n’existe plus.",
   "acd51e3666266cfb": "Choisir un modèle",
+  "0be86227fb4a7c00": [["model"], " (indisponible)"],
   "a24d19fb446705f6": "Aucun modèle disponible",
   "cc10e21581cfcf1b": "Limite d’âge non valide",
   "7e3fe38a53ce718a": [
@@ -12633,6 +12634,7 @@
   "79d270b92d8840c2": "Copie l’URL dans le presse-papiers",
   "a856c8aadc52ce1a": "Aucune tâche dans ce projet.",
   "381a989d1c911bf6": ["Modifier ", ["title"]],
+  "08d345f0cbc7b574": ["Modèle pour ", ["title"], " : ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filtre ",
     {

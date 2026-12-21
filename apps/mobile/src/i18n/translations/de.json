@@ -2610,6 +2610,7 @@
   "323911d52a848a99": "Neue geplante Aufgabe",
   "151c342d587d346a": "Diese Aufgabe existiert nicht mehr.",
   "acd51e3666266cfb": "Modell wählen",
+  "0be86227fb4a7c00": [["model"], " (nicht verfügbar)"],
   "a24d19fb446705f6": "Keine Modelle verfügbar",
   "cc10e21581cfcf1b": "Ungültige Altersgrenze",
   "7e3fe38a53ce718a": ["Gib ganze Minuten von 1 bis ", ["max"], " ein oder lass das Feld leer."],
@@ -12598,6 +12599,7 @@
   "79d270b92d8840c2": "Kopiert die URL in die Zwischenablage",
   "a856c8aadc52ce1a": "Keine Aufgaben in diesem Projekt.",
   "381a989d1c911bf6": [["title"], " bearbeiten"],
+  "08d345f0cbc7b574": ["Modell für ", ["title"], ": ", ["model"]],
   "8dcb8bfee463ca18": [
     "Filter ",
     {
