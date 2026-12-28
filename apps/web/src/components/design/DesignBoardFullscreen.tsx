@@ -1,7 +1,14 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { DesignBoard, DesignBoardId, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, ImageDownIcon, XIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  ImageDownIcon,
+  ShareIcon,
+  XIcon,
+} from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -79,10 +86,8 @@ export function DesignBoardFullscreen(props: {
       ? ownerWindow.document.activeElement
       : null,
   );
-  const { busy, copySupported, copyUnavailableReason, savePng, copyPng } = useDesignBoardExport(
-    props.environmentId,
-    board,
-  );
+  const { busy, copySupported, copyUnavailableReason, canShare, sharePng, savePng, copyPng } =
+    useDesignBoardExport(props.environmentId, board);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dismisses any hover menu or tooltip that opened full screen
   useEffect(closeOpenPopups, []);
@@ -184,6 +189,7 @@ export function DesignBoardFullscreen(props: {
           },
           viewport: stageSize,
           hasCommentBox: props.canWrite && props.commentBox !== null,
+          canShare,
         });
   const dotStep = gridStep(fit.scale);
 
@@ -191,6 +197,7 @@ export function DesignBoardFullscreen(props: {
   const nextLabel = gt`Next board`;
   const copyTooltip = copySupported ? gt`Copy board as PNG` : copyUnavailableReason;
   const saveTooltip = gt`Save board as PNG`;
+  const shareLabel = gt({ context: "verb, opens the system share menu" })`Share`;
   const closeLabel = gt({ context: "button, closes full-screen board view" })`Close`;
 
   return (
@@ -304,6 +311,23 @@ export function DesignBoardFullscreen(props: {
                 />
                 <Separator orientation="vertical" className="mx-1 h-4" />
                 <DesignCodeMenu compact={false} onChoose={props.onCode} />
+                {canShare ? (
+                  <SharedTooltipTrigger
+                    render={
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        aria-label={shareLabel}
+                        disabled={busy !== null}
+                        onClick={(event) => sharePng(event.currentTarget)}
+                      />
+                    }
+                    label={gt`Share board as PNG`}
+                  >
+                    {busy === "share-png" ? <Spinner /> : <ShareIcon />}
+                    <span className="hidden sm:inline">{shareLabel}</span>
+                  </SharedTooltipTrigger>
+                ) : null}
                 <SharedTooltipTrigger
                   render={
                     <Button

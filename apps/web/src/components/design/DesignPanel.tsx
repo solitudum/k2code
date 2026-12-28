@@ -79,6 +79,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { DesignBoardLabel } from "./DesignBoardActions";
+import { DesignBoardSelectionBar } from "./DesignBoardSelectionBar";
 import { DesignBoardFrame } from "./DesignBoardFrame";
 import { DesignRevisionDialog } from "./DesignRevisionDialog";
 import { DesignBoardFullscreen } from "./DesignBoardFullscreen";
@@ -120,6 +121,7 @@ import { useDesignCanvasView } from "./useDesignCanvasView";
 
 // Narrower labels would let the badge squeeze the board's title out.
 const BOARD_BADGE_MIN_WIDTH = 320;
+const NO_BOARDS: ReadonlySet<DesignBoardId> = new Set();
 // A board drawn again under a deleted one's id starts over at revision 1.
 const ownRevisionKey = (surface: DesignSurface, board: Pick<DesignBoard, "id" | "createdAt">) =>
   `${surface}:${board.id}:${board.createdAt}`;
@@ -354,6 +356,8 @@ function DesignCanvas(props: {
   const historical = props.snapshots !== undefined;
   const gt = useGT();
   const [selection, setSelection] = useState<DesignSelection | null>(null);
+  /** Whole boards selected to share together, as opposed to the element in `selection`. */
+  const [pickedIds, setPickedIds] = useState<ReadonlySet<DesignBoardId>>(NO_BOARDS);
   const [fullscreenBoardId, setFullscreenBoardId] = useState<DesignBoardId | null>(null);
   const [fullscreenSelection, setFullscreenSelection] = useState<DesignSelection | null>(null);
   const [fullscreenPreviewWidth, setFullscreenPreviewWidth] = useState<number | null>(null);
@@ -445,13 +449,15 @@ function DesignCanvas(props: {
     canWrite &&
     !isPreview &&
     props.onCleared !== undefined;
+  const pickedBoards =
+    historical || isPreview ? [] : placed.filter((board) => pickedIds.has(board.id));
   const boardFrames = canvasItems.map(({ board, frame }) => (
     <DesignBoardFrame
       key={`${board.id}:${board.createdAt}`}
       environmentId={threadRef.environmentId}
       board={frame}
       snapshotId={props.snapshots?.get(board.id)?.snapshotId}
-      selected={selectedBoard === board}
+      selected={selectedBoard === board || pickedBoards.includes(board)}
       ownRevisions={ownRevisions.get(ownRevisionKey("canvas", board))}
       reload={reloads.get(board.id) ?? 0}
       locked={!canWrite || isPreview}
@@ -506,6 +512,22 @@ function DesignCanvas(props: {
       if (entry.boardId === boardId && entry.surface === surface) return frame;
     }
     return null;
+  };
+
+  const clearCanvasSelection = (boardId: DesignBoardId) => {
+    postToDesignFrame(frameOf(boardId, "canvas"), { type: "select", elementId: null });
+    setSelection(null);
+  };
+
+  const togglePicked = (boardId: DesignBoardId) => {
+    const next = new Set(pickedBoards.map((board) => board.id));
+    if (selection !== null) {
+      next.add(selection.boardId);
+      clearCanvasSelection(selection.boardId);
+    }
+    if (pickedIds.has(boardId)) next.delete(boardId);
+    else next.add(boardId);
+    setPickedIds(next);
   };
 
   const markOwn = (surface: DesignSurface, board: DesignBoard, revision: number, own: boolean) =>
@@ -609,6 +631,9 @@ function DesignCanvas(props: {
         wheel(message, { x: message.clientX, y: message.clientY }, displayBoard);
         return;
       }
+      case "pick":
+        if (entry.surface === "canvas" && !historical && !isPreview) togglePicked(board.id);
+        return;
       case "select":
         if (historical) return;
         if (entry.surface === "fullscreen" ? fullscreenPreviewWidth !== null : isPreview) {
@@ -633,6 +658,7 @@ function DesignCanvas(props: {
           });
           return;
         }
+        setPickedIds(NO_BOARDS);
         if (message.element === null) {
           if (selection?.boardId === board.id) setSelection(null);
           return;
@@ -709,9 +735,9 @@ function DesignCanvas(props: {
 
   const onCanvasPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.target !== event.currentTarget) return;
-    if (!isPreview && selection !== null) {
-      postToDesignFrame(frameOf(selection.boardId, "canvas"), { type: "select", elementId: null });
-      setSelection(null);
+    if (!isPreview) {
+      if (selection !== null) clearCanvasSelection(selection.boardId);
+      setPickedIds(NO_BOARDS);
     }
     startPan(event);
   };
@@ -850,11 +876,6 @@ function DesignCanvas(props: {
     setOpenCommentId(comment.id);
   };
 
-  const clearCanvasSelection = (boardId: DesignBoardId) => {
-    postToDesignFrame(frameOf(boardId, "canvas"), { type: "select", elementId: null });
-    setSelection(null);
-  };
-
   const cancelFullscreenSelection = () => {
     if (fullscreenSelection !== null) {
       postToDesignFrame(frameOf(fullscreenSelection.boardId, "fullscreen"), {
@@ -939,6 +960,18 @@ function DesignCanvas(props: {
     });
   };
 
+  const onCanvasKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    // React also bubbles keys here from menus and full screen, which close on their own Escape.
+    const inCanvas = event.currentTarget.contains(event.target as Node);
+    if (event.key === "Escape" && inCanvas && pickedBoards.length > 0 && !event.defaultPrevented) {
+      event.preventDefault();
+      event.stopPropagation();
+      setPickedIds(NO_BOARDS);
+      return;
+    }
+    forwardHistoryKey(event);
+  };
+
   const showSelection = activeSelection !== null && size.width > 0 && size.height > 0;
   const tidyLabel = gt({ context: "verb, arranges design boards into neat rows" })`Tidy up`;
   const fixedWidthLabel = gt`Doesn't adapt to this width`;
@@ -953,7 +986,7 @@ function DesignCanvas(props: {
         panning || draggingBoardId !== null ? "cursor-grabbing" : "cursor-grab",
       )}
       onPointerDown={onCanvasPointerDown}
-      onKeyDown={forwardHistoryKey}
+      onKeyDown={onCanvasKeyDown}
     >
       <div
         ref={gridLayer}
@@ -990,6 +1023,8 @@ function DesignCanvas(props: {
                       environmentId: threadRef.environmentId,
                       board,
                       canWrite: canWrite && !isPreview,
+                      picked: pickedBoards.includes(board),
+                      onTogglePicked: isPreview ? undefined : () => togglePicked(board.id),
                       onCompare: props.onCompare ? () => props.onCompare?.(board.id) : undefined,
                       onFullscreen: () => {
                         setFullscreenSelection(null);
@@ -1008,16 +1043,19 @@ function DesignCanvas(props: {
                   (draggingBoardId === board.id
                     ? "cursor-grabbing text-foreground"
                     : "cursor-grab hover:text-foreground"),
-                selectedBoard === board && "text-foreground",
+                (selectedBoard === board || pickedBoards.includes(board)) && "text-foreground",
               )}
               style={{
                 ...canvasPosition(frame.x, frame.y),
                 height: label.height,
                 width: `calc(${frame.width}px * var(--design-zoom))`,
               }}
-              onPointerDown={
-                canDrag ? (event) => startMove(board, event, readView(), setView) : undefined
-              }
+              onPointerDown={(event) => {
+                if (event.shiftKey && event.button === 0 && !historical && !isPreview) {
+                  event.stopPropagation();
+                  togglePicked(board.id);
+                } else if (canDrag) startMove(board, event, readView(), setView);
+              }}
             >
               {canDrag && label.showGrip ? (
                 <GripVerticalIcon
@@ -1232,6 +1270,13 @@ function DesignCanvas(props: {
           </>
         )}
       </div>
+      {pickedBoards.length > 0 ? (
+        <DesignBoardSelectionBar
+          environmentId={threadRef.environmentId}
+          boards={pickedBoards}
+          onClear={() => setPickedIds(NO_BOARDS)}
+        />
+      ) : null}
       <DeleteDesignDialog
         target={deleting}
         onClose={() => setDeleting(null)}

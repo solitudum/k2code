@@ -46,6 +46,8 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Boards from a prompt or a screenshot.** Send `/design` with a description, or attach a screenshot and send `/recreate`, to get editable boards beside the conversation. Drag boards around, double-click text to edit it, and select an element to style it or pin a comment. **Preview size** checks other screen widths. **Open canvas** on the thread details card brings the canvas back where you left it; on mobile, tap the paintbrush in the thread header. **Clear canvas** in the bottom-right corner deletes every board, or ask the agent to remove only the boards you name. [Design canvas](./docs/user/design-canvas.md)
 
+**Share what you select.** Choose the share button on a board or a selected element to send a PNG of it through your system's share menu: AirDrop, Messages, Mail and more. `Shift`-click several boards to share them together. Available in the macOS app and in browsers that can share files. [Sharing boards](./docs/user/design-canvas.md#work-on-boards)
+
 ![Two product page boards on the design canvas, one with a numbered comment pin](docs/user/images/k2/design-canvas.webp)
 
 **Shared styles and code.** In **Shared styles**, **Import from code** asks the agent for your project's design tokens, and **Sync with code** queues token updates in the composer as you edit. Choose **Code** on a board or element to send a prepared implementation request. Hover over a board title to view it full screen or export HTML or PNG. [Working with boards](./docs/user/design-canvas.md#work-on-boards)

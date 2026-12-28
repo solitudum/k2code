@@ -1109,6 +1109,22 @@ export const DesktopMediaReadSchema = Schema.Struct({
 });
 export type DesktopMediaRead = typeof DesktopMediaReadSchema.Type;
 
+export const DesktopShareImagesInputSchema = Schema.Struct({
+  images: Schema.Array(
+    Schema.Struct({
+      /** Names a file in a temporary folder, so it cannot hold a path. */
+      name: Schema.String.check(
+        Schema.isMaxLength(200),
+        Schema.isPattern(/^[A-Za-z0-9_-][A-Za-z0-9._-]*\.png$/),
+      ),
+      png: Schema.Uint8Array,
+    }),
+  ).check(Schema.isMinLength(1)),
+  /** Where the menu opens, in CSS pixels of the focused window. */
+  position: Schema.Struct({ x: Schema.Number, y: Schema.Number }),
+});
+export type DesktopShareImagesInput = typeof DesktopShareImagesInputSchema.Type;
+
 /** `value` is the resolved locale from `prepare` and the transcript from `transcribe`. */
 export const DesktopAppleSpeechResultSchema = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), value: Schema.String }),
@@ -1247,6 +1263,8 @@ export interface DesktopBridge {
   readMedia: (url: string) => Promise<DesktopMediaRead | null>;
   /** Writes a PNG from the main process; the renderer's clipboard rejects writes while the window is unfocused. */
   writeClipboardPng: (png: Uint8Array) => Promise<void>;
+  /** Opens the system share menu. Absent where Electron has none, which is everywhere but macOS. */
+  shareImages?: (input: DesktopShareImagesInput) => Promise<void>;
   openSystemSettings: (pane: SystemSettingsPane) => Promise<boolean>;
   checkSystemPermission: (pane: SystemSettingsPane) => Promise<boolean>;
   probeRemoteEditors: () => Promise<readonly EditorId[]>;

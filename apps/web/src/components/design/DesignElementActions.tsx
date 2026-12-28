@@ -1,6 +1,6 @@
 import type { DesignBoard, DesignSelectedElement, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ArrowUpLeftIcon, CopyIcon, ImageDownIcon } from "lucide-react";
+import { ArrowUpLeftIcon, CopyIcon, ImageDownIcon, ShareIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -16,12 +16,20 @@ export function DesignElementActions(props: {
   readonly onSelectParent: () => void;
 }) {
   const gt = useGT();
-  const { busy, copySupported, copyUnavailableReason, saveElementPng, copyElementPng } =
-    useDesignBoardExport(props.environmentId, props.board);
+  const {
+    busy,
+    copySupported,
+    copyUnavailableReason,
+    canShare,
+    shareElementPng,
+    saveElementPng,
+    copyElementPng,
+  } = useDesignBoardExport(props.environmentId, props.board);
 
   const copyLabel = gt`Copy image`;
   const copyTooltip = copySupported ? copyLabel : copyUnavailableReason;
   const saveLabel = gt`Save image`;
+  const shareLabel = gt`Share image`;
   const parentLabel = gt`Select the enclosing element`;
 
   return (
@@ -43,6 +51,22 @@ export function DesignElementActions(props: {
       >
         <ArrowUpLeftIcon />
       </SharedTooltipTrigger>
+      {canShare ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={shareLabel}
+              disabled={busy !== null}
+              onClick={(event) => shareElementPng(event.currentTarget, props.element)}
+            />
+          }
+          label={shareLabel}
+        >
+          {busy === "share-png" ? <Spinner /> : <ShareIcon />}
+        </SharedTooltipTrigger>
+      ) : null}
       <SharedTooltipTrigger
         render={
           <Button

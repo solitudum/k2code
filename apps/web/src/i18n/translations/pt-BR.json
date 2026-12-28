@@ -14308,6 +14308,47 @@
   "1643933e3ad3ea2c": "Carregar novos commits",
   "c4fbcbd61e1e6c38": "Verificações",
   "667f273235506833": "Comentários indisponíveis",
+  "9d5b6a473b7deaa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Não foi possível compartilhar a imagem",
+        "other": "Não foi possível compartilhar as imagens"
+      }
+    ]
+  ],
+  "01f46e9b3b172767": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Imagem pronta para compartilhar",
+        "other": "Imagens prontas para compartilhar"
+      }
+    ]
+  ],
+  "44866ca3f0220566": "Seu navegador recusou. Compartilhe menos quadros de uma vez ou salve-os como imagens.",
+  "8495ad394d738feb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " imagem salva"],
+        "other": [["count"], " imagens salvas"]
+      }
+    ]
+  ],
+  "df50125c8ffa8f19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Não foi possível salvar a imagem",
+        "other": "Não foi possível salvar as imagens"
+      }
+    ]
+  ],
   "3300abccca3cab30": [
     [
       "count",
@@ -24559,16 +24600,42 @@
   "b8a6d20556d7ca0f": "Exportar imagem",
   "a7ad575f06141c0d": "Salvar como PNG",
   "ed3567b64e7da7a5": "Copiar como PNG",
+  "f8bf7550221e9be9": "Desmarcar quadro",
+  "040d590f076e91c7": "Selecionar quadro",
+  "1efc27b64e766b80": "Shift + clique",
   "fc2e39f08dedeac3": "Quadro anterior",
   "e2310c7e45eb30f7": "Próximo quadro",
   "0323cd52a4d732af": "Copiar quadro como PNG",
   "55f9844430fe9ffe": "Salvar quadro como PNG",
+  "8724a1f18eaf9da3": "Compartilhar",
   "6f43e2b8555bd62e": "Fechar",
   "43098074d7c8d304": "Quadro anterior (←)",
   "396fa0557bde96aa": "Próximo quadro (→)",
   "f563373b14fbefa9": "Copiar PNG",
   "d5148430be3f85e7": "Salvar PNG",
   "b807f89793906e4b": "Fechar (Esc)",
+  "b149fb469599d6d0": "Limpar seleção",
+  "74aa01928991e346": "Quadros selecionados",
+  "292c41c1cc9ffa28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " quadro selecionado"],
+        "other": [["count"], " quadros selecionados"]
+      }
+    ]
+  ],
+  "be0590eb62e6dd48": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Salvar imagem",
+        "other": "Salvar imagens"
+      }
+    ]
+  ],
   "d291be7386f87b47": "Não foi possível carregar o quadro. Tente novamente.",
   "c21f977b0069bc38": "Não foi possível renderizar a imagem do quadro.",
   "cdefaa72a5e81e88": "Não há um canvas disponível para exportar este quadro.",
@@ -24681,6 +24748,7 @@
   "c578ca82eae1fb55": "Comentário não atualizado",
   "94d155dc5fe4c7f2": "Comentário não excluído",
   "85bb931c2d0980fd": "Não se adapta a esta largura",
+  "3778d680aacc6927": "Compartilhar quadro como PNG",
   "716516a4b6b07bc0": [["width"], " px"],
   "2478607a175cb076": "Tamanho da prévia",
   "b0a2a75aa3096b47": ["Tamanho da prévia: ", ["width"]],
@@ -25038,6 +25106,7 @@
   "a415fd775b86562d": ["Agente, turno ", ["count"]],
   "8969416342cbd445": "Comparar revisões do design",
   "ac87694f01c7a011": "Comparar revisões",
+  "eae8bf384cf387f0": "Compartilhar imagem",
   "573db881c291ea10": "Controle deslizante",
   "272c31b916ebbf98": "Lado a lado",
   "673798a6f57b1a7f": "Este quadro foi alterado. Atualize para comparar a revisão mais recente.",

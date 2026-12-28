@@ -339,6 +339,8 @@ export const DesignBridgeMessage = Schema.Union([
     element: Schema.NullOr(DesignSelectedElement),
     editing: Schema.Boolean,
   }),
+  /** A Shift-click, which selects the whole board instead of an element. */
+  Schema.Struct({ ...bridgeBase, type: Schema.Literal("pick") }),
   Schema.Struct({
     ...bridgeBase,
     type: Schema.Literal("edit"),
