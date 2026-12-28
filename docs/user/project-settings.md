@@ -45,6 +45,7 @@ Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by defau
 - **Scratch folders**: Inactive and settled rules also apply to [no-project scratch folders](./thread-sidebar.md#start-without-a-project) (skipped if they contain a Git repo or enabled scheduled task). Because scratch files aren't in Git, deleted files cannot be recovered.
 - **Manual run**: Click **Delete now** to run rules immediately and inspect what was removed, kept, or orphaned (untracked folders are listed but never auto-deleted).
 - **Captures and logs**: Browser captures and rotated logs have separate machine-wide retention periods.
+- **Finished subagents**: Each subagent and [team](./subagents.md#teams) task keeps its whole conversation, command output included, so heavy use can add gigabytes to K2 Code's database. Turn on **Settings → Maintenance → Artifacts and logs → Delete finished subagents** and choose a number of days. See [what stays](./subagents.md#delete-finished-subagents).
 
 ### Worktree disk cleaner
 

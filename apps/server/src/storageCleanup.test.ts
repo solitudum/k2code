@@ -58,7 +58,11 @@ import {
   type OrchestrationV2ThreadShell,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { storageCleanupPullRequestMerged, storageCleanupThreadIdle } from "./storageCleanup.ts";
+import {
+  storageCleanupExpiredSubagents,
+  storageCleanupPullRequestMerged,
+  storageCleanupThreadIdle,
+} from "./storageCleanup.ts";
 import { CodexProviderCapabilities } from "./orchestration-v2/Adapters/CodexAdapterSupport.ts";
 
 const NOW_MS = Date.parse("2026-06-10T12:00:00.000Z");
@@ -115,6 +119,28 @@ function shell(overrides: Partial<OrchestrationV2ThreadShell> = {}): Orchestrati
     pinnedAt: null,
     ...overrides,
   };
+}
+
+function subagent(
+  id: string,
+  overrides: Partial<OrchestrationV2ThreadShell> = {},
+  parentThreadId = "thread-1",
+): OrchestrationV2ThreadShell {
+  return shell({
+    id: ThreadId.make(id),
+    title: id,
+    creationSource: "mcp",
+    lineage: {
+      rootThreadId: ThreadId.make("thread-1"),
+      parentThreadId: ThreadId.make(parentThreadId),
+      relationshipToParent: "subagent",
+    },
+    status: "completed",
+    latestRunCompletedAt: at(-10 * DAY_MS),
+    settledOverride: "settled",
+    settledAt: at(-10 * DAY_MS),
+    ...overrides,
+  });
 }
 
 describe("V2 storage cleanup eligibility", () => {
@@ -250,6 +276,48 @@ describe("V2 storage cleanup eligibility", () => {
   function candidateWithStatus(status: OrchestrationV2ThreadShell["status"]) {
     return { ...candidate(), status };
   }
+
+  it("expires only finished subagents whose whole subtree is past the retention", () => {
+    const expired = storageCleanupExpiredSubagents(
+      [
+        shell({ settledOverride: "settled", settledAt: at(-10 * DAY_MS) }),
+        subagent("finished"),
+        subagent("older", { latestRunCompletedAt: at(-20 * DAY_MS), settledAt: at(-20 * DAY_MS) }),
+        subagent("recent follow-up", { latestRunCompletedAt: at(-DAY_MS) }),
+        subagent("delivered recently", { settledAt: at(-DAY_MS) }),
+        subagent("undelivered", { settledOverride: null, settledAt: null }),
+        subagent("running", { status: "running", activeRunId: RunId.make("run") }),
+        subagent("scheduled"),
+        subagent("pinned", { pinnedAt: at(-10 * DAY_MS) }),
+        subagent("provider-native", { creationSource: "provider" }),
+        subagent("with a side chat"),
+        {
+          ...subagent("side chat"),
+          lineage: {
+            rootThreadId: ThreadId.make("thread-1"),
+            parentThreadId: ThreadId.make("with a side chat"),
+            relationshipToParent: "fork",
+            sideChat: true,
+          },
+        },
+        subagent("with recent nested work"),
+        subagent("nested", { latestRunCompletedAt: at(-DAY_MS) }, "with recent nested work"),
+        subagent("with a native child"),
+        subagent("native child", { creationSource: "provider" }, "with a native child"),
+      ],
+      {
+        now: NOW_MS,
+        days: 7,
+        settings: DEFAULT_SERVER_SETTINGS,
+        keepThreadIds: new Set(["scheduled"]),
+      },
+    );
+    expect(expired.map(({ family }) => family.map((thread) => thread.id))).toEqual([
+      ["older"],
+      ["finished"],
+      ["with a native child", "native child"],
+    ]);
+  });
 });
 
 describe("merged pull request cleanup", () => {
@@ -371,6 +439,8 @@ const cleanupFixture = (
       remove: () => Effect.succeed({ removed: [], kept: [] }),
     };
     let events: Stream.Stream<OrchestrationV2DomainEvent> = Stream.empty;
+    const deletedThreadIds: ThreadId[] = [];
+    let onDeleteThread: (threadId: ThreadId) => void = () => {};
     const activated = yield* Deferred.make<void>();
     const context = yield* Layer.build(StorageCleanup.layer).pipe(
       Effect.provideService(GitVcsDriver.GitVcsDriver, {
@@ -477,6 +547,14 @@ const cleanupFixture = (
       } as unknown as ProviderSessionManager.ProviderSessionManagerV2["Service"]),
       Effect.provideService(Orchestrator.OrchestratorV2, {
         streamDomainEvents: Stream.suspend(() => events),
+        dispatch: (command: OrchestrationV2ServerCommand) =>
+          Effect.sync(() => {
+            if (command.type !== "thread.delete") throw new Error(command.type);
+            deletedThreadIds.push(command.threadId);
+            threads = threads.filter((thread) => thread.id !== command.threadId);
+            onDeleteThread(command.threadId);
+            return { sequence: 0, storedEvents: [] };
+          }),
       } as unknown as Orchestrator.OrchestratorV2["Service"]),
       Effect.provideService(
         SqlClient.SqlClient,
@@ -619,6 +697,10 @@ const cleanupFixture = (
         branchPullRequests = next;
       },
       threadBranches: () => threads.map((thread) => thread.branch),
+      deletedThreadIds: () => [...deletedThreadIds],
+      setOnDeleteThread: (hook: typeof onDeleteThread) => {
+        onDeleteThread = hook;
+      },
       setOnLiveCheck: (hook: Effect.Effect<void>) => {
         onLiveCheck = hook;
       },
@@ -2784,6 +2866,72 @@ describe("orphan worktree reports", () => {
         });
         fixture.setPendingSettleScripts([]);
         expect((yield* fixture.service.runNow).entries[0]).toMatchObject({ outcome: "removed" });
+      }),
+    ),
+  );
+});
+
+describe("finished subagents", () => {
+  it.effect(
+    "deletes expired subagents but keeps a reopened one and one with its own worktree",
+    () =>
+      runCleanupTest(
+        Effect.gen(function* () {
+          yield* TestClock.setTime(NOW_MS);
+          const fixture = yield* cleanupFixture({
+            ...DEFAULT_SERVER_SETTINGS.storageCleanup,
+            subagentsAfterDays: 7,
+          });
+          const older = { settledAt: at(-20 * DAY_MS), latestRunCompletedAt: at(-20 * DAY_MS) };
+          const threads = [
+            shell({ worktreePath: fixture.repo }),
+            subagent("first", { ...older, worktreePath: fixture.repo }),
+            subagent("reopened"),
+            subagent("worktree gone", { worktreePath: `${fixture.worktree}-gone` }),
+            subagent("own worktree", { worktreePath: fixture.worktree }),
+          ];
+          fixture.setThreads(threads);
+          // A follow-up lands on "reopened" after this sweep listed it.
+          fixture.setOnDeleteThread((threadId) => {
+            if (threadId !== "first") return;
+            fixture.setThreads(
+              threads
+                .filter((thread) => thread.id !== "first")
+                .map((thread) =>
+                  thread.id === "reopened"
+                    ? { ...thread, settledOverride: null, settledAt: null, status: "running" }
+                    : thread,
+                ),
+            );
+          });
+          const report = yield* fixture.service.runNow;
+          expect(fixture.deletedThreadIds()).toEqual(["first", "worktree gone"]);
+          expect(report.entries).toMatchObject([
+            {
+              kind: "subagents",
+              outcome: "removed",
+              reason: "Removed 2 finished subagents",
+            },
+          ]);
+
+          const again = yield* fixture.service.runNow;
+          expect(fixture.deletedThreadIds()).toHaveLength(2);
+          expect(again.entries).toMatchObject([
+            { kind: "subagents", outcome: "kept", reason: "No expired subagents" },
+          ]);
+        }),
+      ),
+  );
+
+  it.effect("keeps every subagent while the retention is off", () =>
+    runCleanupTest(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const fixture = yield* cleanupFixture(DEFAULT_SERVER_SETTINGS.storageCleanup);
+        fixture.setThreads([shell(), subagent("finished")]);
+        const report = yield* fixture.service.runNow;
+        expect(fixture.deletedThreadIds()).toEqual([]);
+        expect(report.entries).toEqual([]);
       }),
     ),
   );

@@ -20043,6 +20043,7 @@
   "878dfa56ffa95ed2": ["Aumentar ", ["label"]],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Logs rotacionados",
+  "424b74a19466c1a6": "Subagentes concluídos",
   "d2ec244eb75fd586": "Artefatos do navegador",
   "13e7faef464f6529": [
     [
@@ -20128,6 +20129,8 @@
   "bd4222786f070821": "Exclui as capturas do navegador salvas após esta quantidade de dias. Links de capturas mais antigas deixarão de abrir.",
   "2c7c50c2fa083703": "Excluir logs rotacionados antigos",
   "9b4cb2120752a649": "Exclui os arquivos de log rotacionados inativos após esta quantidade de dias. Os logs atuais são mantidos.",
+  "e81828f6f3ca2f7c": "Excluir subagentes concluídos",
+  "b4bde4f5da68179f": "Exclui as conversas de subagentes e tarefas de equipe concluídos após esse número de dias. Os resultados permanecem na thread principal. Isso não pode ser desfeito.",
   "80d58a3fd4e4212a": "Projeto",
   "de770505be25f1ff": "Pasta",
   "ada7b9a4d96959d2": "Thread",
@@ -21086,6 +21089,7 @@
   "6f944e8d7d9b8bff": "worktree limpeza disco armazenamento espaço recuperar liberar prune órfão mesclado modificado inativo remover branches",
   "f144f369ccedfeb3": "local do worktree pasta diretório caminho unidade disco externo",
   "4bd0a9f2670abf4d": "disco armazenamento excluir artefatos antigos do navegador capturas de tela logs rotacionados limpeza retenção",
+  "382f464a9ce0be09": "tarefas de equipe subagente delegado histórico banco de dados tamanho",
   "86ec9e3898be8799": "Padrões e substituições do projeto",
   "f16215f14985b810": "modelo workspace ambientes projetos herança checkout",
   "7044ba9a74911be1": "Visão geral do projeto",

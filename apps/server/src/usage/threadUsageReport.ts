@@ -217,11 +217,14 @@ export const makeThreadUsageReader = Effect.gen(function* () {
     WITH RECURSIVE family AS MATERIALIZED (
       SELECT thread_id, json_extract(payload_json, '$.lineage.parentThreadId') AS parent_id
       FROM orchestration_v2_projection_threads
-      WHERE deleted_at IS NULL AND CASE WHEN json_valid(payload_json)
+      WHERE CASE WHEN json_valid(payload_json)
         THEN json_extract(payload_json, '$.lineage.rootThreadId') END = (
           SELECT json_extract(payload_json, '$.lineage.rootThreadId')
           FROM orchestration_v2_projection_threads WHERE thread_id = ${threadId}
         )
+        -- Storage cleanup deletes finished subagents; their tokens stay part of the parent's cost.
+        AND (deleted_at IS NULL
+          OR json_extract(payload_json, '$.lineage.relationshipToParent') = 'subagent')
     ), tree(thread_id) AS (
       SELECT thread_id FROM family WHERE thread_id = ${threadId}
       UNION

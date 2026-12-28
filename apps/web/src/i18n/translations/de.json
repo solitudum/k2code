@@ -20075,6 +20075,7 @@
   "878dfa56ffa95ed2": [["label"], " erhöhen"],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Rotierte Logs",
+  "424b74a19466c1a6": "Abgeschlossene Subagenten",
   "d2ec244eb75fd586": "Browser-Artefakte",
   "13e7faef464f6529": [
     [
@@ -20160,6 +20161,8 @@
   "bd4222786f070821": "Gespeicherte Browser-Aufnahmen nach so vielen Tagen löschen. Ältere Aufnahme-Links öffnen sich dann nicht mehr.",
   "2c7c50c2fa083703": "Alte rotierte Logs löschen",
   "9b4cb2120752a649": "Inaktive rotierte Log-Dateien nach so vielen Tagen löschen. Aktuelle Logs bleiben erhalten.",
+  "e81828f6f3ca2f7c": "Abgeschlossene Subagenten löschen",
+  "b4bde4f5da68179f": "Unterhaltungen abgeschlossener Subagenten und Teamaufgaben nach so vielen Tagen löschen. Ihre Ergebnisse bleiben im übergeordneten Thread. Das lässt sich nicht rückgängig machen.",
   "80d58a3fd4e4212a": "Projekt",
   "de770505be25f1ff": "Ordner",
   "ada7b9a4d96959d2": "Thread",
@@ -21129,6 +21132,7 @@
   "6f944e8d7d9b8bff": "worktree speicherbereinigung festplatte speicherplatz freigeben bereinigen prune verwaist gemergt geändert inaktiv branches entfernen",
   "f144f369ccedfeb3": "worktree speicherort ordner verzeichnis pfad laufwerk externe festplatte",
   "4bd0a9f2670abf4d": "festplatte speicher löschen alte browser-artefakte bildschirmfotos aufnahmen rotierte logs bereinigung aufbewahrung",
+  "382f464a9ce0be09": "Teamaufgaben delegierte Subagenten Verlauf Datenbank Größe",
   "86ec9e3898be8799": "Projektstandards und Überschreibungen",
   "f16215f14985b810": "modell arbeitsbereich umgebungen projekte vererbung checkout",
   "7044ba9a74911be1": "Projektübersicht",
