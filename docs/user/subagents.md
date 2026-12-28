@@ -20,6 +20,15 @@ K2 Code supports running parallel agents—either spawned natively by a provider
 - **PR watching**: Subagents cannot watch pull requests—the parent thread watches PRs instead.
 - **Linked machines**: Delegating to a linked machine runs a regular thread on that host and wakes the parent when done; you can watch it live (read-only) without pairing directly ([Read a linked machine's threads](./remote-access.md#read-a-linked-machines-threads)).
 
+## Delete finished subagents
+
+K2 Code keeps every finished subagent until you delete its parent thread. To remove them sooner, open **Settings → Maintenance → Artifacts and logs**, turn on **Delete finished subagents**, and choose how many days to keep them after their last activity. It is off by default and applies to the whole machine.
+
+- **What goes**: The subagent's conversation and command output. You can no longer open it or send it a follow-up, and this can't be undone.
+- **What stays**: The result it gave the parent thread and its token use in **Thread usage**, without its tool counts. The provider's own session files are not removed.
+- **What is never removed**: Subagents that are still working or haven't delivered their result, are pinned, have a side chat, an open terminal or an enabled scheduled task, or whose own worktree still exists. Subagents a provider runs itself go when you delete their parent thread.
+- **Large backlogs**: Each hourly run removes up to 250. The database file usually shrinks by itself over the following hours. If **Settings → Maintenance** shows **Reclaim freed database space**, use it to shrink the file.
+
 ## Teams
 
 Give a thread a team of models, and its agent leads them: it splits your request into tasks, hands each one to the member that suits it, and checks what comes back before it answers you. A small request may need no member.

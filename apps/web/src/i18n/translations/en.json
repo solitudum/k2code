@@ -19804,6 +19804,7 @@
   "878dfa56ffa95ed2": ["Increase ", ["label"]],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Rotated logs",
+  "424b74a19466c1a6": "Finished subagents",
   "d2ec244eb75fd586": "Browser artifacts",
   "13e7faef464f6529": [
     [
@@ -19882,6 +19883,8 @@
   "bd4222786f070821": "Delete saved browser captures after this many days. Older capture links will no longer open.",
   "2c7c50c2fa083703": "Delete old rotated logs",
   "9b4cb2120752a649": "Delete inactive rotated log files after this many days. Current logs are kept.",
+  "e81828f6f3ca2f7c": "Delete finished subagents",
+  "b4bde4f5da68179f": "Delete the conversations of finished subagents and team tasks after this many days. Their results stay in the parent thread. This can't be undone.",
   "80d58a3fd4e4212a": "Project",
   "de770505be25f1ff": "Folder",
   "ada7b9a4d96959d2": "Thread",
@@ -20813,6 +20816,7 @@
   "6f944e8d7d9b8bff": "worktree disk cleaner storage usage space reclaim prune orphaned merged dirty idle remove branches",
   "f144f369ccedfeb3": "worktree location folder directory path drive external disk",
   "4bd0a9f2670abf4d": "disk storage delete old browser artifacts screenshots captures rotated logs cleanup retention",
+  "382f464a9ce0be09": "team tasks delegated subagent history database size",
   "86ec9e3898be8799": "Project defaults and overrides",
   "f16215f14985b810": "model workspace environments projects inheritance checkout",
   "7044ba9a74911be1": "Project overview",

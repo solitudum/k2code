@@ -2,8 +2,10 @@
 import * as NodeFSP from "node:fs/promises";
 import {
   CheckpointScopeId,
+  CommandId,
   GitCommandError,
   isDelegatedAppThread,
+  isProviderNativeSubagentThread,
   OrchestrationV2AppThreadJson,
   OrchestrationV2ProviderSessionJson,
   ServerSettingsError,
@@ -133,6 +135,8 @@ const ORPHAN_WORKTREE_GRACE_MS = 60 * 60 * 1_000;
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const REPORT_ENTRY_LIMIT = 200;
 const WORKTREE_BYTES_ENTRY_LIMIT = 2_000_000;
+// Purging a large first backlog at once would compete with live turns for the database writer.
+const SUBAGENT_DELETIONS_PER_SWEEP = 250;
 const WORKTREE_SCAN_MEASUREMENT_BUDGET_MS = 25_000;
 const isGitCommandError = Schema.is(GitCommandError);
 const isServerSettingsError = Schema.is(ServerSettingsError);
@@ -264,6 +268,50 @@ function storageCleanupActivityAt(thread: OrchestrationV2ThreadShell): number {
       thread.latestRunCompletedAt,
     ].flatMap((value) => (value == null ? [] : [DateTime.toEpochMillis(value)])),
   );
+}
+
+/**
+ * Settled subagents past the retention, oldest first, each with the nested threads its deletion
+ * takes along. A provider's own subagents stay until their parent goes: the provider can resume them.
+ */
+export function storageCleanupExpiredSubagents(
+  threads: ReadonlyArray<OrchestrationV2ThreadShell>,
+  input: {
+    readonly now: number;
+    readonly days: number;
+    readonly settings: LimitRecoverySettings;
+    readonly keepThreadIds: ReadonlySet<string>;
+  },
+) {
+  const children = Map.groupBy(threads, (thread) => thread.lineage.parentThreadId);
+  const finishedAt = (thread: OrchestrationV2ThreadShell) =>
+    Math.max(
+      storageCleanupActivityAt(thread),
+      thread.settledAt === null ? 0 : DateTime.toEpochMillis(thread.settledAt),
+    );
+  const expired = (thread: OrchestrationV2ThreadShell) =>
+    thread.lineage.relationshipToParent === "subagent" &&
+    thread.pinnedAt == null &&
+    threadIdle(thread, input.now, input.settings) &&
+    !input.keepThreadIds.has(thread.id) &&
+    finishedAt(thread) < input.now - input.days * DAY_MS;
+  return threads
+    .filter(
+      (thread) =>
+        thread.settledAt !== null && !isProviderNativeSubagentThread(thread) && expired(thread),
+    )
+    .map((thread) => {
+      const family = new Set([thread]);
+      for (const member of family) {
+        for (const child of children.get(member.id) ?? []) {
+          if (child.lineage.relationshipToParent === "subagent" || child.lineage.sideChat === true)
+            family.add(child);
+        }
+      }
+      return { thread, family: [...family] };
+    })
+    .filter(({ family }) => family.every(expired))
+    .sort((left, right) => finishedAt(left.thread) - finishedAt(right.thread));
 }
 
 /** Only a complete subagent or side chat chain within this worktree shares ownership. */
@@ -2606,6 +2654,99 @@ const make = Effect.gen(function* () {
     return removed;
   });
 
+  // This sweep already cleans up after its own deletions, so their events must not queue another.
+  const sweptSubagents = new Set<string>();
+  const cleanSubagents = Effect.fn("StorageCleanup.cleanSubagents")(function* (
+    serverSettings: ServerSettings,
+    now: number,
+    entries: StorageCleanupReportEntry[],
+  ) {
+    const days = serverSettings.storageCleanup.subagentsAfterDays;
+    if (days === null) return;
+    const { threads } = yield* readThreads();
+    const byId = new Map(threads.map((thread) => [thread.id, thread]));
+    const input = {
+      now,
+      days,
+      settings: serverSettings,
+      keepThreadIds: new Set([
+        ...(yield* readScheduledThreadIds()),
+        ...(yield* terminals.listMetadata).map((terminal) => terminal.threadId),
+      ]),
+    };
+    // A subagent's own checkout can hold unshipped work, so it goes only after its worktree does.
+    const keepsWorktree = (thread: OrchestrationV2ThreadShell) => {
+      const parent = byId.get(thread.lineage.parentThreadId!);
+      if (thread.worktreePath === null || thread.worktreePath === parent?.worktreePath)
+        return Effect.succeed(false);
+      if (isWslSharePath(thread.worktreePath)) return Effect.succeed(true);
+      return fs.exists(thread.worktreePath).pipe(Effect.orElseSucceed(() => true));
+    };
+    const expired = yield* Effect.filter(
+      storageCleanupExpiredSubagents(threads, input),
+      ({ family }) => Effect.map(Effect.filter(family, keepsWorktree), (kept) => kept.length === 0),
+    );
+    let removed = 0;
+    const failures: string[] = [];
+    for (const { thread, family } of expired.slice(0, SUBAGENT_DELETIONS_PER_SWEEP)) {
+      if ((yield* settingsService.getSettings).storageCleanup.subagentsAfterDays !== days) break;
+      const current = yield* projections.getThreadShell(thread.id);
+      // A follow-up may have reopened it, or an earlier deletion taken it along.
+      if (
+        current === null ||
+        current.deletedAt !== null ||
+        storageCleanupExpiredSubagents([current], input).length === 0
+      )
+        continue;
+      for (const member of family) sweptSubagents.add(member.id);
+      yield* engine
+        .dispatch({
+          type: "thread.delete",
+          commandId: CommandId.make(`storage-cleanup:${now}:${thread.id}`),
+          threadId: thread.id,
+        })
+        .pipe(
+          Effect.matchEffect({
+            onSuccess: () => Effect.sync(() => removed++),
+            onFailure: (error) => {
+              for (const member of family) sweptSubagents.delete(member.id);
+              failures.push(cleanupFailureReason(error));
+              return Effect.logWarning("finished subagent cleanup failed", {
+                threadId: thread.id,
+                error,
+              });
+            },
+          }),
+        );
+    }
+    const waiting = Math.max(0, expired.length - SUBAGENT_DELETIONS_PER_SWEEP);
+    const entry = {
+      kind: "subagents" as const,
+      path: null,
+      projectPath: null,
+      threadId: null,
+      threadTitle: null,
+      bytes: null,
+      files: null,
+    };
+    entries.push({
+      ...entry,
+      outcome: removed > 0 ? "removed" : "kept",
+      reason:
+        removed === 0
+          ? "No expired subagents"
+          : `Removed ${removed} finished ${removed === 1 ? "subagent" : "subagents"}${
+              waiting > 0 ? `, ${waiting} more in later runs` : ""
+            }`,
+    });
+    if (failures.length > 0)
+      entries.push({
+        ...entry,
+        outcome: "failed",
+        reason: `Could not remove ${failures.length} finished ${failures.length === 1 ? "subagent" : "subagents"}: ${failures[0]}`,
+      });
+  });
+
   const reportRef = yield* SubscriptionRef.make<StorageCleanupReport | null>(null);
   // Rows leave in short transactions so a large backlog never holds the writer for long.
   const CHECKPOINT_ROW_BATCH_SIZE = 50;
@@ -2822,6 +2963,25 @@ const make = Effect.gen(function* () {
     const serverSettings = yield* settingsService.getSettings;
     const settings = serverSettings.storageCleanup;
     const entries: StorageCleanupReportEntry[] = [];
+    // First, so this sweep also cleans the checkpoint refs of the subagents it deletes.
+    yield* cleanSubagents(serverSettings, now, entries).pipe(
+      Effect.catch((error) =>
+        Effect.gen(function* () {
+          entries.push({
+            kind: "subagents",
+            outcome: "failed",
+            reason: cleanupFailureReason(error),
+            path: null,
+            projectPath: null,
+            threadId: null,
+            threadTitle: null,
+            bytes: null,
+            files: null,
+          });
+          yield* Effect.logWarning("finished subagent cleanup failed", { error });
+        }),
+      ),
+    );
     yield* cleanCheckpointRefs().pipe(
       Effect.catch((cause) => Effect.logWarning("checkpoint ref cleanup failed", { cause })),
     );
@@ -2998,6 +3158,8 @@ const make = Effect.gen(function* () {
     );
     yield* forkParked(
       Stream.runForEach(events, (event) => {
+        if (event.type === "thread.deleted" && sweptSubagents.delete(event.threadId))
+          return Effect.void;
         if (event.type === "thread.deleted") deletions++;
         else if (
           event.type !== "provider-session.updated" ||

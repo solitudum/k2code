@@ -647,6 +647,15 @@ describe("UsageService", () => {
             WHERE thread_id = 'child'`;
           const summary = yield* service.threadUsageSummary({ threadId: main });
           assert.deepEqual(summary, { inputTokens: 10, outputTokens: 10, costUsd: null });
+
+          yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = ${at}
+            WHERE thread_id IN ('child', ${reviewer})`;
+          const cleaned = yield* service.threadUsageReport({ threadId: main });
+          assert.deepEqual(
+            cleaned.nodes.map((node) => node.threadId),
+            [main, "child"],
+          );
+          assert.strictEqual(cleaned.totals.outputTokens, 10);
         }).pipe(Effect.provide(layerService({ prefix: "usage-tree", home, settings })));
       }),
   );

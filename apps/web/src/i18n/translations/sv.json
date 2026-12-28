@@ -19920,6 +19920,7 @@
   "878dfa56ffa95ed2": ["Öka ", ["label"]],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Roterade loggar",
+  "424b74a19466c1a6": "Slutförda subagenter",
   "d2ec244eb75fd586": "Webbläsarartefakter",
   "13e7faef464f6529": [
     [
@@ -20005,6 +20006,8 @@
   "bd4222786f070821": "Ta bort sparade webbläsarfångster efter så här många dagar. Äldre länkar till fångster öppnas inte längre.",
   "2c7c50c2fa083703": "Ta bort gamla roterade loggar",
   "9b4cb2120752a649": "Ta bort inaktiva roterade loggfiler efter så här många dagar. Aktuella loggar behålls.",
+  "e81828f6f3ca2f7c": "Ta bort slutförda subagenter",
+  "b4bde4f5da68179f": "Ta bort konversationer från slutförda subagenter och teamuppgifter efter så här många dagar. Resultaten finns kvar i den överordnade tråden. Det går inte att ångra.",
   "80d58a3fd4e4212a": "Projekt",
   "de770505be25f1ff": "Mapp",
   "ada7b9a4d96959d2": "Tråd",
@@ -20965,6 +20968,7 @@
   "6f944e8d7d9b8bff": "worktree diskrensning lagring utrymme frigör rensa prune övergiven sammanslagen ändrad inaktiv ta bort grenar",
   "f144f369ccedfeb3": "worktree plats mapp katalog sökväg enhet extern disk",
   "4bd0a9f2670abf4d": "disk lagring ta bort gamla webbläsarartefakter skärmbilder inspelningar roterade loggar rensning kvarhållning",
+  "382f464a9ce0be09": "teamuppgifter delegerad subagent historik databas storlek",
   "86ec9e3898be8799": "Projektstandarder och åsidosättningar",
   "f16215f14985b810": "modell arbetsyta miljöer projekt arv utcheckning checkout",
   "7044ba9a74911be1": "Projektöversikt",

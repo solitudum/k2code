@@ -20018,6 +20018,7 @@
   "878dfa56ffa95ed2": ["Aumentar ", ["label"]],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Registros rotados",
+  "424b74a19466c1a6": "Subagentes finalizados",
   "d2ec244eb75fd586": "Artefactos del navegador",
   "13e7faef464f6529": [
     [
@@ -20103,6 +20104,8 @@
   "bd4222786f070821": "Elimina las capturas del navegador guardadas tras este número de días. Los enlaces a capturas antiguas dejarán de abrirse.",
   "2c7c50c2fa083703": "Eliminar registros rotados antiguos",
   "9b4cb2120752a649": "Elimina los archivos de registro rotados inactivos tras este número de días. Se conservan los registros actuales.",
+  "e81828f6f3ca2f7c": "Eliminar subagentes finalizados",
+  "b4bde4f5da68179f": "Elimina las conversaciones de los subagentes y las tareas de equipo finalizados después de este número de días. Sus resultados permanecen en el hilo principal. Esta acción no se puede deshacer.",
   "80d58a3fd4e4212a": "Proyecto",
   "de770505be25f1ff": "Carpeta",
   "ada7b9a4d96959d2": "Hilo",
@@ -21056,6 +21059,7 @@
   "6f944e8d7d9b8bff": "worktree limpiador disco almacenamiento espacio liberar purgar prune huérfano fusionado cambios inactivo eliminar ramas",
   "f144f369ccedfeb3": "worktree ubicación carpeta directorio ruta unidad disco externo",
   "4bd0a9f2670abf4d": "disco almacenamiento eliminar artefactos antiguos del navegador capturas de pantalla registros rotados limpieza retención",
+  "382f464a9ce0be09": "tareas de equipo subagente delegado historial base de datos tamaño",
   "86ec9e3898be8799": "Valores predeterminados y anulaciones del proyecto",
   "f16215f14985b810": "modelo espacio de trabajo entornos proyectos herencia checkout",
   "7044ba9a74911be1": "Resumen del proyecto",

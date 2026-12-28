@@ -20117,6 +20117,7 @@
   "878dfa56ffa95ed2": ["Augmenter ", ["label"]],
   "643ce90b70e3e880": "Worktrees",
   "6b24800eb19dce6d": "Journaux archivés",
+  "424b74a19466c1a6": "Sous-agents terminés",
   "d2ec244eb75fd586": "Artefacts du navigateur",
   "13e7faef464f6529": [
     [
@@ -20202,6 +20203,8 @@
   "bd4222786f070821": "Supprime les captures du navigateur enregistrées après ce nombre de jours. Les liens vers les anciennes captures ne s’ouvriront plus.",
   "2c7c50c2fa083703": "Supprimer les anciens journaux archivés",
   "9b4cb2120752a649": "Supprime les fichiers journaux archivés inactifs après ce nombre de jours. Les journaux actuels sont conservés.",
+  "e81828f6f3ca2f7c": "Supprimer les sous-agents terminés",
+  "b4bde4f5da68179f": "Supprime les conversations des sous-agents et des tâches d’équipe terminés après ce nombre de jours. Leurs résultats restent dans le fil parent. Cette action est irréversible.",
   "80d58a3fd4e4212a": "Projet",
   "de770505be25f1ff": "Dossier",
   "ada7b9a4d96959d2": "Fil",
@@ -21182,6 +21185,7 @@
   "6f944e8d7d9b8bff": "worktree nettoyeur disque stockage espace libérer purger prune orphelin fusionné modifié inactif supprimer branches",
   "f144f369ccedfeb3": "emplacement worktree dossier répertoire chemin lecteur disque externe",
   "4bd0a9f2670abf4d": "disque stockage supprimer anciens artefacts navigateur captures d’écran captures journaux archivés nettoyage conservation",
+  "382f464a9ce0be09": "tâches d’équipe sous-agent délégué historique base de données taille",
   "86ec9e3898be8799": "Valeurs par défaut et remplacements du projet",
   "f16215f14985b810": "modèle espace de travail environnements projets héritage extraction",
   "7044ba9a74911be1": "Vue d’ensemble du projet",

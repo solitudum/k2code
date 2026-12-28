@@ -21517,6 +21517,7 @@
   "878dfa56ffa95ed2": ["Zwiększ ", ["label"]],
   "643ce90b70e3e880": "Worktree",
   "6b24800eb19dce6d": "Rotowane logi",
+  "424b74a19466c1a6": "Zakończone subagenty",
   "d2ec244eb75fd586": "Artefakty przeglądarki",
   "13e7faef464f6529": [
     [
@@ -21622,6 +21623,8 @@
   "bd4222786f070821": "Usuwaj zapisane przechwyty przeglądarki po tylu dniach. Starsze linki do przechwytów już się nie otworzą.",
   "2c7c50c2fa083703": "Usuwaj stare rotowane logi",
   "9b4cb2120752a649": "Usuwaj nieaktywne rotowane pliki logów po tylu dniach. Bieżące logi są zachowywane.",
+  "e81828f6f3ca2f7c": "Usuwaj zakończone subagenty",
+  "b4bde4f5da68179f": "Usuwaj rozmowy zakończonych subagentów i zadań zespołu po tylu dniach. Ich wyniki pozostają w wątku nadrzędnym. Tej operacji nie można cofnąć.",
   "80d58a3fd4e4212a": "Projekt",
   "de770505be25f1ff": "Folder",
   "ada7b9a4d96959d2": "Wątek",
@@ -22626,6 +22629,7 @@
   "6f944e8d7d9b8bff": "worktree czyszczenie dysku miejsce odzyskaj prune osierocone scalone zmodyfikowane bezczynne usuń gałęzie",
   "f144f369ccedfeb3": "worktree lokalizacja folder katalog ścieżka napęd zewnętrzny dysk",
   "4bd0a9f2670abf4d": "dysk pamięć usuwanie stare artefakty przeglądarki zrzuty ekranu przechwytywania rotowane logi czyszczenie przechowywanie",
+  "382f464a9ce0be09": "zadania zespołu delegowany subagent historia baza danych rozmiar",
   "86ec9e3898be8799": "Wartości domyślne projektu i nadpisania",
   "f16215f14985b810": "model obszar roboczy środowiska projekty dziedziczenie checkout",
   "7044ba9a74911be1": "Przegląd projektu",

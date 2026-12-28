@@ -72,6 +72,26 @@ describe("Spec: Delegated Completion Delivery", () => {
           assert.equal(task.result, "FOUND_BUG_42");
           assert.equal(task.completionDelivery?.state, "delivered");
         }),
+
+        // Storage cleanup deletes a finished child even while the parent, on the same provider,
+        // works: that turn goes on, and the parent keeps the answer it was given.
+        Story.when(Thread.send(parent, "next task")),
+        Story.turnStarts(parent, /next task/),
+        Story.when(Thread.delete(child)),
+        Story.call(Provider.unloadThread, { threadId: child }),
+        Story.succeed(Provider.unloadThread),
+        Story.projection(child, (p) => {
+          assert.isNotNull(p.thread.deletedAt);
+          assert.lengthOf(p.messages, 0);
+          assert.lengthOf(p.turnItems, 0);
+        }),
+        Story.projection(parent, (p) => {
+          assert.equal(p.subagents[0]?.status, "completed");
+          assert.equal(p.subagents[0]?.result, "FOUND_BUG_42");
+        }),
+        Story.emit(Provider.assistantMessage(parent, "NEXT_DONE")),
+        Story.emit(Provider.turnCompleted(parent)),
+        Story.runs(parent, ["completed", "completed", "completed"]),
       );
     },
   );
