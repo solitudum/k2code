@@ -24,7 +24,7 @@ const TITLE_MIN_HEIGHT = 16;
 const TITLE_MIN_WIDTH = 40;
 const GRIP_MIN_HEIGHT = 12;
 // Float the hover actions above narrow boards so the title strip stays draggable.
-const ACTIONS_INSIDE_MIN_WIDTH = 184;
+const ACTIONS_INSIDE_MIN_WIDTH = 200;
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
 

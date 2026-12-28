@@ -9,7 +9,8 @@ export const DESIGN_COMMENT_BOX_WIDTH = 300;
 const DESIGN_COMMENT_BOX_HEIGHT = 200;
 const DESIGN_COMMENT_BOX_GAP = 8;
 const DESIGN_OVERLAY_MARGIN = 8;
-export const DESIGN_ELEMENT_ACTIONS_WIDTH = 82;
+const DESIGN_ELEMENT_ACTIONS_WIDTH = 82;
+const DESIGN_ELEMENT_ACTIONS_SHARE_WIDTH = 26;
 export const DESIGN_ELEMENT_ACTIONS_HEIGHT = 30;
 const DESIGN_ELEMENT_ACTIONS_GAP = 6;
 
@@ -277,6 +278,9 @@ function rectsOverlap(
   );
 }
 
+export const designElementActionsWidth = (canShare: boolean) =>
+  DESIGN_ELEMENT_ACTIONS_WIDTH + (canShare ? DESIGN_ELEMENT_ACTIONS_SHARE_WIDTH : 0);
+
 export function layoutDesignSelectionOverlays(input: {
   readonly element: {
     readonly left: number;
@@ -286,25 +290,24 @@ export function layoutDesignSelectionOverlays(input: {
   };
   readonly viewport: { readonly width: number; readonly height: number };
   readonly hasCommentBox: boolean;
+  /** Whether the element's actions include Share, which makes them wider. */
+  readonly canShare: boolean;
 }): SelectionOverlayLayout {
   const { element, viewport, hasCommentBox } = input;
+  const actionsWidth = designElementActionsWidth(input.canShare);
   const elementRight = element.left + element.width;
   const elementBottom = element.top + element.height;
 
   const maxActionLeft = Math.max(
     DESIGN_OVERLAY_MARGIN,
-    viewport.width - DESIGN_ELEMENT_ACTIONS_WIDTH - DESIGN_OVERLAY_MARGIN,
+    viewport.width - actionsWidth - DESIGN_OVERLAY_MARGIN,
   );
   const maxActionTop = Math.max(
     DESIGN_OVERLAY_MARGIN,
     viewport.height - DESIGN_ELEMENT_ACTIONS_HEIGHT - DESIGN_OVERLAY_MARGIN,
   );
 
-  let actionLeft = clamp(
-    elementRight - DESIGN_ELEMENT_ACTIONS_WIDTH,
-    DESIGN_OVERLAY_MARGIN,
-    maxActionLeft,
-  );
+  let actionLeft = clamp(elementRight - actionsWidth, DESIGN_OVERLAY_MARGIN, maxActionLeft);
   const aboveTop = element.top - DESIGN_ELEMENT_ACTIONS_GAP - DESIGN_ELEMENT_ACTIONS_HEIGHT;
   const fitsAbove = aboveTop >= DESIGN_OVERLAY_MARGIN;
   let actionTop = fitsAbove
@@ -334,7 +337,7 @@ export function layoutDesignSelectionOverlays(input: {
       {
         left,
         top,
-        width: DESIGN_ELEMENT_ACTIONS_WIDTH,
+        width: actionsWidth,
         height: DESIGN_ELEMENT_ACTIONS_HEIGHT,
       },
       {
@@ -362,7 +365,7 @@ export function layoutDesignSelectionOverlays(input: {
               top: actionTop,
             },
             {
-              left: commentLeft - DESIGN_ELEMENT_ACTIONS_GAP - DESIGN_ELEMENT_ACTIONS_WIDTH,
+              left: commentLeft - DESIGN_ELEMENT_ACTIONS_GAP - actionsWidth,
               top: actionTop,
             },
           ]
@@ -380,7 +383,7 @@ export function layoutDesignSelectionOverlays(input: {
               top: commentTop - DESIGN_ELEMENT_ACTIONS_GAP - DESIGN_ELEMENT_ACTIONS_HEIGHT,
             },
             {
-              left: commentLeft - DESIGN_ELEMENT_ACTIONS_GAP - DESIGN_ELEMENT_ACTIONS_WIDTH,
+              left: commentLeft - DESIGN_ELEMENT_ACTIONS_GAP - actionsWidth,
               top: actionTop,
             },
           ];

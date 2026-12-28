@@ -14274,6 +14274,47 @@
   "1643933e3ad3ea2c": "Cargar nuevos commits",
   "c4fbcbd61e1e6c38": "Comprobaciones",
   "667f273235506833": "Comentarios no disponibles",
+  "9d5b6a473b7deaa0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "No se pudo compartir la imagen",
+        "other": "No se pudieron compartir las imágenes"
+      }
+    ]
+  ],
+  "01f46e9b3b172767": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Imagen lista para compartir",
+        "other": "Imágenes listas para compartir"
+      }
+    ]
+  ],
+  "44866ca3f0220566": "Tu navegador lo rechazó. Comparte menos tableros a la vez o guárdalos como imágenes.",
+  "8495ad394d738feb": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " imagen guardada"],
+        "other": [["count"], " imágenes guardadas"]
+      }
+    ]
+  ],
+  "df50125c8ffa8f19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "No se pudo guardar la imagen",
+        "other": "No se pudieron guardar las imágenes"
+      }
+    ]
+  ],
   "3300abccca3cab30": [
     [
       "count",
@@ -24543,16 +24584,42 @@
   "b8a6d20556d7ca0f": "Exportar imagen",
   "a7ad575f06141c0d": "Guardar como PNG",
   "ed3567b64e7da7a5": "Copiar como PNG",
+  "f8bf7550221e9be9": "Deseleccionar tablero",
+  "040d590f076e91c7": "Seleccionar tablero",
+  "1efc27b64e766b80": "Mayús + clic",
   "fc2e39f08dedeac3": "Tablero anterior",
   "e2310c7e45eb30f7": "Tablero siguiente",
   "0323cd52a4d732af": "Copiar tablero como PNG",
   "55f9844430fe9ffe": "Guardar tablero como PNG",
+  "8724a1f18eaf9da3": "Compartir",
   "6f43e2b8555bd62e": "Cerrar",
   "43098074d7c8d304": "Tablero anterior (←)",
   "396fa0557bde96aa": "Tablero siguiente (→)",
   "f563373b14fbefa9": "Copiar PNG",
   "d5148430be3f85e7": "Guardar PNG",
   "b807f89793906e4b": "Cerrar (Esc)",
+  "b149fb469599d6d0": "Borrar selección",
+  "74aa01928991e346": "Tableros seleccionados",
+  "292c41c1cc9ffa28": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " tablero seleccionado"],
+        "other": [["count"], " tableros seleccionados"]
+      }
+    ]
+  ],
+  "be0590eb62e6dd48": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "Guardar imagen",
+        "other": "Guardar imágenes"
+      }
+    ]
+  ],
   "d291be7386f87b47": "No se pudo cargar el tablero. Inténtalo de nuevo.",
   "c21f977b0069bc38": "No se pudo renderizar la imagen del tablero.",
   "cdefaa72a5e81e88": "No hay un lienzo disponible para exportar este tablero.",
@@ -24665,6 +24732,7 @@
   "c578ca82eae1fb55": "Comentario no actualizado",
   "94d155dc5fe4c7f2": "Comentario no eliminado",
   "85bb931c2d0980fd": "No se adapta a este ancho",
+  "3778d680aacc6927": "Compartir tablero como PNG",
   "716516a4b6b07bc0": [["width"], " px"],
   "2478607a175cb076": "Tamaño de vista previa",
   "b0a2a75aa3096b47": ["Tamaño de vista previa: ", ["width"]],
@@ -25022,6 +25090,7 @@
   "a415fd775b86562d": ["Agente, turno ", ["count"]],
   "8969416342cbd445": "Comparar revisiones del diseño",
   "ac87694f01c7a011": "Comparar revisiones",
+  "eae8bf384cf387f0": "Compartir imagen",
   "573db881c291ea10": "Deslizador",
   "272c31b916ebbf98": "En paralelo",
   "673798a6f57b1a7f": "El tablero cambió. Actualiza para comparar la última revisión.",

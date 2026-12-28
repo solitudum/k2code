@@ -88,22 +88,30 @@ export function useShownImageAssetUrlState(
   return state._tag === "Success" ? state : (next?.state ?? state);
 }
 
-export function useAssetUrlRefresh(
+/** Mints a fresh URL for whichever resource the caller names. */
+export function useAssetUrlCreator(
   environmentId: EnvironmentId | null,
-  resource: AssetResource | null,
-): () => Promise<string | null> {
+): (resource: AssetResource) => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
   const refresh = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
   });
-  return async () => {
-    if (environmentId === null || resource === null || httpBaseUrl === null) return null;
+  return async (resource) => {
+    if (environmentId === null || httpBaseUrl === null) return null;
     const result = await refresh({ environmentId, input: { resource } });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     return resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
   };
+}
+
+export function useAssetUrlRefresh(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+): () => Promise<string | null> {
+  const createUrl = useAssetUrlCreator(environmentId);
+  return async () => (resource === null ? null : createUrl(resource));
 }
 
 export function useAssetUrls(

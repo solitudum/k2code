@@ -490,7 +490,17 @@ const bridgeScript = (revision: number) => `(() => {
   document.addEventListener(touch ? "click" : "pointerdown", (event) => {
     if (event.button !== 0 || (editing && editing.contains(event.target))) return;
     commit();
+    if (event.shiftKey && !touch) {
+      post({ type: "pick" });
+      return;
+    }
     select(event.altKey ? beneath(event.clientX, event.clientY) : target(event.target), true);
+  }, true);
+  // A Shift-click picks the board, so it must not also extend a text selection across it.
+  document.addEventListener("mousedown", (event) => {
+    if (!event.shiftKey || editing || touch) return;
+    event.preventDefault();
+    focus();
   }, true);
   document.addEventListener("click", (event) => event.preventDefault(), true);
   document.addEventListener("dblclick", (event) => {

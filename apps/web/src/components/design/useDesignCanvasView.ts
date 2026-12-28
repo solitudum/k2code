@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { useOwnerWindow } from "~/lib/ownerWindow";
+import { canShareImages } from "~/lib/shareImages";
 import {
   applyWheel,
   boardPointInView,
@@ -32,6 +33,7 @@ export function useDesignCanvasView(
   savedViewKey: string | null,
 ) {
   const ownerWindow = useOwnerWindow();
+  const canShare = canShareImages();
   const canvas = useRef<HTMLDivElement | null>(null);
   const gridLayer = useRef<HTMLDivElement | null>(null);
   const boardLayer = useRef<HTMLDivElement | null>(null);
@@ -90,6 +92,7 @@ export function useDesignCanvasView(
       },
       viewport: size,
       hasCommentBox: canWrite,
+      canShare,
     });
     selectionStyle.setProperty("--design-actions-left", `${actions.left}px`);
     selectionStyle.setProperty("--design-actions-top", `${actions.top}px`);

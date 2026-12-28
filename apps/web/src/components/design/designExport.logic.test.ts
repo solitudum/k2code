@@ -8,10 +8,10 @@ import {
   computeExportDimensions,
   DESIGN_COMMENT_BOX_WIDTH,
   DESIGN_ELEMENT_ACTIONS_HEIGHT,
-  DESIGN_ELEMENT_ACTIONS_WIDTH,
   elementExportFileName,
   fitBoardInViewport,
   isValidXmlAttributeName,
+  designElementActionsWidth,
   layoutDesignSelectionOverlays,
   MAX_EXPORT_CANVAS_AREA,
   MAX_EXPORT_CANVAS_SIDE,
@@ -218,9 +218,12 @@ describe("stepBoardId", () => {
 });
 
 describe("layoutDesignSelectionOverlays", () => {
-  const assertNoOverlap = (layout: ReturnType<typeof layoutDesignSelectionOverlays>) => {
+  const assertNoOverlap = (
+    layout: ReturnType<typeof layoutDesignSelectionOverlays>,
+    canShare = false,
+  ) => {
     if (layout.comment === null) return;
-    const actionsRight = layout.actions.left + DESIGN_ELEMENT_ACTIONS_WIDTH;
+    const actionsRight = layout.actions.left + designElementActionsWidth(canShare);
     const actionsBottom = layout.actions.top + DESIGN_ELEMENT_ACTIONS_HEIGHT;
     const commentRight = layout.comment.left + DESIGN_COMMENT_BOX_WIDTH;
     const commentBottom = layout.comment.top + 160;
@@ -237,6 +240,7 @@ describe("layoutDesignSelectionOverlays", () => {
       element: { left: 120, top: 200, width: 100, height: 40 },
       viewport: { width: 600, height: 700 },
       hasCommentBox: true,
+      canShare: false,
     });
     expect(layout.actions).toEqual({ left: 138, top: 164 });
     expect(layout.comment).toEqual({ left: 120, top: 248 });
@@ -248,6 +252,7 @@ describe("layoutDesignSelectionOverlays", () => {
       element: { left: 40, top: 12, width: 80, height: 32 },
       viewport: { width: 600, height: 700 },
       hasCommentBox: true,
+      canShare: false,
     });
     expect(layout.actions).toEqual({ left: 38, top: 50 });
     expect(layout.comment).toEqual({ left: 40, top: 86 });
@@ -259,6 +264,7 @@ describe("layoutDesignSelectionOverlays", () => {
       element: { left: 40, top: 12, width: 500, height: 48 },
       viewport: { width: 800, height: 700 },
       hasCommentBox: true,
+      canShare: false,
     });
     expect(layout.actions).toEqual({ left: 458, top: 66 });
     expect(layout.comment).toEqual({ left: 40, top: 68 });
@@ -270,6 +276,7 @@ describe("layoutDesignSelectionOverlays", () => {
       element: { left: 40, top: 12, width: 80, height: 32 },
       viewport: { width: 600, height: 700 },
       hasCommentBox: false,
+      canShare: false,
     });
     expect(layout.actions).toEqual({ left: 38, top: 50 });
     expect(layout.comment).toBeNull();
@@ -303,16 +310,17 @@ describe("layoutDesignSelectionOverlays", () => {
         element,
         viewport,
         hasCommentBox: true,
+        canShare: true,
       });
       expect(layout.actions.left).toBeGreaterThanOrEqual(8);
       expect(layout.actions.top).toBeGreaterThanOrEqual(8);
-      expect(layout.actions.left + DESIGN_ELEMENT_ACTIONS_WIDTH).toBeLessThanOrEqual(
+      expect(layout.actions.left + designElementActionsWidth(true)).toBeLessThanOrEqual(
         viewport.width - 8,
       );
       expect(layout.actions.top + DESIGN_ELEMENT_ACTIONS_HEIGHT).toBeLessThanOrEqual(
         viewport.height - 8,
       );
-      assertNoOverlap(layout);
+      assertNoOverlap(layout, true);
     },
   );
 });

@@ -8,15 +8,26 @@ import {
   ImageDownIcon,
   ImageIcon,
   Maximize2Icon,
+  ShareIcon,
+  SquareDashedMousePointerIcon,
   Trash2Icon,
 } from "lucide-react";
 import { useState } from "react";
 
 import { useAssetUrlRefresh } from "~/assets/assetUrls";
 import { cn } from "~/lib/utils";
+import { canShareImages } from "~/lib/shareImages";
 import { focusedClipboard } from "~/threadPopoutStore";
 import { Button } from "../ui/button";
-import { Menu, MenuItem, MenuItemDetail, MenuItemLabel, MenuPopup, MenuTrigger } from "../ui/menu";
+import {
+  Menu,
+  MenuItem,
+  MenuItemDetail,
+  MenuItemLabel,
+  MenuPopup,
+  MenuSeparator,
+  MenuTrigger,
+} from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
@@ -27,8 +38,9 @@ import {
   elementExportFileName,
   type ExportCropRect,
 } from "./designExport.logic";
+import { sharePositionOf, useDesignImages } from "./useDesignImages";
 
-type ExportTask = "save-png" | "copy-png" | "save-html" | null;
+type ExportTask = "save-png" | "copy-png" | "share-png" | "save-html" | null;
 type ExportState = readonly [ExportTask, (task: ExportTask) => void];
 
 function canCopyBoardImage(): boolean {
@@ -86,6 +98,7 @@ function useExportActions(environmentId: EnvironmentId, board: DesignBoard, task
     threadId: board.threadId,
     boardId: board.id,
   });
+  const { share } = useDesignImages(environmentId);
   const copySupported = canCopyBoardImage();
   const copyUnavailableReason = isInsecureClipboardContext()
     ? gt`Image copying requires a secure browser connection or the desktop app.`
@@ -154,6 +167,22 @@ function useExportActions(environmentId: EnvironmentId, board: DesignBoard, task
       .finally(() => setBusy(null));
   };
 
+  const sharePngImage = async (control: Element, fileName: string, crop?: ExportCropRect) => {
+    if (busy !== null) return;
+    setBusy("share-png");
+    await share(
+      [{ board, fileName, ...(crop === undefined ? {} : { crop }) }],
+      sharePositionOf(control),
+    );
+    setBusy(null);
+  };
+
+  const sharePng = (control: Element) =>
+    void sharePngImage(control, boardExportFileName(board.id, "png"));
+  const shareElementPng = (
+    control: Element,
+    element: Pick<DesignSelectedElement, "id" | "tagName" | "rect">,
+  ) => void sharePngImage(control, elementExportFileName(board.id, element), element.rect);
   const savePng = () => savePngImage(boardExportFileName(board.id, "png"));
   const copyPng = () => copyPngImage(gt`Copied board image`);
   const saveElementPng = (element: Pick<DesignSelectedElement, "id" | "tagName" | "rect">) =>
@@ -185,6 +214,9 @@ function useExportActions(environmentId: EnvironmentId, board: DesignBoard, task
     copySupported,
     copyUnavailableReason,
     copyUnavailableBadge,
+    canShare: canShareImages(),
+    sharePng,
+    shareElementPng,
     savePng,
     copyPng,
     saveElementPng,
@@ -197,6 +229,9 @@ interface BoardActions {
   readonly environmentId: EnvironmentId;
   readonly board: DesignBoard;
   readonly canWrite: boolean;
+  readonly picked: boolean;
+  /** Absent while the canvas previews other sizes, when boards can't be selected. */
+  readonly onTogglePicked: (() => void) | undefined;
   readonly onCompare: (() => void) | undefined;
   readonly onFullscreen: () => void;
   readonly onDelete: () => void;
@@ -234,7 +269,7 @@ export function DesignBoardLabel(props: {
       {actions && (hovered || focused || popupOpen) ? (
         <span
           className={cn(
-            "absolute end-0 flex cursor-default items-center gap-1 rounded-lg bg-background p-0.5",
+            "absolute end-0 flex cursor-default items-center gap-0.5 rounded-lg bg-background p-0.5",
             !hovered &&
               !popupOpen &&
               "pointer-events-none opacity-0 group-focus-visible:pointer-events-auto group-focus-visible:opacity-100 has-focus-visible:pointer-events-auto has-focus-visible:opacity-100",
@@ -256,11 +291,20 @@ function DesignBoardHoverActions(
   },
 ) {
   const gt = useGT();
-  const { busy, copySupported, copyUnavailableBadge, savePng, copyPng, saveHtml } =
-    useExportActions(props.environmentId, props.board, props.task);
+  const {
+    busy,
+    copySupported,
+    copyUnavailableBadge,
+    canShare,
+    sharePng,
+    savePng,
+    copyPng,
+    saveHtml,
+  } = useExportActions(props.environmentId, props.board, props.task);
   const imageBusy = busy === "save-png" || busy === "copy-png";
   const fullscreenLabel = gt({ context: "verb, opens board in full screen" })`Full screen`;
   const compareLabel = gt`Compare revisions`;
+  const shareLabel = gt`Share image`;
   const exportImageLabel = gt`Export image`;
   const downloadHtmlLabel = gt`Download HTML`;
   const deleteBoardLabel = gt`Delete board`;
@@ -297,6 +341,23 @@ function DesignBoardHoverActions(
           <HistoryIcon />
         </SharedTooltipTrigger>
       ) : null}
+      {canShare ? (
+        <SharedTooltipTrigger
+          render={
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={shareLabel}
+              disabled={busy !== null}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => sharePng(event.currentTarget)}
+            />
+          }
+          label={shareLabel}
+        >
+          {busy === "share-png" ? <Spinner /> : <ShareIcon />}
+        </SharedTooltipTrigger>
+      ) : null}
       <DesignCodeMenu compact onChoose={props.onCode} onOpenChange={props.onPopupChange} />
       <Menu onOpenChange={props.onPopupChange}>
         <SharedTooltipTrigger
@@ -327,6 +388,18 @@ function DesignBoardHoverActions(
             <MenuItemLabel>{gt`Copy as PNG`}</MenuItemLabel>
             {copySupported ? null : <MenuItemDetail>{copyUnavailableBadge}</MenuItemDetail>}
           </MenuItem>
+          {props.onTogglePicked ? (
+            <>
+              <MenuSeparator />
+              <MenuItem onClick={props.onTogglePicked}>
+                <SquareDashedMousePointerIcon />
+                <MenuItemLabel>
+                  {props.picked ? gt`Deselect board` : gt`Select board`}
+                </MenuItemLabel>
+                <MenuItemDetail>{gt`Shift-click`}</MenuItemDetail>
+              </MenuItem>
+            </>
+          ) : null}
         </MenuPopup>
       </Menu>
       <SharedTooltipTrigger
