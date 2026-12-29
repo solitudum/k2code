@@ -158,17 +158,38 @@ function pushAnnotationEntry(
   });
 }
 
+interface AnnotatableFile {
+  readonly fileDiff: FileDiffMetadata;
+  readonly filePath: string;
+  readonly fileKey: string;
+  readonly fileVersion: number;
+  readonly collapsed: boolean;
+}
+
+// Pierre skips a list whose items are the ones it has, and most of a long list never changes.
+const plainItems = new WeakMap<AnnotatableFile, CodeViewDiffItem<DiffCommentAnnotationGroup>>();
+
+function plainItem(file: AnnotatableFile) {
+  let item = plainItems.get(file);
+  if (!item) {
+    item = {
+      id: file.fileKey,
+      type: "diff",
+      fileDiff: file.fileDiff,
+      annotations: EMPTY_ANNOTATIONS,
+      collapsed: file.collapsed,
+      version: fnv1a32(`${file.fileVersion}:${file.collapsed ? "1" : "0"}::`),
+    };
+    plainItems.set(file, item);
+  }
+  return item;
+}
+
 interface AnnotatableCodeViewProps {
   environmentId?: EnvironmentId | undefined;
   projectId?: ProjectId | null | undefined;
   codeViewKey: string;
-  files: ReadonlyArray<{
-    fileDiff: FileDiffMetadata;
-    filePath: string;
-    fileKey: string;
-    fileVersion: number;
-    collapsed: boolean;
-  }>;
+  files: ReadonlyArray<AnnotatableFile>;
   pendingFiles: ReadonlyArray<FileDiffMetadata>;
   sectionId: string;
   sectionTitle: string;
@@ -237,8 +258,9 @@ export function AnnotatableCodeView({
   } | null>(null);
   const [draftTextStore] = useState(createDraftTextStore);
 
-  const filesByKey = new Map(files.map((file) => [file.fileKey, file]));
-  const selectedFileDiff = selectedLines ? filesByKey.get(selectedLines.id)?.fileDiff : undefined;
+  const selectedFileDiff = selectedLines
+    ? files.find((file) => file.fileKey === selectedLines.id)?.fileDiff
+    : undefined;
   if (selectedLines && selectedFileDiff && !draft && options.diffStyle === "unified") {
     // Pierre pins the + to the lower endpoint. Stacked context rows have no left-side gutter.
     const bottom = diffSelectionBottom(selectedFileDiff, selectedLines.range);
@@ -250,9 +272,10 @@ export function AnnotatableCodeView({
       setSelectedLines(null);
     }
   }
+  const draftFile = draft ? files.find((file) => file.fileKey === draft.fileKey) : undefined;
   if (
     draft !== null &&
-    !filesByKey.has(draft.fileKey) &&
+    !draftFile &&
     // Lazy placeholders have provisional change types, so match both paths instead.
     !pendingFiles.some(
       (file) =>
@@ -263,7 +286,6 @@ export function AnnotatableCodeView({
     setDraft(null);
     setSelectedLines(null);
   }
-  const draftFile = draft ? filesByKey.get(draft.fileKey) : undefined;
   if (draft && draftFile && draftFile.fileVersion !== draft.fileVersion) {
     // A refresh can move the quoted lines; keep the draft on them, not on their old line numbers.
     const moved = relocateDiffReviewComment(draftFile.fileDiff, draft.comment);
@@ -319,60 +341,57 @@ export function AnnotatableCodeView({
       else commentsByFilePath.set(comment.filePath, [comment]);
     }
   }
-  const items: CodeViewDiffItem<DiffCommentAnnotationGroup>[] = files.map(
-    ({ fileDiff, filePath, fileKey, fileVersion, collapsed }) => {
-      const fileComments = commentsByFilePath?.get(filePath);
-      const hasDraftForFile = draftEntry !== null && draft?.fileKey === fileKey;
-      const imagePath = imagePreviewPath?.(fileDiff) ?? null;
-      let annotations: DiffCommentLineAnnotation[];
-      if (fileComments === undefined && !hasDraftForFile && imagePath === null) {
-        annotations = EMPTY_ANNOTATIONS;
-      } else {
-        annotations = [];
-        if (fileComments !== undefined) {
-          for (const comment of fileComments) {
-            const range = restoreDiffReviewCommentRange(fileDiff, comment);
-            if (!range) continue;
-            pushAnnotationEntry(annotations, range, {
-              id: comment.id,
-              kind: "comment",
-              range,
-              rangeLabel: comment.rangeLabel,
-              text: comment.text,
-            });
-          }
-        }
-        if (hasDraftForFile && draftEntry !== null) {
-          annotations.push(draftEntry);
-        }
-        if (imagePath !== null) {
-          annotations.push({
-            side: "additions" as const,
-            lineNumber: 0,
-            metadata: { entries: [], imagePath },
-          });
+  const items: CodeViewDiffItem<DiffCommentAnnotationGroup>[] = files.map((file) => {
+    const { fileDiff, filePath, fileKey, fileVersion, collapsed } = file;
+    const fileComments = commentsByFilePath?.get(filePath);
+    const hasDraftForFile = draftEntry !== null && draft?.fileKey === fileKey;
+    const imagePath = imagePreviewPath?.(fileDiff) ?? null;
+    if (fileComments === undefined && !hasDraftForFile && imagePath === null) {
+      return plainItem(file);
+    }
+    const annotations: DiffCommentLineAnnotation[] = [];
+    if (fileComments !== undefined) {
+      for (const comment of fileComments) {
+        const range = restoreDiffReviewCommentRange(fileDiff, comment);
+        if (!range) continue;
+        pushAnnotationEntry(annotations, range, {
+          id: comment.id,
+          kind: "comment",
+          range,
+          rangeLabel: comment.rangeLabel,
+          text: comment.text,
+        });
+      }
+    }
+    if (hasDraftForFile && draftEntry !== null) {
+      annotations.push(draftEntry);
+    }
+    if (imagePath !== null) {
+      annotations.push({
+        side: "additions" as const,
+        lineNumber: 0,
+        metadata: { entries: [], imagePath },
+      });
+    }
+    let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${imagePath ?? ""}:`;
+    if (annotations.length > 0) {
+      let firstEntry = true;
+      for (const annotation of annotations) {
+        for (const entry of annotation.metadata.entries) {
+          versionInput += `${firstEntry ? "" : ":"}${entry.id}:${entry.rangeLabel}:${entry.text}`;
+          firstEntry = false;
         }
       }
-      let versionInput = `${fileVersion}:${collapsed ? "1" : "0"}:${imagePath ?? ""}:`;
-      if (annotations.length > 0) {
-        let firstEntry = true;
-        for (const annotation of annotations) {
-          for (const entry of annotation.metadata.entries) {
-            versionInput += `${firstEntry ? "" : ":"}${entry.id}:${entry.rangeLabel}:${entry.text}`;
-            firstEntry = false;
-          }
-        }
-      }
-      return {
-        id: fileKey,
-        type: "diff",
-        fileDiff,
-        annotations,
-        collapsed,
-        version: fnv1a32(versionInput),
-      };
-    },
-  );
+    }
+    return {
+      id: fileKey,
+      type: "diff",
+      fileDiff,
+      annotations,
+      collapsed,
+      version: fnv1a32(versionInput),
+    };
+  });
 
   const removeEntry = (entryId: string) => {
     setSelectedLines(null);
@@ -397,7 +416,7 @@ export function AnnotatableCodeView({
   const beginComment = (range: SelectedLineRange | null, context: DiffSelectionContext) => {
     if (!range) return;
     const item = context.item;
-    const file = filesByKey.get(item.id);
+    const file = files.find((file) => file.fileKey === item.id);
     if (item.type !== "diff" || !file) return;
     const id = nextFileCommentId();
     const filePath = resolveFileDiffPath(item.fileDiff);

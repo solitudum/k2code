@@ -105,9 +105,20 @@ function revealInScrollers(target: HTMLElement) {
   }
 }
 
+/** Finds a control again after it remounts without keeping its removed panel tree in memory. */
+function rememberControl(element: HTMLElement) {
+  return {
+    element: new WeakRef(element),
+    tagName: element.tagName,
+    id: element.id,
+    label: element.getAttribute("aria-label"),
+    buttonText: element.matches("button") && element.textContent.trim() ? element.textContent : "",
+  };
+}
+
 /** Keeps area focus local, like VS Code's layout service focusPart/visible-neighbour actions. */
 export function createWorkspaceFocusController(doc: Document) {
-  const lastFocused = new Map<string, HTMLElement>();
+  const lastFocused = new Map<string, ReturnType<typeof rememberControl>>();
   let lastArea: string | undefined;
   // An area that took focus itself from the keyboard, or the non-tabbable default (the
   // conversation's scroller) standing in for it. Chromium's :focus-visible also matches a
@@ -146,15 +157,15 @@ export function createWorkspaceFocusController(doc: Document) {
     lastFocused.delete(key);
     // Custom file trees retarget focusin to their nonfocusable shadow host.
     const target = event.composedPath().find(isHTMLElementOfAnyWindow);
-    lastFocused.set(key, target ?? event.target);
-    // Surface history must not retain an unbounded number of detached panel trees.
+    lastFocused.set(key, rememberControl(target ?? event.target));
     if (lastFocused.size > 64) lastFocused.delete(lastFocused.keys().next().value!);
   };
   doc.addEventListener("focusin", remember);
 
   const focusArea = (area: HTMLElement, restore = true, nested = true, keepScroll = false) => {
     const key = area.dataset.workspaceFocusKey ?? area.dataset.workspaceArea!;
-    const previous = restore ? lastFocused.get(key) : undefined;
+    const remembered = restore ? lastFocused.get(key) : undefined;
+    const previous = remembered?.element.deref();
     // Recovering from a removed row lands on a control already in view instead of
     // scrolling the list back to its first one.
     const usable = (element: HTMLElement) =>
@@ -178,17 +189,14 @@ export function createWorkspaceFocusController(doc: Document) {
     // Panel surfaces may unmount when hidden. Recover the same named control when
     // it mounts again, without sharing focus history between different surface tabs.
     const restored =
-      previous && !previous.isConnected
+      remembered && !previous?.isConnected
         ? Array.from(area.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find(
             (element) =>
               belongs(element) &&
-              element.tagName === previous.tagName &&
-              ((previous.id && element.id === previous.id) ||
-                (previous.getAttribute("aria-label") &&
-                  element.getAttribute("aria-label") === previous.getAttribute("aria-label")) ||
-                (previous.matches("button") &&
-                  previous.textContent?.trim() &&
-                  element.textContent === previous.textContent)),
+              element.tagName === remembered.tagName &&
+              ((remembered.id && element.id === remembered.id) ||
+                (remembered.label && element.getAttribute("aria-label") === remembered.label) ||
+                (remembered.buttonText && element.textContent === remembered.buttonText)),
           )
         : undefined;
     const surface = area.querySelector<HTMLElement>("[data-right-panel-surface-content]");
