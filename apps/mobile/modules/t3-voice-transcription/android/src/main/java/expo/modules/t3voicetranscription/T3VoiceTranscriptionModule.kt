@@ -117,6 +117,10 @@ class T3VoiceTranscriptionModule : Module() {
       }
     }
 
+    defineCleanup()
+  }
+
+  private fun ModuleDefinitionBuilder.defineCleanup() {
     OnDestroy {
       appContext.reactContext?.getSystemService(AudioManager::class.java)
         ?.unregisterAudioDeviceCallback(audioDevices)
