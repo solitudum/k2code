@@ -837,8 +837,8 @@ export const layer = Layer.effectContext(
       format: "full",
       yieldToHost: yieldToBrowserTask,
     });
-    const encodeStoredThreadSnapshot = (stored: Parameters<typeof encodeThreadText>[0]) =>
-      encodeThreadText(stored).pipe(
+    const encodeStoredThreadSnapshot = (...args: Parameters<typeof encodeThreadText>) =>
+      encodeThreadText(...args).pipe(
         Effect.flatMap((text) => Effect.transposeOption(Option.map(text, packThread))),
       );
     const threadWriteOrder = makeThreadCacheWriteOrder();
@@ -1109,16 +1109,15 @@ export const layer = Layer.effectContext(
         },
       ),
       saveThread: Effect.fn("storage.saveThread")(
-        function* (environmentId, snapshot) {
+        function* (environmentId, snapshot, encodingCache) {
           const threadId = snapshot.projection.thread.id;
           const key = threadCacheKey(environmentId, threadId);
           yield* threadWriteOrder.save(environmentId, threadId, (isLatest) =>
             Effect.gen(function* () {
-              const encoded = yield* encodeStoredThreadSnapshot({
-                environmentId,
-                threadId,
-                snapshot,
-              }).pipe(Effect.mapError((cause) => persistenceError("save-thread", cause)));
+              const encoded = yield* encodeStoredThreadSnapshot(
+                { environmentId, threadId, snapshot },
+                encodingCache,
+              ).pipe(Effect.mapError((cause) => persistenceError("save-thread", cause)));
               if (!isLatest()) return;
               // An older copy of a thread now too large to keep would paint stale on reopen.
               yield* Option.match(encoded, {

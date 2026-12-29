@@ -47,6 +47,8 @@ const CURSOR_BLINK_INTERVAL_MS = 500;
 const TERMINAL_LINK_HOVER_DELAY_MS = 250;
 /** End an unterminated synchronized update instead of freezing the last frame. */
 const SYNCHRONIZED_OUTPUT_RENDER_TIMEOUT_MS = 500;
+// Longer than the slowest panel close animation, which still shows the last frame.
+const HIDDEN_CANVAS_RELEASE_DELAY_MS = 1_000;
 const TERMINAL_FONT_LOAD_TEXT = "iMW0@# .";
 const TERMINAL_FONT_LOAD_VARIANTS = [
   "normal 400",
@@ -760,6 +762,7 @@ export class GhosttyTerminalSurface {
   private focused = false;
   private resizeNotified = false;
   private canvasConfigured = false;
+  private canvasReleaseTimer: number | null = null;
   private canvasDevicePixelRatio = 0;
   private pendingCanvasConfiguration: {
     readonly width: number;
@@ -965,6 +968,7 @@ export class GhosttyTerminalSurface {
   setVisible(visible: boolean): void {
     if (this.disposed || this.visible === visible) return;
     this.visible = visible;
+    this.cancelCanvasRelease();
     this.cursorOn = true;
     this.forceFullRender = true;
     this.scrollbarDirty = true;
@@ -976,9 +980,25 @@ export class GhosttyTerminalSurface {
       this.linkRowStability = [];
       this.cancelRender();
       this.setSelectionAutoscroll(0);
+      this.canvasReleaseTimer = window.setTimeout(
+        () => this.releaseCanvas(),
+        HIDDEN_CANVAS_RELEASE_DELAY_MS,
+      );
       return;
     }
     this.fit();
+  }
+
+  private releaseCanvas(): void {
+    this.canvasReleaseTimer = null;
+    this.canvas.width = 0;
+    this.canvas.height = 0;
+  }
+
+  private cancelCanvasRelease(): void {
+    if (this.canvasReleaseTimer === null) return;
+    window.clearTimeout(this.canvasReleaseTimer);
+    this.canvasReleaseTimer = null;
   }
 
   write(data: string): void {
@@ -1388,6 +1408,8 @@ export class GhosttyTerminalSurface {
       this.options.onResize(this.measuredCols, this.measuredRows);
     }
     this.cancelRender();
+    this.cancelCanvasRelease();
+    this.releaseCanvas();
     if (this.compositionSuppressionTimer !== null) {
       window.clearTimeout(this.compositionSuppressionTimer);
     }
