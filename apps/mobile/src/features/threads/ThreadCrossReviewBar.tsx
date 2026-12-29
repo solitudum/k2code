@@ -5,7 +5,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { isCrossReviewLoopActive, type ScopedThreadRef } from "@t3tools/contracts";
+import { isCrossReviewLoopActive } from "@t3tools/contracts/crossReview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { msg, useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

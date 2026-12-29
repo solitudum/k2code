@@ -1,10 +1,10 @@
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
   isListedThreadLineage,
-  type ModelSelection,
   type OrchestrationV2AppThread,
   type OrchestrationV2Subagent,
-  type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 
 const memberLine = (member: ModelSelection, providerName: string | undefined) => {
   const target = JSON.stringify({
@@ -48,7 +48,11 @@ export function delegatedCompletionWakeDetail(
       const task = tasks.find((candidate) => candidate.id === taskId);
       // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
       const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
-      const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
+      const title = task?.title?.replace(/\s+/g, " ").trim();
+      const label =
+        task === undefined
+          ? `Delegated task ${taskId} reached a terminal state`
+          : `Delegated task ${title ? `"${title}" ` : ""}[${task.status}]${thread} (…${taskId.slice(-4)})`;
       if (task?.result != null) {
         const detail = `${label}:\n${task.result}`;
         const bytes = Buffer.byteLength(detail);

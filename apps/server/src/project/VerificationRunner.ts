@@ -1,11 +1,11 @@
+import { CheckpointRef } from "@t3tools/contracts/baseSchemas";
+import { StandardsError } from "@t3tools/contracts/standards";
+import { VcsError } from "@t3tools/contracts/vcs";
 import {
-  CheckpointRef,
-  VcsError,
   verificationActive,
-  StandardsError,
   type VerificationStatus,
   type VerificationResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { windowsPowerShellPath, windowsSystem32Path } from "@t3tools/shared/windowsSystem";
@@ -24,7 +24,7 @@ import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as Checkpoints from "../checkpointing/CheckpointStore.ts";
-import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
+import { scrubFeedbackText } from "@t3tools/shared/telemetryScrub";
 import * as Events from "../orchestration-v2/EventSink.ts";
 import * as Git from "../vcs/GitVcsDriver.ts";
 import * as ProcessRunner from "../processRunner.ts";

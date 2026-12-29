@@ -1,13 +1,8 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationReadScope,
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProjectId,
-  type WorktreeDiskItem,
-  type WorktreeDiskItemStatus,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { WorktreeDiskItem, WorktreeDiskItemStatus } from "@t3tools/contracts/settings";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { msg, part, plural, useGT, useMessages, type Msg } from "gt-react-native";
 import { useMemo, useRef, useState } from "react";

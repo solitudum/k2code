@@ -13,20 +13,18 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
-import {
-  AuthProvidersManageScope,
-  ProviderDriverKind,
-  type EnvironmentId,
-  type ProviderInstanceId,
-  type ServerProvider,
-} from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { TriangleAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSettings";
 import { randomUUID } from "../../lib/utils";
-import { setUpInstance, welcomeSetupStep } from "../../onboarding/welcomeSetup.logic";
+import { withProviderEnabled } from "@t3tools/client-runtime/provider-instance-settings";
+import { welcomeSetupStep } from "../../onboarding/welcomeSetup.logic";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { useEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
@@ -87,7 +85,7 @@ export function AddAccountDialog({ request }: { readonly request: AddAccountRequ
       const result = await persist({
         operation: "upsert",
         instanceId: provider.instanceId,
-        instance: setUpInstance(instance, true),
+        instance: withProviderEnabled(instance, true),
       });
       return result._tag === "Success";
     },
@@ -231,6 +229,7 @@ function AccountSignIn({
   const providers = useAtomValue(serverEnvironment.providersValueAtom(environmentId));
   const provider = providers?.find((candidate) => candidate.instanceId === instanceId);
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const environmentLabel = useEnvironment(environmentId)?.label ?? "";
   const phase = provider
     ? welcomeSetupStep(provider, serverConfig?.settings, true)
     : ("wait" as const);
@@ -262,6 +261,7 @@ function AccountSignIn({
           />
         ) : provider ? (
           <SetupAgentRow
+            environmentLabel={environmentLabel}
             environmentId={environmentId}
             provider={provider}
             settings={serverConfig?.settings}

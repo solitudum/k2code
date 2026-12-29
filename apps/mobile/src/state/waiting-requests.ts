@@ -8,16 +8,14 @@ import type {
   ThreadSyncError,
 } from "@t3tools/client-runtime/state/threads";
 import type { WorkspaceEnvironment } from "@t3tools/client-runtime/state/workspace";
-import type {
-  EnvironmentId,
-  OrchestrationV2ShellSnapshot,
-  ProviderApprovalDecision,
-  RuntimeRequestId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2ShellSnapshot } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderApprovalDecision } from "@t3tools/contracts/providerPolicy";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
-import { Atom, type AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 
 interface WaitingThread {
   readonly key: string;

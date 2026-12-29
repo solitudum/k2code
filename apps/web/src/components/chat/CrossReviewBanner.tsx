@@ -9,7 +9,8 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import type { CrossReviewLoop, ScopedThreadRef } from "@t3tools/contracts";
+import type { CrossReviewLoop } from "@t3tools/contracts/crossReview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import * as Schema from "effect/Schema";
 import { useGT, useLocale, useMessages } from "gt-react";
 import { ScanSearchIcon, ShieldCheckIcon } from "lucide-react";

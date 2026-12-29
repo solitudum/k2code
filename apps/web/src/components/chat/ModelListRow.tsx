@@ -1,4 +1,4 @@
-import { type ProviderDriverKind, type ProviderInstanceId } from "@t3tools/contracts";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
 import { CheckIcon, StarIcon } from "lucide-react";
@@ -8,6 +8,7 @@ import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Kbd } from "../ui/kbd";
 import { cn } from "~/lib/utils";
+import { textDirection } from "~/textDirection";
 import { modelPickerModelKey } from "./modelPickerKeys";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -18,6 +19,8 @@ export const ModelListRow = memo(function ModelListRow(props: {
   slug: string;
   name: string;
   subProvider?: string | undefined;
+  /** Off under a heading that already names the sub-provider. */
+  showSubProvider: boolean;
   instanceId: ProviderInstanceId;
   driverKind: ProviderDriverKind;
   providerDisplayName: string;
@@ -33,6 +36,7 @@ export const ModelListRow = memo(function ModelListRow(props: {
   providerBadgeText?: string | undefined;
   showNewBadge?: boolean;
   unavailable?: boolean;
+  notice?: string | undefined;
   jumpLabel?: string | null;
   disabledReason?: string | null;
   onToggleFavorite: (instanceId: ProviderInstanceId, slug: string) => void;
@@ -86,41 +90,55 @@ export const ModelListRow = memo(function ModelListRow(props: {
           indicatorBackground="var(--popover)"
         />
       )}
-      <div className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 text-left">
+        <div className="flex min-w-0 items-center gap-2">
           <div
-            className={cn(
-              "truncate text-sm font-medium leading-tight",
-              props.isSelected && "font-semibold",
-            )}
+            className="line-clamp-2 min-w-0 text-sm font-normal leading-snug wrap-break-word"
+            // Names the row in full on hover only when it is cut off.
+            onPointerEnter={(event) => {
+              const name = event.currentTarget;
+              name.title = name.scrollHeight > name.clientHeight ? getDisplayModelName(model) : "";
+            }}
           >
             {name}
+            {/* The logo is decorative, so name the provider for screen readers. */}
+            <span className="sr-only">
+              , {props.providerDisplayName}
+              {props.subProvider && !props.showSubProvider ? `, ${props.subProvider}` : null}
+            </span>
           </div>
-          {props.mixedProviders ? (
-            <div className="truncate text-2xs text-muted-foreground">
-              {props.providerDisplayName}
-            </div>
-          ) : (
-            <span className="sr-only">{props.providerDisplayName}</span>
-          )}
+
+          {props.showNewBadge ? (
+            <span
+              className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
+              aria-label={gt`New model`}
+            >
+              {gt({ context: "badge on a newly added model" })`New`}
+            </span>
+          ) : null}
+          {props.unavailable ? (
+            <Badge variant="outline" size="sm">
+              <T context="badge on a model that cannot be selected">Unavailable</T>
+            </Badge>
+          ) : null}
         </div>
-        {props.subProvider ? (
-          <span className="min-w-0 shrink truncate text-xs text-muted-foreground/70">
+        {props.mixedProviders && (
+          <div aria-hidden dir="auto" className="truncate text-2xs text-muted-foreground">
+            {props.providerDisplayName}
+          </div>
+        )}
+        {props.showSubProvider && props.subProvider ? (
+          <div dir="auto" className="truncate text-xs leading-snug text-muted-foreground/70">
             {props.subProvider}
-          </span>
+          </div>
         ) : null}
-        {props.showNewBadge ? (
-          <span
-            className="shrink-0 rounded border border-update/35 bg-update/15 px-0.5 py-px text-3xs font-bold uppercase leading-none tracking-wide text-update-foreground"
-            aria-label={gt`New model`}
+        {props.notice ? (
+          <div
+            className="mt-1 text-xs font-normal leading-snug text-muted-foreground wrap-break-word"
+            dir={textDirection(props.notice)}
           >
-            {gt({ context: "badge on a newly added model" })`New`}
-          </span>
-        ) : null}
-        {props.unavailable ? (
-          <Badge variant="outline" size="sm">
-            <T context="badge on a model that cannot be selected">Unavailable</T>
-          </Badge>
+            {props.notice}
+          </div>
         ) : null}
       </div>
 

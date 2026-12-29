@@ -13,13 +13,10 @@ import {
   resetMaintenance,
   updateMaintenanceModel,
 } from "@t3tools/shared/maintenance";
-import type {
-  MaintenanceOptions,
-  MaintenanceTemplateId,
-  ModelSelection,
-  ServerProvider,
-  UnifiedSettings,
-} from "@t3tools/contracts";
+import type { MaintenanceOptions, MaintenanceTemplateId } from "@t3tools/contracts/scheduledTask";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { runtimeModeConfig, runtimeModeOptions } from "../chat/runtimeModeConfig";
 import { recipeFormProblem } from "@t3tools/client-runtime/recipes";
 import { RecipeChoice, RecipeInputs } from "./RecipeFields";
@@ -28,14 +25,15 @@ import {
   recipeSupportsPlan,
   renderRecipe,
   type RecipeReference,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/recipe";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
+import { isServerConfigPending } from "@t3tools/client-runtime/state/shared-settings";
 import { scheduledTaskDestinationRows } from "@t3tools/client-runtime/scheduled-task-destination";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import {
   AlarmClockIcon,
   ArrowRightIcon,
@@ -55,51 +53,76 @@ import {
   Trash2Icon,
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import {
+  type EnvironmentId,
+  type ProjectId,
+  type ScheduledTaskId,
+  type ThreadId,
+  trimAsciiWhitespace,
+} from "@t3tools/contracts/baseSchemas";
+import { clampManagedRuntimeMode } from "@t3tools/contracts/managedPolicy";
 import type {
-  EnvironmentId,
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
-  ProjectId,
-  ScheduledTask,
-  ScheduledTaskId,
-  ScheduledTaskThreadMode,
-  ScheduledTaskSendMode,
-  ScheduledTaskUpsertInput,
-  ScheduledTaskWebhookDeliverySummary,
-  ThreadId,
-} from "@t3tools/contracts";
+  OrchestrationV2ThreadReference,
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import {
+  type ScheduledTask,
+  type ScheduledTaskThreadMode,
+  type ScheduledTaskSendMode,
+  type ScheduledTaskUpsertInput,
+  type ScheduledTaskWebhookDeliverySummary,
+  MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
+  MAX_WEBHOOK_FILTERS,
+  MIN_SCHEDULED_TASK_INTERVAL_MS,
+  reportedScheduledRunStatus,
+  scheduledTaskThreadMode,
+} from "@t3tools/contracts/scheduledTask";
+import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import {
   DEFAULT_WEBHOOK_PROMPT,
   emptyWebhookFilterDraft,
   parseWebhookFilterDrafts,
   removeWebhookFilterDraft,
   WEBHOOK_FILTER_OPS,
+  webhookFilterDraftsChanged,
   type WebhookFilterDraft,
   cannotInheritWebhookSettings,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import {
   nextLocalHour,
+  scheduledRunAtDraft,
   scheduleTimeZoneLabel,
 } from "@t3tools/client-runtime/scheduled-task-time-zone";
+import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
+import {
+  SCHEDULED_TASK_TEMPLATES,
+  scheduledTaskGateScriptExample,
+  type ScheduledTaskTemplate,
+} from "@t3tools/client-runtime/scheduled-task-templates";
 import { scheduledTaskWorktreeBaseRef } from "@t3tools/client-runtime/scheduled-task-worktree";
 import {
   SCHEDULED_TASK_SEND_MODE_COPY,
   SCHEDULED_TASK_SEND_MODES,
 } from "@t3tools/client-runtime/scheduled-task-send-mode";
 import {
-  MAX_WEBHOOK_DELIVERY_AGE_MINUTES,
-  MAX_WEBHOOK_FILTERS,
-  MIN_SCHEDULED_TASK_INTERVAL_MS,
-  ProviderInstanceId,
-  reportedScheduledRunStatus,
-  resolveEnvironmentMachineKind,
-  scheduledTaskThreadMode,
-  trimAsciiWhitespace,
-} from "@t3tools/contracts";
-import {
   isAtomCommandInterrupted,
+  atomCommandFailureMessage,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } from "gt-react";
+import {
+  getMessages,
+  msg,
+  T,
+  useGT,
+  useLocale,
+  useMessages,
+  Var,
+  plural,
+  part,
+  type Msg,
+} from "gt-react";
 
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
@@ -119,8 +142,13 @@ import {
   useDestinationThreadShells,
   useProjects,
   useQuietThreadShellSelector,
+  useThreadModelSelection,
 } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { linkedThreadRouteParams } from "../../linkedThreadSurface";
+import { useLinkedThreadOpen } from "../../state/linkedThreadView";
+import { useThreadTitle } from "../../state/threadTitles";
+import { threadReferenceRef } from "@t3tools/client-runtime/thread-origin";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
 import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
@@ -132,7 +160,6 @@ import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PageEmptyState, PageEmptyTile, PageEmptyTiles } from "../PageEmptyState";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
-import { AuthOrchestrationOperateScope, clampManagedRuntimeMode } from "@t3tools/contracts";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import { markdownProseDirection, textDirection } from "~/textDirection";
 import { useManagedPolicy } from "~/state/managedPolicy";
@@ -148,14 +175,13 @@ import {
   changeDraftEnvironment,
   supportsDraftSource,
   scheduleDraftErrors,
-  toDateTimeLocalValue,
   webhookDeliveryLabel,
   defaultScheduledTaskProjectId,
   matchesScheduledTaskScope,
   scheduleFromDraft,
   scheduleLabel,
-  scheduledTaskDefaultModel,
   weekdayShortLabel,
+  rebaseTaskDraft,
   taskToDraft,
   unbindDraftFromThread,
   type DraftState,
@@ -244,12 +270,10 @@ const EMPTY_DRAFT: DraftState = {
   scheduleMode: "fixed",
   intervalMinutes: "15",
   timeOfDay: "09:00",
-  runAt: "",
-  savedRunAt: "",
+  ...scheduledRunAtDraft(),
   weekdays: new Set([1, 2, 3, 4, 5]),
   projectId: "",
   threadId: "",
-  savedThreadId: "",
   threadMode: "new_thread",
   sendMode: "queue",
   workspaceMode: "worktree",
@@ -271,36 +295,21 @@ const EMPTY_DRAFT: DraftState = {
   savedFilters: [],
 };
 
-/** Starting points offered while an environment has no tasks; each opens the editor prefilled. */
-const TASK_TEMPLATES = [
-  {
-    icon: PackageIcon,
-    badge: msg("Daily at 02:00"),
-    title: msg("Nightly dependency check"),
-    description: msg("Update outdated dependencies and open a PR if tests pass."),
-    draft: { timeOfDay: "02:00", weekdays: new Set([0, 1, 2, 3, 4, 5, 6]) },
-  },
-  {
-    icon: InboxIcon,
-    badge: msg("Weekdays at 09:30"),
-    title: msg("Triage new issues"),
-    description: msg("Label and summarize issues opened since yesterday."),
-    draft: { timeOfDay: "09:30" },
-  },
-  {
-    icon: FlaskConicalIcon,
-    badge: msg("Every 6 hours"),
-    title: msg("Watch flaky tests"),
-    description: msg("Rerun the flaky suite and report tests that failed twice."),
-    draft: { scheduleMode: "interval", intervalMinutes: "360" },
-  },
-] as const satisfies readonly {
-  icon: typeof PackageIcon;
-  badge: string;
-  title: string;
-  description: string;
-  draft: Partial<DraftState>;
-}[];
+const TASK_TEMPLATE_ICONS: Record<ScheduledTaskTemplate["id"], ReactNode> = {
+  "dependency-check": <PackageIcon />,
+  "triage-issues": <InboxIcon />,
+  "flaky-tests": <FlaskConicalIcon />,
+};
+
+function templateDraft(template: ScheduledTaskTemplate): Partial<DraftState> {
+  return template.schedule.type === "interval"
+    ? { scheduleMode: "interval", intervalMinutes: String(template.schedule.everyMs / 60_000) }
+    : {
+        scheduleMode: "fixed",
+        timeOfDay: template.schedule.timeOfDay,
+        weekdays: new Set(template.schedule.weekdays ?? []),
+      };
+}
 
 function WebhookFiltersField({
   filters,
@@ -346,6 +355,7 @@ function WebhookFiltersField({
           <div className="flex items-center gap-2">
             <div className="grid min-w-0 flex-1 grid-cols-1">
               <Input
+                dir="ltr"
                 aria-label={gt`Filter ${{ number: index + 1 }} path`}
                 placeholder="body.action"
                 value={filter.path}
@@ -513,7 +523,11 @@ function MaintenanceEnvironment({
   );
   const project = projects.find((p) => p.id === selected) ?? projects[0];
   const instanceEntries = providerInstanceEntriesFor(providers, settings, project?.id ?? null);
-  const selection = scheduledTaskDefaultModel(settings, project ?? null, instanceEntries);
+  const managedPolicy = useManagedPolicy(environmentId);
+  const selection = scheduledTaskDefaultModel(
+    { settings, providers, managedPolicy },
+    project ?? null,
+  );
   const setRowBusy = (rowKey: string, nextBusy: boolean) => {
     setBusyKeys((current) => {
       const next = new Set(current);
@@ -861,7 +875,7 @@ function MaintenanceTaskRow({
                 {task.maintenanceRun?.threadId && (
                   <ScheduledTaskThreadLink
                     environmentId={environmentId}
-                    threadId={task.maintenanceRun.threadId}
+                    reference={{ threadId: task.maintenanceRun.threadId }}
                   />
                 )}
                 {task.lastRunError ? (
@@ -879,7 +893,7 @@ function MaintenanceTaskRow({
             providers={providers}
             settings={settings}
             disabled={isBusy || !canOperate || Boolean(task?.recipeMissing)}
-            triggerAriaLabel={gt`Model for ${{ title }}`}
+            settingLabel={gt`Model for ${{ title }}`}
             triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
             className="col-span-2 row-start-2 @min-[42rem]/settings-row:col-span-1 @min-[42rem]/settings-row:col-start-2 @min-[42rem]/settings-row:row-start-1 @min-[42rem]/settings-row:justify-end"
             {...(!entryAvailable ? { modelLabel: gt`${{ model: modelName }} (Unavailable)` } : {})}
@@ -952,11 +966,13 @@ export function ScheduledTasksSettings(target: {
   readonly taskId?: ScheduledTaskId | undefined;
 }) {
   const setting = useSearchableSetting();
+  const section = setting("scheduled-tasks");
   const gt = useGT();
   const { scope, environments, connectedEnvironments, environment } = useSettingsScope();
   const [editor, setEditor] = useState<{
     environmentId: EnvironmentId;
     task: ScheduledTask | null;
+    finalFocus?: () => boolean;
     template?: Partial<DraftState>;
   } | null>(null);
   const openForEdit = (environmentId: EnvironmentId, task: ScheduledTask) => {
@@ -990,17 +1006,34 @@ export function ScheduledTasksSettings(target: {
   }
   if (linkedTask && linkedEnvironmentId !== undefined && openedLinkTaskId !== target.taskId) {
     setOpenedLinkTaskId(target.taskId);
-    if (editor === null) setEditor({ environmentId: linkedEnvironmentId, task: linkedTask });
+    if (editor === null) {
+      const actionsId = taskActionsId(linkedEnvironmentId, linkedTask.id);
+      setEditor({
+        environmentId: linkedEnvironmentId,
+        task: linkedTask,
+        finalFocus: () => {
+          // Removing taskId remounts Settings, including on Back. Focus the replacement row
+          // after React commits so it scrolls into view.
+          queueMicrotask(() => {
+            const actions = document.getElementById(actionsId);
+            if (actions && !actions.matches(":disabled")) actions.focus();
+            else document.getElementById(section.id)?.focus();
+          });
+          return false;
+        },
+      });
+    }
   }
   const navigate = useNavigate({ from: "/settings/scheduled-tasks" });
-  const closeEditor = () => {
+  const closeEditor = async () => {
+    if (target.taskId !== undefined) {
+      await navigate({
+        to: "/settings/scheduled-tasks",
+        search: ({ taskId: _closed, ...rest }) => rest,
+        replace: true,
+      });
+    }
     setEditor(null);
-    if (target.taskId === undefined) return;
-    void navigate({
-      to: "/settings/scheduled-tasks",
-      search: ({ taskId: _closed, ...rest }) => rest,
-      replace: true,
-    });
   };
   const createPermissions = useAtomValue(
     scheduledTaskCreatePermissionsAtom(
@@ -1021,7 +1054,7 @@ export function ScheduledTasksSettings(target: {
   return (
     <SettingsPageContainer>
       <SettingsSection
-        {...setting("scheduled-tasks")}
+        {...section}
         variant="plain"
         headerAction={
           <Button
@@ -1083,6 +1116,7 @@ export function ScheduledTasksSettings(target: {
         <ScheduledTaskEditorDialog
           key={`${editor.environmentId}:${editor.task?.id ?? "new"}`}
           initialEnvironmentId={editor.environmentId}
+          finalFocus={editor.finalFocus}
           task={editor.task}
           template={editor.template}
           onClose={closeEditor}
@@ -1128,6 +1162,7 @@ function ScheduledTaskEnvironmentList({
     return {
       environment,
       connected: index >= 0,
+      pending: isServerConfigPending(environment),
       timeZone: data?.timeZone,
       hasAnyTask: (data?.tasks.length ?? 0) > 0,
       tasks: data?.tasks.filter((task) =>
@@ -1141,7 +1176,9 @@ function ScheduledTaskEnvironmentList({
 
   const loaded = states.filter((state) => state.connected && state.error === null && state.tasks);
   const populated = loaded.filter((state) => state.tasks && state.tasks.length > 0);
-  const loading = states.some((state) => state.connected && state.error === null && !state.tasks);
+  const loading = states.some(
+    (state) => (state.connected || state.pending) && state.error === null && !state.tasks,
+  );
   // Until one machine has tasks to show, rows stand in for the list instead of a status line.
   const placeholder = loading && populated.length === 0;
   const summaries: Record<string, string[]> = {
@@ -1150,9 +1187,9 @@ function ScheduledTaskEnvironmentList({
     "Could not load scheduled tasks:": [],
     "No tasks on": [],
   };
-  for (const { environment, connected, tasks, error } of states) {
+  for (const { environment, connected, pending, tasks, error } of states) {
     const label = settingsScopeEnvironmentLabel(environment, environments);
-    if (!connected) {
+    if (!connected && !pending) {
       summaries["Not connected:"]!.push(
         `${label} (${connectionStatusTitle(environment.connection, messages)})`,
       );
@@ -1306,7 +1343,9 @@ function ScheduledTaskEnvironmentSection({
           />
         }
       >
-        {!connected ? (
+        {isServerConfigPending(environment) ? (
+          <ScheduledTaskRowsSkeleton />
+        ) : !connected ? (
           <SettingsRow
             title={gt`Environment disconnected`}
             description={gt`Reconnect ${{ label: environment.label }} to view its scheduled tasks.`}
@@ -1369,10 +1408,10 @@ function ScheduledTaskTemplates({
   const messages = useMessages();
   return (
     <PageEmptyTiles title={gt`Start from an example`} wide>
-      {TASK_TEMPLATES.map((template) => (
+      {SCHEDULED_TASK_TEMPLATES.map((template) => (
         <PageEmptyTile
-          key={template.title}
-          icon={<template.icon />}
+          key={template.id}
+          icon={TASK_TEMPLATE_ICONS[template.id]}
           title={messages(template.title)}
           description={messages(template.description)}
           aside={<Badge variant="secondary">{messages(template.badge)}</Badge>}
@@ -1382,7 +1421,7 @@ function ScheduledTaskTemplates({
             variant="ghost"
             onClick={() =>
               onUseTemplate({
-                ...template.draft,
+                ...templateDraft(template),
                 title: messages(template.title),
                 prompt: template.description,
               })
@@ -1451,6 +1490,10 @@ function ScheduledTaskRowsSkeleton() {
   );
 }
 
+function taskActionsId(environmentId: EnvironmentId, taskId: ScheduledTaskId) {
+  return `scheduled-task-actions-${environmentId}:${taskId}`;
+}
+
 function ScheduledTaskRow({
   environmentId,
   task,
@@ -1510,7 +1553,7 @@ function ScheduledTaskRow({
         stackedThreadToast({
           type: "error",
           title: gt`Could not update scheduled task`,
-          description: String(squashAtomCommandFailure(result)),
+          description: atomCommandFailureMessage(result, await getMessages()),
         }),
       );
     }
@@ -1519,7 +1562,7 @@ function ScheduledTaskRow({
     <SettingsRow
       title={<span dir={textDirection(title)}>{title}</span>}
       description={
-        <span className="line-clamp-2">
+        <span dir="auto" className="line-clamp-2">
           {task.recipeMissing ? (
             <span className="text-destructive">{gt`Recipe deleted. Choose another recipe.`}</span>
           ) : templateId ? (
@@ -1567,7 +1610,7 @@ function ScheduledTaskRow({
               {task.maintenanceRun?.threadId && (
                 <ScheduledTaskThreadLink
                   environmentId={environmentId}
-                  threadId={task.maintenanceRun.threadId}
+                  reference={{ threadId: task.maintenanceRun.threadId }}
                 />
               )}
             </>
@@ -1579,7 +1622,23 @@ function ScheduledTaskRow({
             </Badge>
           ) : null}
           {task.threadId !== null && scheduledTaskThreadMode(task) !== "new_thread" ? (
-            <ScheduledTaskThreadLink environmentId={environmentId} threadId={task.threadId} />
+            <ScheduledTaskThreadLink
+              environmentId={environmentId}
+              reference={{ threadId: task.threadId }}
+            />
+          ) : null}
+          {task.createdFrom && task.createdFrom.threadId !== task.threadId ? (
+            <span className="inline-flex min-w-0 items-center gap-1">
+              <T>
+                Scheduled by{" "}
+                <Var>
+                  <ScheduledTaskThreadLink
+                    environmentId={environmentId}
+                    reference={task.createdFrom}
+                  />
+                </Var>
+              </T>
+            </span>
           ) : null}
           {task.lastRunError ? <span className="text-destructive">{task.lastRunError}</span> : null}
         </div>
@@ -1594,6 +1653,7 @@ function ScheduledTaskRow({
           />
           <Menu>
             <MenuTrigger
+              id={taskActionsId(environmentId, task.id)}
               render={
                 <Button
                   size="icon-sm"
@@ -1643,28 +1703,33 @@ function ScheduledTaskRow({
 
 const selectShellTitle = (shell: EnvironmentThreadShell | null) =>
   shell === null ? null : shell.title.trim();
-const selectShellModelInstanceId = (shell: EnvironmentThreadShell | null) =>
-  shell === null ? null : shell.modelSelection.instanceId;
-const selectShellModel = (shell: EnvironmentThreadShell | null) =>
-  shell === null ? null : shell.modelSelection.model;
 
 function ScheduledTaskThreadLink({
   environmentId,
-  threadId,
+  reference,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly threadId: ThreadId;
+  readonly reference: OrchestrationV2ThreadReference;
 }) {
   const gt = useGT();
-  const ref = scopeThreadRef(environmentId, threadId);
-  const title = useQuietThreadShellSelector(ref, selectShellTitle);
-  return (
+  const ref = threadReferenceRef(reference, environmentId);
+  const title = useThreadTitle(ref, environmentId) || reference.title?.trim() || gt`Open thread`;
+  const open = useLinkedThreadOpen(environmentId, ref.environmentId);
+  const linkProps = {
+    className: "max-w-64 truncate underline underline-offset-2 hover:text-foreground",
+    dir: textDirection(title),
+  };
+  return open === "direct" ? (
+    <Link to="/$environmentId/$threadId" params={buildThreadRouteParams(ref)} {...linkProps}>
+      {title}
+    </Link>
+  ) : (
     <Link
-      to="/$environmentId/$threadId"
-      params={buildThreadRouteParams(ref)}
-      className="max-w-64 truncate underline underline-offset-2 hover:text-foreground"
+      to="/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId"
+      params={linkedThreadRouteParams({ viaEnvironmentId: environmentId, ...ref })}
+      {...linkProps}
     >
-      {title || gt`Open thread`}
+      {title}
     </Link>
   );
 }
@@ -1917,7 +1982,7 @@ function WebhookEndpointField({
         stackedThreadToast({
           type: "error",
           title: gt`Could not rotate webhook URL`,
-          description: String(squashAtomCommandFailure(result)),
+          description: atomCommandFailureMessage(result, await getMessages()),
         }),
       );
     }
@@ -1974,11 +2039,13 @@ function WebhookDeliveryMode({ environmentId }: { readonly environmentId: Enviro
 }
 
 function ScheduledTaskEditorDialog({
+  finalFocus,
   initialEnvironmentId,
   task,
   template,
   onClose,
 }: {
+  readonly finalFocus?: (() => boolean) | undefined;
   readonly initialEnvironmentId: EnvironmentId;
   readonly task: ScheduledTask | null;
   readonly template?: Partial<DraftState> | undefined;
@@ -1995,7 +2062,7 @@ function ScheduledTaskEditorDialog({
       }}
     >
       {/* The form owns the draft so a keystroke re-renders it, not the dialog chrome. */}
-      <DialogPopup className="max-w-xl">
+      <DialogPopup className="max-w-xl" {...(finalFocus && { finalFocus })}>
         <ScheduledTaskEditorForm
           initialEnvironmentId={initialEnvironmentId}
           task={task}
@@ -2030,25 +2097,6 @@ function useScheduledTaskThreadTitle(
   return (
     shellTitle ?? family.data?.threads.find((row) => row.id === threadId)?.title.trim() ?? null
   );
-}
-
-function useScheduledTaskThreadModelSelection(
-  environmentId: EnvironmentId,
-  threadId: ThreadId | null,
-): { readonly instanceId: ProviderInstanceId; readonly model: string } | null {
-  const ref = threadId === null ? null : scopeThreadRef(environmentId, threadId);
-  const shellInstanceId = useQuietThreadShellSelector(ref, selectShellModelInstanceId);
-  const shellModel = useQuietThreadShellSelector(ref, selectShellModel);
-  // The shell can omit older settled threads; their family read still carries the row.
-  const family = useEnvironmentQuery(
-    ref !== null && shellInstanceId === null
-      ? threadFamilies.familyAtom(environmentId, ref.threadId)
-      : null,
-  );
-  if (shellInstanceId !== null && shellModel !== null) {
-    return { instanceId: shellInstanceId, model: shellModel };
-  }
-  return family.data?.threads.find((row) => row.id === threadId)?.modelSelection ?? null;
 }
 
 function ScheduledTaskDestination({
@@ -2245,20 +2293,26 @@ function ScheduledTaskEditorForm({
   const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
     label: "scheduled task upsert",
   });
-  const webhookDenial = managedCapabilityDenial(
-    useManagedPolicy(environmentId),
-    "webhookTasks",
-    messages,
-  );
-  const [draft, setDraft] = useState<DraftState>(() =>
-    task
+  const managedPolicy = useManagedPolicy(environmentId);
+  const webhookDenial = managedCapabilityDenial(managedPolicy, "webhookTasks", messages);
+  const [session, setSession] = useState(() => {
+    const opened: DraftState = task
       ? taskToDraft(task)
       : {
           ...EMPTY_DRAFT,
           ...template,
           projectId: defaultScheduledTaskProjectId(scopedProjects, scope),
-        },
-  );
+        };
+    return { task, base: opened, draft: opened };
+  });
+  const { base, draft } = session;
+  const setDraft = (update: (current: DraftState) => DraftState) =>
+    setSession((current) => ({ ...current, draft: update(current.draft) }));
+  // Only a loaded list counts: while disconnected `liveTask` is the task as it was when opened.
+  const updatedTask = tasksQuery.data?.tasks.find((entry) => entry.id === draft.editingId);
+  if (updatedTask && updatedTask !== session.task) {
+    setSession({ ...rebaseTaskDraft(session, updatedTask), task: updatedTask });
+  }
   const { maintenance, reference } = draft;
   const setMaintenance = (value: ScheduledTask["maintenance"]) =>
     setDraft((current) => ({ ...current, maintenance: value }));
@@ -2288,7 +2342,7 @@ function ScheduledTaskEditorForm({
       (project) =>
         project.archivedAt == null ||
         project.id === draft.projectId ||
-        project.id === task?.projectId,
+        project.id === session.task?.projectId,
     )
     .sort((left, right) => Number(right.pinnedAt != null) - Number(left.pinnedAt != null));
   const submissionPending = useRef(false);
@@ -2334,13 +2388,12 @@ function ScheduledTaskEditorForm({
     draftSelection &&
     instanceEntries.some((entry) => entry.instanceId === draftSelection.instanceId && entry.enabled)
       ? draftSelection
-      : scheduledTaskDefaultModel(settings, selectedProject ?? null, instanceEntries);
+      : scheduledTaskDefaultModel({ settings, providers, managedPolicy }, selectedProject ?? null);
   const activeInstanceId =
     activeSelection?.instanceId ?? firstInstance?.instanceId ?? ("" as ProviderInstanceId);
   const activeModel = activeSelection?.model ?? "";
-  const boundModelSelection = useScheduledTaskThreadModelSelection(
-    environmentId,
-    draft.threadId ? (draft.threadId as ThreadId) : null,
+  const boundModelSelection = useThreadModelSelection(
+    draft.threadId ? scopeThreadRef(environmentId, draft.threadId as ThreadId) : null,
   );
   // Bound runs use the thread's current model, so the locked picker shows that one.
   const shownSelection = draft.threadId
@@ -2354,6 +2407,7 @@ function ScheduledTaskEditorForm({
     providers,
     shownInstanceId,
     shownModel,
+    { keepHiddenSelection: true },
   );
 
   const reportFailure = (title: string, error: unknown) => {
@@ -2412,16 +2466,21 @@ function ScheduledTaskEditorForm({
       reportFailure(gt`Scheduled task is incomplete`, gt`Add a title, prompt, project, and model.`);
       return;
     }
-    const parsedFilters = parseWebhookFilterDrafts(draft.filters, messages);
-    if (draft.scheduleMode === "webhook" && "error" in parsedFilters) {
-      reportFailure(gt`Invalid filter`, parsedFilters.error);
-      return;
-    }
-    const schedule = scheduleFromDraft(
-      draft,
-      messages,
-      cannotInheritWebhookSettings(task?.schedule.type, liveTask?.schedule.type),
+    const sendWebhookSettings = cannotInheritWebhookSettings(
+      base.scheduleMode === "webhook" ? "webhook" : undefined,
+      liveTask?.schedule.type,
     );
+    if (
+      draft.scheduleMode === "webhook" &&
+      (sendWebhookSettings || webhookFilterDraftsChanged(draft.savedFilters, draft.filters))
+    ) {
+      const parsedFilters = parseWebhookFilterDrafts(draft.filters, messages);
+      if ("error" in parsedFilters) {
+        reportFailure(gt`Invalid filter`, parsedFilters.error);
+        return;
+      }
+    }
+    const schedule = scheduleFromDraft(draft, messages, sendWebhookSettings);
     if (schedule === null) {
       for (const error of scheduleDraftErrors(draft, messages))
         reportFailure(error.title, error.description);
@@ -2479,10 +2538,11 @@ function ScheduledTaskEditorForm({
       schedule,
       projectId: selectedProjectId as ProjectId,
       threadId: draft.threadId ? (draft.threadId as ThreadId) : null,
-      ...(draft.threadId === "" && draft.savedThreadId !== "" ? { unbindThread: true } : {}),
+      // A thread bound elsewhere during the edit is not the user's to drop.
+      ...(draft.threadId === "" && base.threadId !== "" ? { unbindThread: true } : {}),
       ...(offersThreadModes ? { threadMode: draft.threadMode } : {}),
       // Only an edited mode is sent, so a stale form keeps a mode changed elsewhere.
-      ...(draft.sendMode === (task?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
+      ...(draft.sendMode === (liveTask?.sendMode ?? "queue") ? {} : { sendMode: draft.sendMode }),
       workspaceStrategy: maintenance
         ? workspaceStrategy
         : (recipe?.workspaceStrategy ?? workspaceStrategy),
@@ -2636,7 +2696,10 @@ function ScheduledTaskEditorForm({
                   reference: id ? { id, values: {} } : null,
                   maintenance: id ? current.maintenance : undefined,
                   threadMode: "new_thread",
-                  prompt: current.prompt === task?.prompt && task.recipe ? "" : current.prompt,
+                  prompt:
+                    current.prompt === session.task?.prompt && session.task.recipe
+                      ? ""
+                      : current.prompt,
                 }));
               }}
             />
@@ -2782,7 +2845,9 @@ function ScheduledTaskEditorForm({
                     value={selectedProjectId}
                     disabled={!!recipe?.projectId}
                     onValueChange={(projectId) =>
-                      setDraft((current) => changeDraftProject(current, projectId ?? "", task))
+                      setDraft((current) =>
+                        changeDraftProject(current, projectId ?? "", session.task),
+                      )
                     }
                   >
                     <SelectTrigger size="sm" id="scheduled-task-project">
@@ -2805,7 +2870,10 @@ function ScheduledTaskEditorForm({
                               (other.environmentId !== project.environmentId ||
                                 other.id !== project.id),
                           ) ? (
-                            <span className="block max-w-72 truncate text-xs text-muted-foreground">
+                            <span
+                              dir="ltr"
+                              className="block max-w-72 truncate text-xs text-muted-foreground"
+                            >
                               {project.workspaceRoot}
                             </span>
                           ) : null}
@@ -2874,6 +2942,7 @@ function ScheduledTaskEditorForm({
                 <Field label={gt`Checkout path`} htmlFor="scheduled-task-checkout">
                   <Input
                     id="scheduled-task-checkout"
+                    dir="ltr"
                     value={draft.existingWorktreePath}
                     placeholder="/path/to/checkout"
                     onChange={(event) =>
@@ -2898,14 +2967,13 @@ function ScheduledTaskEditorForm({
                   onReset={() => {
                     if (!task || !selectedProject) return;
                     const model = scheduledTaskDefaultModel(
-                      settings,
+                      { settings, providers, managedPolicy },
                       selectedProject,
-                      instanceEntries,
                     );
                     if (!model) return;
                     const defaults = resetMaintenance(task, model);
-                    setDraft({
-                      ...draft,
+                    setDraft((current) => ({
+                      ...current,
                       maintenance: defaults.maintenance,
                       title: defaults.title,
                       modelSelection: model,
@@ -2917,7 +2985,7 @@ function ScheduledTaskEditorForm({
                       workspaceMode: "worktree",
                       baseRef: "",
                       startFromOrigin: true,
-                    });
+                    }));
                   }}
                   canReset={!!task?.maintenance}
                 />
@@ -2948,6 +3016,7 @@ function ScheduledTaskEditorForm({
                     instanceEntries={instanceEntries}
                     modelOptionsByInstance={modelOptionsByInstance}
                     isComposerOwned={false}
+                    settingLabel={gt`Model`}
                     triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
                     onInstanceModelChange={(instanceId, model) => {
                       if (
@@ -2988,8 +3057,8 @@ function ScheduledTaskEditorForm({
             </>
           )}
           <div className="space-y-3">
-            {task?.schedule.type === "interval" &&
-            task.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS ? (
+            {session.task?.schedule.type === "interval" &&
+            session.task.schedule.everyMs < MIN_SCHEDULED_TASK_INTERVAL_MS ? (
               <p className="text-sm text-muted-foreground" role="status">
                 <T>
                   This task uses a legacy interval below one minute. Saving updates it to at least
@@ -3023,10 +3092,7 @@ function ScheduledTaskEditorForm({
                           // Keep the instant too, so an hour that repeats when clocks go back stays exact.
                           ...(suggested === null
                             ? {}
-                            : {
-                                runAt: toDateTimeLocalValue(suggested),
-                                savedRunAt: suggested.toISOString(),
-                              }),
+                            : scheduledRunAtDraft(suggested.toISOString())),
                           prompt:
                             mode === "webhook" && !current.prompt.trim()
                               ? DEFAULT_WEBHOOK_PROMPT
@@ -3348,9 +3414,11 @@ function ScheduledTaskEditorForm({
             <div className="space-y-2">
               <Field label={gt`Gate script`} hint={gt`optional`} htmlFor="scheduled-task-gate">
                 <Input
+                  dir="ltr"
                   id="scheduled-task-gate"
-                  // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
-                  placeholder='test -n "$(git status --porcelain)"'
+                  placeholder={scheduledTaskGateScriptExample(
+                    environment.serverConfig.environment.platform.os,
+                  )}
                   value={draft.gateScript}
                   onChange={(event) =>
                     setDraft((current) => ({ ...current, gateScript: event.target.value }))

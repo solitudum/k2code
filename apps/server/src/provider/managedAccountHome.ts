@@ -1,4 +1,7 @@
-import type { ProviderInstanceId, ProviderInstanceMutation } from "@t3tools/contracts";
+import type {
+  ProviderInstanceId,
+  ProviderInstanceMutation,
+} from "@t3tools/contracts/providerInstance";
 import type * as Path from "effect/Path";
 
 const ACCOUNT_HOME_FIELDS: Readonly<Record<string, { field: string; folder: string }>> = {

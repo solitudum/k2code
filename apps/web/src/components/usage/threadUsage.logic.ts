@@ -1,13 +1,12 @@
+import type { ProviderTurnId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import type {
-  ProviderDriverKind,
-  ProviderTurnId,
-  ThreadId,
   ThreadUsageNode,
   ThreadUsageReport,
   ThreadUsageTotals,
   ThreadUsageTurn,
   UsageTokenTotals,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import { cacheHitRate, usageModelGroup } from "@t3tools/shared/usageMerge";
 
 export { cacheHitRate };

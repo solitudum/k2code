@@ -2,21 +2,19 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { localizeModelOptions } from "@t3tools/client-runtime/model-traits";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { AuthProvidersManageScope, AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { CommandId, type EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  CommandId,
   recipeVariables,
   recipeModel,
   recipeSupportsPlan,
-  AuthProvidersManageScope,
-  AuthOrchestrationOperateScope,
   type RecipeSummary,
   renderRecipe,
-  type EnvironmentId,
   type Recipe,
   type RecipeDraft,
   type RecipeReference,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/recipe";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

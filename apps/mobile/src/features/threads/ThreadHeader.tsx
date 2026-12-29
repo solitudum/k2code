@@ -1,23 +1,23 @@
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
 import { useState } from "react";
 import { View } from "react-native";
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   threadTitleSnoozes,
   threadTitleActions,
   threadTitleDeadline,
 } from "@t3tools/client-runtime/state/thread-list";
-import {
-  AuthOrchestrationOperateScope,
-  type CrossReviewScope,
-  EnvironmentId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { CrossReviewScope } from "@t3tools/contracts/crossReview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useDesignBoards } from "../../state/design";
@@ -128,6 +128,7 @@ export function ThreadHeader(props: {
       });
     }
     const id = menu.primary;
+    const settle = { title: gt({ context: "verb, thread action" })`Settle`, icon: "checkmark" };
     const action =
       id === "unsnoozeThread"
         ? { title: gt`Wake thread`, icon: "clock" }
@@ -136,8 +137,15 @@ export function ThreadHeader(props: {
               title: gt({ context: "verb, thread action" })`Un-settle`,
               icon: "arrow.uturn.backward",
             }
-          : { title: gt({ context: "verb, thread action" })`Settle`, icon: "checkmark" };
+          : settle;
     titleMenu.push({ id, ...action, onPress: () => void triage[id](thread) });
+    if (menu.settleSnoozed) {
+      titleMenu.push({
+        id: "settleThread",
+        ...settle,
+        onPress: () => void triage.settleThread(thread),
+      });
+    }
   }
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
@@ -193,7 +201,7 @@ export function ThreadHeader(props: {
           input: { cwd: props.cwd, editor: "devin" },
         });
         if (AsyncResult.isFailure(result)) {
-          Dialog.alert(gt`Open in ${{ editor: "Devin" }}`, String(Cause.squash(result.cause)));
+          Dialog.alert(gt`Open in ${{ editor: "Devin" }}`, atomCommandFailureMessage(result, m));
         }
       },
     });
@@ -204,12 +212,12 @@ export function ThreadHeader(props: {
         environmentId,
         input: { threadId: crossReviewThreadRef.threadId, scope },
       });
-      if (AsyncResult.isFailure(result) && !Cause.hasInterruptsOnly(result.cause)) {
+      if (AsyncResult.isFailure(result) && !isAtomCommandInterrupted(result)) {
         Dialog.alert(
           scope === "project"
             ? gt`Could not start the full audit`
             : gt`Could not start the cross-review`,
-          errorDisplayMessage(Cause.squash(result.cause), m) ?? gt`Try again.`,
+          atomCommandFailureMessage(result, m),
         );
       }
     };

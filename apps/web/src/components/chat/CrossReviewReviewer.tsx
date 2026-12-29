@@ -1,9 +1,7 @@
-import type {
-  EnvironmentId,
-  ModelSelection,
-  ProviderInstanceId,
-  ServerProvider,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import {
   createModelSelection,
@@ -104,7 +102,7 @@ export function CrossReviewerPicker({
   disabled = false,
   className,
   triggerClassName,
-  triggerAriaLabel,
+  settingLabel,
   getModelDisabledReason,
   modelLabel,
   onChange,
@@ -117,7 +115,7 @@ export function CrossReviewerPicker({
   readonly disabled?: boolean;
   readonly className?: string;
   readonly triggerClassName?: string;
-  readonly triggerAriaLabel?: string;
+  readonly settingLabel?: string;
   readonly modelLabel?: string;
   readonly getModelDisabledReason?: (
     instanceId: ProviderInstanceId,
@@ -161,7 +159,7 @@ export function CrossReviewerPicker({
         environmentId={environmentId}
         activeInstanceId={selection.instanceId}
         {...(modelLabel ? { triggerLabel: modelLabel } : {})}
-        {...(triggerAriaLabel ? { triggerAriaLabel } : {})}
+        {...(settingLabel ? { settingLabel } : {})}
         {...(getModelDisabledReason ? { getModelDisabledReason } : {})}
         model={selection.model}
         lockedProvider={null}

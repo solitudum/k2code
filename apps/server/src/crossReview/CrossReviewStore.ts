@@ -1,11 +1,10 @@
+import { ThreadId, type ProjectId } from "@t3tools/contracts/baseSchemas";
 import {
   CrossReviewError,
   CrossReviewLoop,
   CrossReviewLoopId,
-  ThreadId,
-  type ProjectId,
   type CrossReviewFalseAlarm,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

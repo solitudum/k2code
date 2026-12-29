@@ -5,7 +5,13 @@ import * as React from "react";
 import { cn } from "~/lib/utils";
 import { Input } from "~/components/ui/input";
 import { ScrollArea } from "~/components/ui/scroll-area";
-import { OpenPopupRegistration, PopupActionsProvider, usePopupActionsRef } from "./open-popups";
+import { Spinner } from "~/components/ui/spinner";
+import {
+  OpenPopupRegistration,
+  PopupActionsProvider,
+  renderWithCloseOnBack,
+  usePopupActionsRef,
+} from "./open-popups";
 import { usePortalContainer } from "./portal-container";
 
 const ComboboxContext = React.createContext<{
@@ -63,10 +69,10 @@ function ComboboxInput({
       <ComboboxPrimitive.Input
         className={cn(
           startAddon &&
-            "data-[size=sm]:*:data-[slot=combobox-input]:ps-[calc(--spacing(7.5)-1px)] *:data-[slot=combobox-input]:ps-[calc(--spacing(8.5)-1px)] sm:data-[size=sm]:*:data-[slot=combobox-input]:ps-[calc(--spacing(7)-1px)] sm:*:data-[slot=combobox-input]:ps-[calc(--spacing(8)-1px)]",
+            "data-[size=sm]:*:data-[slot=combobox-input]:pl-[calc(--spacing(7.5)-1px)] *:data-[slot=combobox-input]:pl-[calc(--spacing(8.5)-1px)] sm:data-[size=sm]:*:data-[slot=combobox-input]:pl-[calc(--spacing(7)-1px)] sm:*:data-[slot=combobox-input]:pl-[calc(--spacing(8)-1px)]",
           sizeValue === "sm"
-            ? "has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pe-6.5"
-            : "has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pe-7",
+            ? "has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pr-6.5"
+            : "has-[+[data-slot=combobox-trigger],+[data-slot=combobox-clear]]:*:data-[slot=combobox-input]:pr-7",
           className,
         )}
         data-slot="combobox-input"
@@ -110,14 +116,19 @@ function ComboboxInput({
 }
 
 function ComboboxSearchInput({
+  pending = false,
   variant = "default",
   ...props
-}: React.ComponentProps<typeof ComboboxInput> & { variant?: "default" | "toolbar" }) {
+}: React.ComponentProps<typeof ComboboxInput> & {
+  pending?: boolean;
+  variant?: "default" | "toolbar";
+}) {
   if (variant === "toolbar") {
     return (
       <label className="flex min-w-0 flex-1 cursor-text items-center gap-2">
         <SearchIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
         <ComboboxInput
+          aria-label={props.placeholder}
           {...props}
           className="flex w-full [&_input]:h-8 [&_input]:px-0 [&_input]:text-base [&_input]:caret-ring [&_input]:placeholder:text-muted-foreground sm:[&_input]:text-sm"
           showTrigger={false}
@@ -137,11 +148,19 @@ function ComboboxSearchInput({
           // The wrapping label has no text, so without this the field has no accessible name.
           aria-label={props.placeholder}
           {...props}
-          className="flex w-full [&_input]:h-6.5 [&_input]:ps-5 [&_input]:font-sans [&_input]:leading-6.5"
+          className={cn(
+            "flex w-full [&_input]:h-6.5 [&_input]:pl-5 [&_input]:font-sans [&_input]:leading-6.5",
+            pending && "[&_input]:pr-5",
+          )}
           showTrigger={false}
           size="sm"
           unstyled
         />
+        {pending ? (
+          <span className="pointer-events-none absolute top-1.75 end-0 inline-flex">
+            <Spinner size="sm" tone="muted" />
+          </span>
+        ) : null}
       </div>
     </label>
   );
@@ -188,6 +207,7 @@ function ComboboxPopup({
         collisionAvoidance={collisionAvoidance}
         className="z-[130] select-none data-anchor-hidden:pointer-events-none data-anchor-hidden:opacity-0"
         data-slot="combobox-positioner"
+        render={renderWithCloseOnBack}
         side={side}
         sideOffset={sideOffset}
       >
@@ -206,6 +226,15 @@ function ComboboxPopup({
                 : "max-h-[min(var(--available-height),23rem)]",
             )}
             data-slot="combobox-popup"
+            // Base UI focuses the popup, not its search input, on every touch open to keep the
+            // on-screen keyboard down. Only touch-first devices need that, not touchscreen laptops.
+            onFocus={(event) => {
+              if (event.target !== event.currentTarget) return;
+              if (window.matchMedia("(pointer: coarse)").matches) return;
+              event.currentTarget
+                .querySelector<HTMLInputElement>('input[role="combobox"]')
+                ?.focus();
+            }}
             {...props}
           >
             {children}

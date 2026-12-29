@@ -1,4 +1,5 @@
-import type { DesignBoard, DesignSelectedElement, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignSelectedElement } from "@t3tools/contracts/design";
 import { useGT } from "gt-react";
 import { ArrowUpLeftIcon, CopyIcon, ImageDownIcon, ShareIcon } from "lucide-react";
 

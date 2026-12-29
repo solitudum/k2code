@@ -7,7 +7,7 @@ import type {
   CrossReviewLoop,
   CrossReviewRound,
   CrossReviewSeverity,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
 
 import { formatConjunctionList } from "./listFormat.ts";
 

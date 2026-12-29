@@ -56,6 +56,8 @@ export const ServerProviderUsageWindow = Schema.Struct({
   providerIds: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
   usedPercent: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 100 })),
   resetsAt: Schema.optional(IsoDateTime),
+  /** The account keeps working past this limit, at extra cost. */
+  overageAllowed: Schema.optional(Schema.Boolean),
   windowDurationMins: Schema.optional(NonNegativeInt),
   /** True when derived locally from recorded usage because the provider reports no limits. */
   estimated: Schema.optional(Schema.Boolean),
@@ -96,12 +98,14 @@ export const ServerProviderUsageLimits = Schema.Struct({
       url: TrimmedNonEmptyString,
     }),
   ),
-  /** Limits need T3 to read the provider's sign-in, and the user has not allowed usage access yet. */
+  /** Limits need T3 to read the provider's sign-in, and the user has not allowed usage access. */
   needsUsageAccess: Schema.optional(Schema.Literal(true)),
   /** True when the upstream probe confirmed workspace-managed quota with no reported buckets. */
   workspaceManaged: Schema.optional(Schema.Literal(true)),
   /** Populated when `windows` are locally estimated from recorded usage instead of reported live. */
   estimate: Schema.optional(EstimatedUsageLimitBasis),
+  /** Set with `needsUsageAccess` when the user turned usage access off instead of not answering. */
+  usageAccessDenied: Schema.optional(Schema.Literal(true)),
   unavailable: Schema.optional(
     Schema.Struct({
       reason: Schema.Literals(["unsupported", "probeFailed"]),

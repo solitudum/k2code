@@ -1,11 +1,11 @@
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
 import {
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
-  type ManagedPolicySummary,
   type ProviderInstanceConfig,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

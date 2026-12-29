@@ -2,10 +2,9 @@ import { Link, useLocation } from "@tanstack/react-router";
 import {
   defaultInstanceIdForDriver,
   ProviderInstanceId,
-  HANDS_FREE_DELAYS,
   ProviderDriverKind,
-} from "@t3tools/contracts";
-import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
+} from "@t3tools/contracts/providerInstance";
+import { HANDS_FREE_DELAYS, DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, SearchIcon, XIcon } from "lucide-react";
@@ -452,7 +451,7 @@ export function K2SettingsPanel() {
             ) : (
               <SettingsRow
                 {...setting("auto-compact-after")}
-                description={gt`Set the context limit for each Antigravity, Codex, or Claude account in Runtime.`}
+                description={gt`Set the context limit for each Antigravity, Codex, or Claude account in Launch settings.`}
                 control={
                   <div className="flex max-w-64 flex-wrap gap-1.5">
                     <RuntimeLinks label="Antigravity" driver="antigravity" />

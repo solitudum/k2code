@@ -1,8 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
-  ACCOUNT_DRIVERS,
+  type AccountDriver,
   accountDisplayName,
-  canAddAccount,
   newAccountInstance,
 } from "@t3tools/client-runtime/provider-accounts";
 import {
@@ -10,9 +9,10 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { plainTypedText } from "@t3tools/client-runtime/typed-text";
 import { msg } from "gt-i18n";
 import { useState } from "react";
-import { Text, View } from "nitro-ui-renderer";
+import { Text, TextInput, type TextInputRef, View } from "nitro-ui-renderer";
 
 import { useMessages } from "../../i18n/messages.ts";
 import { randomUUID } from "../../platform/native.ts";
@@ -20,22 +20,24 @@ import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import { Button } from "../../ui/Button.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { AccountField } from "./ClaudeAccounts.tsx";
 import { ActionRow, ChoiceRow } from "./controls.tsx";
-import type { SettingsTarget } from "./EnvironmentPicker.tsx";
+import type { ProvidersEnvironment } from "@t3tools/client-runtime/providers-matrix";
 
-/** Whether this environment can add a Claude, ChatGPT, or Antigravity account in the app. */
-export const canAddProviderAccounts = (environment: SettingsTarget) =>
-  ACCOUNT_DRIVERS.some((account) => canAddAccount(environment.serverConfig, account.driver));
+function focusOnMount(input: TextInputRef | null) {
+  input?.focus();
+}
 
-/** apps/mobile's AddProviderAccount: the new account then signs in from its own row. */
-export function AddProviderAccount(props: { readonly environment: SettingsTarget }) {
-  const { environment } = props;
+export function AddProviderAccount({
+  environment,
+  accounts,
+  showEnvironment,
+}: {
+  readonly environment: ProvidersEnvironment;
+  readonly accounts: ReadonlyArray<AccountDriver>;
+  readonly showEnvironment: boolean;
+}) {
   const m = useMessages();
   const theme = useTheme();
-  const accounts = ACCOUNT_DRIVERS.filter((account) =>
-    canAddAccount(environment.serverConfig, account.driver),
-  );
   const [adding, setAdding] = useState(false);
   const [driver, setDriver] = useState<string>(accounts[0]?.driver ?? "");
   const [name, setName] = useState("");
@@ -87,7 +89,11 @@ export function AddProviderAccount(props: { readonly environment: SettingsTarget
     return (
       <ActionRow
         icon="person.badge.plus"
-        title={m(msg("Add account"))}
+        title={
+          showEnvironment
+            ? m(msg`Add account on ${{ environment: environment.label }}`)
+            : m(msg("Add account"))
+        }
         onPress={() => setAdding(true)}
       />
     );
@@ -108,11 +114,17 @@ export function AddProviderAccount(props: { readonly environment: SettingsTarget
       <View
         layout={{ gap: 8, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 12 }}
       >
-        <AccountField
+        <TextInput
+          ref={focusOnMount}
+          verbatim
           placeholder={m(msg("Name, e.g. Work"))}
           defaultValue=""
-          editable={!pending}
-          onChange={setName}
+          onTextChanged={(change) => setName(change.text)}
+          onBeforeTextChange={(edit) =>
+            pending ? edit.text : plainTypedText(edit.text, edit.proposedText)
+          }
+          layout={{ height: 44, paddingLeft: 12, paddingRight: 12, borderWidth: 1 }}
+          style={{ cornerRadius: 10, borderColor: theme.borderSubtle, opacity: pending ? 0.5 : 1 }}
         />
         <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
           {m(

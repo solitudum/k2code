@@ -1,4 +1,4 @@
-import type { VerificationCheck, VerificationResult } from "@t3tools/contracts";
+import type { VerificationCheck, VerificationResult } from "@t3tools/contracts/verification";
 import { describe, expect, it } from "vite-plus/test";
 
 import { type PrEvidence, withPrVerification } from "./prVerification.ts";

@@ -2,20 +2,18 @@ import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { CommandId, type EnvironmentId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CommandId,
   recipeVariables,
   recipeModel,
   recipeSupportsPlan,
-  AuthProvidersManageScope,
   type RecipeSummary,
   renderRecipe,
   type Recipe,
   type RecipeDraft,
   type RecipeReference,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/recipe";
 import {
   recipeFormProblem,
   recipeFormState,

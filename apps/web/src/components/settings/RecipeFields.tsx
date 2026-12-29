@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import type { RecipeDraft, RecipeReference } from "@t3tools/contracts";
+import type { RecipeDraft, RecipeReference } from "@t3tools/contracts/recipe";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";

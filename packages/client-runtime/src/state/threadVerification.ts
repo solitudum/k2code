@@ -5,7 +5,7 @@ import type {
   VerificationSummary,
   VerificationPolicy,
   VerificationCheck,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import { msg, mSource, type M } from "gt-i18n";
 
 export const standardsPrompt = msg(

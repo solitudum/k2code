@@ -2,7 +2,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { DesignBoard, DesignBoardId, ScopedThreadRef } from "@t3tools/contracts";
+import type { DesignBoard, DesignBoardId } from "@t3tools/contracts/design";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   MIN_BOARD_GAP,
   planBoardMoves,

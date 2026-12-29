@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   CROSS_REVIEW_MAX_REVIEWERS,
   CrossReviewFilesMode,
@@ -7,13 +8,12 @@ import {
   crossReviewersFor,
   isCrossReviewProviderReady,
   sameCrossReviewer,
-  type ModelSelection,
   type CrossReviewChoices,
   type CrossReviewMaxRounds,
   type CrossReviewScope,
   type CrossReviewSettings,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { createModelSelection } from "@t3tools/shared/model";
 import * as Schema from "effect/Schema";

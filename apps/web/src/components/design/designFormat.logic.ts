@@ -1,4 +1,4 @@
-import type { DesignElementStyle, DesignStyleChange } from "@t3tools/contracts";
+import type { DesignElementStyle, DesignStyleChange } from "@t3tools/contracts/design";
 
 const FONT_SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96];
 

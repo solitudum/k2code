@@ -3,7 +3,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { useAtomValue } from "@effect/atom-react";
-import type { DesignBoard, DesignStyleSet, ScopedThreadRef } from "@t3tools/contracts";
+import type { DesignBoard, DesignStyleSet } from "@t3tools/contracts/design";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useMessages } from "gt-react";
 import { DownloadIcon, PaletteIcon, RotateCcwIcon, SwatchBookIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import { cn } from "~/lib/utils";
 import { canDesignCodeSyncAtom } from "~/state/design";
 import { serverEnvironment } from "~/state/server";
 import { useAtomCommand } from "~/state/use-atom-command";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { ColorHueSlider, ColorSaturationValuePlane } from "../ui/color-picker";
@@ -386,7 +387,7 @@ function DesignStyles(props: {
                 {candidate.boardIds.length === 1
                   ? gt`1 board`
                   : gt`${{ count: candidate.boardIds.length }} boards`}{" "}
-                ({formatRelativeTimeLabel(candidate.updatedAt, now, m)})
+                ({formatRelativeTimeLabel(candidate.updatedAt, m, now)})
               </span>
             </button>
           ))}

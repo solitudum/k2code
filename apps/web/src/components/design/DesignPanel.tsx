@@ -13,9 +13,9 @@ import {
   type DesignCommentId,
   type DesignSelectedElement,
   type DesignStyleChange,
-  type PreviewAnnotationPayload,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useGT, useMessages } from "gt-react";
 import {

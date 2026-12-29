@@ -1,14 +1,13 @@
-import {
-  type MaintenanceOptions,
-  type MaintenanceTemplateId,
-  type ModelSelection,
-  type ProjectId,
-  type RecipeReference,
-  type RuntimeMode,
-  type ScheduledTask,
-  type ScheduledTaskUpsertInput,
-  renderRecipe,
-} from "@t3tools/contracts";
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
+import { type RecipeReference, renderRecipe } from "@t3tools/contracts/recipe";
+import type {
+  MaintenanceOptions,
+  MaintenanceTemplateId,
+  ScheduledTask,
+  ScheduledTaskUpsertInput,
+} from "@t3tools/contracts/scheduledTask";
 
 export const maintenanceTemplates = {
   dependencies: [

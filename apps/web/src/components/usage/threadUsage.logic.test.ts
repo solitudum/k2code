@@ -1,13 +1,11 @@
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ProviderTurnId,
-  ThreadId,
-  type ThreadUsageNode,
-  type ThreadUsageReport,
-  type ThreadUsageTotals,
-  type ThreadUsageTurn,
-} from "@t3tools/contracts";
+import { ProviderTurnId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type {
+  ThreadUsageNode,
+  ThreadUsageReport,
+  ThreadUsageTotals,
+  ThreadUsageTurn,
+} from "@t3tools/contracts/usage";
 import { describe, expect, it } from "vite-plus/test";
 
 import {

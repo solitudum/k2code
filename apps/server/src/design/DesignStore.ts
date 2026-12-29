@@ -1,3 +1,4 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   type DesignBoard,
   type DesignBoardId,
@@ -14,8 +15,7 @@ import {
   DesignBoard as DesignBoardSchema,
   type DesignStyleSet,
   type DesignStyleSetName,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

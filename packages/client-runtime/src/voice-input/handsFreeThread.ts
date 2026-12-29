@@ -1,29 +1,30 @@
 import {
   AuthOrchestrationOperateScope,
-  handsFreeCommandId,
-  HandsFreeAttentionRequired,
-  type MessageId,
-  type ServerConfig,
-  type ThreadId,
-  isProviderNativeSubagentThread,
-  latestProviderTurnForAttempt,
-  pendingGuestMessageCount,
   sessionGrantsScope,
   type AuthSessionState,
+} from "@t3tools/contracts/auth";
+import type { MessageId, ThreadId, RunAttemptId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { pendingGuestMessageCount } from "@t3tools/contracts/guestShare";
+import {
+  handsFreeCommandId,
+  HandsFreeAttentionRequired,
+  isProviderNativeSubagentThread,
+  latestProviderTurnForAttempt,
   type OrchestrationV2RunStatus,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2TurnItem,
-  type RunAttemptId,
-  type RunId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import { hasHttpMcpServer } from "@t3tools/shared/agentTools";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { HandsFreeRefusal } from "./handsFreeRefusals.ts";
-import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { parseThreadKey, threadKey } from "../state/entities.ts";
 import type { createServerEnvironmentAtoms } from "../state/server.ts";
 import { runAtomCommand } from "../state/runtime.ts";

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
 import { RecipesSettings } from "../components/settings/RecipesSettings";
 
 export const Route = createFileRoute("/_chat/settings/recipes")({

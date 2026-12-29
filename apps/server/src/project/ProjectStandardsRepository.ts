@@ -1,11 +1,10 @@
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type ProjectId,
   StandardsBinding,
   StandardsError,
   StandardsProfile,
   StandardsProposal,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/standards";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

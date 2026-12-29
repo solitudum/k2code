@@ -1,14 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
+import { AuthOrchestrationReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import {
-  AuthOrchestrationReadScope,
-  AuthTerminalOperateScope,
   currentProposalRule,
   type StandardsProfile,
   type StandardsSaveInput,
   type StandardsRule,
   type StandardsProposalReview,
   type StandardsSnapshot,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/standards";
 import { useGT } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";

@@ -1,5 +1,6 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import type { DesignBoard, DesignBoardId, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignBoardId } from "@t3tools/contracts/design";
 import { useGT } from "gt-react";
 import {
   ChevronLeftIcon,

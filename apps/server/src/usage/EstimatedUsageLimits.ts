@@ -1,11 +1,11 @@
 import type {
   EstimatedUsageLimitActivePreset,
-  EstimatedUsageLimitOverride,
   EstimatedUsageLimitResetMode,
-  ServerProvider,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { EstimatedUsageLimitOverride } from "@t3tools/contracts/settings";
 import { clampPercent } from "@t3tools/provider-core/server/usageLimits";
 import {
   ANTIGRAVITY_TEAM_PREMIUM_INFER_THRESHOLD_USD,

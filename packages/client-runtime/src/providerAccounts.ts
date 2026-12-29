@@ -1,14 +1,15 @@
+import { isManagedDriverAllowed } from "@t3tools/contracts/managedPolicy";
 import {
   defaultInstanceIdForDriver,
-  isManagedDriverAllowed,
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderInstanceConfig,
-  type ServerConfig,
-  type ServerProvider,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
+import type { ProviderInstanceRow } from "./providerInstanceSettings.ts";
+import type { ProvidersEnvironment } from "./providersMatrix.ts";
+import type { ServerConfig, ServerProvider } from "@t3tools/contracts/server";
 
-interface AccountDriver {
+export interface AccountDriver {
   readonly driver: ProviderDriverKind;
   /** The account's product name; Codex accounts are ChatGPT accounts. */
   readonly name: string;
@@ -65,6 +66,15 @@ export function canAddAccount(
   );
 }
 
+export function newAccountOptions(environments: ReadonlyArray<ProvidersEnvironment>) {
+  return environments.flatMap((environment) => {
+    const accounts = ACCOUNT_DRIVERS.filter(({ driver }) =>
+      canAddAccount(environment.config, driver),
+    );
+    return accounts.length > 0 ? [{ environment, accounts }] : [];
+  });
+}
+
 export const accountDisplayName = (accountName: string, name: string) =>
   `${accountName} - ${name.trim()}`;
 
@@ -102,5 +112,17 @@ export function isManagedAccount(
 }
 
 /** Antigravity reports `unknown` until a session runs, even while its profile holds a sign-in. */
-export const mayHoldSignIn = (provider: Pick<ServerProvider, "auth">) =>
+const mayHoldSignIn = (provider: Pick<ServerProvider, "auth">) =>
   provider.auth.status !== "unauthenticated";
+
+export function shouldSignOutBeforeRemoval(
+  row: ProviderInstanceRow,
+  providers: ReadonlyArray<ServerProvider>,
+) {
+  const provider = providers.find(({ instanceId }) => instanceId === row.instanceId);
+  return (
+    !row.isDefault &&
+    isManagedAccount(row.explicitInstance, row) &&
+    (!provider || mayHoldSignIn(provider))
+  );
+}

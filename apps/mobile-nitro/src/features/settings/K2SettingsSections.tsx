@@ -12,11 +12,12 @@ import {
   DEFAULT_SERVER_SETTINGS,
   type AutoCompactDefaultDriver,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { msg } from "gt-i18n";
 import type { ReactNode } from "react";
 import { useNavigation, type StackNavigationProp } from "nitro-ui-navigation";
+import { View } from "nitro-ui-renderer";
 import { useMessages } from "../../i18n/messages.ts";
 import type { SettingsRoutes } from "../../routes.ts";
 import { GroupedRow, GroupedSection } from "../../ui/Grouped.tsx";
@@ -29,7 +30,7 @@ import {
   uniformAutoCompactDefault,
   validateAutoCompactDefaultInput,
 } from "./autoCompactDefaults.ts";
-import { Note, TextBlock, ToggleRow } from "./controls.tsx";
+import { Note, SETTINGS_SECTION_GAP, TextBlock, ToggleRow } from "./controls.tsx";
 import { type SettingsTarget, useSettingsScopeFilter } from "./EnvironmentPicker.tsx";
 import { ProjectStandardsSection } from "./ProjectStandardsSection.tsx";
 import { MaintenanceTasks } from "./ScheduledTasksScreen.tsx";
@@ -120,7 +121,7 @@ export function K2SettingsSections({
     }
   };
   return (
-    <>
+    <View layout={{ gap: SETTINGS_SECTION_GAP }}>
       {!visible.size && <Note>{m(msg("No results"))}</Note>}
       {visible.has("groups") && (
         <GroupedSection
@@ -245,6 +246,6 @@ export function K2SettingsSections({
             label={`${m(msg("Maintenance tasks"))} (${environment.label})`}
           />
         ))}
-    </>
+    </View>
   );
 }

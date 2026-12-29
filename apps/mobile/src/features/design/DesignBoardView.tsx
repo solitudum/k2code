@@ -1,9 +1,5 @@
-import {
-  DESIGN_BRIDGE_TAG,
-  type DesignBoard,
-  type DesignComment,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { DESIGN_BRIDGE_TAG, type DesignBoard, type DesignComment } from "@t3tools/contracts/design";
 import { T } from "gt-react-native";
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { View } from "react-native";

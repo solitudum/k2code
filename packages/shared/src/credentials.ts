@@ -1,4 +1,4 @@
-import type { RecipeDraft, RecipeReference } from "@t3tools/contracts";
+import type { RecipeDraft, RecipeReference } from "@t3tools/contracts/recipe";
 import { readPairingAppLink } from "./remote.ts";
 
 export const TOKEN_PREFIX =

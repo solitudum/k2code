@@ -1,5 +1,6 @@
-import type { EnvironmentId, ThreadTeam } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadTeam } from "@t3tools/contracts/threadTeam";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentPresentations } from "./presentation";
 

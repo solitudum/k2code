@@ -16,8 +16,8 @@ import {
   DEFAULT_SERVER_SETTINGS,
   HANDS_FREE_DELAYS,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+} from "@t3tools/contracts/settings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";

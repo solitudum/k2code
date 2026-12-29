@@ -1,36 +1,37 @@
 import { Link } from "@tanstack/react-router";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { k2AutoCompactDescription } from "@t3tools/client-runtime/k2-settings";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { isManagedSettingPath, type ManagedPolicySummary } from "@t3tools/contracts/managedPolicy";
+import {
+  defaultInstanceIdForDriver,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ProviderInstanceConfig,
+} from "@t3tools/contracts/providerInstance";
 import {
   AUTO_COMPACT_DEFAULT_DRIVERS,
   AUTO_COMPACT_INSTANCE_FIELDS,
-  AuthProvidersManageScope,
-  defaultInstanceIdForDriver,
-  isManagedSettingPath,
   isValidAutoCompactValue,
-  ProviderDriverKind,
-  ProviderInstanceId,
   type AutoCompactDefaultDriver,
-  type EnvironmentId,
-  type ManagedPolicySummary,
-  type ProviderInstanceConfig,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useRef, useState } from "react";
 
 import { readEnvironment } from "../../state/environments";
-import { managedInstanceLocks } from "../../state/managedPolicy";
+import { managedInstanceLocks } from "@t3tools/client-runtime/provider-instance-settings";
 import { serverEnvironment } from "../../state/server";
 import { readEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { InlineButton } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { toastManager } from "../ui/toast";
+import { k2Descriptions } from "./k2Settings";
 import type { ScopedSettingsTarget } from "./scopedSettings";
 import {
   SettingResetButton,
@@ -499,7 +500,7 @@ function ScopedAutoCompactDefaultsRow() {
       serverScoped
       settingKeys={["autoCompactDefaults"]}
       {...setting("auto-compact-after")}
-      description={m(k2AutoCompactDescription)}
+      description={m(k2Descriptions.compact)}
     >
       <AutoCompactDefaultsContent
         scopeKey={scopeKey}

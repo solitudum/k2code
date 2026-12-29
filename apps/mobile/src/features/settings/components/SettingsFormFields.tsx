@@ -1,4 +1,4 @@
-import type { RecipeDraft, RecipeReference } from "@t3tools/contracts";
+import type { RecipeDraft, RecipeReference } from "@t3tools/contracts/recipe";
 import type { ReactNode } from "react";
 import { useGT } from "gt-react-native";
 import { Pressable, TextInput as RNTextInput, View } from "react-native";

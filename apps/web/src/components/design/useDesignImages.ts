@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { DesignBoard, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard } from "@t3tools/contracts/design";
 import { part, plural, useGT, useMessages } from "gt-react";
 
 import { useAssetUrlCreator } from "~/assets/assetUrls";

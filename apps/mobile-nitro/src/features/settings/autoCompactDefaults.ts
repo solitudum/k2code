@@ -1,11 +1,11 @@
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
 import {
   isValidAutoCompactValue,
-  PROVIDER_DISPLAY_NAMES,
-  ProviderDriverKind,
   type AutoCompactDefaultDriver,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { mSource, msg, type Msg } from "gt-i18n";
 
 import type { MessageResolver } from "../../i18n/messages.ts";

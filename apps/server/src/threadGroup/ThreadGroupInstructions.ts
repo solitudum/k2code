@@ -1,9 +1,9 @@
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import {
   GroupInstructionsError,
   SetGroupInstructions,
-  type ThreadGroup,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/threadGroupInstructions";
 import {
   buildGroupInstructions,
   CLEARED_GROUP_INSTRUCTIONS,

@@ -1,4 +1,5 @@
-import { type DesignBoard, type DesignError, OrchestratorMcpFailure } from "@t3tools/contracts";
+import type { DesignBoard, DesignError } from "@t3tools/contracts/design";
+import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid";
 import * as Effect from "effect/Effect";
 

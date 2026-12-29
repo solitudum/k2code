@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { DesignBoardId, ThreadId } from "@t3tools/contracts";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DesignBoardId } from "@t3tools/contracts/design";
 import { MIN_BOARD_GAP, rectsCollide } from "@t3tools/shared/designLayout";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";

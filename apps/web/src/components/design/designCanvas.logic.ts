@@ -1,4 +1,4 @@
-import { type DesignBoard, DesignBridgeMessage } from "@t3tools/contracts";
+import { type DesignBoard, DesignBridgeMessage } from "@t3tools/contracts/design";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

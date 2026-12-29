@@ -1,6 +1,5 @@
 import {
   k2AccountsDescription,
-  k2AutoCompactDescription,
   k2AutoSettleDescription,
   k2HandoffDescription,
   k2LatestModelDescription,
@@ -100,8 +99,10 @@ export const k2Descriptions = {
   blurEmails: msg(
     "Hide account emails and names until you click them. Turn off to always show them.",
   ),
-  compact: k2AutoCompactDescription,
-  credits: msg("Choose whether a Claude account uses API credits in Runtime."),
+  compact: msg(
+    "Default context limit for every account of each provider. Individual accounts can override this in Launch settings.",
+  ),
+  credits: msg("Choose whether a Claude account uses API credits in Launch settings."),
   recipes: msg("Save a prompt, model and inputs to use again."),
   scheduled: msg("Use a recipe or customize a maintenance task."),
   shortcuts: msg("Assign shortcuts for hands-free mode, project standards and checks."),

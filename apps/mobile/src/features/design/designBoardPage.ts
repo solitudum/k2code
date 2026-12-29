@@ -1,4 +1,4 @@
-import { DESIGN_BRIDGE_TAG, type DesignBoard } from "@t3tools/contracts";
+import { DESIGN_BRIDGE_TAG, type DesignBoard } from "@t3tools/contracts/design";
 
 export const LOADED_MESSAGE = "k2-design-board-loaded";
 

@@ -2,7 +2,7 @@ import { GITHUB_REPOSITORY_URL } from "./site";
 
 export const SITE_ORIGIN = import.meta.env.SITE || GITHUB_REPOSITORY_URL;
 export const SITE_NAME = "K2 Code";
-export const SITE_TAGLINE = "The open-source control plane for coding agents";
+export const SITE_TAGLINE = "The best way to manage your agents";
 
 // The canonical set of official properties. Search engines and AI answer engines read `sameAs`
 // to tie an entity to its real homes, which is the signal a look-alike domain cannot copy.

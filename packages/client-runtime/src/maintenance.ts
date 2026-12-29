@@ -1,8 +1,12 @@
 import * as Schema from "effect/Schema";
-import { ScheduledTaskError } from "@t3tools/contracts";
+import {
+  ScheduledTaskError,
+  type MaintenanceTemplateId,
+  type MaintenanceOptions,
+  type ScheduledTask,
+} from "@t3tools/contracts/scheduledTask";
 import { maintenanceTemplates } from "@t3tools/shared/maintenance";
 import { msg, type M } from "gt-i18n";
-import type { MaintenanceTemplateId, MaintenanceOptions, ScheduledTask } from "@t3tools/contracts";
 
 export const maintenanceWorkspaceWarning = msg(
   "This runs directly in the project folder without worktree isolation. The agent may change your files.",

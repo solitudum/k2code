@@ -5,12 +5,8 @@ import {
   designRevisionStylesNote,
 } from "@t3tools/client-runtime/contract-labels";
 import { resolveDesignComparison } from "@t3tools/client-runtime/state/server";
-import type {
-  DesignBoard,
-  DesignBoardId,
-  DesignBoardRevision,
-  EnvironmentId,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignBoardId, DesignBoardRevision } from "@t3tools/contracts/design";
 import { useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, ChevronsLeftRightIcon, Columns2Icon, RotateCcwIcon } from "lucide-react";
 import { useState } from "react";

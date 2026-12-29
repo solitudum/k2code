@@ -1,16 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  AuthOrchestrationReadScope,
-  AuthSettingsWriteScope,
-  type EnvironmentId,
-  type ProjectId,
-  type WorktreeDiskItem,
-  type WorktreeDiskItemStatus,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, AuthSettingsWriteScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { WorktreeDiskItem, WorktreeDiskItemStatus } from "@t3tools/contracts/settings";
 import { formatBytes } from "@t3tools/shared/formatBytes";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural, type Msg } from "gt-i18n";
 import { useMemo, useRef, useState } from "react";
 import { View } from "nitro-ui-renderer";

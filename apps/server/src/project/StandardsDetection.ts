@@ -1,11 +1,11 @@
+import type { ProjectId } from "@t3tools/contracts/baseSchemas";
+import { StandardsError } from "@t3tools/contracts/standards";
 import {
-  StandardsError,
-  type ProjectId,
   type VerificationPreset,
   type VerificationCheck,
   type StandardsDetection,
   VerificationCheck as Check,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -295,6 +295,7 @@ const make = Effect.gen(function* () {
         return { preset, checks, instruction: rule + " " + conventions };
       },
       Effect.catchTags({
+        T3ProjectFileLoadError: (e) => Effect.fail(storageError(e)),
         PlatformError: (e) => Effect.fail(storageError(e)),
         ProjectStoreV2Error: (e) => Effect.fail(storageError(e)),
       }),

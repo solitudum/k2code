@@ -1,4 +1,4 @@
-import type { DesignBoard, DesignBoardId } from "@t3tools/contracts";
+import type { DesignBoard, DesignBoardId } from "@t3tools/contracts/design";
 
 export const PREVIEW_WIDTH_PRESETS = [390, 768, 1280, 1440] as const;
 export const PREVIEW_WIDTH_MIN = 240;

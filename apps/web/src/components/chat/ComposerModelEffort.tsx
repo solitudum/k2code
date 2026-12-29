@@ -5,7 +5,8 @@ import {
   selectableProviderOptionChoices,
   serviceTierSpeed,
 } from "@t3tools/client-runtime/model-traits";
-import type { ProviderOptionDescriptor, RuntimeMode } from "@t3tools/contracts";
+import type { ProviderOptionDescriptor } from "@t3tools/contracts/model";
+import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type { EffortDisplay } from "@t3tools/contracts/settings";
 import { getProviderOptionCurrentLabel } from "@t3tools/shared/model";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
@@ -13,6 +14,7 @@ import { ChevronDownIcon, ChevronUpIcon, WorkflowIcon } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, use, useRef, useState } from "react";
 
 import type { MessageResolver } from "~/i18n/messages";
+import { surfaceShortcutKey } from "~/lib/surfaceShortcutKey";
 import { cn } from "~/lib/utils";
 import {
   Menu,
@@ -291,6 +293,11 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
   );
   const index = rows.findIndex((row) => row === event.currentTarget.ownerDocument.activeElement);
   if (horizontal && event.key === "ArrowLeft" && index === 0) return;
+  const nextLevel = (key: string) =>
+    [...rows.slice(index + 1), ...rows.slice(0, index + 1)].find((row) =>
+      row.dataset.effortLevel?.toLowerCase().startsWith(key.toLowerCase()),
+    );
+  // The typed letter goes first, so a translated level is found by its own first letter.
   const next = arrow
     ? rows[
         Math.min(
@@ -298,9 +305,7 @@ function moveBetweenRows(event: KeyboardEvent<HTMLElement>) {
           Math.max(0, index + (event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1)),
         )
       ]
-    : [...rows.slice(index + 1), ...rows.slice(0, index + 1)].find((row) =>
-        row.dataset.effortLevel?.toLowerCase().startsWith(event.key.toLowerCase()),
-      );
+    : (nextLevel(event.key) ?? nextLevel(surfaceShortcutKey(event.nativeEvent) ?? event.key));
   if (!next) return;
   event.preventDefault();
   event.stopPropagation();
@@ -338,14 +343,14 @@ function EffortLevels(props: { traits: TraitsSelectionInput }) {
   const heading = picker.modelLabel ? (
     <SharedTooltipTrigger
       render={
-        <span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground/80" />
+        <span className="max-w-2/3 shrink-0 truncate text-xs font-medium text-foreground/80" />
       }
       label={gt`Model: ${{ model: picker.modelLabel }}`}
     >
       {headingText}
     </SharedTooltipTrigger>
   ) : (
-    <span className="shrink-0 whitespace-nowrap text-xs font-medium text-foreground/80">
+    <span className="max-w-2/3 shrink-0 truncate text-xs font-medium text-foreground/80">
       {headingText}
     </span>
   );
@@ -571,9 +576,11 @@ function OptionMenuRow(props: {
               <MenuRadioItem key={choice.id} value={choice.id} closeOnClick>
                 <span className="flex min-h-7 items-center gap-3 px-1">
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate">{choice.label}</span>
+                    <span dir="auto" className="truncate">
+                      {choice.label}
+                    </span>
                     {choice.description ? (
-                      <span className="line-clamp-2 text-muted-foreground text-xs">
+                      <span dir="auto" className="line-clamp-2 text-muted-foreground text-xs">
                         {choice.description}
                       </span>
                     ) : null}

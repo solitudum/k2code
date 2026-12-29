@@ -1,32 +1,36 @@
 import {
-  DEFAULT_HANDS_FREE_SETTINGS,
-  DEFAULT_READ_ALOUD_SETTINGS,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   EnvironmentAuthorizationError,
   AuthOrchestrationOperateScope,
-  OrchestrationV2DispatchCommandError,
-  OrchestrationV2RpcSchemas,
-  handsFreeCommandId,
+} from "@t3tools/contracts/auth";
+import {
+  EnvironmentId,
   GuestMessageId,
-  HandsFreeAttentionRequired,
   GuestShareId,
   MessageId,
   NodeId,
-  ProviderDriverKind,
   ProviderSessionId,
   RunId,
   RunAttemptId,
   RuntimeRequestId,
   ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
+  OrchestrationV2DispatchCommandError,
+  OrchestrationV2RpcSchemas,
+  handsFreeCommandId,
+  HandsFreeAttentionRequired,
   type OrchestrationV2ThreadProjection,
   type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestrationV2";
+import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import { DEFAULT_HANDS_FREE_SETTINGS, DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { initializeGT, mSource } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { afterEach, expect, it, onTestFinished, vi } from "vite-plus/test";

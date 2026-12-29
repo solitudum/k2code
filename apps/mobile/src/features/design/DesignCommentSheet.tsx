@@ -1,5 +1,6 @@
 import { LegendList } from "@legendapp/list/react-native";
 import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import {
   DESIGN_COMMENT_TEXT_MAX_CHARS,
   DesignAddCommentInput,
@@ -7,8 +8,7 @@ import {
   type DesignComment,
   type DesignCommentId,
   type DesignSelectedElement,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 import * as Schema from "effect/Schema";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useRef, useState } from "react";

@@ -1,4 +1,4 @@
-import type { DesignBoard, DesignSelectedElement } from "@t3tools/contracts";
+import type { DesignBoard, DesignSelectedElement } from "@t3tools/contracts/design";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";

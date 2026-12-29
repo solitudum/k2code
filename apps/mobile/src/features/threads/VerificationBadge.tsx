@@ -7,18 +7,16 @@ import {
   presetLabel,
   emptyPolicy,
 } from "@t3tools/client-runtime/state/threads";
+import { AuthTerminalOperateScope, AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { ProjectId, EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { StandardsProfile } from "@t3tools/contracts/standards";
 import {
-  type ScopedThreadRef,
   type VerificationDetails,
   verificationActive,
   verificationPresets,
   type VerificationPolicy,
-  type ProjectId,
-  type EnvironmentId,
-  type StandardsProfile,
-  AuthTerminalOperateScope,
-  AuthOrchestrationReadScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Modal, ScrollView, View, Switch } from "react-native";

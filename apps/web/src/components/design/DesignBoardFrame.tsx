@@ -1,4 +1,5 @@
-import type { DesignBoard, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard } from "@t3tools/contracts/design";
 import { useGT } from "gt-react";
 import { useState } from "react";
 

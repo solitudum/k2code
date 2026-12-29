@@ -1,13 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { revalidateOnMount } from "@t3tools/client-runtime/state/runtime";
-import type {
-  DesignBoard,
-  DesignBoardId,
-  DesignBoardsAtInput,
-  EnvironmentId,
-  ScopedThreadRef,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignBoardId, DesignBoardsAtInput } from "@t3tools/contracts/design";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentPresentations } from "./presentation";
 import { useEnvironmentQuery } from "./query";
