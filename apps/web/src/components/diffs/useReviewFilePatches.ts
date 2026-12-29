@@ -65,12 +65,16 @@ export function useReviewFilePatches({
   const automaticPaths = files
     .slice(0, startsFolded && fitsOneRead ? files.length : FILE_BATCH_SIZE)
     .map((file) => file.path);
-  const [requested, setRequested] = useState(() => ({ scope, paths: automaticPaths }));
-  const previousPaths = requested.scope === scope ? requested.paths : [];
-  const paths = new Set([...previousPaths, ...automaticPaths]);
-  if (requested.scope !== scope || paths.size !== previousPaths.length) {
-    setRequested({ scope, paths: [...paths] });
-  }
+  const [requested, setRequested] = useState<{
+    readonly scope: string;
+    readonly paths: ReadonlySet<string>;
+  }>(() => ({ scope, paths: new Set(automaticPaths) }));
+  const requestedPaths = requested.scope === scope ? requested.paths : NO_PATHS;
+  // The state's own set while nothing was added, so an unchanged request keeps its atom.
+  const paths = automaticPaths.every((path) => requestedPaths.has(path))
+    ? requestedPaths
+    : new Set([...requestedPaths, ...automaticPaths]);
+  if (requested.scope !== scope || requested.paths !== paths) setRequested({ scope, paths });
   const queryAt = cache.queries(
     rows,
     enabled && environmentId && cwd && source
@@ -91,32 +95,10 @@ export function useReviewFilePatches({
         }
       : null,
   );
-  // The state's own array while nothing was added, so an unchanged request keeps its atom.
-  const selection = cache.selection(
-    rows,
-    queryAt,
-    paths.size === previousPaths.length ? previousPaths : [...paths],
-    theme,
-  );
+  const selection = cache.selection(rows, queryAt, paths, theme);
   const queriedPatchesAtom = selection.atom;
   const livePatches = useAtomValue(queriedPatchesAtom);
-  const [retainedPatches, setRetainedPatches] = useState<{
-    readonly scope: string;
-    readonly patches: typeof livePatches;
-  } | null>(null);
-  if (
-    enabled &&
-    source !== null &&
-    (retainedPatches?.scope !== scope || retainedPatches.patches !== livePatches)
-  ) {
-    setRetainedPatches({ scope, patches: livePatches });
-  } else if (retainedPatches !== null && (source === null || retainedPatches.scope !== scope)) {
-    setRetainedPatches(null);
-  }
-  const patches =
-    !enabled && source !== null && retainedPatches?.scope === scope
-      ? retainedPatches.patches
-      : livePatches;
+  const patches = cache.shownPatches(source === null ? null : scope, enabled, livePatches);
   const retry = useStableCallback((path: string) => {
     const index = selection.indices.find((index) => files[index]?.path === path);
     const query = index === undefined ? null : queryAt(index);
@@ -133,10 +115,10 @@ export function useReviewFilePatches({
       : 0;
   const requestFiles = (added: string[]) =>
     setRequested((current) => {
-      const previous = current.scope === scope ? current.paths : [];
+      const previous = current.scope === scope ? current.paths : NO_PATHS;
       // The read that has the first of them also has those that belong with it.
-      if (added.length === 0 || previous.includes(added[0]!)) return current;
-      return { scope, paths: [...new Set([...previous, ...added])] };
+      if (added.length === 0 || previous.has(added[0]!)) return current;
+      return { scope, paths: new Set([...previous, ...added]) };
     });
   // The first unsettled file already requested means a batch is in flight; wait for it.
   const loadNextFiles = useStableCallback((mode?: "restore") => {
@@ -171,39 +153,7 @@ export function useReviewFilePatches({
     const size = readsGroups && isAhead ? reviewFileGroupSize(wanted) : 1;
     requestFiles(wanted.slice(0, size).map((file) => file.path));
   });
-  const renderableFiles = source
-    ? files.flatMap((file, index): FileDiffMetadata[] => {
-        const result = patches.get(index);
-        const value = result && Option.getOrUndefined(AsyncResult.value(result));
-        if (value?.patch?.kind === "files") {
-          const loaded = value.patch.files.filter(
-            (candidate) => resolveFileDiffPath(candidate) === file.path,
-          );
-          if (loaded.length > 0) return loaded;
-        }
-        return [rows.pending[index]!];
-      })
-    : (preview?.kind === "files" ? preview.files : []).toSorted((a, b) =>
-        filePathCollator.compare(resolveFileDiffPath(a), resolveFileDiffPath(b)),
-      );
-  const fileStates = new Map(
-    files.map((file, index) => {
-      const patch = patches.get(index);
-      return [
-        file.path,
-        {
-          error:
-            patch?._tag === "Failure" ||
-            (patch?._tag === "Success" &&
-              (patch.value.patch?.kind !== "files" ||
-                !patch.value.patch.files.some(
-                  (candidate) => resolveFileDiffPath(candidate) === file.path,
-                ))),
-          truncated: patch?._tag === "Success" && patch.value.source.truncated,
-        },
-      ] as const;
-    }),
-  );
+  const { fileStates, files: loadedFiles } = cache.loadedFiles(rows, patches);
   return {
     fileStates,
     isPending:
@@ -211,7 +161,7 @@ export function useReviewFilePatches({
       [...livePatches.values()].some((patch) => patch._tag === "Initial" || patch.waiting),
     retry,
     requestFile,
-    renderableFiles,
+    renderableFiles: source ? loadedFiles : cache.previewFiles(preview),
     remainingFileCount: source ? files.length - settledFileCount : 0,
     loadNextFiles,
   };
@@ -229,12 +179,20 @@ interface ReviewPatchRows {
   readonly pending: ReadonlyArray<FileDiffMetadata>;
 }
 
+type ReviewPatches = ReadonlyMap<number, ReviewPatchResult>;
+interface ReviewFileState {
+  readonly error: boolean;
+  readonly truncated: boolean;
+}
+
+const NO_PATHS: ReadonlySet<string> = new Set();
+const NO_FILES: ReadonlyArray<FileDiffMetadata> = [];
 const NO_QUERIES: ReviewPatchQueryAt = () => null;
 
 /**
- * One mounted hook's sorted rows, placeholders, patch queries and aggregate atom, each kept while
- * its inputs hold. Rebuilding them per render made every loaded batch cost as much as all the
- * files requested before it.
+ * One mounted hook's sorted rows, placeholders, patch queries, aggregate atom and loaded files,
+ * each kept while its inputs hold. Rebuilding them per render made every loaded batch cost as much
+ * as all the files requested before it.
  */
 function createReviewPatchCache() {
   let rows:
@@ -247,10 +205,22 @@ function createReviewPatchCache() {
     | {
         readonly rows: ReviewPatchRows;
         readonly queryAt: ReviewPatchQueryAt;
-        readonly paths: ReadonlyArray<string>;
+        readonly paths: ReadonlySet<string>;
         readonly theme: "light" | "dark";
         readonly indices: ReadonlyArray<number>;
-        readonly atom: Atom.Atom<ReadonlyMap<number, ReviewPatchResult>>;
+        readonly atom: Atom.Atom<ReviewPatches>;
+      }
+    | undefined;
+  let shown: { readonly scope: string; readonly patches: ReviewPatches } | undefined;
+  let previewed:
+    | { readonly preview: RenderablePatch; readonly files: ReadonlyArray<FileDiffMetadata> }
+    | undefined;
+  let loaded:
+    | {
+        readonly rows: ReviewPatchRows;
+        readonly patches: ReviewPatches;
+        readonly files: ReadonlyArray<FileDiffMetadata>;
+        readonly fileStates: ReadonlyMap<string, ReviewFileState>;
       }
     | undefined;
   return {
@@ -258,24 +228,35 @@ function createReviewPatchCache() {
       const sourceFiles = source?.files;
       if (rows && rows.source === sourceFiles && rows.scope === scope) return rows;
       const files = sourceFiles?.toSorted((a, b) => filePathCollator.compare(a.path, b.path)) ?? [];
+      // A refresh keeps the placeholders of files it did not change, and all that is cached by them.
+      const kept = new Map(
+        rows?.scope === scope ? rows.pending.map((pending) => [pending.name, pending]) : [],
+      );
       rows = {
         source: sourceFiles,
         scope,
         files,
-        pending: files.map((file) => ({
-          name: file.path,
-          ...(file.previousPath ? { prevName: file.previousPath } : {}),
-          type: file.changeType ?? (file.previousPath ? "rename-changed" : "change"),
-          hunks: [],
-          additionLines: [],
-          deletionLines: [],
-          additionCharacterCount: 0,
-          deletionCharacterCount: 0,
-          splitLineCount: 0,
-          unifiedLineCount: 0,
-          isPartial: true,
-          cacheKey: `${scope}:${file.path}:pending`,
-        })),
+        pending: files.map((file) => {
+          const type = file.changeType ?? (file.previousPath ? "rename-changed" : "change");
+          const previous = kept.get(file.path);
+          if (previous?.type === type && (previous.prevName ?? null) === file.previousPath) {
+            return previous;
+          }
+          return {
+            name: file.path,
+            ...(file.previousPath ? { prevName: file.previousPath } : {}),
+            type,
+            hunks: [],
+            additionLines: [],
+            deletionLines: [],
+            additionCharacterCount: 0,
+            deletionCharacterCount: 0,
+            splitLineCount: 0,
+            unifiedLineCount: 0,
+            isPartial: true,
+            cacheKey: `${scope}:${file.path}:pending`,
+          };
+        }),
       };
       return rows;
     },
@@ -301,7 +282,7 @@ function createReviewPatchCache() {
     selection(
       current: ReviewPatchRows,
       queryAt: ReviewPatchQueryAt,
-      paths: ReadonlyArray<string>,
+      paths: ReadonlySet<string>,
       theme: "light" | "dark",
     ) {
       if (
@@ -312,10 +293,9 @@ function createReviewPatchCache() {
       ) {
         return selection;
       }
-      const requested = new Set(paths);
       const parsed: Array<readonly [number, Atom.Atom<ReviewPatchResult>]> = [];
       for (const [index, file] of current.files.entries()) {
-        const query = requested.has(file.path) ? queryAt(index) : null;
+        const query = paths.has(file.path) ? queryAt(index) : null;
         if (query) parsed.push([index, parsedPatchAtom(theme, query)]);
       }
       selection = {
@@ -324,11 +304,78 @@ function createReviewPatchCache() {
         paths,
         theme,
         indices: parsed.map(([index]) => index),
-        atom: Atom.make((get) => new Map(parsed.map(([index, atom]) => [index, get(atom)]))),
+        atom: patchesAtom(parsed),
       };
       return selection;
     },
+    /** A hidden panel keeps the patches it last showed for the same comparison. */
+    shownPatches(scope: string | null, enabled: boolean, live: ReviewPatches): ReviewPatches {
+      if (scope === null) shown = undefined;
+      else if (enabled) shown = { scope, patches: live };
+      else if (shown?.scope !== scope) shown = undefined;
+      return shown?.patches ?? live;
+    },
+    previewFiles(preview: RenderablePatch | null) {
+      if (preview?.kind !== "files") return NO_FILES;
+      if (previewed?.preview !== preview) {
+        const files = preview.files.toSorted((a, b) =>
+          filePathCollator.compare(resolveFileDiffPath(a), resolveFileDiffPath(b)),
+        );
+        previewed = { preview, files };
+      }
+      return previewed.files;
+    },
+    loadedFiles(current: ReviewPatchRows, patches: ReviewPatches) {
+      if (loaded?.rows === current && loaded.patches === patches) return loaded;
+      const files: FileDiffMetadata[] = [];
+      const fileStates = new Map<string, ReviewFileState>();
+      for (const [index, file] of current.files.entries()) {
+        const result = patches.get(index);
+        const value = result && Option.getOrUndefined(AsyncResult.value(result));
+        const blocks =
+          value?.patch?.kind === "files"
+            ? value.patch.files.filter((block) => resolveFileDiffPath(block) === file.path)
+            : [];
+        if (blocks.length > 0) files.push(...blocks);
+        else files.push(current.pending[index]!);
+        if (result) {
+          fileStates.set(file.path, {
+            error: result._tag === "Failure" || (result._tag === "Success" && blocks.length === 0),
+            truncated: result._tag === "Success" && result.value.source.truncated,
+          });
+        }
+      }
+      loaded = { rows: current, patches, files, fileStates };
+      return loaded;
+    },
   };
+}
+
+/** A refresh settles each loaded patch on its own; those that settle together emit one map. */
+function patchesAtom(
+  parsed: ReadonlyArray<readonly [number, Atom.Atom<ReviewPatchResult>]>,
+): Atom.Atom<ReviewPatches> {
+  return Atom.make((get) => {
+    let isDisposed = false;
+    let isScheduled = false;
+    const read = (): ReviewPatches =>
+      new Map(parsed.map(([index, atom]) => [index, get.once(atom)]));
+    const emit = () => {
+      isScheduled = false;
+      if (!isDisposed) get.setSelf(read());
+    };
+    get.addFinalizer(() => {
+      isDisposed = true;
+    });
+    for (const [, atom] of parsed) {
+      get.subscribe(atom, () => {
+        if (isScheduled) return;
+        isScheduled = true;
+        queueMicrotask(emit);
+      });
+    }
+    return read();
+  });
 }
 
 function createParsedPatchAtom(theme: "light" | "dark", query: ReviewPatchQuery) {

@@ -61,7 +61,6 @@ import {
   useDiffPanelStore,
 } from "../diffPanelStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
-import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
 import { sanitizeNewRefName } from "@t3tools/shared/git";
 import { workspaceRelativeFilePath } from "@t3tools/shared/path";
 import { isWorkspaceImagePreviewPath } from "@t3tools/shared/mediaPreview";
@@ -71,19 +70,13 @@ import { useHideTestFiles } from "./diffs/useHideTestFiles";
 import { useRenderedAppearance } from "../hooks/useTheme";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
-  buildFileDiffEntries,
-  getDiffLineStat,
   getRenderablePatch,
   getRenderablePatchSections,
   useDiffThemeName,
   resolveFileDiffPath,
 } from "../lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "../lib/syntaxHighlighting";
-import {
-  areAllDiffFilesCollapsed,
-  toggleAllDiffFiles,
-  withNewFilesFolded,
-} from "../lib/diffCollapse";
+import { areAllDiffFilesCollapsed, toggleAllDiffFiles } from "../lib/diffCollapse";
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRefresh";
 import {
   useProject,
@@ -140,6 +133,7 @@ import { buildBaseRefChoices, filterBaseRefChoices } from "../lib/baseRefChoices
 import { createGitDiffFileContentsLoader } from "../lib/diffFileContents";
 
 import { observeIntersection } from "~/lib/observeIntersection";
+import { isPendingFile, useDiffFileList } from "./diffs/useDiffFileList";
 import { useReviewFilePatches } from "./diffs/useReviewFilePatches";
 import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary";
 import { DiffFileStatus } from "./diffs/DiffFileStatus";
@@ -163,8 +157,6 @@ const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const EMPTY_FILE_TREE_ENTRIES: ReturnType<typeof diffFileTreeEntries> = [];
 const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
-
-const EMPTY_COLLAPSED_DIFF_FILE_KEYS: ReadonlySet<string> = new Set();
 
 // The diff view calls its header slots again for every file whenever the panel renders;
 // memo keeps a file's header from rendering again while its own props are unchanged.
@@ -879,17 +871,6 @@ export default function DiffPanel({
     renderablePatch?.kind === "files"
       ? Math.max(0, recordedToolCallFileCount - renderablePatch.files.length)
       : 0;
-  const fileStats = new Map(lazySource?.files?.map((file) => [file.path, file]));
-  const sourceLineStat =
-    isGitSelection && selectedGitSource?.files
-      ? selectedGitSource.files.reduce(
-          (total, file) => ({
-            additions: total.additions + file.additions,
-            deletions: total.deletions + file.deletions,
-          }),
-          { additions: 0, deletions: 0 },
-        )
-      : null;
   const currentLoadDiffFiles =
     isGitSelection && activeThread && preview && selectedGitSource && canReadFiles
       ? createGitDiffFileContentsLoader(getDiffFileContents, {
@@ -1012,89 +993,43 @@ export default function DiffPanel({
   );
 
   const isRefreshingDiff = branchDiffPreview.isPending || areFilePatchesPending;
-  const repeatedStatPaths = new Set<string>();
-  if (lazySource) {
-    const seenPaths = new Set<string>();
-    for (const file of renderableFiles) {
-      const path = resolveFileDiffPath(file);
-      if (seenPaths.has(path)) repeatedStatPaths.add(path);
-      seenPaths.add(path);
-    }
-  }
-  const pathOccurrences = new Map<string, number>();
-  const renderableFileEntries = buildFileDiffEntries(renderableFiles).map((entry) => {
-    if (!isGitSelection) return entry;
-    const { fileDiff } = entry;
-    // Metadata's change type can be missing or differ from the patch's; key each path's identity by path.
-    const pathKey = JSON.stringify([fileDiff.prevName ?? fileDiff.name, fileDiff.name]);
-    const occurrence = pathOccurrences.get(pathKey) ?? 0;
-    pathOccurrences.set(pathKey, occurrence + 1);
-    return { ...entry, fileKey: `${pathKey}:${occurrence}` };
+  const {
+    entries: renderableFileEntries,
+    fileKeys: diffFileKeys,
+    shownEntries: shownFileEntries,
+    shownFileKeys,
+    testFileCount,
+    fileStats,
+    lineStat: diffLineStat,
+    repeatedPaths,
+    codeViewFiles,
+    pendingFiles,
+    storedFolds: storedCollapsedDiffFileKeys,
+    knownFileKeys: knownDiffFileKeys,
+    folds: collapsedDiffFileKeys,
+    updateFolds: updateCollapsedDiffFiles,
+  } = useDiffFileList({
+    files: renderableFiles,
+    gitSource: (isGitSelection && selectedGitSource) || null,
+    lazySource,
+    hideTestFiles,
+    selectedPath: selectedFilePath,
+    foldScopeKey: collapseScopeKey,
+    startsFolded: !toolCallSelection && settings.diffFilesCollapsed,
   });
-  const diffFileKeys = renderableFileEntries.map((file) => file.fileKey);
-  const testFileCount = renderableFiles.filter((file) =>
-    isTestChangedFile(resolveFileDiffPath(file)),
-  ).length;
-  // Hiding is display-only: lazy loading indexes into the full list. A requested file stays visible.
-  const isFileShown = (file: FileDiffMetadata) => {
-    const path = resolveFileDiffPath(file);
-    return !hideTestFiles || path === selectedFilePath || !isTestChangedFile(path);
-  };
-  const shownFileEntries = renderableFileEntries.filter(({ fileDiff }) => isFileShown(fileDiff));
-  const shownFileKeys = shownFileEntries.map((file) => file.fileKey);
-  const defaultCollapsedDiffFileKeys =
-    !toolCallSelection && settings.diffFilesCollapsed
-      ? new Set(diffFileKeys)
-      : EMPTY_COLLAPSED_DIFF_FILE_KEYS;
-  const storedCollapsedDiffFileKeys = useDiffPanelSessionStore((state) =>
-    collapseScopeKey ? state.collapsedFileKeysByScopeKey[collapseScopeKey] : undefined,
-  );
-  const knownDiffFileKeys = useDiffPanelSessionStore((state) =>
-    collapseScopeKey ? state.knownFileKeysByScopeKey[collapseScopeKey] : undefined,
-  );
-  const collapsedDiffFileKeys = withNewFilesFolded(
-    storedCollapsedDiffFileKeys,
-    knownDiffFileKeys,
-    defaultCollapsedDiffFileKeys,
-  );
-  const updateCollapsedDiffFiles = (
-    update: (current: ReadonlySet<string>) => ReadonlySet<string>,
-  ) => {
-    if (!collapseScopeKey) return;
-    useDiffPanelSessionStore
-      .getState()
-      .updateCollapsedFileKeys(
-        collapseScopeKey,
-        diffFileKeys,
-        defaultCollapsedDiffFileKeys,
-        update,
-      );
-  };
   const renderLoadingBoundary = () =>
     remainingFileCount > 0 ? (
       <DiffFileLoadingBoundary load={loadNextFiles} count={remainingFileCount} />
     ) : null;
-  const codeViewFiles = shownFileEntries.map(({ fileDiff, fileKey, fileVersion }) => ({
-    fileDiff,
-    filePath: resolveFileDiffPath(fileDiff),
-    fileKey,
-    fileVersion,
-    collapsed:
-      collapsedDiffFileKeys.has(fileKey) || fileDiff.cacheKey?.endsWith(":pending") === true,
-  }));
-  const pendingFiles = renderableFiles.filter(
-    (file) => file.cacheKey?.endsWith(":pending") && isFileShown(file),
-  );
   const allDiffFilesCollapsed = areAllDiffFilesCollapsed(shownFileKeys, collapsedDiffFileKeys);
-  const diffLineStat = sourceLineStat ?? getDiffLineStat(renderableFiles);
   const fileTreeEntries = fileTreeOpen
     ? diffFileTreeEntries(shownFileEntries.map((entry) => entry.fileDiff))
     : EMPTY_FILE_TREE_ENTRIES;
   const codeViewReveal = useCodeViewFileReveal();
   const loadPlaceholderFile = useStableCallback((fileKey: string) => {
     const file = renderableFileEntries.find((entry) => entry.fileKey === fileKey);
-    if (!file?.fileDiff.cacheKey?.endsWith(":pending")) return false;
-    requestFile(resolveFileDiffPath(file.fileDiff));
+    if (!file || !isPendingFile(file.fileDiff)) return false;
+    requestFile(file.filePath);
     return true;
   });
   // Lazy files that sat above the saved position load again only when asked for.
@@ -1113,9 +1048,7 @@ export default function DiffPanel({
     codeViewReveal.flush();
   });
   const revealDiffFile = (filePath: string) => {
-    const index = renderableFileEntries.findIndex(
-      (candidate) => resolveFileDiffPath(candidate.fileDiff) === filePath,
-    );
+    const index = renderableFileEntries.findIndex((candidate) => candidate.filePath === filePath);
     const file = renderableFileEntries[index];
     if (!file) return false;
     codeViewScroll.discard();
@@ -1271,12 +1204,12 @@ export default function DiffPanel({
   // Until they load, unfolded files are one line high, so a fast scroll reaches many at once.
   const loadUnfoldedFile = useStableCallback((filePath: string) => {
     const unfolded = shownFileEntries.filter(({ fileKey }) => !collapsedDiffFileKeys.has(fileKey));
-    requestFile(filePath, new Set(unfolded.map(({ fileDiff }) => resolveFileDiffPath(fileDiff))));
+    requestFile(filePath, new Set(unfolded.map((file) => file.filePath)));
   });
   const toggleDiffFileCollapsed = useStableCallback((fileKey: string) => {
     const file = renderableFileEntries.find((file) => file.fileKey === fileKey);
-    if (lazySource && file) requestFile(resolveFileDiffPath(file.fileDiff));
-    const pending = file?.fileDiff.cacheKey?.endsWith(":pending") === true;
+    if (lazySource && file) requestFile(file.filePath);
+    const pending = file !== undefined && isPendingFile(file.fileDiff);
     updateCollapsedDiffFiles((current) => {
       const next = new Set(current);
       if (pending || next.has(fileKey)) {
@@ -2175,9 +2108,7 @@ export default function DiffPanel({
                             "[data-additions-count], [data-deletions-count] { display: none; }",
                           renderHeaderMetadata: (fileDiff: FileDiffMetadata) => {
                             const path = resolveFileDiffPath(fileDiff);
-                            const stat = repeatedStatPaths.has(path)
-                              ? undefined
-                              : fileStats.get(path);
+                            const stat = repeatedPaths.has(path) ? undefined : fileStats.get(path);
                             return stat ? (
                               <DiffStatLabel
                                 additions={stat.additions}
@@ -2196,10 +2127,7 @@ export default function DiffPanel({
                           filePath={resolveFileDiffPath(fileDiff)}
                           fileKey={fileKey}
                           collapsed={collapsed}
-                          needsLoad={Boolean(
-                            fileDiff.cacheKey?.endsWith(":pending") &&
-                            !collapsedDiffFileKeys.has(fileKey),
-                          )}
+                          needsLoad={isPendingFile(fileDiff) && !collapsedDiffFileKeys.has(fileKey)}
                           onToggle={toggleDiffFileCollapsed}
                           onLoadFile={loadUnfoldedFile}
                         />

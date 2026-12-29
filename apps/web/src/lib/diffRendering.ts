@@ -8,6 +8,7 @@ import {
   resolveTheme,
 } from "@pierre/diffs";
 import type { FileDiffMetadata } from "@pierre/diffs/types";
+import { isTestChangedFile } from "@t3tools/shared/changedFileKind";
 import type { ThemeSyntax } from "@t3tools/shared/themePalettes";
 import { type M, mSource, msg } from "gt-react";
 import { useSyncExternalStore } from "react";
@@ -651,26 +652,49 @@ export function buildFileDiffContentVersion(fileDiff: FileDiffMetadata): number 
   return cachedFileMeta(fileDiff)?.fileVersion ?? computeFileDiffContentVersion(fileDiff);
 }
 
-const fileEntryCache = new WeakMap<
-  FileDiffMetadata,
-  { fileDiff: FileDiffMetadata; fileKey: string; fileVersion: number }
->();
+interface FileDiffEntry {
+  readonly fileDiff: FileDiffMetadata;
+  readonly filePath: string;
+  readonly fileKey: string;
+  readonly fileVersion: number;
+  readonly isTestFile: boolean;
+}
 
-/** Give repeated blocks independent viewer state without tying identity to patch content. */
-export function buildFileDiffEntries(files: ReadonlyArray<FileDiffMetadata>) {
+function createFileDiffEntry(fileDiff: FileDiffMetadata, keyByPath: boolean): FileDiffEntry {
+  const meta = cachedFileMeta(fileDiff);
+  const filePath = resolveFileDiffPath(fileDiff);
+  return {
+    fileDiff,
+    filePath,
+    fileKey: keyByPath
+      ? JSON.stringify([resolveFileDiffPreviousPath(fileDiff), filePath])
+      : (meta?.fileKey ?? buildFileDiffIdentityKey(fileDiff)),
+    fileVersion: meta?.fileVersion ?? computeFileDiffContentVersion(fileDiff),
+    isTestFile: isTestChangedFile(filePath),
+  };
+}
+
+const fileEntryCaches = {
+  identity: new WeakMap<FileDiffMetadata, FileDiffEntry>(),
+  path: new WeakMap<FileDiffMetadata, FileDiffEntry>(),
+};
+
+/**
+ * Give repeated blocks independent viewer state without tying identity to patch content.
+ * `keyByPath` leaves the change type out of the key, for lists whose metadata and patch can
+ * disagree on it.
+ */
+export function buildFileDiffEntries(
+  files: ReadonlyArray<FileDiffMetadata>,
+  { keyByPath = false }: { readonly keyByPath?: boolean } = {},
+): FileDiffEntry[] {
+  const cache = fileEntryCaches[keyByPath ? "path" : "identity"];
   const occurrences = new Map<string, number>();
   return files.map((fileDiff) => {
-    let entry = fileEntryCache.get(fileDiff);
+    let entry = cache.get(fileDiff);
     if (!entry) {
-      const meta = cachedFileMeta(fileDiff);
-      entry = meta
-        ? { fileDiff, fileKey: meta.fileKey, fileVersion: meta.fileVersion }
-        : {
-            fileDiff,
-            fileKey: buildFileDiffIdentityKey(fileDiff),
-            fileVersion: computeFileDiffContentVersion(fileDiff),
-          };
-      fileEntryCache.set(fileDiff, entry);
+      entry = createFileDiffEntry(fileDiff, keyByPath);
+      cache.set(fileDiff, entry);
     }
     const occurrence = occurrences.get(entry.fileKey) ?? 0;
     occurrences.set(entry.fileKey, occurrence + 1);
