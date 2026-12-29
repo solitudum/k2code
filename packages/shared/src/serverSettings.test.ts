@@ -18,6 +18,7 @@ import { resolveProjectScripts } from "./projectScripts.ts";
 import {
   applyServerSettingsPatch,
   fallbackTextGenerationModelSelection,
+  followLatestDefaultModels,
   modelFavoriteChanges,
   modelPreferencesMigrationPatch,
   resolveModelFavoriteSlug,
@@ -32,6 +33,64 @@ const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
 const decodeServerSettingsPatch = Schema.decodeUnknownSync(ServerSettingsPatch);
 
 const FOLDED_SERVER_SETTINGS = { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true };
+
+it("moves only the default models that follow new versions, keeping their options", () => {
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const effort = [{ id: "effort", value: "xhigh" }];
+  const saved = createModelSelection(claude, "claude-opus-5-5", effort);
+  const latest = createModelSelection(claude, "claude-opus-5-6", effort);
+  const [follows, pinned, inherits] = ["follows", "pinned", "inherits"].map((id) =>
+    ProjectId.make(id),
+  );
+  const providers = [
+    {
+      instanceId: claude,
+      models: ["claude-opus-5-7", "claude-opus-5-6", "claude-opus-5-5"].map((slug) => ({
+        slug,
+        name: slug,
+        isCustom: false,
+        capabilities: null,
+      })),
+    },
+  ];
+  const settings: ServerSettings = {
+    ...DEFAULT_SERVER_SETTINGS,
+    defaultModelSelection: saved,
+    providerModelPreferences: { [claude]: { hiddenModels: ["claude-opus-5-7"], modelOrder: [] } },
+    projectSettingsOverrides: {
+      [follows!]: { defaultModelSelection: saved },
+      [pinned!]: { defaultModelSelection: saved, defaultModelFollowsLatest: false },
+      [inherits!]: { defaultAutoPull: true },
+    },
+  };
+  const moved = followLatestDefaultModels(settings, providers, settings);
+  expect(moved).toEqual({
+    ...settings,
+    defaultModelSelection: latest,
+    projectSettingsOverrides: {
+      ...settings.projectSettingsOverrides,
+      [follows!]: { defaultModelSelection: latest },
+    },
+  });
+  // The server saves and announces only a changed object, so an unchanged one must not loop.
+  expect(followLatestDefaultModels(moved, providers, settings)).toBe(moved);
+  expect(followLatestDefaultModels(settings, [], settings)).toBe(settings);
+
+  // Choosing an older version stays on it, until the switch goes back on.
+  const stays = followLatestDefaultModels(settings, providers, moved);
+  expect(stays).toEqual({
+    ...settings,
+    defaultModelFollowsLatest: false,
+    projectSettingsOverrides: {
+      ...settings.projectSettingsOverrides,
+      [follows!]: { defaultModelSelection: saved, defaultModelFollowsLatest: false },
+    },
+  });
+  expect(
+    followLatestDefaultModels({ ...stays, defaultModelFollowsLatest: true }, providers, stays)
+      .defaultModelSelection,
+  ).toEqual(latest);
+});
 
 describe("fallbackTextGenerationModelSelection", () => {
   it("uses Big Pickle when only OpenCode is enabled", () => {

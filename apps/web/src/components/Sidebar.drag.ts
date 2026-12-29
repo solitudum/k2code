@@ -30,14 +30,11 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
     item.marker === "snoozed-header" ||
     item.marker === "settled-header");
 
-const endsSection = (item: SidebarListItem) =>
-  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
-
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
  * taller than the room it has to travel. So its leading edge picks the slot: the top edge on the
  * way up, the bottom edge on the way down. Crossing the middle of a row moves the block past it.
- * The block stays in its section, and its own members are not targets.
+ * The block stays above the shelves, and its own members are not targets.
  */
 function groupDragOver(
   items: readonly SidebarListItem[],
@@ -60,7 +57,7 @@ function groupDragOver(
   const crossed: string[] = [];
   for (let index = up ? start - 1 : end; index >= 0 && index < items.length; index += up ? -1 : 1) {
     const item = items[index]!;
-    if (endsSection(item)) break;
+    if (isShelfHeader(item)) break;
     const id = sidebarListItemId(item);
     const rect = rects.get(id);
     if (!rect) continue;
@@ -328,9 +325,9 @@ export function createSidebarSortingStrategy(input: {
         // Each boundary cancels the list's 1px gap with a negative margin.
         return (rect?.height ?? 0) - 1;
       }
-      // A group drag shows no drop hints, so its placeholders keep their empty height.
+      // A group cannot settle by a drop, so an empty Settled shows no hint and keeps its height.
       return item.kind === "marker" && item.marker.endsWith("placeholder")
-        ? active.kind === "group"
+        ? active.kind === "group" && item.marker === "settled-placeholder"
           ? (rect?.height ?? 0)
           : slimHeight
         : moved

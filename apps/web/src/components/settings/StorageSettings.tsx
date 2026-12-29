@@ -43,6 +43,7 @@ import { SettingsScopeNotice } from "./SettingsScopeNotice";
 import { SettingsGroup } from "./SettingsGroup";
 import type { ScopedSettingsTarget } from "./scopedSettings";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { k2Descriptions } from "./k2Settings";
 import { useSearchableSetting } from "./settingsSearch";
 import {
   useClearScopedSettings,
@@ -52,7 +53,6 @@ import {
 } from "./useScopedSettings";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
-import { WorktreeDiskCleanerSection } from "./WorktreeDiskCleaner";
 
 export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
@@ -898,7 +898,7 @@ export function WorktreeCleanupSection() {
   );
 }
 
-/** Retention for logs, captures and finished subagents, and the manual cleanup run, which covers worktrees too. */
+/** Retention for logs and captures, and the manual cleanup run, which covers worktrees and subagents too. */
 export function StorageCleanupSections() {
   const gt = useGT();
   const { scope, connectedEnvironments, targets } = useSettingsScope();
@@ -918,20 +918,10 @@ export function StorageCleanupSections() {
     targets.some(
       (target) => target.settings.storageCleanup.logsAfterDays !== settings.logsAfterDays,
     );
-  const subagentsMixed =
-    targets.length > 1 &&
-    targets.some(
-      (target) => target.settings.storageCleanup.subagentsAfterDays !== settings.subagentsAfterDays,
-    );
-  const settledSubagentsStatus = useDebouncedValue(`${targetIdsKey}:${subagentsMixed}`, 300);
   const settledArtifactsStatus = useDebouncedValue(`${targetIdsKey}:${artifactsMixed}`, 300);
   const settledLogsStatus = useDebouncedValue(`${targetIdsKey}:${logsMixed}`, 300);
   const artifactsStatus =
     targets.length > 1 && settledArtifactsStatus === `${targetIdsKey}:true`
-      ? gt`Mixed across selected machines`
-      : undefined;
-  const subagentsStatus =
-    targets.length > 1 && settledSubagentsStatus === `${targetIdsKey}:true`
       ? gt`Mixed across selected machines`
       : undefined;
   const logsStatus =
@@ -998,33 +988,42 @@ export function StorageCleanupSections() {
             }
           />
         </AnimatedHeight>
-        {connectedEnvironments.every(
-          (environment) =>
-            environment.serverConfig?.environment.capabilities.subagentCleanup === true,
-        ) && (
-          <AnimatedHeight>
-            <SettingsRow
-              title={gt`Delete finished subagents`}
-              status={subagentsStatus}
-              managedPaths={["storageCleanup.subagentsAfterDays"]}
-              description={gt`Delete the conversations of finished subagents and team tasks after this many days. Their results stay in the parent thread. This can't be undone.`}
-              serverScoped
-              control={
-                <RetentionControl
-                  label={gt`Delete finished subagents`}
-                  value={settings.subagentsAfterDays}
-                  onChange={(subagentsAfterDays, onFailed) =>
-                    update({ subagentsAfterDays }, { onFailed })
-                  }
-                />
-              }
-            />
-          </AnimatedHeight>
-        )}
       </SettingsSection>
       <CleanupSection />
-      <WorktreeDiskCleanerSection searchable={false} />
       {databaseStorageNotice}
     </>
+  );
+}
+
+export function FinishedSubagentsRow() {
+  const gt = useGT();
+  const m = useMessages();
+  const setting = useSearchableSetting();
+  const { targets } = useSettingsScope();
+  const updateSettings = useUpdateScopedSettings();
+  const days = useScopedSettings().storageCleanup.subagentsAfterDays;
+  const mixed = targets.some(
+    (target) => target.settings.storageCleanup.subagentsAfterDays !== days,
+  );
+  const row = setting("delete-finished-subagents");
+  return (
+    <AnimatedHeight>
+      <SettingsRow
+        {...row}
+        status={mixed ? gt`Mixed across selected machines` : undefined}
+        managedPaths={["storageCleanup.subagentsAfterDays"]}
+        description={m(k2Descriptions.subagents)}
+        serverScoped
+        control={
+          <RetentionControl
+            label={row.title}
+            value={days}
+            onChange={(subagentsAfterDays, onFailed) =>
+              updateSettings({ storageCleanup: { subagentsAfterDays } }, { onFailed })
+            }
+          />
+        }
+      />
+    </AnimatedHeight>
   );
 }

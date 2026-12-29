@@ -7,6 +7,7 @@ import {
   createModelCapabilities,
   createModelSelection,
   getProviderOptionDescriptors,
+  latestModelVersion,
   readCustomModelEntries,
   modelSelectionsEqual,
   pickModelSelection,
@@ -119,6 +120,25 @@ describe("descriptor helpers", () => {
       model: "gpt-5.4",
     });
   });
+});
+
+it("finds the newest version of a model within its own family", () => {
+  const models = [
+    { slug: "claude-opus-5-6", isCustom: false },
+    { slug: "claude-opus-5-10", isCustom: false },
+    { slug: "claude-opus-7", isCustom: false, isLegacy: true },
+    { slug: "claude-opus-9", isCustom: true },
+    { slug: "claude-opus-5-5-20270101", isCustom: false },
+    { slug: "claude-sonnet-8", isCustom: false },
+    { slug: "gpt-6.3-astra", isCustom: false },
+    { slug: "gpt-7-luna", isCustom: false },
+  ];
+  expect(latestModelVersion("claude-opus-5-5", models)).toBe("claude-opus-5-10");
+  expect(latestModelVersion("claude-opus-5", models)).toBe("claude-opus-5-10");
+  expect(latestModelVersion("gpt-6-astra", models)).toBe("gpt-6.3-astra");
+  for (const unchanged of ["claude-opus-5-10", "claude-opus-9", "claude-haiku-5", "default"]) {
+    expect(latestModelVersion(unchanged, models)).toBe(unchanged);
+  }
 });
 
 describe("applyClaudePromptEffortPrefix", () => {

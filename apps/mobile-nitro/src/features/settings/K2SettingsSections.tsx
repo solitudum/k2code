@@ -1,15 +1,19 @@
 import {
   k2AccountsDescription,
   k2AutoCompactDescription,
+  k2AutoSettleDescription,
   k2GroupsHint,
+  k2LatestModelDescription,
   k2ProjectHint,
   matchingK2Groups,
 } from "@t3tools/client-runtime/k2-settings";
 import {
   AUTO_COMPACT_DEFAULT_DRIVERS,
+  DEFAULT_SERVER_SETTINGS,
   type AutoCompactDefaultDriver,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
+import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
 import { msg } from "gt-i18n";
 import type { ReactNode } from "react";
 import { useNavigation, type StackNavigationProp } from "nitro-ui-navigation";
@@ -25,11 +29,16 @@ import {
   uniformAutoCompactDefault,
   validateAutoCompactDefaultInput,
 } from "./autoCompactDefaults.ts";
-import { Note, TextBlock } from "./controls.tsx";
-import { useSettingsScopeFilter } from "./EnvironmentPicker.tsx";
+import { Note, TextBlock, ToggleRow } from "./controls.tsx";
+import { type SettingsTarget, useSettingsScopeFilter } from "./EnvironmentPicker.tsx";
 import { ProjectStandardsSection } from "./ProjectStandardsSection.tsx";
 import { MaintenanceTasks } from "./ScheduledTasksScreen.tsx";
-import { managedSettingReason, type ScopedMobileSettingsTarget } from "./scopedServerSettings.ts";
+import {
+  managedSettingReason,
+  type ScopedMobileSettingsTarget,
+  uniformMobileSetting,
+} from "./scopedServerSettings.ts";
+import { WorktreeDiskCleanerSection } from "./WorktreeDiskCleanerSection.tsx";
 
 export function K2SettingsSections({
   query,
@@ -39,7 +48,7 @@ export function K2SettingsSections({
   write,
 }: {
   query: string;
-  targets: readonly ScopedMobileSettingsTarget[];
+  targets: readonly ScopedMobileSettingsTarget<SettingsTarget>[];
   handoff: ReactNode;
   disabled: boolean;
   write: (patch: ServerSettingsPatch) => void;
@@ -50,6 +59,27 @@ export function K2SettingsSections({
   const project = projectGroups.find((group) => group.key === selectedProjectKey);
   const autoCompactCapable = resolveAutoCompactCapableTargets(targets, selectedProjectKey);
   const autoCompactLocked = managedSettingReason(autoCompactCapable, ["autoCompactDefaults"], m);
+  const environmentTargets = selectedProjectKey === null ? targets : [];
+  const settleCapable = environmentTargets.filter(({ environment }) =>
+    supportsSharedSettingsSync(environment),
+  );
+  const settleLocked = managedSettingReason(
+    settleCapable,
+    ["sidebarAutoSettleOnMerge", "sidebarAutoSettleAfterDays"],
+    m,
+  );
+  const latestModelCapable = environmentTargets.filter(
+    ({ environment }) =>
+      environment.serverConfig.environment.capabilities.latestDefaultModel === true,
+  );
+  const latestModelLocked = managedSettingReason(
+    latestModelCapable,
+    ["defaultModelFollowsLatest"],
+    m,
+  );
+  const threadGroups = selectedTargets.some(
+    (target) => target.serverConfig.environment.capabilities.threadGroups,
+  );
   const maintenance = targets.filter(
     ({ environment }) => environment.serverConfig.environment.capabilities.maintenance,
   );
@@ -58,13 +88,15 @@ export function K2SettingsSections({
   );
   const visible = matchingK2Groups(query, m, {
     limits: handoff !== null,
-    groups: selectedTargets.some(
-      (target) => target.serverConfig.environment.capabilities.threadGroups,
-    ),
+    groups: threadGroups || settleCapable.length > 0 || latestModelCapable.length > 0,
     accounts: selectedTargets.length > 0,
     autoCompact: autoCompactCapable.length > 0,
     standards: standards.length > 0,
     maintenance: maintenance.length > 0,
+    storage: targets.some(
+      ({ environment }) =>
+        environment.serverConfig.environment.capabilities.worktreeDiskScan === true,
+    ),
   });
 
   const editAutoCompactDefault = async (
@@ -91,13 +123,49 @@ export function K2SettingsSections({
     <>
       {!visible.size && <Note>{m(msg("No results"))}</Note>}
       {visible.has("groups") && (
-        <GroupedSection title={m(msg("Threads"))} footer={m(k2GroupsHint)}>
-          <GroupedRow
-            title={m(msg("Thread groups"))}
-            icon="square.grid.2x2"
-            chevron
-            onPress={() => navigation.push("Labs")}
-          />
+        <GroupedSection
+          title={m(msg("Threads"))}
+          {...(threadGroups ? { footer: m(k2GroupsHint) } : {})}
+        >
+          {settleCapable.length > 0 && (
+            <ToggleRow
+              title={m(msg("Settle threads automatically"))}
+              description={settleLocked ?? m(k2AutoSettleDescription)}
+              value={settleCapable.some(
+                ({ settings }) =>
+                  settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null,
+              )}
+              disabled={disabled || settleLocked !== undefined}
+              onChange={(value) =>
+                write(
+                  value
+                    ? {
+                        sidebarAutoSettleOnMerge: DEFAULT_SERVER_SETTINGS.sidebarAutoSettleOnMerge,
+                        sidebarAutoSettleAfterDays:
+                          DEFAULT_SERVER_SETTINGS.sidebarAutoSettleAfterDays,
+                      }
+                    : { sidebarAutoSettleOnMerge: false, sidebarAutoSettleAfterDays: null },
+                )
+              }
+            />
+          )}
+          {latestModelCapable.length > 0 && (
+            <ToggleRow
+              title={m(msg("Always use the latest model version"))}
+              description={latestModelLocked ?? m(k2LatestModelDescription)}
+              value={uniformMobileSetting(latestModelCapable, "defaultModelFollowsLatest")}
+              disabled={disabled || latestModelLocked !== undefined}
+              onChange={(value) => write({ defaultModelFollowsLatest: value })}
+            />
+          )}
+          {threadGroups && (
+            <GroupedRow
+              title={m(msg("Thread groups"))}
+              icon="square.grid.2x2"
+              chevron
+              onPress={() => navigation.push("Labs")}
+            />
+          )}
         </GroupedSection>
       )}
       {visible.has("limits") && (
@@ -138,6 +206,12 @@ export function K2SettingsSections({
             );
           })}
         </GroupedSection>
+      )}
+      {visible.has("storage") && (
+        <WorktreeDiskCleanerSection
+          targets={targets}
+          projectSelected={selectedProjectKey !== null}
+        />
       )}
       {visible.has("standards") &&
         (project ? (

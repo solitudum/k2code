@@ -12,6 +12,10 @@ Use the **"Applying settings for …"** selector at the top of Settings (web/des
 - Click the **layers icon** beside a server setting to inspect its inheritance chain, jump to overriding projects, or **Reset all** back to the environment default.
 - **Per-project providers**: With a project selected in **Settings → Providers**, toggling a provider enables or disables it for that project only (in either direction). Running turns finish; no new turns start on a disabled provider.
 
+## Default model
+
+In **Settings → Threads → Model**, choose the model new threads start with, for an environment or a single project. **Settings → K2 Code → Threads → Always use the latest model version** is on by default: when a newer version of that model comes out, new threads start on it with the effort and other options you chose. Existing threads keep their model. To stay on an older version, choose it as the default, and the switch turns off.
+
 ## Pin and archive projects
 
 - **Pin**: Pinned projects sort first in project pickers, the command palette, the sidebar filter, and mobile (`mod+shift+p` on a highlighted row, or **Settings → Projects**).
@@ -45,11 +49,11 @@ Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by defau
 - **Scratch folders**: Inactive and settled rules also apply to [no-project scratch folders](./thread-sidebar.md#start-without-a-project) (skipped if they contain a Git repo or enabled scheduled task). Because scratch files aren't in Git, deleted files cannot be recovered.
 - **Manual run**: Click **Delete now** to run rules immediately and inspect what was removed, kept, or orphaned (untracked folders are listed but never auto-deleted).
 - **Captures and logs**: Browser captures and rotated logs have separate machine-wide retention periods.
-- **Finished subagents**: Each subagent and [team](./subagents.md#teams) task keeps its whole conversation, command output included, so heavy use can add gigabytes to K2 Code's database. Turn on **Settings → Maintenance → Artifacts and logs → Delete finished subagents** and choose a number of days. See [what stays](./subagents.md#delete-finished-subagents).
+- **Finished subagents**: Each subagent and [team](./subagents.md#teams) task keeps its whole conversation, command output included, so heavy use can add gigabytes to K2 Code's database. Turn on **Settings → K2 Code → Storage → Delete finished subagents** and choose a number of days. See [what stays](./subagents.md#delete-finished-subagents).
 
 ### Worktree disk cleaner
 
-To inspect worktree disk usage and remove stale worktrees on demand, open **Settings → Worktrees → Worktree disk cleaner** (for an environment or a single project) or **Settings → Maintenance** (environment-wide) on desktop, web, or mobile, then choose **Scan worktrees**.
+To inspect worktree disk usage and remove stale worktrees on demand, open **Settings → K2 Code → Worktree disk cleaner** on desktop, web, or mobile, for an environment or a single project, then choose **Scan worktrees**.
 
 - **Status and size**: Lists linked Git worktrees and leftover managed worktree folders with measured disk size and status (**Active**, **Dirty**, **Merged**, **Orphaned**, or **Idle**).
 - **Protected paths**: Main project checkouts and active worktrees (running or queued threads, open terminals, live provider sessions, enabled scheduled tasks, or the server's working directory) are disabled and always refused by the server. Open threads are never marked safe by default.
@@ -70,7 +74,7 @@ For a timed task, choose a [recipe](./recipes.md) and enter its variables to sta
 - **Schedules**: Recurring fixed-time schedules use the target environment's time zone. **Once** uses your local time zone (runs on reconnect if offline).
 - **Destination**: Choose **New thread each run**, **One thread (continue conversation)**, or **One thread (fresh session each run)**. Deleting a target thread deletes tasks bound to it; archiving a target thread causes runs to fail (settle it instead).
 - **Delivery** applies when runs continue a conversation in one thread. **Queue** waits for the current turn to finish. This is the default. Choose **Steer or start** to reach an agent that stays in one long turn. It sends the prompt to the active turn if the agent can accept it without interrupting work. It queues the prompt during approvals, questions, compaction, or a queue pause. Both modes start a turn if the thread is idle. Web and desktop show **Queued** while the prompt waits.
-- **Quiet runs**: A successful run with no reply (for example, a check that found nothing) moves its thread to Settled without a completion alert, even if the thread was active. The thread stays if, for example, it is pinned, snoozed, has auto-settle turned off for that thread, watches a pull request, or waits on you or on work. If that changes later, the earlier check does not settle it. A reply, a failure, or a question works as usual.
+- **Quiet runs**: A successful run with no reply (for example, a check that found nothing) moves its thread to Settled without a completion alert, even if the thread was active. The thread stays if, for example, it is pinned, snoozed, has auto-settle turned off (for that thread or in **Settings → K2 Code**), watches a pull request, or waits on you or on work. If that changes later, the earlier check does not settle it. A reply, a failure, or a question works as usual.
 - **Controls**: Edit, pause, resume, run now (except webhook tasks), or delete from the list.
 
 ### Webhook automations

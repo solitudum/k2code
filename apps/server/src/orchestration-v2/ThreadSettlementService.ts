@@ -11,6 +11,7 @@ import {
   isDelegatedAppThread,
   isOrchestrationV2WorkActive,
   type RunId,
+  type ServerSettings as ServerSettingsValue,
   type ThreadId,
   type ThreadPullRequestSnapshot,
   type OrchestrationV2DomainEvent,
@@ -323,18 +324,23 @@ class ThreadSettlementServiceV2 extends Context.Service<
   }
 >()("t3/orchestration-v2/ThreadSettlementService/ThreadSettlementServiceV2") {}
 
-function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerSettings): boolean {
-  if (settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null) {
-    return true;
-  }
-  return Object.values(settings.projectSettingsOverrides).some(
-    (entry) =>
-      entry.sidebarAutoSettleOnMerge === true ||
-      (entry.sidebarAutoSettleAfterDays !== undefined && entry.sidebarAutoSettleAfterDays !== null),
-  );
+/**
+ * With both automatic rules off, no visible thread settles on its own, not even after a quiet run.
+ * Delegated threads still do: they list under their parent, and cleanup waits for them to settle.
+ */
+export function autoSettles(
+  settings: ServerSettingsValue,
+  thread: ProjectionStore.ProjectionSettlementCandidate,
+): boolean {
+  if (isDelegatedAppThread(thread)) return true;
+  const { sidebarAutoSettleOnMerge, sidebarAutoSettleAfterDays } = resolveProjectSettings(
+    settings,
+    thread.projectId,
+  ).settings;
+  return sidebarAutoSettleOnMerge || sidebarAutoSettleAfterDays !== null;
 }
 
-function autoSettlementSettingsKey(settings: import("@t3tools/contracts").ServerSettings): string {
+function autoSettlementSettingsKey(settings: ServerSettingsValue): string {
   return JSON.stringify([
     settings.sidebarAutoSettleOnMerge,
     settings.sidebarAutoSettleAfterDays,
@@ -411,7 +417,6 @@ export const make = Effect.gen(function* () {
     // A thread that is not a candidate now (still running) must not keep a merged PR's quiet entry.
     if (mergedPullRequest !== null) yield* pauseQuietReads();
     const settings = yield* settingsService.getSettings;
-    const automaticSettlementEnabled = autoSettlementConfigured(settings);
     const threads = yield* projections.getSettlementCandidates(threadId);
     if (threads.length === 0) return;
     let projectShells = threadId === undefined ? yield* projectStore.listShells() : [];
@@ -421,14 +426,15 @@ export const make = Effect.gen(function* () {
     }
     // Merge events resweep all candidates because unlinked threads settle through branch lookup.
     const candidates = threads.filter(
-      (thread) =>
-        (automaticSettlementEnabled || settlesWithoutTimer(thread)) &&
-        isAutoSettlementCandidate(thread, nowMs),
+      (thread) => autoSettles(settings, thread) && isAutoSettlementCandidate(thread, nowMs),
     );
 
     // Runs per candidate thread, thousands per sweep on busy servers; the sweep owns the span.
     const settleThread = Effect.fnUntraced(
       function* (thread: (typeof candidates)[number], pullRequest: SettlementPullRequest | null) {
+        // thread.auto-settle does not recheck settings, so read them per decision; reads are cached.
+        const latestSettings = yield* settingsService.getSettings;
+        if (!autoSettles(latestSettings, thread)) return null;
         if (settlesWithoutTimer(thread)) {
           if (isSnoozed(thread, nowMs)) return null;
           if (gate && (yield* gate.pending(thread.id, thread.latestRunId))) return null;
@@ -445,11 +451,7 @@ export const make = Effect.gen(function* () {
           });
           return null;
         }
-        // thread.auto-settle does not recheck settings, so read them per decision; reads are cached.
-        const currentSettings = resolveProjectSettings(
-          yield* settingsService.getSettings,
-          thread.projectId,
-        ).settings;
+        const currentSettings = resolveProjectSettings(latestSettings, thread.projectId).settings;
         const decisionNow = yield* DateTime.now;
         const settledAt = resolveAutoSettlementAt({
           thread,

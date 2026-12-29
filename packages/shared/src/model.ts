@@ -7,6 +7,7 @@ import {
   ProviderInstanceId,
   type ProviderOptionDescriptor,
   type ProviderOptionSelection,
+  type ServerProviderModel,
 } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -596,6 +597,47 @@ export function normalizeSelectionOptions(
   return options
     ? { ...selection, options }
     : { instanceId: selection.instanceId, model: selection.model };
+}
+
+/** `claude-opus-5-5` is version 5.5 of `claude-opus`. Longer numbers are dates, not versions. */
+function splitModelVersion(slug: string) {
+  const parts = slug.split("-");
+  const isVersion = (part: string) => /^\d{1,2}(?:\.\d{1,2})*$/.test(part);
+  return {
+    family: parts.filter((part) => !isVersion(part)).join("-"),
+    version: parts.filter(isVersion).flatMap((part) => part.split(".").map(Number)),
+  };
+}
+
+function compareModelVersions(left: ReadonlyArray<number>, right: ReadonlyArray<number>): number {
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+/** The newest listed version of `slug`'s model, or `slug` when none is newer or it has no version. */
+export function latestModelVersion(
+  slug: string,
+  models: ReadonlyArray<Pick<ServerProviderModel, "slug" | "isCustom" | "isLegacy">>,
+): string {
+  const { family, version } = splitModelVersion(slug);
+  if (version.length === 0 || models.some((model) => model.slug === slug && model.isCustom)) {
+    return slug;
+  }
+  let latest = { slug, version };
+  for (const model of models) {
+    if (model.isCustom || model.isLegacy) continue;
+    const candidate = splitModelVersion(model.slug);
+    if (
+      candidate.family === family &&
+      compareModelVersions(candidate.version, latest.version) > 0
+    ) {
+      latest = { slug: model.slug, version: candidate.version };
+    }
+  }
+  return latest.slug;
 }
 
 /** A model picker's pick: re-picking the current model keeps its options, another model starts without any. */

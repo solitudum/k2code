@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import {
+  DEFAULT_SERVER_SETTINGS,
   ProjectId,
   ProviderInstanceId,
   RuntimeRequestId,
@@ -98,6 +99,34 @@ function persistedLink(
     stack: null,
   };
 }
+
+it("settles only delegated threads where both automatic rules are off", () => {
+  const project = ProjectId.make("project-1");
+  const off = { sidebarAutoSettleOnMerge: false, sidebarAutoSettleAfterDays: null };
+  const delegated = shell({
+    lineage: {
+      rootThreadId: ThreadId.make("parent"),
+      parentThreadId: ThreadId.make("parent"),
+      relationshipToParent: "subagent",
+    },
+  });
+  const settles = (settings: Partial<typeof DEFAULT_SERVER_SETTINGS>) =>
+    [shell(), delegated].map((thread) =>
+      ThreadSettlementService.autoSettles({ ...DEFAULT_SERVER_SETTINGS, ...settings }, thread),
+    );
+  expect(settles({})).toEqual([true, true]);
+  expect(settles({ ...off, sidebarAutoSettleAfterDays: 7 })).toEqual([true, true]);
+  expect(settles(off)).toEqual([false, true]);
+  expect(settles({ projectSettingsOverrides: { [project]: off } })).toEqual([false, true]);
+  expect(
+    settles({
+      ...off,
+      projectSettingsOverrides: {
+        [ProjectId.make("other")]: { ...off, sidebarAutoSettleOnMerge: true },
+      },
+    }),
+  ).toEqual([false, true]);
+});
 
 describe("isAutoSettlementCandidate", () => {
   it("settles a thread whose only background work is a command left running", () => {

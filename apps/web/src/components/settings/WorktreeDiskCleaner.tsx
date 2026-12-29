@@ -267,11 +267,7 @@ function WorktreeDiskItemRow({
   );
 }
 
-export function WorktreeDiskCleanerSection({
-  searchable = true,
-}: {
-  readonly searchable?: boolean;
-}) {
+export function WorktreeDiskCleanerSection() {
   const gt = useGT();
   const messages = useMessages();
   const setting = useSearchableSetting();
@@ -632,19 +628,15 @@ export function WorktreeDiskCleanerSection({
     }
   };
 
-  const mainRowProps = searchable
-    ? setting("storage-worktree-disk-cleaner")
-    : { title: gt`Worktree disk cleaner` };
-
   return (
     <SettingsSection
-      id={searchable ? "storage-worktree-disk-cleaner-section" : undefined}
+      id="storage-worktree-disk-cleaner-section"
       title={gt`Worktree disk cleaner`}
       variant="plain"
     >
       <SettingsGroup>
         <SettingsRow
-          {...mainRowProps}
+          {...setting("storage-worktree-disk-cleaner")}
           description={gt`Scan linked worktrees and leftover folders to measure disk usage and remove ones you no longer need.`}
           status={!anyCanScan ? gt`This connection lacks permission to scan worktrees.` : undefined}
           control={

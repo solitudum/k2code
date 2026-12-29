@@ -111,6 +111,7 @@ describe("sidebar collision detection", () => {
   it("moves a group by its leading edge and skips its own members", () => {
     const items: SidebarListItem[] = [
       pinnedHeader,
+      thread("p", "pinned"),
       divider,
       marker("active-placeholder"),
       thread("a", "active"),
@@ -159,6 +160,11 @@ describe("sidebar collision detection", () => {
     expect(over(rectOf("b").top + 40)).toBe("b");
     // The heading rests on the first row while the middle of the block is still far below it.
     expect(over(rectOf("a").top)).toBe(sidebarMarkerId("active-placeholder"));
+    // Above the Active label the group leaves for Pinned.
+    expect(over(rectOf(sidebarMarkerId("pinned-divider")).top - 1)).toBe(
+      sidebarMarkerId("pinned-divider"),
+    );
+    expect(over(rectOf("p").top)).toBe("p");
     // The bottom edge passes the middle of the row below the last member.
     expect(over(home.top + 42)).toBe("c");
     expect(checked).not.toContain("g1");

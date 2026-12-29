@@ -147,6 +147,11 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     updateSettings({ defaultModelSelection: value });
   };
 
+  const pinnedVersionNote =
+    settings.defaultModelSelection !== null && !settings.defaultModelFollowsLatest
+      ? gt`Stays on this version when a newer one comes out. Change this in K2 Code settings.`
+      : null;
+
   const modelRow = (
     <SettingsRow
       serverScoped
@@ -166,7 +171,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           ? automaticModel
             ? gt`Automatic defaults differ. Select one environment or choose a shared model to edit effort.`
             : gt`Defaults differ. Select one environment or choose a shared model to edit effort.`
-          : (presentation.providerNote ?? effortDisabledReason)
+          : (presentation.providerNote ?? effortDisabledReason ?? pinnedVersionNote)
       }
       resetAction={
         settings.defaultModelSelection !== null ? (

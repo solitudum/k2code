@@ -1,8 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   k2AccountsDescription,
+  k2AutoSettleDescription,
   k2GroupsHint,
   k2HandoffDescription,
+  k2LatestModelDescription,
   k2ProjectHint,
   k2VoiceDescription,
   matchingK2Groups,
@@ -11,6 +13,7 @@ import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared
 import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
 import {
   DEFAULT_HANDS_FREE_SETTINGS,
+  DEFAULT_SERVER_SETTINGS,
   HANDS_FREE_DELAYS,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
@@ -25,6 +28,7 @@ import { AutoCompactDefaultsSection } from "./AutoCompactDefaultsSection";
 import { ProjectStandardsSection } from "./ProjectStandardsSection";
 import { MaintenanceTasks } from "./SettingsScheduledTasksRouteScreen";
 import { SettingsRow } from "./components/SettingsRow";
+import { WorktreeDiskCleanerSection } from "./components/WorktreeDiskCleanerSection";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
@@ -80,6 +84,17 @@ export function K2SettingsSections({
             environment.serverConfig.environment.capabilities.autoCompactDefaults === true,
         )
       : [];
+  const latestModelCapable =
+    selectedProjectKey === null
+      ? targets.filter(
+          ({ environment }) =>
+            environment.serverConfig.environment.capabilities.latestDefaultModel === true,
+        )
+      : [];
+  const settleCapable = selectedProjectKey === null ? capable : [];
+  const threadGroups = selectedTargets.some(
+    (target) => target.serverConfig.environment.capabilities.threadGroups,
+  );
   const maintenance = targets.filter(
     ({ environment }) => environment.serverConfig.environment.capabilities.maintenance,
   );
@@ -88,25 +103,72 @@ export function K2SettingsSections({
   );
   const visible = matchingK2Groups(query, m, {
     limits: selectedProjectKey === null && capable.length > 0,
-    groups: selectedTargets.some(
-      (target) => target.serverConfig.environment.capabilities.threadGroups,
-    ),
+    groups: threadGroups || settleCapable.length > 0 || latestModelCapable.length > 0,
     accounts: selectedTargets.length > 0,
     autoCompact: autoCompactCapable.length > 0,
     standards: standards.length > 0,
     maintenance: maintenance.length > 0,
+    storage: targets.some(
+      ({ environment }) =>
+        environment.serverConfig.environment.capabilities.worktreeDiskScan === true,
+    ),
     voice: true,
     recipes: selectedTargets.some((target) => target.serverConfig.environment.capabilities.recipes),
   });
   const locked = managedSettingReason(capable, ["autoHandoffLimitedLeads"], m);
+  const settleLocked = managedSettingReason(
+    settleCapable,
+    ["sidebarAutoSettleOnMerge", "sidebarAutoSettleAfterDays"],
+    m,
+  );
+  const latestModelLocked = managedSettingReason(
+    latestModelCapable,
+    ["defaultModelFollowsLatest"],
+    m,
+  );
   return (
     <>
       {!visible.size && (
         <Text className="px-2 text-base text-foreground-muted">{gt`No results`}</Text>
       )}
       {visible.has("groups") && (
-        <SettingsSection title={gt`Threads`} footer={m(k2GroupsHint)}>
-          <SettingsRow label={gt`Thread groups`} icon="square.grid.2x2" target="SettingsLabs" />
+        <SettingsSection title={gt`Threads`} footer={threadGroups ? m(k2GroupsHint) : undefined}>
+          {settleCapable.length > 0 && (
+            <SettingsSwitchRow
+              icon="checkmark.circle"
+              label={gt`Settle threads automatically`}
+              subtitle={settleLocked ?? m(k2AutoSettleDescription)}
+              value={settleCapable.some(
+                ({ settings }) =>
+                  settings.sidebarAutoSettleOnMerge || settings.sidebarAutoSettleAfterDays !== null,
+              )}
+              disabled={disabled || settleLocked !== undefined}
+              onValueChange={(value) =>
+                write(
+                  value
+                    ? {
+                        sidebarAutoSettleOnMerge: DEFAULT_SERVER_SETTINGS.sidebarAutoSettleOnMerge,
+                        sidebarAutoSettleAfterDays:
+                          DEFAULT_SERVER_SETTINGS.sidebarAutoSettleAfterDays,
+                      }
+                    : { sidebarAutoSettleOnMerge: false, sidebarAutoSettleAfterDays: null },
+                )
+              }
+            />
+          )}
+          {latestModelCapable.length > 0 && (
+            <SettingsSwitchRow
+              icon="arrow.up.circle"
+              label={gt`Always use the latest model version`}
+              subtitle={latestModelLocked ?? m(k2LatestModelDescription)}
+              value={uniformMobileSetting(latestModelCapable, "defaultModelFollowsLatest")}
+              disabled={disabled || latestModelLocked !== undefined}
+              onValueChange={(value) => write({ defaultModelFollowsLatest: value })}
+            />
+          )}
+          {threadGroups && (
+            <SettingsRow label={gt`Thread groups`} icon="square.grid.2x2" target="SettingsLabs" />
+          )}
         </SettingsSection>
       )}
       {visible.has("limits") && (
@@ -135,6 +197,12 @@ export function K2SettingsSections({
           targets={autoCompactCapable}
           disabled={disabled}
           write={write}
+        />
+      )}
+      {visible.has("storage") && (
+        <WorktreeDiskCleanerSection
+          targets={targets}
+          projectSelected={selectedProjectKey !== null}
         />
       )}
       {visible.has("voice") && <HandsFreeDelay />}

@@ -5,6 +5,7 @@ import {
   HANDS_FREE_DELAYS,
   ProviderDriverKind,
 } from "@t3tools/contracts";
+import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { handsFreeCopy } from "@t3tools/client-runtime/voice-input";
 import { T, useGT, useMessages } from "gt-react";
 import { ArrowUpRightIcon, SearchIcon, XIcon } from "lucide-react";
@@ -30,6 +31,8 @@ import { CrossReviewSettingsSection } from "./CrossReviewSettings";
 import { ProjectStandardsSettings } from "./ProjectStandardsSettings";
 import { MaintenanceSettings } from "./ScheduledTasksSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
+import { FinishedSubagentsRow } from "./StorageSettings";
+import { WorktreeDiskCleanerSection } from "./WorktreeDiskCleaner";
 import { useSettingsScope } from "./SettingsScopeContext";
 import {
   handoffDescription,
@@ -45,7 +48,11 @@ import {
   SettingsSection,
 } from "./settingsLayout";
 import { searchSettings, useSearchableSetting, type SettingsPath } from "./settingsSearch";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
+import {
+  useScopedSettings,
+  useScopedSettingSource,
+  useUpdateScopedSettings,
+} from "./useScopedSettings";
 
 const detailItems = THREAD_DETAILS_ITEMS.filter(
   (item) => item.id === "tokens" || item.id === "canvas",
@@ -158,6 +165,68 @@ function BlurAccountEmailsRow() {
   );
 }
 
+const AUTO_SETTLE_RULE_KEYS = ["sidebarAutoSettleOnMerge", "sidebarAutoSettleAfterDays"] as const;
+
+/** One switch over both automatic rules, which Threads settings tunes one by one. */
+function AutoSettleRow() {
+  const setting = useSearchableSetting();
+  const { sidebarAutoSettleOnMerge, sidebarAutoSettleAfterDays } = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const m = useMessages();
+  const row = setting("auto-settle-threads");
+  return (
+    <SettingsRow
+      serverScoped
+      {...row}
+      description={m(k2Descriptions.autoSettle)}
+      settingKeys={AUTO_SETTLE_RULE_KEYS}
+      control={
+        <ScopedSwitch
+          settingKeys={AUTO_SETTLE_RULE_KEYS}
+          checked={sidebarAutoSettleOnMerge || sidebarAutoSettleAfterDays !== null}
+          onCheckedChange={(checked) =>
+            updateSettings(
+              checked
+                ? {
+                    sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
+                    sidebarAutoSettleAfterDays: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleAfterDays,
+                  }
+                : { sidebarAutoSettleOnMerge: false, sidebarAutoSettleAfterDays: null },
+            )
+          }
+          aria-label={row.title}
+        />
+      }
+    />
+  );
+}
+
+function LatestModelRow() {
+  const setting = useSearchableSetting();
+  const { defaultModelFollowsLatest } = useScopedSettings();
+  const updateSettings = useUpdateScopedSettings();
+  const m = useMessages();
+  const row = setting("latest-default-model");
+  return (
+    <SettingsRow
+      serverScoped
+      {...row}
+      description={m(k2Descriptions.latestModel)}
+      settingKeys={["defaultModelFollowsLatest"]}
+      control={
+        <ScopedSwitch
+          settingKeys={["defaultModelFollowsLatest"]}
+          checked={defaultModelFollowsLatest}
+          onCheckedChange={(checked) =>
+            updateSettings({ defaultModelFollowsLatest: Boolean(checked) })
+          }
+          aria-label={row.title}
+        />
+      }
+    />
+  );
+}
+
 function HandoffRow() {
   const setting = useSearchableSetting();
   const settings = useScopedSettings();
@@ -248,8 +317,20 @@ export function K2SettingsPanel() {
   const reviews = connected && !project && capabilities.every((c) => c?.crossReview);
   const supportsAutoCompactDefaults =
     connected && capabilities.every((c) => c?.autoCompactDefaults === true);
+  // A project that inherits its default model follows the environment's switch.
+  const ownsDefaultModel = useScopedSettingSource(["defaultModelSelection"]) === "project";
   const available = K2_SEARCH_ITEMS.filter((item) => {
     if (item.id === "k2") return false;
+    if (item.id === "latest-default-model")
+      return (
+        connected &&
+        capabilities.every((c) => c?.latestDefaultModel) &&
+        (!project || ownsDefaultModel)
+      );
+    if (item.id === "delete-finished-subagents")
+      return connected && !project && capabilities.every((c) => c?.subagentCleanup);
+    if (item.id === "storage-worktree-disk-cleaner")
+      return capabilities.some((c) => c?.worktreeDiskScan);
     if (item.id === "k2-mist") return mist;
     if (item.id === "project-false-alarms")
       return project && capabilities.some((c) => c?.crossReviewRulings);
@@ -259,7 +340,12 @@ export function K2SettingsPanel() {
     if ("crossReviewOnly" in item) return reviews;
     if ("fullAuditSettingsOnly" in item)
       return reviews && capabilities.every((c) => c?.fullAuditSettings);
-    if ("environmentOnly" in item || "providerSettingsOnly" in item) return connected;
+    if (
+      "environmentOnly" in item ||
+      "providerSettingsOnly" in item ||
+      "requiresThreadAutoSettlement" in item
+    )
+      return connected;
     return true;
   });
   const results = query.trim() ? searchSettings(query, available, m) : available;
@@ -322,6 +408,13 @@ export function K2SettingsPanel() {
       {(matches("thread-tokens") || matches("thread-canvas")) && (
         <SettingsSection {...heading("details")}>
           <DetailRows matches={matches} />
+        </SettingsSection>
+      )}
+
+      {(matches("auto-settle-threads") || matches("latest-default-model")) && (
+        <SettingsSection {...heading("threads")}>
+          {matches("auto-settle-threads") && <AutoSettleRow />}
+          {matches("latest-default-model") && <LatestModelRow />}
         </SettingsSection>
       )}
 
@@ -410,6 +503,12 @@ export function K2SettingsPanel() {
           )}
         </SettingsSection>
       )}
+      {matches("delete-finished-subagents") && (
+        <SettingsSection {...heading("storage")}>
+          <FinishedSubagentsRow />
+        </SettingsSection>
+      )}
+      {matches("storage-worktree-disk-cleaner") && <WorktreeDiskCleanerSection />}
       {(matches("k2-thread-groups") ||
         matches("k2-mist") ||
         matches("k2-team") ||
