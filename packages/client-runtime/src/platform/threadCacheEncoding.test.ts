@@ -29,6 +29,7 @@ import {
   decodeStoredThreadSnapshot,
   makeStoredThreadSnapshotEncoder,
   makeThreadCacheWriteOrder,
+  makeThreadEncodingCache,
   storedThreadIsOlderThan,
 } from "./threadCacheEncoding.ts";
 
@@ -240,13 +241,14 @@ describe("cooperative thread cache encoding", () => {
   it.effect("matches the plain encoding across chunks, cold and after rows change", () =>
     Effect.gen(function* () {
       const encode = makeStoredThreadSnapshotEncoder({ format: "full" });
+      const cache = makeThreadEncodingCache();
       const original = (projection: OrchestrationV2ThreadProjection) =>
         encodeOriginal({
           ...stored(projection),
           schemaVersion: ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION,
         });
       const cold = projectionWith(70);
-      expect(yield* encode(stored(cold))).toEqual(Option.some(yield* original(cold)));
+      expect(yield* encode(stored(cold), cache)).toEqual(Option.some(yield* original(cold)));
 
       const [first, ...rest] = cold.turnItems;
       const replaced = { ...first!, message: "Edited" };
@@ -267,7 +269,7 @@ describe("cooperative thread cache encoding", () => {
           },
         ],
       };
-      expect(yield* encode(stored(warm))).toEqual(Option.some(yield* original(warm)));
+      expect(yield* encode(stored(warm), cache)).toEqual(Option.some(yield* original(warm)));
     }),
   );
 
@@ -379,8 +381,10 @@ describe("cooperative thread cache encoding", () => {
             ),
           );
           using trim = vi.spyOn(String.prototype, "trim");
-          yield* decodeStoredThreadSnapshot(raw);
+          const decoded = yield* decodeStoredThreadSnapshot(raw);
           trims.push(trim.mock.calls.length);
+          const { turnItems, visibleTurnItems } = decoded.snapshot.projection;
+          expect(visibleTurnItems.at(-1)?.item).toBe(turnItems.at(-1));
         }
         expect(
           trims[1]! - trims[0]!,
@@ -403,6 +407,7 @@ describe("cooperative thread cache encoding", () => {
       const deferredWork = { cursor: "c", itemCount: 1, lastOrdinal: 0, deferredTurn: true };
       const accepted = [
         {},
+        { text: "Edited answer" },
         { id: " padded ", runId: "\u00a0run" },
         { updatedAt: "2026-06-20T02:00:00+02:00", startedAt: "2026-06-20" },
         { extra: 1 },
@@ -446,9 +451,10 @@ describe("cooperative thread cache encoding", () => {
       ).length;
       for (const format of ["full", "compact"] as const) {
         const encode = makeStoredThreadSnapshotEncoder({ format, maxJsonLength: limit });
-        expect(Option.isSome(yield* encode(small))).toBe(true);
-        expect(Option.isNone(yield* encode(large))).toBe(true);
-        expect(Option.isNone(yield* encode(large))).toBe(true);
+        const cache = makeThreadEncodingCache();
+        expect(Option.isSome(yield* encode(small, cache))).toBe(true);
+        expect(Option.isNone(yield* encode(large, cache))).toBe(true);
+        expect(Option.isNone(yield* encode(large, cache))).toBe(true);
       }
     }),
   );

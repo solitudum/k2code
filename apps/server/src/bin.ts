@@ -3,6 +3,7 @@ import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodeSea from "node:sea";
 import * as NodeURL from "node:url";
+import * as NodeV8 from "node:v8";
 
 // Loads the CLI outside the launcher's module graph. Packaged builds embed it as a raw asset.
 async function loadCliMain(): Promise<typeof import("./binMain.ts")> {
@@ -58,6 +59,10 @@ if (import.meta.main) {
   // and skips shutdown, so drop the line instead.
   process.stdout.on("error", ignoreOutputError);
   process.stderr.on("error", ignoreOutputError);
+
+  // V8 otherwise lets the heap reach about four times its live data before a full collection,
+  // and shrinks it only when the process goes idle, which a server with working agents never does.
+  NodeV8.setFlagsFromString("--heap-growing-percent=50");
 
   // The launcher owns shutdown until its child exits, so it bypasses the Effect CLI runtime.
   // A service unit passes nothing, or on Windows the launcher's own flags; help and anything

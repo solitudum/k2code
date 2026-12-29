@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import photoUrl from "../../test/fixtures/images/photo.heic?url";
+import { fakeTimers } from "../../test/render";
 import { createComposerImageThumbnail, prepareImageForAttachment } from "./imageCompression";
 
 async function makeImage(
@@ -62,6 +64,35 @@ describe("prepareImageForAttachment encoding", () => {
 });
 
 describe("prepareImageForAttachment decoding", () => {
+  it("converts a HEIC with no MIME type to JPEG and can decode again after idle cleanup", async () => {
+    const photo = await (await fetch(photoUrl)).blob();
+    using _timers = fakeTimers();
+    using native = vi.spyOn(window, "createImageBitmap");
+    using terminate = vi.spyOn(Worker.prototype, "terminate");
+    const convert = () => {
+      native.mockRejectedValueOnce(new Error("HEIC is not supported natively"));
+      const file = new File([photo], "IMG_1234.HEIC", { lastModified: 123 });
+      return prepareImageForAttachment(file, 1024 * 1024);
+    };
+
+    const result = await convert();
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.file.name).toBe("IMG_1234.jpg");
+    expect(result.file.type).toBe("image/jpeg");
+    expect(result.file.lastModified).toBe(123);
+    expect(result.imageSize).toEqual({ width: 128, height: 128 });
+    expect(result.recompressed).toBe(true);
+
+    vi.advanceTimersByTime(20_000);
+    expect((await convert()).ok).toBe(true);
+    vi.advanceTimersByTime(10_000);
+    expect(terminate).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(20_000);
+    expect(terminate).toHaveBeenCalledOnce();
+    expect((await convert()).ok).toBe(true);
+    vi.advanceTimersByTime(30_000);
+  });
+
   it("rejects a truncated PNG whose header still reads", async () => {
     const canvas = new OffscreenCanvas(800, 600);
     const context = canvas.getContext("2d");

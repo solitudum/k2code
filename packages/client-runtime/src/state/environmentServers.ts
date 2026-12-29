@@ -552,7 +552,21 @@ export function recordFetchedWorkspaceSnapshot(
       entry.snapshot.cwd !== input.cwd || (!input.fresh && entry.instanceId !== input.instanceId),
   );
   if (!snapshot) return kept.length === current.length ? current : kept;
-  return [...kept, { instanceId: input.instanceId, snapshot, basis }].slice(
+  const reuseList = <K extends "skills" | "slashCommands">(key: K) => {
+    let rows = snapshot[key];
+    for (const held of current) {
+      if (held.instanceId !== input.instanceId) continue;
+      rows = reuseUnchanged(held.snapshot[key], rows);
+      if (rows === held.snapshot[key]) break;
+    }
+    return rows;
+  };
+  const shared = {
+    ...snapshot,
+    skills: reuseList("skills"),
+    slashCommands: reuseList("slashCommands"),
+  };
+  return [...kept, { instanceId: input.instanceId, snapshot: shared, basis }].slice(
     -MAX_FETCHED_WORKSPACE_SNAPSHOTS,
   );
 }

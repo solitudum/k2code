@@ -443,6 +443,29 @@ describe("device setup consent", () => {
     }),
   );
 
+  it.effect("stops unused local helpers, but never under an open device", () =>
+    Effect.gen(function* () {
+      const { service, starts } = yield* fixture();
+      const stops = () => starts.filter((entry) => entry === "stop").length;
+      yield* service.configure({ enabled: true });
+      yield* service.list;
+      yield* TestClock.adjust("5 minutes");
+      expect(stops()).toBe(0);
+      yield* TestClock.adjust("5 minutes");
+      expect(stops()).toBe(1);
+
+      const threadId = ThreadId.make("idle-helpers");
+      yield* service.open({ threadId, deviceId: "Pixel_API_35", platform: "android" });
+      yield* TestClock.adjust("1 hour");
+      expect(stops()).toBe(1);
+      yield* service.close({ threadId });
+      yield* TestClock.adjust("5 minutes");
+      expect(stops()).toBe(1);
+      yield* TestClock.adjust("5 minutes");
+      expect(stops()).toBe(2);
+    }),
+  );
+
   it.effect("applies direct settings changes to the running service", () =>
     Effect.gen(function* () {
       const { service, settings, starts, agentStops } = yield* fixture();

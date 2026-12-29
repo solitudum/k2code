@@ -57,10 +57,12 @@ import {
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
@@ -335,6 +337,8 @@ export interface AgentDeviceLaunchers {
   readonly release?: (launcher: string) => Effect.Effect<void>;
 }
 
+const LOCAL_HELPERS_IDLE_INTERVAL = Duration.minutes(5);
+
 export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* (
   hosts: ReadonlyMap<DeviceHostId, DeviceHost.DeviceHost["Service"]>,
   testHost: DeviceService["Service"]["testHost"] = (host) =>
@@ -477,10 +481,13 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       Effect.uninterruptible,
     );
 
+  let localHelpersUsed = false;
+
   const resolveHost = Effect.fn("DeviceService.resolveHost")(function* (
     hostId: DeviceHostId | undefined,
   ) {
     const id = hostId ?? LOCAL_DEVICE_HOST_ID;
+    if (id === LOCAL_DEVICE_HOST_ID) localHelpersUsed = true;
     const host = hosts.get(id);
     if (!host) {
       return yield* new DeviceHostUnavailableError({ hostId: id, reason: "Unknown host." });
@@ -1517,6 +1524,29 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
     );
   });
 
+  const stopLocalHelpers = Effect.suspend(
+    () => hosts.get(LOCAL_DEVICE_HOST_ID)?.stop ?? Effect.void,
+  );
+
+  // The next use starts the helpers again, so a full interval without one is enough to stop them.
+  const stopIdleLocalHelpers = Effect.gen(function* () {
+    const { state } = yield* SynchronizedRef.get(stateRef);
+    const holdsDevice = [...state.sessions, ...(state.bootingDevices ?? [])].some(
+      ({ hostId }) => hostId === LOCAL_DEVICE_HOST_ID,
+    );
+    const idle = !holdsDevice && !localHelpersUsed;
+    localHelpersUsed = holdsDevice;
+    if (idle && (yield* hosts.get(LOCAL_DEVICE_HOST_ID)?.current ?? Effect.succeed(null)))
+      yield* stopLocalHelpers;
+  }).pipe(lifecycleLock.withPermit, Effect.withSpan("DeviceService.stopIdleLocalHelpers"));
+
+  yield* stopIdleLocalHelpers.pipe(
+    Effect.ignoreCause({ log: true }),
+    Effect.repeat(Schedule.spaced(LOCAL_HELPERS_IDLE_INTERVAL)),
+    Effect.delay(LOCAL_HELPERS_IDLE_INTERVAL),
+    Effect.forkIn(serviceScope),
+  );
+
   // Sessions live in memory, so this removes every launcher a previous run left behind.
   yield* pruneLaunchers;
 
@@ -1651,9 +1681,7 @@ export const makeWithHosts = Effect.fn("DeviceService.makeWithHosts")(function* 
       list,
       open,
       close,
-      stopLocalHelpers: lifecycleLock.withPermit(
-        hosts.get(LOCAL_DEVICE_HOST_ID)?.stop ?? Effect.void,
-      ),
+      stopLocalHelpers: lifecycleLock.withPermit(stopLocalHelpers),
       shutdown,
       detail,
       action,

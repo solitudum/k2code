@@ -15,6 +15,7 @@ import type { ConnectionRegistration } from "../connection/catalog.ts";
 import type { DeferredShellSnapshot } from "../state/shellPullRequests.ts";
 import type { ConnectionTarget, PersistedConnectionTarget } from "../connection/model.ts";
 import type { ShellCacheOrigin } from "./orchestrationCache.ts";
+import type { makeThreadEncodingCache } from "./threadCacheEncoding.ts";
 
 export type { ShellCacheOrigin };
 
@@ -135,6 +136,7 @@ export class EnvironmentCacheStore extends Context.Service<
     readonly saveThread: (
       environmentId: EnvironmentId,
       snapshot: OrchestrationV2ThreadDetailSnapshot,
+      encodingCache?: ReturnType<typeof makeThreadEncodingCache>,
     ) => Effect.Effect<void, ConnectionPersistenceError>;
     /**
      * Saves a copy fetched for a thread nobody is reading. It writes only while

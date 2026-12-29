@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { sameData } from "../state/sameData.ts";
 import { yieldToHostTimer } from "./hostYield.ts";
 import { makeJsonRowReader } from "./jsonRowReader.ts";
 import {
@@ -63,6 +64,7 @@ const hasReadableRows = Schema.is(
     ]),
     snapshot: Schema.Struct({
       projection: Schema.Struct({
+        thread: Schema.Struct({ id: Schema.String }),
         turnItems: Schema.Array(Schema.Unknown),
         visibleTurnItems: Schema.Array(Schema.Unknown),
         attempts: Schema.Unknown,
@@ -76,6 +78,11 @@ const hasReadableRows = Schema.is(
 );
 const readTurnItem = makeJsonRowReader(OrchestrationV2TurnItemJson);
 const readVisibleRow = makeJsonRowReader(OrchestrationV2ProjectedTurnItemJson);
+const VisibleRowHeader = OrchestrationV2ProjectedTurnItemJson.mapFields((fields) => ({
+  ...fields,
+  item: Schema.Unknown,
+}));
+const readVisibleHeader = makeJsonRowReader(VisibleRowHeader);
 const decodeTurnItems = Schema.decodeUnknownOption(
   OrchestrationV2ThreadProjectionJson.fields.turnItems,
 );
@@ -100,17 +107,22 @@ function decodeRows<Row>(
   rows: ReadonlyArray<unknown>,
   read: (row: unknown) => Row | undefined,
   decode: (rows: ReadonlyArray<unknown>) => Option.Option<ReadonlyArray<Row>>,
+  remember?: (raw: unknown, decoded: Row) => void,
 ) {
   const decoded: Array<Row> = [];
   for (const row of rows) {
     const known = read(row);
     if (known !== undefined) {
+      remember?.(row, known);
       decoded.push(known);
       continue;
     }
     const compatible = decode([row]);
     if (Option.isNone(compatible)) return undefined;
-    decoded.push(...compatible.value);
+    for (const item of compatible.value) {
+      remember?.(row, item);
+      decoded.push(item);
+    }
   }
   return decoded;
 }
@@ -121,10 +133,27 @@ const decodeRecord = Effect.fnUntraced(function* (record: unknown) {
   if (!hasReadableRows(record)) return yield* decodeCompatible(record);
   const { snapshot } = record;
   const { projection } = snapshot;
-  const turnItems = decodeRows(projection.turnItems, readTurnItem, decodeTurnItems);
+  const localItems =
+    record.schemaVersion === ORCHESTRATION_THREAD_CACHE_SCHEMA_VERSION
+      ? new Map<string, { raw: unknown; item: OrchestrationV2TurnItemJson }>()
+      : undefined;
+  const turnItems = decodeRows(projection.turnItems, readTurnItem, decodeTurnItems, (raw, item) => {
+    if (item.threadId === projection.thread.id) localItems?.set(item.id, { raw, item });
+  });
   const visibleTurnItems = decodeRows(
     projection.visibleTurnItems,
-    readVisibleRow,
+    localItems
+      ? (raw) => {
+          const row = readVisibleHeader(raw);
+          if (!row) return undefined;
+          const local =
+            row.visibility === "local" && row.sourceThreadId === projection.thread.id
+              ? localItems.get(row.sourceItemId)
+              : undefined;
+          const item = local && sameData(local.raw, row.item) ? local.item : readTurnItem(row.item);
+          return item && { ...row, item };
+        }
+      : readVisibleRow,
     decodeVisibleRows,
   );
   // The codec reports what is wrong with the record.
@@ -188,14 +217,7 @@ const encodeMessageChunk = Schema.encodeEffect(OrchestrationV2ThreadProjectionJs
 const encodeRunChunk = Schema.encodeEffect(OrchestrationV2ThreadProjectionJson.fields.runs);
 // Projection array codecs also filter unknown union members on decode; encode known rows directly.
 const encodeTurnItemChunk = Schema.encodeEffect(Schema.Array(OrchestrationV2TurnItemJson));
-const encodeVisibleRowHeaders = Schema.encodeEffect(
-  Schema.Array(
-    OrchestrationV2ProjectedTurnItemJson.mapFields((fields) => ({
-      ...fields,
-      item: Schema.Unknown,
-    })),
-  ),
-);
+const encodeVisibleRowHeaders = Schema.encodeEffect(Schema.Array(VisibleRowHeader));
 const encodeVisibleRowChunk = Schema.encodeEffect(
   Schema.Array(OrchestrationV2ProjectedTurnItemJson),
 );
@@ -210,6 +232,13 @@ interface EncodedRow {
   readonly encoded: unknown;
   readonly length: number;
 }
+
+export const makeThreadEncodingCache = () => ({
+  encodedMessages: new WeakMap<object, EncodedRow>(),
+  encodedRuns: new WeakMap<object, EncodedRow>(),
+  encodedTurnItems: new WeakMap<object, EncodedRow>(),
+  encodedVisibleRows: new WeakMap<object, EncodedRow>(),
+});
 
 /**
  * Reads the cursor from the record's head without decoding it; quotes inside ids are escaped, so
@@ -281,7 +310,7 @@ export function makeThreadCacheWriteOrder() {
 
 /**
  * Turn items, messages, and runs are immutable and the projection reducer keeps
- * unchanged ones by reference, so each encoder caches encoded rows and checks
+ * unchanged ones by reference, so each subscription caches encoded rows and checks
  * the time slice budget before yielding to the host between chunks.
  * Encodes to none once the rows exceed `maxJsonLength`, before the envelope.
  */
@@ -292,12 +321,9 @@ export function makeStoredThreadSnapshotEncoder(options: {
 }) {
   const yieldToHost = options.yieldToHost ?? yieldToHostTimer;
   const maxJsonLength = options.maxJsonLength ?? THREAD_CACHE_MAX_JSON_LENGTH;
-  const encodedMessages = new WeakMap<object, EncodedRow>();
-  const encodedRuns = new WeakMap<object, EncodedRow>();
-  const encodedTurnItems = new WeakMap<object, EncodedRow>();
-  const encodedVisibleRows = new WeakMap<object, EncodedRow>();
 
-  return Effect.fnUntraced(function* (stored: StoredThread) {
+  return Effect.fnUntraced(function* (stored: StoredThread, rowCache = makeThreadEncodingCache()) {
+    const { encodedMessages, encodedRuns, encodedTurnItems, encodedVisibleRows } = rowCache;
     let hasWorked = false;
     let sliceStartedMs = yield* Clock.currentTimeMillis;
     let length = 0;

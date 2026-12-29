@@ -31,7 +31,8 @@ import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 
 const MAX_HIGHLIGHT_CACHE_ENTRIES = 500;
-const MAX_HIGHLIGHT_CACHE_MEMORY_BYTES = 50 * 1024 * 1024;
+const MAX_HIGHLIGHT_CACHE_MEMORY_BYTES = 12 * 1024 * 1024;
+const MAX_HIGHLIGHT_CACHE_ENTRY_BYTES = 1024 * 1024;
 
 const highlightedCodeCache = new LRUCache<string>(
   MAX_HIGHLIGHT_CACHE_ENTRIES,
@@ -369,11 +370,10 @@ function UncachedShikiCodeBlock({
     // A finished block is cached for the next mount; a streaming one is still changing.
     if (!isStreaming) {
       const highlightedHtml = typeof result === "string" ? result : toHtml(result);
-      highlightedCodeCache.set(
-        cacheKey,
-        highlightedHtml,
-        estimateHighlightedSize(highlightedHtml, cacheKey),
-      );
+      const size = estimateHighlightedSize(highlightedHtml, cacheKey);
+      if (size <= MAX_HIGHLIGHT_CACHE_ENTRY_BYTES) {
+        highlightedCodeCache.set(cacheKey, highlightedHtml, size);
+      }
     }
     return result;
   })();

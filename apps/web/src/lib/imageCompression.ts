@@ -8,7 +8,6 @@ import { msg } from "gt-react";
 
 import { translatableError } from "@t3tools/client-runtime/errors";
 import { base64Bytes } from "./base64";
-import { loadHeicDecoder } from "./heicDecoder";
 import {
   createCanvas,
   type EncodeCanvas,
@@ -35,6 +34,7 @@ export const MAX_STASH_IMAGE_DATA_URL_CHARS = 1_300_000;
 export const MAX_COMPRESSIBLE_SOURCE_BYTES = 50 * 1024 * 1024;
 const MAX_HEIC_DECODE_PIXELS = 64_000_000;
 const MAX_HEIC_TOP_LEVEL_BOXES = 64;
+const HEIC_WORKER_IDLE_MS = 30_000;
 const QUALITY_STEPS = [0.92, 0.85, 0.78, 0.68] as const;
 const FALLBACK_SCALE_STEPS = [0.75, 0.55] as const;
 
@@ -584,6 +584,31 @@ const heicPreparations = new WeakMap<
 >();
 // Preparing tiles share full-size decodes, so keep only one HEIC bitmap alive at a time.
 let heicPreparationQueue = Promise.resolve();
+let heicWorker: Worker | undefined;
+let heicIdleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function stopHeicWorker() {
+  heicWorker?.terminate();
+  heicWorker = undefined;
+}
+
+// heic-to owns a private worker with no dispose API. Its parent lives for one batch of photos.
+async function decodeHeicBitmap(file: File) {
+  const worker = (heicWorker ??= new Worker(new URL("./heicDecoder.worker.ts", import.meta.url), {
+    type: "module",
+  }));
+  try {
+    const bitmap = await new Promise<ImageBitmap | undefined>((resolve) => {
+      worker.onmessage = (event: MessageEvent<ImageBitmap | undefined>) => resolve(event.data);
+      worker.onerror = worker.onmessageerror = () => resolve(undefined);
+      worker.postMessage(file, []);
+    });
+    if (!bitmap) stopHeicWorker();
+    return bitmap;
+  } finally {
+    worker.onmessage = worker.onerror = worker.onmessageerror = null;
+  }
+}
 
 function prepareHeicImage(file: File, resize = true) {
   const cached = heicPreparations.get(file);
@@ -593,8 +618,14 @@ function prepareHeicImage(file: File, resize = true) {
     resolveThumbnail = resolve;
   });
   const image = heicPreparationQueue
-    .then(() => convertHeicImage(file, resolveThumbnail, resize))
-    .finally(() => resolveThumbnail(null));
+    .then(() => {
+      clearTimeout(heicIdleTimer);
+      return convertHeicImage(file, resolveThumbnail, resize);
+    })
+    .finally(() => {
+      resolveThumbnail(null);
+      if (heicWorker) heicIdleTimer = setTimeout(stopHeicWorker, HEIC_WORKER_IDLE_MS);
+    });
   heicPreparationQueue = image.then(
     () => undefined,
     () => undefined,
@@ -634,8 +665,8 @@ async function convertHeicImage(
         : undefined;
     const decodedNatively = bitmap !== undefined;
     if (!bitmap) {
-      const { heicTo } = await loadHeicDecoder();
-      bitmap = await heicTo({ blob: file, type: "bitmap" });
+      bitmap = await decodeHeicBitmap(file);
+      if (!bitmap) return { ok: false, reason: "unreadable" };
     }
     const imageSize = (resize ? fitImageAttachmentSize(bitmap) : null) ?? {
       width: bitmap.width,

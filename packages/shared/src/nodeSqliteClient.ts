@@ -213,8 +213,10 @@ const settingPragma = new RegExp(
 );
 
 // One thread history page can read more than SQLite's default 2 MiB cache holds.
-// Every pooled reader can fill its own cache, and 64 MiB measured no faster than this.
+// Every pooled reader can fill its own cache, and 64 MiB measured no faster than this. Reads take
+// the first idle reader, so only the first one stays warm and the others keep less.
 const READER_CACHE_KIB = 16 * 1024;
+const OVERFLOW_READER_CACHE_KIB = 4 * 1024;
 
 // Inline worker source also runs in bundles and single-executable builds without module files.
 const workerSource = `
@@ -234,7 +236,7 @@ try {
     allowExtension: workerData.allowExtension,
   });
   next.exec("PRAGMA busy_timeout = 5000;");
-  if (workerData.readOnly) next.exec("PRAGMA cache_size = -${READER_CACHE_KIB};");
+  if (workerData.cacheKib) next.exec("PRAGMA cache_size = -" + workerData.cacheKib + ";");
   for (const setting of workerData.settings) next.prepare(setting).all();
   // Reads the header, so a file that is not a database fails here rather than on first use.
   const mode = String(next.prepare("PRAGMA journal_mode").get().journal_mode).toLowerCase();
@@ -582,6 +584,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   readonly filename: string;
   readonly role: "reader" | "writer";
   readonly readOnly: boolean;
+  readonly cacheKib?: number;
   readonly whileWaiting: WhileWaiting;
   readonly onReply?: () => void;
 }) {
@@ -605,6 +608,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
       workerData: {
         filename: options.filename,
         readOnly,
+        cacheKib: options.cacheKib,
         requireWal: options.role === "reader",
         allowExtension: false,
         prepareCacheSize: 200,
@@ -901,6 +905,7 @@ const startFailure = (error: SqlError.SqlError) => {
 // one background retry starts it again.
 const makeReader = Effect.fnUntraced(function* (
   filename: string,
+  cacheKib: number,
   pool: { unavailable: boolean },
   whileWaiting: WhileWaiting,
 ) {
@@ -908,6 +913,7 @@ const makeReader = Effect.fnUntraced(function* (
     filename,
     role: "reader",
     readOnly: true,
+    cacheKib,
     whileWaiting,
   });
   const scope = yield* Effect.scope;
@@ -1252,6 +1258,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
         filename: options.filename,
         role: "writer",
         readOnly: options.readonly ?? false,
+        ...(options.readonly ? { cacheKib: READER_CACHE_KIB } : {}),
         whileWaiting,
         onReply: () => checkpointAfterWrite?.(),
       })
@@ -1272,9 +1279,17 @@ const make = Effect.fn("makeWithDatabase")(function* (
   const readerPool = { unavailable: false };
   const readers =
     options.readerWorker && isFileDatabase
-      ? yield* Effect.forEach(Array.from({ length: READER_POOL_SIZE }), () =>
+      ? yield* Effect.forEach(Array.from({ length: READER_POOL_SIZE }), (_, slot) =>
           Effect.map(
-            Effect.all([makeReader(options.filename, readerPool, whileWaiting), Semaphore.make(1)]),
+            Effect.all([
+              makeReader(
+                options.filename,
+                slot === 0 ? READER_CACHE_KIB : OVERFLOW_READER_CACHE_KIB,
+                readerPool,
+                whileWaiting,
+              ),
+              Semaphore.make(1),
+            ]),
             ([acquire, lock]) => ({
               acquire,
               lock,

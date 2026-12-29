@@ -402,28 +402,31 @@ export const layer = Layer.sync(Persistence.EnvironmentCacheStore, () => {
             : Option.none(),
       }),
     ),
-    saveThread: Effect.fn("NitroCache.saveThread")(function* (environmentId, snapshot) {
-      const threadId = snapshot.projection.thread.id;
-      yield* threadWriteOrder.save(environmentId, threadId, (isLatest) =>
-        Effect.gen(function* () {
-          // Let thread open and live delta bursts settle before Schema-encoding large projections.
-          yield* Effect.sleep("1200 millis");
-          if (!isLatest()) return;
-          yield* waitUntilScrollIdle;
-          if (!isLatest()) return;
-          const encoded = yield* encodeThread({ environmentId, threadId, snapshot }).pipe(
-            Effect.mapError(persistenceError("save-thread")),
-          );
-          if (!isLatest()) return;
-          const path = paths.thread(environmentId, threadId);
-          // A thread now too large to keep must not reopen from an older copy.
-          yield* Option.match(encoded, {
-            onNone: () => remove(path, "save-thread"),
-            onSome: (payload) => writeThread(path, payload),
-          });
-        }),
-      );
-    }),
+    saveThread: Effect.fn("NitroCache.saveThread")(
+      function* (environmentId, snapshot, encodingCache) {
+        const threadId = snapshot.projection.thread.id;
+        yield* threadWriteOrder.save(environmentId, threadId, (isLatest) =>
+          Effect.gen(function* () {
+            // Let thread open and live delta bursts settle before Schema-encoding large projections.
+            yield* Effect.sleep("1200 millis");
+            if (!isLatest()) return;
+            yield* waitUntilScrollIdle;
+            if (!isLatest()) return;
+            const encoded = yield* encodeThread(
+              { environmentId, threadId, snapshot },
+              encodingCache,
+            ).pipe(Effect.mapError(persistenceError("save-thread")));
+            if (!isLatest()) return;
+            const path = paths.thread(environmentId, threadId);
+            // A thread now too large to keep must not reopen from an older copy.
+            yield* Option.match(encoded, {
+              onNone: () => remove(path, "save-thread"),
+              onSome: (payload) => writeThread(path, payload),
+            });
+          }),
+        );
+      },
+    ),
     saveThreadIfNewer: Effect.fn("NitroCache.saveThreadIfNewer")(
       function* (environmentId, snapshot, wanted) {
         const threadId = snapshot.projection.thread.id;

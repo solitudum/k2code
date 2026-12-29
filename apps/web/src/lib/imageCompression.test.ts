@@ -14,14 +14,6 @@ import { hydrateImagesFromPersisted } from "../composerDraftStore";
 import { readImageColorSpace } from "./imageCanvas";
 import { resizeSnapShotSource } from "./snapShotSource";
 
-const mocks = vi.hoisted(() => ({
-  heicTo: vi.fn(),
-}));
-
-vi.mock("./heicDecoder", () => ({
-  loadHeicDecoder: async () => ({ heicTo: mocks.heicTo }),
-}));
-
 const originalCreateImageBitmap = globalThis.createImageBitmap;
 const originalOffscreenCanvas = globalThis.OffscreenCanvas;
 
@@ -47,47 +39,6 @@ beforeEach(() => {
 
 function makeFile(sizeBytes: number, type = "image/png"): File {
   return new File([new Uint8Array(sizeBytes).fill(7)], "shot.png", { type });
-}
-
-function makeHeicFile(options?: {
-  name?: string;
-  type?: string;
-  width?: number;
-  height?: number;
-  lastModified?: number;
-  paddingBytes?: number;
-}): File {
-  const encoder = new TextEncoder();
-  const makeBox = (name: string, ...contents: Uint8Array[]) => {
-    const bytes = new Uint8Array(8 + contents.reduce((size, content) => size + content.length, 0));
-    new DataView(bytes.buffer).setUint32(0, bytes.length);
-    bytes.set(encoder.encode(name), 4);
-    let offset = 8;
-    for (const content of contents) {
-      bytes.set(content, offset);
-      offset += content.length;
-    }
-    return bytes;
-  };
-
-  const dimensions = new Uint8Array(12);
-  const view = new DataView(dimensions.buffer);
-  view.setUint32(4, options?.width ?? 4000);
-  view.setUint32(8, options?.height ?? 3000);
-  const properties = makeBox("iprp", makeBox("ipco", makeBox("ispe", dimensions)));
-
-  return new File(
-    [
-      makeBox("ftyp", encoder.encode("heic"), new Uint8Array(4)),
-      ...(options?.paddingBytes ? [makeBox("free", new Uint8Array(options.paddingBytes))] : []),
-      makeBox("meta", new Uint8Array(4), properties),
-    ],
-    options?.name ?? "photo.heic",
-    {
-      type: options?.type ?? "image/heic",
-      ...(options?.lastModified !== undefined ? { lastModified: options.lastModified } : {}),
-    },
-  );
 }
 
 function stubCanvasPipeline(
@@ -139,7 +90,6 @@ function stubCanvasPipeline(
 }
 
 afterEach(() => {
-  mocks.heicTo.mockReset();
   vi.unstubAllGlobals();
   globalThis.createImageBitmap = originalCreateImageBitmap;
   globalThis.OffscreenCanvas = originalOffscreenCanvas;
@@ -214,31 +164,6 @@ describe("compressImageForStash", () => {
 
     expect(result).toEqual({ ok: false, reason: "too-large" });
     expect(bitmapSpy).not.toHaveBeenCalled();
-  });
-});
-
-describe("HEIC attachment preparation", () => {
-  it("converts a HEIC photo with a missing MIME type into a named JPEG", async () => {
-    const original = makeHeicFile({
-      name: "IMG_1234.HEIC",
-      type: "",
-      lastModified: 123,
-    });
-    const { close } = stubCanvasPipeline(() => 4);
-    vi.mocked(createImageBitmap).mockRejectedValue(new Error("HEIC is not supported natively"));
-    mocks.heicTo.mockResolvedValueOnce({ width: 4000, height: 3000, close });
-
-    const result = await prepareImageForAttachment(original, 1024);
-
-    expect(mocks.heicTo).toHaveBeenCalledWith({
-      blob: original,
-      type: "bitmap",
-    });
-    expect(result.ok && result.file.name).toBe("IMG_1234.jpg");
-    expect(result.ok && result.file.type).toBe("image/jpeg");
-    expect(result.ok && result.file.size).toBe(4);
-    expect(result.ok && result.file.lastModified).toBe(123);
-    expect(result.ok && result.recompressed).toBe(true);
   });
 });
 

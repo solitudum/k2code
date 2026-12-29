@@ -302,6 +302,12 @@ export const make = Effect.gen(function* () {
       }
     }
 
+    // While agents stream, the window never goes idle, so V8 would keep its garbage and the DOM
+    // nodes that garbage references. Collecting sooner bounds both.
+    if (!Electron.app.commandLine.hasSwitch("js-flags")) {
+      Electron.app.commandLine.appendSwitch("js-flags", "--heap-growing-percent=50");
+    }
+
     // Chromium keeps only the last --disable-features value, so pass the merged list.
     const disableFeatures = DesktopEarlyElectronStartup.resolveDisableFeaturesSwitch({
       platform,

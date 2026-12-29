@@ -96,6 +96,13 @@ function PdfPage(props: {
   const text = useRef<HTMLDivElement>(null);
   const painted = useRef<PDFDocumentProxy>(null);
   const { document: pdf, index, width, onSize, onError } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Release the canvas pixels, up to 32 MB a page, when the page scrolls away instead of at the next garbage collection.
+  useEffect(() => {
+    const page = canvas.current;
+    return () => {
+      if (page) page.width = 0;
+    };
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Render the PDF page canvas and text layer, cancelling tasks and releasing pdf.js page resources on cleanup.
   useEffect(() => {
     let cancelled = false;
@@ -138,14 +145,17 @@ function PdfPage(props: {
         viewport,
         textContentSource: page.streamTextContent(),
       });
-      const shown = paint.promise.then(() => {
-        if (cancelled || !canvas.current) return;
-        canvas.current.width = buffer.width;
-        canvas.current.height = buffer.height;
-        canvas.current.getContext("2d", { alpha: false })?.drawImage(buffer, 0, 0);
-        buffer.width = 0;
-        painted.current = pdf;
-      });
+      const shown = paint.promise
+        .then(() => {
+          if (cancelled || !canvas.current) return;
+          canvas.current.width = buffer.width;
+          canvas.current.height = buffer.height;
+          canvas.current.getContext("2d", { alpha: false })?.drawImage(buffer, 0, 0);
+          painted.current = pdf;
+        })
+        .finally(() => {
+          buffer.width = 0;
+        });
       const linked = page.getAnnotations({ intent: "display" }).then(async (annotations) => {
         const found: PdfLink[] = [];
         for (const annotation of annotations) {
