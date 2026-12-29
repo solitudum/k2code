@@ -1,3 +1,5 @@
+const stopEvent = (event: Event) => event.stopImmediatePropagation();
+
 // Removing an img from the DOM leaves its download running. React also detaches refs
 // without removing the node, so wait until the commit has finished before cancelling.
 export function cancelDetachedImage(image: HTMLImageElement | null) {
@@ -5,7 +7,11 @@ export function cancelDetachedImage(image: HTMLImageElement | null) {
   return () => {
     if (image.complete) return;
     queueMicrotask(() => {
-      if (!image.isConnected) image.removeAttribute("src");
+      if (image.isConnected) return;
+      // Chromium never collects a detached image whose src was removed; an empty one it does,
+      // but that fires an error the unmounted view must not hear.
+      image.addEventListener("error", stopEvent, { capture: true, once: true });
+      image.src = "";
     });
   };
 }

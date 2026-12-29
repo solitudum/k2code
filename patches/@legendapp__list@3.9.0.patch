@@ -1,5 +1,5 @@
 diff --git a/react-native.js b/react-native.js
-index 785118ab1ac204e831ea6167331a6e8dbc34ed98..1aa45cf4caf821b7d50acda7b7b79e7e03bd283e 100644
+index 785118ab1ac204e831ea6167331a6e8dbc34ed98..b57219cc8fdbf5a2980830b75e8976b79b1429e1 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -1344,7 +1344,8 @@ function checkAtBottom(ctx, allowedEdge, allowGateCreatedInCurrentCheck) {
@@ -80,7 +80,49 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..1aa45cf4caf821b7d50acda7b7b79e7e
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -8288,7 +8312,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -7501,6 +7525,14 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+ var MAX_CACHED_ITEM_SIZES = 1e3;
+ var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
+ var itemSizesByContext = /* @__PURE__ */ new WeakMap();
++// Entries outlive their list, so they must not keep its renderer or rows alive.
++function holdWeakly(value) {
++  return typeof WeakRef !== "undefined" && value !== null && (typeof value === "object" || typeof value === "function") ? new WeakRef(value) : value;
++}
++function isHeld(held, value) {
++  if (typeof WeakRef === "undefined" || !(held instanceof WeakRef)) return Object.is(held, value);
++  return value !== void 0 && held.deref() === value;
++}
+ function getInputs(ctx) {
+   const { props } = ctx.state;
+   return [
+@@ -7530,7 +7562,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
+   const inputs = getInputs(ctx);
+   const { state } = ctx;
+   for (const [key, entry] of cached) {
+-    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && state.props.data[entry.index] === entry.item && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => Object.is(input, entry.inputs[i]))) {
++    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && isHeld(entry.item, state.props.data[entry.index]) && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => isHeld(entry.inputs[i], input))) {
+       state.sizes.set(key, entry.size);
+     }
+   }
+@@ -7551,7 +7583,7 @@ function saveItemSizeEstimates(ctx, owner) {
+   itemSizesByOwner.set(state.props.data, cached);
+   itemSizesByContext.set(ctx, cached);
+   const crossAxisSize = (_b = state.lastLayout) == null ? void 0 : _b[state.props.horizontal ? "height" : "width"];
+-  const inputs = getInputs(ctx);
++  const inputs = getInputs(ctx).map(holdWeakly);
+   for (const [key, size] of state.sizesKnown) {
+     const index = state.indexByKey.get(key);
+     if (index !== void 0 && !((_c = state.fixedItemSizeKeys) == null ? void 0 : _c.has(key))) {
+@@ -7561,7 +7593,7 @@ function saveItemSizeEstimates(ctx, owner) {
+         index,
+         inputs,
+         isLast: index === state.props.data.length - 1,
+-        item: state.props.data[index],
++        item: holdWeakly(state.props.data[index]),
+         size
+       });
+     }
+@@ -8288,7 +8320,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -93,7 +135,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..1aa45cf4caf821b7d50acda7b7b79e7e
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
 diff --git a/react-native.mjs b/react-native.mjs
-index 8aae009e1fcd890150e5f216c488ef8ee1747940..0a818dc8bcf75a3aed18e63dbec8fed1834d2a82 100644
+index 8aae009e1fcd890150e5f216c488ef8ee1747940..2c7b52ac7cda3ee50c666fc3f987119e752701c6 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -1323,7 +1323,8 @@ function checkAtBottom(ctx, allowedEdge, allowGateCreatedInCurrentCheck) {
@@ -174,7 +216,49 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..0a818dc8bcf75a3aed18e63dbec8fed1
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -8267,7 +8291,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -7480,6 +7504,14 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+ var MAX_CACHED_ITEM_SIZES = 1e3;
+ var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
+ var itemSizesByContext = /* @__PURE__ */ new WeakMap();
++// Entries outlive their list, so they must not keep its renderer or rows alive.
++function holdWeakly(value) {
++  return typeof WeakRef !== "undefined" && value !== null && (typeof value === "object" || typeof value === "function") ? new WeakRef(value) : value;
++}
++function isHeld(held, value) {
++  if (typeof WeakRef === "undefined" || !(held instanceof WeakRef)) return Object.is(held, value);
++  return value !== void 0 && held.deref() === value;
++}
+ function getInputs(ctx) {
+   const { props } = ctx.state;
+   return [
+@@ -7509,7 +7541,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
+   const inputs = getInputs(ctx);
+   const { state } = ctx;
+   for (const [key, entry] of cached) {
+-    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && state.props.data[entry.index] === entry.item && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => Object.is(input, entry.inputs[i]))) {
++    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && isHeld(entry.item, state.props.data[entry.index]) && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => isHeld(entry.inputs[i], input))) {
+       state.sizes.set(key, entry.size);
+     }
+   }
+@@ -7530,7 +7562,7 @@ function saveItemSizeEstimates(ctx, owner) {
+   itemSizesByOwner.set(state.props.data, cached);
+   itemSizesByContext.set(ctx, cached);
+   const crossAxisSize = (_b = state.lastLayout) == null ? void 0 : _b[state.props.horizontal ? "height" : "width"];
+-  const inputs = getInputs(ctx);
++  const inputs = getInputs(ctx).map(holdWeakly);
+   for (const [key, size] of state.sizesKnown) {
+     const index = state.indexByKey.get(key);
+     if (index !== void 0 && !((_c = state.fixedItemSizeKeys) == null ? void 0 : _c.has(key))) {
+@@ -7540,7 +7572,7 @@ function saveItemSizeEstimates(ctx, owner) {
+         index,
+         inputs,
+         isLast: index === state.props.data.length - 1,
+-        item: state.props.data[index],
++        item: holdWeakly(state.props.data[index]),
+         size
+       });
+     }
+@@ -8267,7 +8299,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -187,10 +271,52 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..0a818dc8bcf75a3aed18e63dbec8fed1
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
 diff --git a/react-native.web.js b/react-native.web.js
-index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..43db6848f3303fe6628e2402ce6d7df6c1b06c53 100644
+index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..d56059f8396717c76a64a0bdfcf485ac08b57887 100644
 --- a/react-native.web.js
 +++ b/react-native.web.js
-@@ -9024,7 +9024,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8375,6 +8375,14 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+ var MAX_CACHED_ITEM_SIZES = 1e3;
+ var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
+ var itemSizesByContext = /* @__PURE__ */ new WeakMap();
++// Entries outlive their list, so they must not keep its renderer or rows alive.
++function holdWeakly(value) {
++  return typeof WeakRef !== "undefined" && value !== null && (typeof value === "object" || typeof value === "function") ? new WeakRef(value) : value;
++}
++function isHeld(held, value) {
++  if (typeof WeakRef === "undefined" || !(held instanceof WeakRef)) return Object.is(held, value);
++  return value !== void 0 && held.deref() === value;
++}
+ function getInputs(ctx) {
+   const { props } = ctx.state;
+   return [
+@@ -8404,7 +8412,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
+   const inputs = getInputs(ctx);
+   const { state } = ctx;
+   for (const [key, entry] of cached) {
+-    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && state.props.data[entry.index] === entry.item && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => Object.is(input, entry.inputs[i]))) {
++    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && isHeld(entry.item, state.props.data[entry.index]) && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => isHeld(entry.inputs[i], input))) {
+       state.sizes.set(key, entry.size);
+     }
+   }
+@@ -8425,7 +8433,7 @@ function saveItemSizeEstimates(ctx, owner) {
+   itemSizesByOwner.set(state.props.data, cached);
+   itemSizesByContext.set(ctx, cached);
+   const crossAxisSize = (_b = state.lastLayout) == null ? void 0 : _b[state.props.horizontal ? "height" : "width"];
+-  const inputs = getInputs(ctx);
++  const inputs = getInputs(ctx).map(holdWeakly);
+   for (const [key, size] of state.sizesKnown) {
+     const index = state.indexByKey.get(key);
+     if (index !== void 0 && !((_c = state.fixedItemSizeKeys) == null ? void 0 : _c.has(key))) {
+@@ -8435,7 +8443,7 @@ function saveItemSizeEstimates(ctx, owner) {
+         index,
+         inputs,
+         isLast: index === state.props.data.length - 1,
+-        item: state.props.data[index],
++        item: holdWeakly(state.props.data[index]),
+         size
+       });
+     }
+@@ -9024,7 +9032,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -203,10 +329,52 @@ index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..43db6848f3303fe6628e2402ce6d7df6
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
 diff --git a/react-native.web.mjs b/react-native.web.mjs
-index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..590710611f4ceb3b77d84883d2ac196adb3ba5c0 100644
+index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..3ae862a127cb88df607a3ecd2c33a1b6e1ebfa4c 100644
 --- a/react-native.web.mjs
 +++ b/react-native.web.mjs
-@@ -9003,7 +9003,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8354,6 +8354,14 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+ var MAX_CACHED_ITEM_SIZES = 1e3;
+ var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
+ var itemSizesByContext = /* @__PURE__ */ new WeakMap();
++// Entries outlive their list, so they must not keep its renderer or rows alive.
++function holdWeakly(value) {
++  return typeof WeakRef !== "undefined" && value !== null && (typeof value === "object" || typeof value === "function") ? new WeakRef(value) : value;
++}
++function isHeld(held, value) {
++  if (typeof WeakRef === "undefined" || !(held instanceof WeakRef)) return Object.is(held, value);
++  return value !== void 0 && held.deref() === value;
++}
+ function getInputs(ctx) {
+   const { props } = ctx.state;
+   return [
+@@ -8383,7 +8391,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
+   const inputs = getInputs(ctx);
+   const { state } = ctx;
+   for (const [key, entry] of cached) {
+-    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && state.props.data[entry.index] === entry.item && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => Object.is(input, entry.inputs[i]))) {
++    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && isHeld(entry.item, state.props.data[entry.index]) && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => isHeld(entry.inputs[i], input))) {
+       state.sizes.set(key, entry.size);
+     }
+   }
+@@ -8404,7 +8412,7 @@ function saveItemSizeEstimates(ctx, owner) {
+   itemSizesByOwner.set(state.props.data, cached);
+   itemSizesByContext.set(ctx, cached);
+   const crossAxisSize = (_b = state.lastLayout) == null ? void 0 : _b[state.props.horizontal ? "height" : "width"];
+-  const inputs = getInputs(ctx);
++  const inputs = getInputs(ctx).map(holdWeakly);
+   for (const [key, size] of state.sizesKnown) {
+     const index = state.indexByKey.get(key);
+     if (index !== void 0 && !((_c = state.fixedItemSizeKeys) == null ? void 0 : _c.has(key))) {
+@@ -8414,7 +8422,7 @@ function saveItemSizeEstimates(ctx, owner) {
+         index,
+         inputs,
+         isLast: index === state.props.data.length - 1,
+-        item: state.props.data[index],
++        item: holdWeakly(state.props.data[index]),
+         size
+       });
+     }
+@@ -9003,7 +9011,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -219,7 +387,7 @@ index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..590710611f4ceb3b77d84883d2ac196a
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
 diff --git a/react.js b/react.js
-index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..54b02c7786be2a66fd9f1f6af849ef593a7e80ba 100644
+index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..5fb71e50153e2a6e27d1aa696604c26401e07bf1 100644
 --- a/react.js
 +++ b/react.js
 @@ -3623,6 +3623,15 @@ function getContainerLayoutBaseline(element) {
@@ -469,7 +637,49 @@ index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..54b02c7786be2a66fd9f1f6af849ef59
      ListEmptyComponent && getComponent(ListEmptyComponent),
      shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React3__namespace.createElement(AlignItemsAtEndSpacer, { horizontal }),
      (renderRows || extentFooter) && /* @__PURE__ */ React3__namespace.createElement(
-@@ -8909,7 +8982,12 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8375,6 +8448,14 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+ var MAX_CACHED_ITEM_SIZES = 1e3;
+ var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
+ var itemSizesByContext = /* @__PURE__ */ new WeakMap();
++// Entries outlive their list, so they must not keep its renderer or rows alive.
++function holdWeakly(value) {
++  return typeof WeakRef !== "undefined" && value !== null && (typeof value === "object" || typeof value === "function") ? new WeakRef(value) : value;
++}
++function isHeld(held, value) {
++  if (typeof WeakRef === "undefined" || !(held instanceof WeakRef)) return Object.is(held, value);
++  return value !== void 0 && held.deref() === value;
++}
+ function getInputs(ctx) {
+   const { props } = ctx.state;
+   return [
+@@ -8404,7 +8485,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
+   const inputs = getInputs(ctx);
+   const { state } = ctx;
+   for (const [key, entry] of cached) {
+-    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && state.props.data[entry.index] === entry.item && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => Object.is(input, entry.inputs[i]))) {
++    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && isHeld(entry.item, state.props.data[entry.index]) && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => isHeld(entry.inputs[i], input))) {
+       state.sizes.set(key, entry.size);
+     }
+   }
+@@ -8425,7 +8506,7 @@ function saveItemSizeEstimates(ctx, owner) {
+   itemSizesByOwner.set(state.props.data, cached);
+   itemSizesByContext.set(ctx, cached);
+   const crossAxisSize = (_b = state.lastLayout) == null ? void 0 : _b[state.props.horizontal ? "height" : "width"];
+-  const inputs = getInputs(ctx);
++  const inputs = getInputs(ctx).map(holdWeakly);
+   for (const [key, size] of state.sizesKnown) {
+     const index = state.indexByKey.get(key);
+     if (index !== void 0 && !((_c = state.fixedItemSizeKeys) == null ? void 0 : _c.has(key))) {
+@@ -8435,7 +8516,7 @@ function saveItemSizeEstimates(ctx, owner) {
+         index,
+         inputs,
+         isLast: index === state.props.data.length - 1,
+-        item: state.props.data[index],
++        item: holdWeakly(state.props.data[index]),
+         size
+       });
+     }
+@@ -8909,7 +8990,12 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
          runScrollRequest(
            pendingScroll.token,
            state.pendingScrollResolve,
@@ -483,7 +693,7 @@ index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..54b02c7786be2a66fd9f1f6af849ef59
            () => isScrollToIndexReady(state.props.data.length - 1, true)
          );
        }
-@@ -9024,7 +9102,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -9024,7 +9110,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -496,7 +706,7 @@ index ca0217afce6086dcd0bb6d50492abd7a624cd2ae..54b02c7786be2a66fd9f1f6af849ef59
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
 diff --git a/react.mjs b/react.mjs
-index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..64237be19c1715fd26f774e6e99b9b77006250c8 100644
+index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..2b99a1e5187b3f4d66df2249c30300ee9ffa0eb3 100644
 --- a/react.mjs
 +++ b/react.mjs
 @@ -3602,6 +3602,15 @@ function getContainerLayoutBaseline(element) {
@@ -746,7 +956,49 @@ index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..64237be19c1715fd26f774e6e99b9b77
      ListEmptyComponent && getComponent(ListEmptyComponent),
      shouldRenderAlignItemsAtEndSpacer && /* @__PURE__ */ React3.createElement(AlignItemsAtEndSpacer, { horizontal }),
      (renderRows || extentFooter) && /* @__PURE__ */ React3.createElement(
-@@ -8888,7 +8961,12 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -8354,6 +8427,14 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+ var MAX_CACHED_ITEM_SIZES = 1e3;
+ var itemSizesByOwner = /* @__PURE__ */ new WeakMap();
+ var itemSizesByContext = /* @__PURE__ */ new WeakMap();
++// Entries outlive their list, so they must not keep its renderer or rows alive.
++function holdWeakly(value) {
++  return typeof WeakRef !== "undefined" && value !== null && (typeof value === "object" || typeof value === "function") ? new WeakRef(value) : value;
++}
++function isHeld(held, value) {
++  if (typeof WeakRef === "undefined" || !(held instanceof WeakRef)) return Object.is(held, value);
++  return value !== void 0 && held.deref() === value;
++}
+ function getInputs(ctx) {
+   const { props } = ctx.state;
+   return [
+@@ -8383,7 +8464,7 @@ function restoreItemSizeEstimates(ctx, crossAxisSize, owner) {
+   const inputs = getInputs(ctx);
+   const { state } = ctx;
+   for (const [key, entry] of cached) {
+-    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && state.props.data[entry.index] === entry.item && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => Object.is(input, entry.inputs[i]))) {
++    if (!state.sizesKnown.has(key) && entry.crossAxisSize === crossAxisSize && isHeld(entry.item, state.props.data[entry.index]) && entry.isLast === (entry.index === state.props.data.length - 1) && getId(state, entry.index) === key && inputs.every((input, i) => isHeld(entry.inputs[i], input))) {
+       state.sizes.set(key, entry.size);
+     }
+   }
+@@ -8404,7 +8485,7 @@ function saveItemSizeEstimates(ctx, owner) {
+   itemSizesByOwner.set(state.props.data, cached);
+   itemSizesByContext.set(ctx, cached);
+   const crossAxisSize = (_b = state.lastLayout) == null ? void 0 : _b[state.props.horizontal ? "height" : "width"];
+-  const inputs = getInputs(ctx);
++  const inputs = getInputs(ctx).map(holdWeakly);
+   for (const [key, size] of state.sizesKnown) {
+     const index = state.indexByKey.get(key);
+     if (index !== void 0 && !((_c = state.fixedItemSizeKeys) == null ? void 0 : _c.has(key))) {
+@@ -8414,7 +8495,7 @@ function saveItemSizeEstimates(ctx, owner) {
+         index,
+         inputs,
+         isLast: index === state.props.data.length - 1,
+-        item: state.props.data[index],
++        item: holdWeakly(state.props.data[index]),
+         size
+       });
+     }
+@@ -8888,7 +8969,12 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
          runScrollRequest(
            pendingScroll.token,
            state.pendingScrollResolve,
@@ -760,7 +1012,7 @@ index 801cd3d7ab65c0abe63f7ceedac69a524d283fe8..64237be19c1715fd26f774e6e99b9b77
            () => isScrollToIndexReady(state.props.data.length - 1, true)
          );
        }
-@@ -9003,7 +9081,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -9003,7 +9089,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
