@@ -13,8 +13,8 @@ import {
   type CrossReviewResponse,
   type CrossReviewReview,
   type CrossReviewRound,
-  type ModelSelection,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 
 export const clip = (text: string, max: number): string =>
   text.length <= max ? text : `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…`;

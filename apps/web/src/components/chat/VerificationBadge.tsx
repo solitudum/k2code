@@ -4,13 +4,13 @@ import {
   verificationLabel,
   verificationReason,
 } from "@t3tools/client-runtime/state/threads";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
-  type ScopedThreadRef,
   type VerificationDetails,
   type VerificationSummary,
   verificationActive,
-  AuthOrchestrationReadScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import { useGT, useMessages } from "gt-react";
 import { useState } from "react";
 import { serverEnvironment } from "~/state/server";

@@ -3,7 +3,7 @@ import {
   type DesignBoard,
   type DesignBoardId,
   type DesignSelectedElement,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 
 export const DESIGN_COMMENT_BOX_WIDTH = 300;
 const DESIGN_COMMENT_BOX_HEIGHT = 200;

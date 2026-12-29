@@ -6,9 +6,9 @@ import {
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useAtomValue } from "@effect/atom-react";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useMessages } from "gt-react";
 import { HeadphonesIcon, MicIcon, PauseIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";

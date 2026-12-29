@@ -1,5 +1,5 @@
 import { resolveCodexArtifactTemplate } from "./codexArtifactTemplates.ts";
-import { maskMarkdownCode } from "./markdownLinks.ts";
+import { blankMarkdownCode } from "./markdownLinks.ts";
 
 const DIRECTIVE = /^::([a-z][a-z0-9-]*)\{([^\r\n]*)\}$/gm;
 
@@ -51,7 +51,7 @@ export function splitAssistantDirectives(
       .join(" ");
     // Without text to show, an unfamiliar line is more likely prose than a provider directive.
     if (!title && name !== "browser-complete") continue;
-    outsideCode ??= maskMarkdownCode(markdown);
+    outsideCode ??= blankMarkdownCode(markdown);
     if (outsideCode[match.index] !== ":") continue;
 
     if (match.index > cursor) {

@@ -11,6 +11,7 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
+import { AuthSettingsWriteScope } from "@t3tools/contracts/auth";
 import {
   CROSS_REVIEW_MAX_REVIEWERS,
   CROSS_REVIEW_RULING_NOTE_MAX_LENGTH,
@@ -32,11 +33,10 @@ import {
   type CrossReviewRound,
   type CrossReviewScope,
   type CrossReviewSeverity,
-  type ModelSelection,
-  type ScopedThreadRef,
-  type ServerProvider,
-  AuthSettingsWriteScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { createModelSelection } from "@t3tools/shared/model";
 import { Link } from "@tanstack/react-router";
 import { msg, part, plural, T, useGT, useLocale, useMessages, type Msg } from "gt-react";

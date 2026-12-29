@@ -1,6 +1,9 @@
 import { RegistryContext } from "@effect/atom-react";
-import { ThreadId, type StandardsSnapshot } from "@t3tools/contracts";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { StandardsSnapshot } from "@t3tools/contracts/standards";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 import { act, render } from "../../../test/render";
 import { ProjectStandardsSettings } from "./ProjectStandardsSettings";

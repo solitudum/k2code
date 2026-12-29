@@ -1,16 +1,17 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { useAtomValue } from "@effect/atom-react";
+import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type {
+  StandardsSnapshot,
+  StandardsSaveInput,
+  StandardsProfile,
+} from "@t3tools/contracts/standards";
 import {
-  type EnvironmentId,
-  type ProjectId,
-  type StandardsSnapshot,
-  type StandardsSaveInput,
-  type StandardsProfile,
   type VerificationPolicy,
   type VerificationCheck,
   verificationPresets,
-  AuthTerminalOperateScope,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import {
   blankCheck,
   emptyPolicy,

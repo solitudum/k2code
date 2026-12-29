@@ -2,14 +2,11 @@ import type {
   PendingThreadRequests,
   ThreadPendingApproval,
 } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  EnvironmentId,
-  RuntimeRequestId,
-  ThreadId,
-  type OrchestrationV2ThreadShell,
-} from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import { expect, it, vi } from "vite-plus/test";
 
 import { makeRawThreadShell } from "../test-fixtures";

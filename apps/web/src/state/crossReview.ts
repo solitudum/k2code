@@ -4,16 +4,18 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type {
+  CrossReviewLoopId,
+  CrossReviewScope,
+  CrossReviewStartInput,
+} from "@t3tools/contracts/crossReview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   isListedThreadLineage,
-  type CrossReviewLoopId,
-  type CrossReviewScope,
-  type CrossReviewStartInput,
-  type EnvironmentId,
   type OrchestrationV2AppThreadLineage,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+} from "@t3tools/contracts/orchestrationV2";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg } from "gt-react";
 
 import { registerThreadOverlay } from "../components/chat/threadOverlayRetention";

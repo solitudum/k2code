@@ -3,7 +3,7 @@ import {
   DESIGN_STYLE_PROPERTIES,
   DesignEditStyleInput,
   type DesignStyleChange,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 import * as Schema from "effect/Schema";
 import {
   type DefaultTreeAdapterTypes,

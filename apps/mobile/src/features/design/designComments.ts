@@ -4,7 +4,7 @@ import {
   type DesignComment,
   DesignCommentId,
   type DesignSelectedElement,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 

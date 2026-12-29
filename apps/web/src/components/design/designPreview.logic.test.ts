@@ -1,4 +1,4 @@
-import type { DesignBoardId } from "@t3tools/contracts";
+import type { DesignBoardId } from "@t3tools/contracts/design";
 import { describe, expect, it } from "vite-plus/test";
 
 import { applyWheel, boardPointInView } from "./designCanvas.logic";

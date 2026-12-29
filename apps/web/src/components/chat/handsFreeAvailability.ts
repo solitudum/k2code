@@ -4,8 +4,9 @@ import {
   handsFreeStartReason,
   handsFreeSupportedAtom,
 } from "@t3tools/client-runtime/voice-input";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
 
 import { serverEnvironment } from "../../state/server";
 import { environmentSession } from "../../state/session";

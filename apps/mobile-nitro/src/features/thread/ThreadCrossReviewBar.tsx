@@ -8,12 +8,10 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  type CrossReviewLoop,
-  isCrossReviewLoopActive,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
-import { Atom, AsyncResult } from "effect/reactivity";
+import { type CrossReviewLoop, isCrossReviewLoopActive } from "@t3tools/contracts/crossReview";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Atom from "effect/reactivity/Atom";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { msg } from "gt-i18n";
 import { useState } from "react";
 import { Text, View } from "nitro-ui-renderer";

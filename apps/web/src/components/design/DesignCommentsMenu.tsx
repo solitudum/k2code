@@ -1,4 +1,4 @@
-import type { DesignBoard, DesignComment } from "@t3tools/contracts";
+import type { DesignBoard, DesignComment } from "@t3tools/contracts/design";
 import { useGT } from "gt-react";
 import { CheckIcon, MessageSquareTextIcon, SendIcon } from "lucide-react";
 import { useState } from "react";

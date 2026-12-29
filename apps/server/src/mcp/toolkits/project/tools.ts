@@ -1,40 +1,49 @@
 import * as Recipes from "../../../recipes/RecipeService.ts";
 import { McpAttachmentInput } from "../attachment/input.ts";
 import {
-  clampedPositiveInt,
   GitRefName,
+  NonBlankString,
   NonNegativeInt,
-  ModelSelection,
-  PROJECT_TRACKED_FOLDERS_MAX,
   TrimmedNonEmptyString,
   ThreadId,
   RunId,
+  ProjectId,
+} from "@t3tools/contracts/baseSchemas";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   OrchestrationV2DelegatedFrom,
   OrchestrationV2WorkflowOrigin,
   OrchestrationV2RunStatus,
-  RuntimeMode,
-  RecipeSummary,
-  RecipeReference,
-  ProviderInteractionMode,
-  Project,
-  ProjectCreatePayload,
-  ProjectUpdatePayload,
-  ProjectId,
-  VerificationChecks,
-  VerificationSummary,
-  VerificationPolicy,
-  StandardsDetection,
-  StandardsProposal,
-  StandardsRule,
+} from "@t3tools/contracts/orchestrationV2";
+import {
+  clampedPositiveInt,
   OrchestratorMcpClientRequestId,
   OrchestratorMcpEnvironmentTarget,
   OrchestratorMcpFailure,
   OrchestratorMcpModelSelection,
-  SourceControlCloneRepositoryInput,
-  SourceControlCloneRepositoryResult,
   OrchestratorMcpThreadImportInput,
   OrchestratorMcpThreadImportResult,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/orchestratorMcp";
+import {
+  PROJECT_TRACKED_FOLDERS_MAX,
+  Project,
+  ProjectCreatePayload,
+  ProjectUpdatePayload,
+} from "@t3tools/contracts/project";
+import { RepositoryIdentity } from "@t3tools/contracts/environment";
+import { RuntimeMode, ProviderInteractionMode } from "@t3tools/contracts/providerPolicy";
+import { RecipeSummary, RecipeReference } from "@t3tools/contracts/recipe";
+import {
+  SourceControlCloneRepositoryInput,
+  SourceControlCloneRepositoryResult,
+} from "@t3tools/contracts/sourceControl";
+import { StandardsProposal, StandardsRule } from "@t3tools/contracts/standards";
+import {
+  VerificationChecks,
+  VerificationSummary,
+  VerificationPolicy,
+  StandardsDetection,
+} from "@t3tools/contracts/verification";
 import * as FileSystem from "effect/FileSystem";
 import * as DocumentText from "../../../provider/DocumentText.ts";
 import * as ServerConfig from "../../../config.ts";
@@ -46,7 +55,10 @@ import * as ThreadLaunchService from "../../../orchestration-v2/ThreadLaunchServ
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Schema from "effect/Schema";
-import { McpSchema, Tool, Toolkit } from "effect/ai";
+import * as Struct from "effect/Struct";
+import * as McpSchema from "effect/ai/McpSchema";
+import * as Tool from "effect/ai/Tool";
+import * as Toolkit from "effect/ai/Toolkit";
 import * as Verification from "../../../project/VerificationService.ts";
 import * as Detector from "../../../project/StandardsDetection.ts";
 import * as Standards from "../../../project/ProjectStandardsService.ts";
@@ -56,6 +68,7 @@ import * as ManagedProjectFolders from "../../../project/ManagedProjectFolders.t
 import * as ThreadManagementService from "../../../orchestration-v2/ThreadManagementService.ts";
 import * as SourceControlRepositoryService from "../../../sourceControl/SourceControlRepositoryService.ts";
 import * as GitVcsDriver from "../../../vcs/GitVcsDriver.ts";
+import * as LaunchNotices from "../../LaunchNotices.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 
 const shared = {
@@ -70,6 +83,27 @@ const shared = {
     SecureRandom.SecureRandom,
   ],
 };
+/**
+ * A listed project. Clients outside a thread get every `Project` field. An agent's rows only
+ * identify the project; `t3_project_read` returns the rest.
+ */
+const ProjectListRow = Schema.Struct({
+  ...Project.fields,
+  repositoryIdentity: Schema.optional(
+    Schema.NullOr(RepositoryIdentity.mapFields(Struct.mapPick(["locator"], Schema.optional))),
+  ),
+  ...Struct.map(
+    Struct.pick(Project.fields, [
+      "defaultModelSelection",
+      "scripts",
+      "createdAt",
+      "updatedAt",
+      "deletedAt",
+    ]),
+    Schema.optional,
+  ),
+});
+export type ProjectListRow = typeof ProjectListRow.Type;
 const ProjectListTool = Tool.make("t3_project_list", {
   ...shared,
   description: "List projects. includeRecipes adds saved recipes.",
@@ -81,7 +115,7 @@ const ProjectListTool = Tool.make("t3_project_list", {
     limit: Schema.optional(clampedPositiveInt(100)),
   }),
   success: Schema.Struct({
-    projects: Schema.Array(Project),
+    projects: Schema.Array(ProjectListRow),
     recipes: Schema.optionalKey(Schema.Array(RecipeSummary)),
     nextCursor: Schema.NullOr(NonNegativeInt),
   }),
@@ -167,7 +201,7 @@ const ThreadLaunchWorkspaceStrategy = Schema.Union([
     branch: Schema.optional(GitRefName),
     startFromOrigin: Schema.optional(Schema.Boolean),
     repositories: Schema.optional(
-      Schema.Array(Schema.Struct({ path: TrimmedNonEmptyString }))
+      Schema.Array(Schema.Struct({ path: NonBlankString }))
         .check(Schema.isMaxLength(PROJECT_TRACKED_FOLDERS_MAX))
         .annotate({
           description: "Tracked Git folders to give a worktree. Default: all, or none above 8.",
@@ -187,6 +221,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
         description: "New Scratch folder. Excludes projectId and workspaceStrategy.",
       }),
     ),
+    reviewPullRequest: Schema.optional(
+      Schema.String.annotate({
+        description: "Dedicated review thread's PR URL; it settles on merge.",
+      }),
+    ),
     title: TrimmedNonEmptyString,
     recipe: Schema.optional(RecipeReference),
     generateTitle: Schema.optional(Schema.Boolean),
@@ -196,7 +235,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     workspaceStrategy: Schema.optional(
       ThreadLaunchWorkspaceStrategy.annotate({
         description:
-          "'worktree': new checkout from `baseRef` (omit for project default branch). Honor a requested base. Otherwise, independent work uses `remote/branch` (e.g. `origin/main`) with `startFromOrigin: true`; with no remote, local default. Unpublished or stacked work: local base, `startFromOrigin: false`. 'existing_worktree': bind `worktreePath`, a project worktree. 'root': project checkout, the default, not your worktree. Uncommitted edits are not copied.",
+          "worktree: from baseRef. Honor a requested base; else independent work: remote/branch (e.g. origin/main), startFromOrigin true; no remote: local default. Stacked/unpublished: local base, startFromOrigin false. existing_worktree: bind worktreePath. root (default): project checkout, not yours. Uncommitted edits not copied.",
       }),
     ),
     message: Schema.optional(
@@ -234,6 +273,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     ...shared.dependencies,
     Recipes.RecipeService,
     ThreadLaunchService.ThreadLaunchService,
+    LaunchNotices.LaunchNotices,
     ManagedProjectFolders.ManagedProjectFolders,
     GitVcsDriver.GitVcsDriver,
     FileSystem.FileSystem,

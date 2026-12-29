@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { derivePhysicalProjectKey } from "@t3tools/client-runtime/state/project-grouping";
-import { AuthOrchestrationReadScope, type ScopedThreadRef } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT } from "gt-react";
 import { BookOpenIcon } from "lucide-react";
 import { useEnvironmentScope } from "~/state/session";

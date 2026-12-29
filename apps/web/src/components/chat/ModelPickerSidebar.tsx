@@ -1,10 +1,10 @@
 import { pickerQuotaDetails, pickerQuotaFamilies } from "@t3tools/shared/usageLimitsCopy";
 import { Toolbar } from "@base-ui/react/toolbar";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
 import {
   defaultInstanceIdForDriver,
-  PROVIDER_DISPLAY_NAMES,
   type ProviderInstanceId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerInstance";
 import { memo } from "react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, PlusIcon } from "lucide-react";

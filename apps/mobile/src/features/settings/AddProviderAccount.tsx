@@ -1,8 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
-  ACCOUNT_DRIVERS,
+  type AccountDriver,
   accountDisplayName,
-  canAddAccount,
   newAccountInstance,
 } from "@t3tools/client-runtime/provider-accounts";
 import {
@@ -20,19 +19,19 @@ import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { uuidv4 } from "../../lib/uuid";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import type { SettingsTarget } from "./settings-environment-filter";
+import type { ProvidersEnvironment } from "@t3tools/client-runtime/providers-matrix";
 
-/** Whether this environment can add a Claude, ChatGPT, or Antigravity account in the app. */
-export const canAddProviderAccounts = (environment: SettingsTarget) =>
-  ACCOUNT_DRIVERS.some((account) => canAddAccount(environment.serverConfig, account.driver));
-
-/** Adds another account, which then signs in from its own row like any provider. */
-export function AddProviderAccount({ environment }: { readonly environment: SettingsTarget }) {
+export function AddProviderAccount({
+  environment,
+  accounts,
+  showEnvironment,
+}: {
+  readonly environment: ProvidersEnvironment;
+  readonly accounts: ReadonlyArray<AccountDriver>;
+  readonly showEnvironment: boolean;
+}) {
   const gt = useGT();
   const m = useMessages();
-  const accounts = ACCOUNT_DRIVERS.filter((account) =>
-    canAddAccount(environment.serverConfig, account.driver),
-  );
   const mutate = useAtomCommand(serverEnvironment.mutateProviderInstance, {
     reportFailure: false,
     reportDefect: false,
@@ -81,18 +80,20 @@ export function AddProviderAccount({ environment }: { readonly environment: Sett
 
   if (!adding) {
     return (
-      <View className="border-t border-border-subtle">
-        <ListActionRow
-          icon="person.badge.plus"
-          label={gt`Add account`}
-          description={accounts.map((entry) => entry.name).join(", ")}
-          onPress={() => setAdding(true)}
-        />
-      </View>
+      <ListActionRow
+        icon="person.badge.plus"
+        label={
+          showEnvironment
+            ? gt`Add account on ${{ environment: environment.label }}`
+            : gt`Add account`
+        }
+        description={accounts.map((entry) => entry.name).join(", ")}
+        onPress={() => setAdding(true)}
+      />
     );
   }
   return (
-    <View className="gap-3 border-t border-border-subtle px-4 py-3">
+    <View className="gap-3 px-4 py-3">
       {accounts.length > 1 ? (
         <SegmentedControl
           options={accounts.map((entry) => ({ value: entry.driver, label: entry.name }))}

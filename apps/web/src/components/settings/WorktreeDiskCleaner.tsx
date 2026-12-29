@@ -5,12 +5,8 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ProjectId,
-  WorktreeDiskItem,
-  WorktreeDiskItemStatus,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { WorktreeDiskItem, WorktreeDiskItemStatus } from "@t3tools/contracts/settings";
 import { msg, part, plural, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { useId, useRef, useState } from "react";
 

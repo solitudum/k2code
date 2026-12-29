@@ -1,14 +1,14 @@
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
+import type { AuthSessionId } from "@t3tools/contracts/baseSchemas";
 import {
-  type AuthSessionId,
   type StandardsBinding,
   StandardsError,
-  VerificationChecks,
   type StandardsProposal,
   type StandardsRule,
   type StandardsSaveInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/standards";
+import { VerificationChecks } from "@t3tools/contracts/verification";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

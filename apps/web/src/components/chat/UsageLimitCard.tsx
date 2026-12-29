@@ -5,8 +5,8 @@ import {
   usageReportBody,
   usageReportResource,
 } from "@t3tools/client-runtime/state/usage";
-import type { UsageLimitNotice } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { UsageLimitNotice } from "@t3tools/contracts/orchestrationV2";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useMessages } from "gt-react";
 import { ArrowUpRightIcon, ChevronDownIcon, CircleStopIcon, TriangleAlertIcon } from "lucide-react";
 import { use, useId, useState } from "react";

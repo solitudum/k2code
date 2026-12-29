@@ -3,12 +3,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  CrossReviewRuleInput,
-  EnvironmentId,
-  ProjectId,
-  ScopedProjectRef,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
+import type { CrossReviewRuleInput } from "@t3tools/contracts/crossReview";
+import type { ScopedProjectRef } from "@t3tools/contracts/environment";
 import { part, plural, T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";

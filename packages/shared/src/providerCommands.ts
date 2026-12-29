@@ -1,4 +1,4 @@
-import type { ChatAttachment } from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
 
 // With attachments the same text is an ordinary prompt.
 export function isProviderSignOutPrompt(message: {

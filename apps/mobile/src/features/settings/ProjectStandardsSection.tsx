@@ -1,11 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import {
-  AuthOrchestrationReadScope,
-  AuthTerminalOperateScope,
-  currentProposalRule,
-  type StandardsProposalReview,
-} from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import { currentProposalRule, type StandardsProposalReview } from "@t3tools/contracts/standards";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { View } from "react-native";

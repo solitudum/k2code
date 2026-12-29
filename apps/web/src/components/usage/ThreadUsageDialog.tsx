@@ -5,14 +5,9 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  ProviderTurnId,
-  ScopedThreadRef,
-  ThreadId,
-  ThreadUsageReport,
-  ThreadUsageTotals,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProviderTurnId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadUsageReport, ThreadUsageTotals } from "@t3tools/contracts/usage";
 import { Link } from "@tanstack/react-router";
 import { part, plural, useGT } from "gt-react";
 import {

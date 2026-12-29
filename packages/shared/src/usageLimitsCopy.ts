@@ -2,11 +2,11 @@ import type {
   EstimatedUsageLimitPreset,
   EstimatedUsageLimitResetMode,
   ProviderConsumeResetCreditInput,
-  ServerProvider,
   ServerProviderResetCredits,
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/providerUsageLimits";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -15,14 +15,15 @@ import {
   antigravityWindowFamily,
   antigravityWindowMeters,
   collectExternalUsageLinks as collectExternalUsageLinksWith,
+  collectLimitNoticeDetails,
+  type LimitNotice,
   cursorUsageWindowDetails as cursorUsageWindowDetailsBase,
   type LimitPool,
   type LimitPresentations,
-  providersWithLimits,
+  limitsNotice as limitsNoticeWith,
   type ResetCreditChoice,
   remainingPercent,
   resetCountdown,
-  unshownFailedHubAccounts,
 } from "./usageLimits.ts";
 
 const FIVE_HOUR_LABEL = msg({ context: "five-hour usage window" })`5h`;
@@ -162,97 +163,32 @@ export function collectExternalUsageLinks(presentations: LimitPresentations, res
   );
 }
 
+const limitNoticeCopy = (resolve: M) => ({
+  needsUsageAccess: () => resolve(msg("Allow usage access to show this agent's limits.")),
+  unsupported: () => resolve(msg("This account has no subscription limits.")),
+  probeFailed: () => resolve(msg("Could not read limits.")),
+  noLimitsReported: () => resolve(msg("No limits reported.")),
+  unreadProviders: (source: string, providers: string) =>
+    resolve(msg`${{ source }}: No Codex, Claude, or Grok accounts. Skipped ${{ providers }}.`),
+  noAccountsReported: (source: string) => resolve(msg`${{ source }}: No accounts reported.`),
+});
+
 /** @public */
 export function limitsNotice(
   limits: ServerProviderUsageLimits,
   resolve: M = mSource,
 ): string | null {
-  if (limits.needsUsageAccess) {
-    return resolve(msg("Allow usage access to show this agent's limits."));
-  }
-  if (limits.unavailable?.reason === "unsupported") {
-    return limits.unavailable.message ?? resolve(msg("This account has no subscription limits."));
-  }
-  if (limits.unavailable?.reason === "probeFailed") {
-    return limits.unavailable.message ?? resolve(msg("Could not read limits."));
-  }
-  return limits.windows.length === 0 ? resolve(msg("No limits reported.")) : null;
+  return limitsNoticeWith(limits, limitNoticeCopy(resolve));
 }
 
-/** @public */
-export interface LimitNotice {
-  readonly text: string;
-  readonly action?: {
-    readonly label: string;
-    readonly url: string;
-  };
-}
+export type { LimitNotice } from "./usageLimits.ts";
 
 /** @public */
 export function collectLimitNotices(
   presentations: LimitPresentations,
   resolve: M = mSource,
 ): readonly LimitNotice[] {
-  const label = (environmentLabel: string, subject: string) =>
-    presentations.size > 1 ? `${subject} (${environmentLabel})` : subject;
-  const notices = new Map<string, LimitNotice>();
-  const addNotice = (text: string, action?: LimitNotice["action"]) => {
-    const existing = notices.get(text);
-    if (!existing || (!existing.action && action)) {
-      notices.set(text, action ? { text, action } : { text });
-    }
-  };
-  // A failed hub read needs no notice when another report already shows the account's row.
-  const failedAccounts = unshownFailedHubAccounts(presentations);
-  for (const presentation of presentations.values()) {
-    const environmentLabel = presentation.entry.target.label;
-    for (const provider of providersWithLimits(presentation.serverConfig?.providers ?? [])) {
-      const limits = provider.usageLimits;
-      // A bare unsupported means the account has no limits; an external usage link shows its message.
-      if (
-        limits?.unavailable?.reason === "unsupported" &&
-        (!limits.unavailable.message || limits.externalUsage)
-      ) {
-        continue;
-      }
-      const notice = limits ? limitsNotice(limits, resolve) : null;
-      const name = provider.displayName?.trim() || String(provider.driver);
-      if (notice)
-        addNotice(`${label(environmentLabel, name)}: ${notice}`, limits?.unavailable?.action);
-    }
-    for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
-      if (source.error) {
-        addNotice(`${label(environmentLabel, source.label)}: ${source.error}`);
-      } else if (source.accounts.length === 0 && source.unreadProviders?.length) {
-        addNotice(
-          resolve(
-            msg`${{ source: label(environmentLabel, source.label) }}: No Codex, Claude, or Grok accounts. Skipped ${{ providers: source.unreadProviders.join(", ") }}.`,
-          ),
-        );
-      } else if (
-        (source.kind === "cliproxy"
-          ? source.accounts.length
-          : (source.quotaAccounts?.length ?? 0)) === 0
-      ) {
-        addNotice(
-          resolve(msg`${{ source: label(environmentLabel, source.label) }}: No accounts reported.`),
-        );
-      }
-      for (const account of source.accounts) {
-        const name = failedAccounts.get(account);
-        if (name === undefined) continue;
-        const notice = limitsNotice(account.usageLimits, resolve);
-        if (notice) {
-          const target =
-            presentations.size > 1
-              ? `${source.label} (${environmentLabel}, ${name})`
-              : `${source.label} (${name})`;
-          addNotice(`${target}: ${notice}`, account.usageLimits.unavailable?.action);
-        }
-      }
-    }
-  }
-  return [...notices.values()];
+  return collectLimitNoticeDetails(presentations, limitNoticeCopy(resolve));
 }
 
 /** @public */

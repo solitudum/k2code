@@ -1,4 +1,5 @@
 // A thread's design canvas: boards of static HTML the agent writes and the user arranges and edits.
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   DESIGN_BOARD_HTML_MAX_CHARS,
   DESIGN_BOARDS_PER_THREAD,
@@ -28,8 +29,7 @@ import {
   DesignStyleSetName,
   type DesignThreadEvent,
   type DesignThreadInput,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 import { MIN_BOARD_GAP, resolveBoardPosition } from "@t3tools/shared/designLayout";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";

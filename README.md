@@ -4,7 +4,7 @@ K2 Code is an unofficial source fork of T3 Code, independent of T3 Tools, Inc.
 
 K2 Code runs coding agents on your machine. Use your existing subscriptions and pick up the same thread on desktop, in a browser, or on your phone. Connect over your local network, Tailscale, or [T3 Connect](./docs/user/remote-access.md).
 
-It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent.
+It works with Claude Code, Codex, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, GitHub Copilot, and any [ACP](./docs/user/providers-acp.md) agent.
 
 [Install K2 Code](#install-k2-code) or [build from source](#build-from-source).
 
@@ -28,9 +28,9 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 
 **Context window.** For a Codex thread, click the model in the composer and set **Context window** to **500k** or **Max**, the largest window the model supports. Changing it mid-thread keeps the conversation. Default model settings take the option too. [Codex options](./docs/user/providers-codex.md#features-and-options)
 
-**Auto-compaction.** Hover over the ring beside the attach button to see how full the context is and when automatic compaction triggers. Set environment-wide **Auto-compact after** defaults once for [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) (50,000+ tokens or a percentage such as `80%`), [Codex](./docs/user/providers-codex.md#features-and-options) (50,000+ tokens), and [Claude](./docs/user/providers-claude.md#compact-long-conversations) (100,000–1,000,000 tokens) in **Settings → K2 Code → Providers** (or **Settings → Providers → Advanced** on web/desktop), and override individual accounts in **Runtime** when needed.
+**Auto-compaction.** Hover over the ring beside the attach button to see how full the context is and when automatic compaction triggers. Set environment-wide **Auto-compact after** defaults once for [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals) (50,000+ tokens or a percentage such as `80%`), [Codex](./docs/user/providers-codex.md#features-and-options) (50,000+ tokens), and [Claude](./docs/user/providers-claude.md#compact-long-conversations) (100,000–1,000,000 tokens) in **Settings → K2 Code → Providers** (or **Settings → Providers → Advanced** on web/desktop). To override a default, open the account in **Settings → Providers** and change **Auto-compact after** (under **Launch settings** on web and desktop).
 
-**Claude API credits.** New Claude sessions can draw on your plan's monthly API credits. Open a Claude account in **Settings → Providers** and turn on **Runtime → Use API credits**. The account must be signed in through Anthropic Console or use an API key from the organization linked to your plan. [Claude setup](./docs/user/providers-claude.md#use-your-plans-api-credits)
+**Claude API credits.** New Claude sessions can draw on your plan's monthly API credits. Open a Claude account in **Settings → Providers** and turn on **Use API credits** (under **Launch settings** on web and desktop). The account must be signed in through Anthropic Console or use an API key from the organization linked to your plan. [Claude setup](./docs/user/providers-claude.md#use-your-plans-api-credits)
 
 ### Teams and reviews
 

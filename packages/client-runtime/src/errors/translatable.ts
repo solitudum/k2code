@@ -1,6 +1,6 @@
 import { isMsg, mSource, type M, type Msg } from "gt-i18n";
 import * as Schema from "effect/Schema";
-import { HandsFreeAttentionRequired } from "@t3tools/contracts";
+import { HandsFreeAttentionRequired } from "@t3tools/contracts/orchestrationV2";
 import { handsFreeRefusals } from "../voice-input/handsFreeRefusals.ts";
 
 /** What `msg()` returns: plain text, or an object that carries the text's values or context. */

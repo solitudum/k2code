@@ -1,4 +1,4 @@
-import type { HandsFreeAttentionRequired } from "@t3tools/contracts";
+import type { HandsFreeAttentionRequired } from "@t3tools/contracts/orchestrationV2";
 import { msg } from "gt-i18n";
 
 export type HandsFreeRefusal = HandsFreeAttentionRequired["reason"] | "permission" | "unconfirmed";

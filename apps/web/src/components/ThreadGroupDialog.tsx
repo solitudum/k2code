@@ -2,9 +2,11 @@ import { GroupEditor } from "./sidebar/GroupEditor";
 import { copyGroupInstructions } from "../state/groupInstructions";
 import { randomUUID } from "../lib/utils";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { canJoinThreadGroup, type ThreadGroup } from "@t3tools/contracts";
+import { canJoinThreadGroup } from "@t3tools/contracts/threadGroupInstructions";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { T, useGT, useMessages } from "gt-react";
 import { ListTreeIcon } from "lucide-react";
 import { useState } from "react";
@@ -78,13 +80,13 @@ export function joinableGroups(threads: readonly Thread[]): ThreadGroup[] | null
 
 /**
  * Moves threads into or out of groups, each on its own environment. A thread that changed group
- * since the caller read it keeps its newer group. Returns the changes that failed.
+ * since the caller read it keeps its newer group. Returns the failed threads and their errors.
  */
 export function useSetThreadGroups() {
   const gt = useGT();
   const m = useMessages();
   const setGroup = useOrchestrationCommand(threadEnvironment.setGroup, { reportFailure: false });
-  return async (changes: readonly GroupChange[], copy = true): Promise<readonly GroupChange[]> => {
+  return async (changes: readonly GroupChange[], copy = true) => {
     const destination = changes[0]?.group;
     if (copy && destination) {
       await copyGroupInstructions(
@@ -100,17 +102,25 @@ export function useSetThreadGroups() {
         }),
       ),
     );
-    const failed = results.find((result) => result._tag === "Failure");
-    if (failed) {
+    const failed = changes.flatMap(({ thread }, index) => {
+      const result = results[index];
+      if (result?._tag !== "Failure") return [];
+      const error = squashAtomCommandFailure(result);
+      const conflict =
+        error instanceof Error && error.message.startsWith("The thread group changed.");
+      const message = thrownErrorMessage(error, m) ?? gt`Check the connection and try again.`;
+      return [{ index, thread, conflict, message }];
+    });
+    if (failed.length > 0) {
+      const conflict = failed.find((failure) => failure.conflict);
+      const other = failed.find((failure) => !failure.conflict);
       toastManager.add({
         type: "error",
         title: gt`Some threads could not be updated`,
-        description:
-          thrownErrorMessage(squashAtomCommandFailure(failed), m) ??
-          gt`Check the connection and try again.`,
+        description: [conflict?.message, other?.message].filter(Boolean).join(" "),
       });
     }
-    return changes.filter((_, index) => results[index]?._tag === "Failure");
+    return failed;
   };
 }
 
@@ -119,30 +129,17 @@ function ThreadGroupDialog({ request, close }: { request: Request; close: () => 
   const [busy, setBusy] = useState(false);
   const setGroups = useSetThreadGroups();
   if (request.kind !== "dissolve") {
-    const initialIcon =
-      request.kind === "rename"
-        ? (request.group.icon ??
-          readThreadShells().find(
-            (thread) => thread.group?.id === request.group.id && thread.group.icon,
-          )?.group?.icon)
-        : undefined;
-    const group =
-      request.kind === "rename"
-        ? initialIcon && !request.group.icon
-          ? { ...request.group, icon: initialIcon }
-          : request.group
-        : undefined;
     return (
       <GroupEditor
-        group={group}
+        group={request.kind === "rename" ? request.group : undefined}
         initialThreads={request.threads}
         close={close}
-        onApply={async (nextGroup, targets, copy) => {
-          await setGroups(
+        onApply={(nextGroup, targets, copy) =>
+          setGroups(
             targets.map((thread) => ({ thread, group: nextGroup })),
             copy,
-          );
-        }}
+          )
+        }
       />
     );
   }

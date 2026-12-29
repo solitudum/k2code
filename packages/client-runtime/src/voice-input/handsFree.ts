@@ -1,4 +1,6 @@
-import { MessageId, type HandsFreeSettings, type ReadAloudSettings } from "@t3tools/contracts";
+import { MessageId } from "@t3tools/contracts/baseSchemas";
+import type { ReadAloudSettings } from "@t3tools/contracts/readAloud";
+import type { HandsFreeSettings } from "@t3tools/contracts/settings";
 import { getLocales, mSource, msg, type M } from "gt-i18n";
 import { getMessages } from "gt-i18n/internal";
 import { resolveLocale } from "../locales.ts";

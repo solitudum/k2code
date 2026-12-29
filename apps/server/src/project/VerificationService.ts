@@ -3,12 +3,14 @@ import {
   MessageId,
   type ProjectId,
   type RunId,
-  StandardsError,
   type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import { StandardsError } from "@t3tools/contracts/standards";
+import {
   verificationActive,
   type VerificationPolicy,
   type VerificationStatus,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import * as Digest from "effect/crypto/Digest";
 import * as Hex from "effect/encoding/Hex";
 import * as Stream from "effect/Stream";

@@ -1,4 +1,4 @@
-import type { DesignElementStyle, DesignStyleChange } from "@t3tools/contracts";
+import type { DesignElementStyle, DesignStyleChange } from "@t3tools/contracts/design";
 import { useGT } from "gt-react";
 import {
   AArrowDownIcon,

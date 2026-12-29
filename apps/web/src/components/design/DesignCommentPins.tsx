@@ -1,11 +1,11 @@
-import type { DesignBoard, DesignComment, DesignCommentId } from "@t3tools/contracts";
+import type { DesignBoard, DesignComment, DesignCommentId } from "@t3tools/contracts/design";
 import { useGT, useMessages } from "gt-react";
 import { CheckIcon, MessageSquarePlusIcon, RotateCcwIcon, Trash2Icon } from "lucide-react";
 import { useState } from "react";
 
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { cn } from "~/lib/utils";
-import { formatRelativeTimeLabel } from "~/timestampFormat";
+import { formatRelativeTimeLabel } from "@t3tools/client-runtime/relative-time";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -126,7 +126,7 @@ function DesignCommentCard(
         {resolved ? (
           <Badge variant="success">{resolvedBy}</Badge>
         ) : (
-          <span className="shrink-0">{formatRelativeTimeLabel(comment.createdAt, now, m)}</span>
+          <span className="shrink-0">{formatRelativeTimeLabel(comment.createdAt, m, now)}</span>
         )}
       </div>
       <p className="max-h-48 overflow-y-auto whitespace-pre-wrap break-words">{comment.text}</p>

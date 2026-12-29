@@ -1,4 +1,4 @@
-import { DesktopShareImagesInputSchema } from "@t3tools/contracts";
+import { DesktopShareImagesInputSchema } from "@t3tools/contracts/ipc";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";

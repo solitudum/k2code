@@ -1,17 +1,15 @@
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Digest from "effect/crypto/Digest";
 import * as Hex from "effect/encoding/Hex";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  type ProjectId,
   type StandardsBinding,
   StandardsError,
   type StandardsRule,
   type StandardsSnapshot,
   type StandardsUpdate,
-  type ThreadId,
-  type VerificationCheck,
-  VerificationPolicy,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/standards";
+import { type VerificationCheck, VerificationPolicy } from "@t3tools/contracts/verification";
 import { buildStandardsInstructions } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";

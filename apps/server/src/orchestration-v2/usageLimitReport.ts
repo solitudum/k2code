@@ -1,15 +1,13 @@
 import { assistantTextForExport } from "@t3tools/shared/assistantDirectives";
-import {
-  EventId,
-  MessageId,
-  TurnItemId,
-  PROVIDER_DISPLAY_NAMES,
-  type UsageLimitNotice,
-  type ServerProvider,
-  type ChatFileAttachment,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2Run,
-} from "@t3tools/contracts";
+import { EventId, MessageId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type { ChatFileAttachment } from "@t3tools/contracts/chatAttachment";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type {
+  UsageLimitNotice,
+  OrchestrationV2AppThread,
+  OrchestrationV2Run,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
 import { latestRootProviderFailure } from "@t3tools/shared/orchestrationV2ThreadError";
 import { usageWindowAtThreshold } from "@t3tools/shared/usageLimits";

@@ -12,13 +12,11 @@ import {
   handsFreeThread,
   voiceInputBlocksSubmission,
 } from "@t3tools/client-runtime/voice-input";
-import {
-  DEFAULT_HANDS_FREE_SETTINGS,
-  DEFAULT_READ_ALOUD_SETTINGS,
-  type EnvironmentId,
-  type ThreadId,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { DEFAULT_READ_ALOUD_SETTINGS } from "@t3tools/contracts/readAloud";
+import { DEFAULT_HANDS_FREE_SETTINGS } from "@t3tools/contracts/settings";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { requireOptionalNativeModule } from "expo";
 import { useMessages } from "gt-react-native";
 import { useId, useLayoutEffect, useRef, useSyncExternalStore } from "react";

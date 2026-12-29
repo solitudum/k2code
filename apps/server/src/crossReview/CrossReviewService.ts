@@ -2,6 +2,12 @@
 // the loop repeats until reviewers find nothing new or a stop condition holds.
 import {
   CommandId,
+  MessageId,
+  type ProjectId,
+  type RunId,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import {
   CROSS_REVIEW_MAX_REVIEWERS,
   crossReviewApplyMessageId,
   CrossReviewError,
@@ -21,23 +27,21 @@ import {
   type CrossReviewStopInput,
   type CrossReviewThreadEvent,
   type CrossReviewThreadInput,
-  MessageId,
-  type ModelSelection,
-  type OrchestrationV2Run,
-  type OrchestrationV2ThreadShell,
-  PROVIDER_DISPLAY_NAMES,
-  type ProjectId,
-  type RunId,
   crossReviewChoices,
   crossReviewDisagreementIds,
   crossReviewersFor,
   isCrossReviewProviderReady,
-  isListedThreadLineage,
-  resolveProjectProviderInstanceEnabled,
   sameCrossReviewer,
-  type ServerProvider,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
+import { PROVIDER_DISPLAY_NAMES } from "@t3tools/contracts/model";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadShell,
+  isListedThreadLineage,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import { resolveProjectProviderInstanceEnabled } from "@t3tools/contracts/settings";
 import {
   SUBAGENT_RESULT_TURN_ITEM_TYPES,
   subagentResultForRun,

@@ -7,7 +7,7 @@ import type {
   CrossReviewFinding,
   CrossReviewReview,
   CrossReviewSeverity,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
 
 import { clip } from "./crossReviewLogic.ts";
 

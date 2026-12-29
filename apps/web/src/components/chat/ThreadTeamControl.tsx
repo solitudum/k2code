@@ -2,14 +2,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import {
-  isListedThreadLineage,
-  THREAD_TEAM_MAX_MEMBERS,
-  type EnvironmentId,
-  type ModelSelection,
-  type ScopedThreadRef,
-  type ThreadTeam,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
+import { THREAD_TEAM_MAX_MEMBERS, type ThreadTeam } from "@t3tools/contracts/threadTeam";
 import { createModelSelection } from "@t3tools/shared/model";
 import { T, useGT, useMessages } from "gt-react";
 import { GaugeIcon, PlusIcon, UsersIcon, XIcon, ZapIcon } from "lucide-react";

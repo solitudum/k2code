@@ -1,11 +1,10 @@
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { StandardsError } from "@t3tools/contracts/standards";
 import {
-  ProjectId,
-  ThreadId,
   VerificationDetails,
   VerificationSummary,
-  StandardsError,
   type VerificationLogInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/verification";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";

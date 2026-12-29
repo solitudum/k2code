@@ -1,8 +1,5 @@
-import {
-  CrossReviewReport,
-  CrossReviewResponse,
-  type OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import { CrossReviewReport, CrossReviewResponse } from "@t3tools/contracts/crossReview";
+import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

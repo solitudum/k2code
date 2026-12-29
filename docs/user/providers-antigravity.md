@@ -8,12 +8,12 @@ Click **Set up** next to Antigravity on the Welcome page. It turns Antigravity o
 
 To set it up from Settings:
 
-1. Open **Settings → Providers** (web or desktop), choose your environment, and enable **Antigravity**.
+1. Open **Settings → Providers**, choose your environment, and enable **Antigravity**.
 2. If you do not already have a compatible `agy` on `PATH`, install the managed runtime (requires 1.25+ GiB free disk space; supports macOS Apple Silicon/Intel, Linux x64/ARM64 glibc/musl, and Windows x64/ARM64). Skip this step when a compatible `PATH` runtime is active.
 3. Click **Sign in** and complete browser sign-in. Wait for K2 Code to confirm access and load models. (Once installed, you can also sign in from mobile.)
 
 - **Remote sign-in**: Paste the temporary code (or full URL) from Google's completion page into K2 Code's code field.
-- **Manual binary**: K2 Code prefers a compatible `agy` on `PATH` and falls back to the managed runtime. To pin a specific executable, install [Antigravity CLI](https://antigravity.google/docs/getting-started) and set **Binary path**.
+- **Manual binary**: K2 Code prefers a compatible `agy` on `PATH` and falls back to the managed runtime. To pin a specific executable, install [Antigravity CLI](https://antigravity.google/docs/getting-started) and set **Command**.
 - **Updates**: Outdated standalone `PATH` installs (writable native `~/.local/bin/agy` or `%LOCALAPPDATA%\agy\bin\agy.exe`, updated via `agy update`) and managed runtimes update with your other providers from the sidebar **Update** button (see [Updating](updating.md)) or provider settings; package-managed, wrapped, read-only, or custom-path installs must be updated manually. K2 Code requires Antigravity **1.5.1+** (1.5.22+ recommended); running managed threads finish on their original runtime.
 
 ### Sign-in methods
@@ -33,7 +33,7 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 - Models (including Claude and GPT when included in your plan) and thinking levels come from your Antigravity account. The account card shows the signed-in email and the plan Antigravity reports, for example Google AI Pro or Gemini Teams Premium.
 - Use `/plan` for planning, `/compact` to summarize (if supported by your runtime), or `/clear` for a fresh session.
-- **Auto-compact**: Set a shared Antigravity default under **Settings → K2 Code → Providers → Auto-compact after** (also under **Settings → Providers → Advanced** on web/desktop) to apply a token count of 50,000 or more, or a share of the model's context window such as `80%`, across every Antigravity account. You can still override individual accounts under **Settings → Providers → Runtime → Auto-compact after**, and the context meter shows the resolved threshold.
+- **Auto-compact**: Set a shared Antigravity default under **Settings → K2 Code → Providers → Auto-compact after** (also under **Settings → Providers → Advanced** on web/desktop) to apply a token count of 50,000 or more, or a share of the model's context window such as `80%`, across every Antigravity account. To override it, open the account in **Settings → Providers** and change **Auto-compact after** (under **Launch settings** on web and desktop). The context meter shows the resolved threshold.
 - **Edit from here** starts a fresh Antigravity session with the kept conversation history.
 - **Native goals**: Send `/goal <objective>` when supported by your runtime. Use **Stop** to interrupt, then tell Antigravity to stop pursuing it before starting new work (`pause`/`resume`/`clear` are not supported).
 - **Subagents**: Batched subagent activity is inspectable read-only via **Subagent work** (**Work** on mobile).

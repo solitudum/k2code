@@ -3,7 +3,7 @@ import type {
   DesignBoard,
   DesignComment,
   DesignSelectedElement,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/design";
 
 import type { CanvasSize, CanvasView } from "./designCanvas.logic";
 

@@ -5,7 +5,8 @@ import {
   designRevisionStylesNote,
 } from "@t3tools/client-runtime/contract-labels";
 import { resolveDesignComparison } from "@t3tools/client-runtime/state/server";
-import type { DesignBoard, DesignBoardRevision, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignBoardRevision } from "@t3tools/contracts/design";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { type GestureResponderEvent, View } from "react-native";

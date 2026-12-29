@@ -1,9 +1,10 @@
 import "../../index.css";
-import { EnvironmentId, ProjectId, ThreadId, type ThreadGroup } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
-import { useQuietThreadShells } from "../../state/entities";
+import { readThreadShells, useQuietThreadShells } from "../../state/entities";
 import { saveGroupInstructions } from "../../state/groupInstructions";
 import { makeThreadFixture } from "../../test-fixtures";
 import { GroupEditor } from "./GroupEditor";
@@ -31,6 +32,7 @@ vi.mock("../../state/entities", () => ({
   useDelegatedUnderParent: () => new Set(),
   useProjects: () => [{ environmentId: "local", id: "project", title: "Workspace" }],
   useQuietThreadShells: vi.fn(),
+  readThreadShells: vi.fn(),
 }));
 
 function defaultShells(group?: ThreadGroup) {
@@ -81,7 +83,11 @@ it("edits a group's icon and color and lets the user remove an icon inherited fr
     name: "Launch",
     icon: { kind: "lucide", name: "rocket", color: "blue" },
   };
-  vi.mocked(useQuietThreadShells).mockReset().mockReturnValue(defaultShells(memberGroup));
+  const [visible, hidden] = defaultShells(memberGroup);
+  vi.mocked(useQuietThreadShells).mockReset().mockReturnValue([visible!]);
+  vi.mocked(readThreadShells)
+    .mockReset()
+    .mockReturnValue([visible!, { ...hidden!, group: memberGroup }]);
 
   const applyUpdate = vi.fn().mockResolvedValue(undefined);
   {
@@ -106,7 +112,7 @@ it("edits a group's icon and color and lets the user remove an icon inherited fr
       name: "Launch",
       icon: { kind: "lucide", name: "rocket", color: "green" },
     });
-    expect(updatedThreads).toMatchObject([{ environmentId: "local" }]);
+    expect(updatedThreads).toMatchObject([{ environmentId: "local" }, { environmentId: "remote" }]);
   }
 
   const applyRemove = vi.fn().mockResolvedValue(undefined);
@@ -125,6 +131,6 @@ it("edits a group's icon and color and lets the user remove an icon inherited fr
     const [clearedGroup, clearedThreads] = applyRemove.mock.calls[0]!;
     expect(clearedGroup).toEqual({ id: "group-1", name: "Launch" });
     expect("icon" in clearedGroup).toBe(false);
-    expect(clearedThreads).toMatchObject([{ environmentId: "local" }]);
+    expect(clearedThreads).toMatchObject([{ environmentId: "local" }, { environmentId: "remote" }]);
   }
 });

@@ -4,7 +4,7 @@ import {
   type RecipeReference,
   type RecipeSummary,
   recipeSizeProblem,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/recipe";
 import { recipeHasCredentials } from "@t3tools/shared/credentials";
 import { isProviderSignOutPrompt } from "@t3tools/shared/providerCommands";
 import { msg, type M } from "gt-i18n";

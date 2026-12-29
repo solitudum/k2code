@@ -1,10 +1,10 @@
+import type { ProviderTurnId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { CrossReviewLoop } from "@t3tools/contracts/crossReview";
+import { ModelSelection } from "@t3tools/contracts/modelSelection";
+import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { TurnTokenUsage } from "@t3tools/contracts/providerRuntime";
+import type { ServerSettings } from "@t3tools/contracts/settings";
 import {
-  ModelSelection,
-  type CrossReviewLoop,
-  type ProviderDriverKind,
-  type ProviderTurnId,
-  type ServerSettings,
-  type ThreadId,
   type ThreadUsageNode,
   type ThreadUsageReport,
   ThreadUsageReportError,
@@ -12,8 +12,7 @@ import {
   type ThreadUsageSummary,
   type ThreadUsageTotals,
   type ThreadUsageTurn,
-  TurnTokenUsage,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
@@ -28,7 +27,7 @@ import {
   createOverrideRateTable,
   hasRateOverride,
   lookupRate,
-  priceUsage,
+  priceUsageWithCacheSavings,
   type RateTable,
 } from "./usagePricing.ts";
 
@@ -167,7 +166,7 @@ function makeTurnPricer(settings: ServerSettings, rates: RateTable) {
       },
       reportedCostUsd: null,
     } as const;
-    const priced = priceUsage(rates, pricedRecord, overrides);
+    const priced = priceUsageWithCacheSavings(rates, pricedRecord, overrides);
     if (priced.costSource === "unpriced") return unpriced;
     return {
       costUsd: priced.costUsd,

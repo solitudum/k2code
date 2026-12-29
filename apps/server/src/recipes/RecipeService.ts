@@ -1,25 +1,27 @@
 import {
   type CommandId,
   type MessageId,
-  type ModelSelection,
   ProjectId,
+  IsoDateTime,
+  type ThreadId,
+} from "@t3tools/contracts/baseSchemas";
+import type { ModelSelection } from "@t3tools/contracts/modelSelection";
+import {
   type Recipe,
   RecipeSummary,
-  type ServerProvider,
-  IsoDateTime,
   RecipeDraft,
   RecipeError,
   type RecipeReference,
   type RecipeSaveInput,
-  type ScheduledTask,
-  type ThreadId,
   recipeVariables,
   advertisedModel,
   recipeModel,
   recipeSupportsPlan,
   recipeSizeProblem,
   renderRecipe,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/recipe";
+import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import type { ServerProvider } from "@t3tools/contracts/server";
 import {
   replaceComposerContextReferences,
   stripAttachmentOnlyBootstrapPrompt,

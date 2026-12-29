@@ -1,5 +1,6 @@
 import { thrownErrorMessage, translatableError } from "@t3tools/client-runtime/errors";
-import type { DesignBoard, DesignSelectedElement, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesignBoard, DesignSelectedElement } from "@t3tools/contracts/design";
 import { msg, useGT, useMessages } from "gt-react";
 import {
   CopyIcon,

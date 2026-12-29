@@ -1,12 +1,10 @@
 // The thread's checkout as a review sees it: snapshots of the change, its diff, and review files.
+import { CheckpointRef, type ProjectId, type ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
-  CheckpointRef,
   CrossReviewError,
   type CrossReviewLoop,
   type CrossReviewReview,
-  type ProjectId,
-  type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/crossReview";
 import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";

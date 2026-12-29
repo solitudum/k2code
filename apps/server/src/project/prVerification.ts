@@ -1,5 +1,9 @@
-import type { VerificationCheck, VerificationResult, VerificationStatus } from "@t3tools/contracts";
-import { scrubFeedbackText } from "../feedback/scrubFeedback.ts";
+import type {
+  VerificationCheck,
+  VerificationResult,
+  VerificationStatus,
+} from "@t3tools/contracts/verification";
+import { scrubFeedbackText } from "@t3tools/shared/telemetryScrub";
 import type { Job } from "./VerificationStore.ts";
 
 const HEADING = "### Checks run by K2 Code";

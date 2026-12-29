@@ -1,13 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import { matchingK2Groups } from "@t3tools/client-runtime/k2-settings";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerConfig } from "@t3tools/contracts/server";
 import {
   AUTO_COMPACT_DEFAULT_DRIVERS,
   DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
   type AutoCompactDefaultDriver,
-  type ServerConfig,
   type ServerSettings,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { mSource } from "gt-i18n";
 
 import {

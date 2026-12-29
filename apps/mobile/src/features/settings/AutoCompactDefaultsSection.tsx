@@ -3,7 +3,7 @@ import {
   AUTO_COMPACT_DEFAULT_DRIVERS,
   type AutoCompactDefaultDriver,
   type ServerSettingsPatch,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/settings";
 import { useGT, useMessages } from "gt-react-native";
 import { Platform } from "react-native";
 
