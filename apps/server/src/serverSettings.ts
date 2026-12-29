@@ -17,6 +17,7 @@ import {
   resolveProviderInstanceEnabled,
   ResponseStreamingMode,
   seedCrossReviewAudit,
+  type ServerProvider,
   ServerSettings,
   ServerSettingsError,
   type ServerSettingsPatch,
@@ -58,6 +59,7 @@ import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
   applyServerSettingsPatch,
+  followLatestDefaultModels,
   setProjectMcpServer,
   deriveLegacyProjectOverrides,
   fallbackTextGenerationModelSelection,
@@ -377,6 +379,12 @@ export class ServerSettingsService extends Context.Service<
       server: McpServerProjectOverride | null,
     ) => Effect.Effect<ServerSettings, ServerSettingsError>;
 
+    /** Moves default models that follow new versions, on the latest settings so no other change is lost. */
+    readonly followLatestDefaultModels: (
+      providers: ReadonlyArray<ServerProvider>,
+      previous: ServerSettings,
+    ) => Effect.Effect<ServerSettings, ServerSettingsError>;
+
     readonly withSettingsSnapshot: <A, E, R>(
       use: (settings: ServerSettings) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | ServerSettingsError, R>;
@@ -447,6 +455,10 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
     updateProjectMcpServer: (projectId, name, server) =>
       updateTestSettings((currentSettings) =>
         Effect.succeed(setProjectMcpServer(currentSettings, projectId, name, server)),
+      ),
+    followLatestDefaultModels: (providers, previous) =>
+      updateTestSettings((currentSettings) =>
+        Effect.succeed(followLatestDefaultModels(currentSettings, providers, previous)),
       ),
     withSettingsSnapshot: (use) =>
       writeSemaphore.withPermits(1)(getSettings.pipe(Effect.flatMap(use))),
@@ -1774,6 +1786,10 @@ const make = Effect.gen(function* () {
     updateProjectMcpServer: (projectId, name, server) =>
       updateAndPersistSettings({}, (current) =>
         Effect.succeed(setProjectMcpServer(current, projectId, name, server)),
+      ),
+    followLatestDefaultModels: (providers, previous) =>
+      updateAndPersistSettings({}, (current) =>
+        Effect.succeed(followLatestDefaultModels(current, providers, previous)),
       ),
     withSettingsSnapshot,
     get streamChanges() {

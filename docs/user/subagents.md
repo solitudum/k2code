@@ -22,7 +22,7 @@ K2 Code supports running parallel agents—either spawned natively by a provider
 
 ## Delete finished subagents
 
-K2 Code keeps every finished subagent until you delete its parent thread. To remove them sooner, open **Settings → Maintenance → Artifacts and logs**, turn on **Delete finished subagents**, and choose how many days to keep them after their last activity. It is off by default and applies to the whole machine.
+K2 Code keeps every finished subagent until you delete its parent thread. To remove them sooner, open **Settings → K2 Code → Storage**, turn on **Delete finished subagents**, and choose how many days to keep them after their last activity. It is off by default and applies to the whole machine.
 
 - **What goes**: The subagent's conversation and command output. You can no longer open it or send it a follow-up, and this can't be undone.
 - **What stays**: The result it gave the parent thread and its token use in **Thread usage**, without its tool counts. The provider's own session files are not removed.

@@ -325,18 +325,6 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "storage-worktree-disk-cleaner",
-    title: msg("Worktree disk cleaner"),
-    to: "/settings/worktrees",
-    scope: "project-defaults",
-    searchTerms: [
-      msg("Scan worktrees"),
-      msg(
-        "worktree disk cleaner storage usage space reclaim prune orphaned merged dirty idle remove branches",
-      ),
-    ],
-  },
-  {
     id: "storage-worktrees-location",
     title: msg("Worktree location"),
     to: "/settings/worktrees",
@@ -355,8 +343,6 @@ const SETTINGS_SEARCH_ITEMS = [
       msg(
         "disk storage delete old browser artifacts screenshots captures rotated logs cleanup retention",
       ),
-      msg("Delete finished subagents"),
-      msg("team tasks delegated subagent history database size"),
     ],
   },
   {
@@ -1810,6 +1796,7 @@ const SPLIT_SETTINGS_PATHS: ReadonlySet<string> = new Set([
   "/settings/threads",
   "/settings/voice",
   "/settings/projects",
+  "/settings/worktrees",
   "/settings/maintenance",
   "/settings/providers",
   "/settings/general",

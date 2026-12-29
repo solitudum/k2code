@@ -11,6 +11,12 @@ export const k2AccountsDescription = msg(
 export const k2AutoCompactDescription = msg(
   "Default context limit for every account of each provider. Individual accounts can override this in Runtime.",
 );
+export const k2AutoSettleDescription = msg(
+  "Settle threads when their pull request merges or closes, after a scheduled run with nothing to report, or after days without activity. When off, a thread stays until you settle it.",
+);
+export const k2LatestModelDescription = msg(
+  "When a newer version of your default model comes out, new threads start on it. Choosing an older version turns this off.",
+);
 export const k2VoiceDescription = msg("Choose how long to wait after you stop speaking.");
 export const k2ProjectHint = msg("Select a project to review its rules and proposals.");
 export const k2GroupsHint = msg("Create and edit groups on web or desktop.");
@@ -28,6 +34,11 @@ const terms = {
     msg("Instructions"),
     k2GroupsHint,
     "shared instructions",
+    msg("Settle threads automatically"),
+    k2AutoSettleDescription,
+    "auto-settle",
+    msg("Always use the latest model version"),
+    k2LatestModelDescription,
   ],
   accounts: [
     msg("Providers"),
@@ -50,6 +61,13 @@ const terms = {
     msg("Scheduled tasks"),
     ...Object.values(maintenanceCatalog).flat(),
   ],
+  storage: [
+    msg("Worktree disk cleaner"),
+    msg("Scan worktrees"),
+    msg(
+      "worktree disk cleaner storage usage space reclaim prune orphaned merged dirty idle remove branches",
+    ),
+  ],
   voice: [msg("Hands-free mode"), msg("Silence before sending"), k2VoiceDescription],
   recipes: [msg("Automations"), msg("Recipes"), msg("Run recipe…"), msg("Save as recipe")],
 };
@@ -60,6 +78,7 @@ export const nitroK2Terms = [
   ...terms.autoCompact,
   ...terms.standards,
   ...terms.maintenance,
+  ...terms.storage,
 ];
 export const mobileK2Terms = [...nitroK2Terms, ...terms.voice, ...terms.recipes];
 

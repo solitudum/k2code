@@ -774,6 +774,45 @@ describe("Working shelf (beta)", () => {
         ).toBeNull();
       });
 
+      it("moves a group between Pinned and Active, on either side of the groups there", () => {
+        const block = (group: string, section: "pinned" | "active", keys: readonly string[]) => [
+          { kind: "group", key: `heading:${group}`, section, group } as const,
+          ...keys.map((key) => ({ kind: "thread", key, section, group }) as const),
+        ];
+        const list: readonly SidebarListItem[] = [
+          marker("pinned-header"),
+          ...block("P", "pinned", ["p1", "p2"]),
+          marker("pinned-divider"),
+          marker("active-placeholder"),
+          ...block("G", "active", ["g1", "g2"]),
+          row("a", "active"),
+          marker("settled-header"),
+        ];
+        const divider = sidebarMarkerId("pinned-divider");
+        const drop = (drag: "P" | "G", over: string) => {
+          const target = resolveSidebarDropTarget(list, `heading:${drag}`, over);
+          return target && [target.pinnedOrder.join(" "), target.activeOrder.join(" ")];
+        };
+        expect(drop("G", divider)).toEqual(["p1 p2 g1 g2", "a"]);
+        expect(drop("G", "heading:P")).toEqual(["g1 g2 p1 p2", "a"]);
+        expect(drop("P", divider)).toEqual(["", "p1 p2 g1 g2 a"]);
+        expect(drop("P", "g2")).toEqual(["", "g1 g2 p1 p2 a"]);
+        expect(drop("P", "a")).toBeNull();
+
+        const keys = planSidebarGroupMove({
+          members: ["g1", "g2"],
+          target: resolveSidebarDropTarget(list, "heading:G", "heading:P")!,
+          keysById: new Map([
+            ["p1", "h"],
+            ["p2", "n"],
+            ["g1", null],
+            ["g2", null],
+          ]),
+          reorderableKeys: new Set(["g1", "g2"]),
+        })!.map(({ orderKey }) => orderKey);
+        expect(keys[0]! < keys[1]! && keys[1]! < "h").toBe(true);
+      });
+
       // regression: a pinned group also lists its unpinned members, which hold no pin key. A drop
       // beside one did nothing, and a drop of one on its own row pinned it and the members above.
       it("moves threads in a pinned group that has unpinned members", () => {

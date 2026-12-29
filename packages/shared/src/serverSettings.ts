@@ -16,7 +16,7 @@ import {
   type McpServerName,
   type McpServerProjectOverride,
   type ModelSelection,
-  type ProjectId,
+  ProjectId,
   type ProjectScopedServerSettingKey,
   ProjectSettingsOverrides,
   ProviderDriverKind,
@@ -31,7 +31,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { deepMerge } from "./Struct.ts";
 import { fromLenientJson } from "./schemaJson.ts";
-import { createModelSelection, readCustomModelEntries } from "./model.ts";
+import { createModelSelection, latestModelVersion, readCustomModelEntries } from "./model.ts";
 import {
   getBackgroundActivityBaseProfile,
   normalizeBackgroundActivitySettings,
@@ -409,6 +409,65 @@ export function setProjectMcpServer(
       },
     },
   };
+}
+
+type ModelCatalog = ReadonlyArray<Pick<ServerProvider, "instanceId" | "models">>;
+
+/** `selection` on the newest version of its model that its provider lists and the user did not hide. */
+function latestModelSelection(
+  settings: Pick<ServerSettings, "providerModelPreferences">,
+  providers: ModelCatalog,
+  selection: ModelSelection,
+): ModelSelection {
+  const provider = providers.find(({ instanceId }) => instanceId === selection.instanceId);
+  if (!provider) return selection;
+  const hidden = settings.providerModelPreferences?.[selection.instanceId]?.hiddenModels ?? [];
+  const model = latestModelVersion(
+    selection.model,
+    provider.models.filter(({ slug }) => !hidden.includes(slug)),
+  );
+  return model === selection.model ? selection : { ...selection, model };
+}
+
+type DefaultModel = Pick<
+  ProjectSettingsOverrides,
+  "defaultModelSelection" | "defaultModelFollowsLatest"
+>;
+
+/**
+ * `settings` with the default models that follow new versions moved to them, or `settings` itself.
+ * An older version chosen since `previous` is a decision to stay on it, so it stops following.
+ */
+export function followLatestDefaultModels(
+  settings: ServerSettings,
+  providers: ModelCatalog,
+  previous: ServerSettings,
+): ServerSettings {
+  const moved = <Entry extends DefaultModel>(entry: Entry, before?: DefaultModel): Entry => {
+    const selection = entry.defaultModelSelection;
+    if (!selection || !(entry.defaultModelFollowsLatest ?? settings.defaultModelFollowsLatest)) {
+      return entry;
+    }
+    const latest = latestModelSelection(settings, providers, selection);
+    if (latest === selection) return entry;
+    const followed = before?.defaultModelFollowsLatest ?? previous.defaultModelFollowsLatest;
+    const chosen = before?.defaultModelSelection;
+    return followed &&
+      (chosen?.model !== selection.model || chosen.instanceId !== selection.instanceId)
+      ? { ...entry, defaultModelFollowsLatest: false }
+      : { ...entry, defaultModelSelection: latest };
+  };
+  const projects = Object.entries(settings.projectSettingsOverrides);
+  const movedProjects = projects.map(
+    ([id, entry]) =>
+      [id, moved(entry, previous.projectSettingsOverrides[ProjectId.make(id)])] as const,
+  );
+  return moved(
+    movedProjects.every(([, entry], index) => entry === projects[index]![1])
+      ? settings
+      : { ...settings, projectSettingsOverrides: Object.fromEntries(movedProjects) },
+    previous,
+  );
 }
 
 export function applyServerSettingsPatch(

@@ -1,7 +1,9 @@
 import {
   k2AccountsDescription,
   k2AutoCompactDescription,
+  k2AutoSettleDescription,
   k2HandoffDescription,
+  k2LatestModelDescription,
   k2VoiceDescription,
 } from "@t3tools/client-runtime/k2-settings";
 import { maintenanceCatalog } from "@t3tools/client-runtime/maintenance";
@@ -14,6 +16,10 @@ export const k2Groups = {
     title: msg("Thread details"),
     description: msg("Choose what appears on the thread details card."),
   },
+  threads: {
+    title: msg("Threads"),
+    description: msg("Choose what threads start with and when they settle."),
+  },
   limits: {
     title: msg("Usage limits"),
     description: msg("Choose how agents continue when a model runs out of quota."),
@@ -25,6 +31,10 @@ export const k2Groups = {
   automation: {
     title: msg("Automations"),
     description: msg("Reuse prompts and schedule recurring checks."),
+  },
+  storage: {
+    title: msg("Storage"),
+    description: msg("Free the disk space that finished work leaves behind."),
   },
   related: {
     title: msg("Related settings"),
@@ -77,6 +87,11 @@ export const reviewGroupDescriptions = {
 export const k2Descriptions = {
   tokens: msg("Show token usage and estimated cost for this thread."),
   canvas: msg("Show a shortcut to the design canvas."),
+  autoSettle: k2AutoSettleDescription,
+  latestModel: k2LatestModelDescription,
+  subagents: msg(
+    "Delete the conversations of finished subagents and team tasks after this many days. Their results stay in the parent thread. This can't be undone.",
+  ),
   groups: msg("Edit a group in the sidebar to share instructions across its threads."),
   team: msg("Choose a lead and team members in the thread composer."),
   mist: msg("Choose the artwork in the sidebar header."),
@@ -94,7 +109,7 @@ export const k2Descriptions = {
     "K2 Code sends enabled rules to agents as instructions. Models can miss them. Native commands and provider subagents may not receive updates.",
   ),
 };
-const { details, limits, providers, automation, voice, related } = k2Groups;
+const { details, threads, limits, providers, automation, storage, voice, related } = k2Groups;
 const groupTerms = (group: { title: string; description: string }) => [
   group.title,
   group.description,
@@ -131,6 +146,30 @@ export const K2_SEARCH_ITEMS = [
     title: msg("Mist"),
     to: "/settings/k2",
     searchTerms: [...groupTerms(related), k2Descriptions.mist],
+  },
+  {
+    id: "auto-settle-threads",
+    title: msg("Settle threads automatically"),
+    to: "/settings/k2",
+    scope: "project-defaults",
+    requiresThreadAutoSettlement: true,
+    searchTerms: [
+      ...groupTerms(threads),
+      k2Descriptions.autoSettle,
+      msg("auto-settle off never keep threads sidebar merge inactive quiet scheduled"),
+    ],
+  },
+  {
+    id: "latest-default-model",
+    title: msg("Always use the latest model version"),
+    to: "/settings/k2",
+    scope: "project-defaults",
+    environmentOnly: true,
+    searchTerms: [
+      ...groupTerms(threads),
+      k2Descriptions.latestModel,
+      msg("default model newest version upgrade automatically new threads"),
+    ],
   },
   {
     id: "auto-handoff-limited-leads",
@@ -259,6 +298,32 @@ export const K2_SEARCH_ITEMS = [
       ),
       msg("Scheduled tasks"),
       msg("Model"),
+    ],
+  },
+  {
+    id: "delete-finished-subagents",
+    title: msg("Delete finished subagents"),
+    to: "/settings/k2",
+    scope: "environment-defaults",
+    environmentOnly: true,
+    searchTerms: [
+      ...groupTerms(storage),
+      k2Descriptions.subagents,
+      msg("team tasks delegated subagent history database size"),
+    ],
+  },
+  {
+    id: "storage-worktree-disk-cleaner",
+    title: msg("Worktree disk cleaner"),
+    to: "/settings/k2",
+    scope: "project-defaults",
+    environmentOnly: true,
+    searchTerms: [
+      ...groupTerms(storage),
+      msg("Scan worktrees"),
+      msg(
+        "worktree disk cleaner storage usage space reclaim prune orphaned merged dirty idle remove branches",
+      ),
     ],
   },
   {
