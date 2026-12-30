@@ -138,7 +138,15 @@ import {
   SettingsRecipesRouteScreen,
   SettingsRecipeSaveRouteScreen,
 } from "./features/settings/SettingsRecipesRouteScreen";
+import { SettingsConnectionRouteScreen } from "./features/settings/SettingsConnectionRouteScreen";
+import {
+  SettingsEnvironmentDiagnosisRouteScreen,
+  SettingsLinkedEnvironmentsRouteScreen,
+  SettingsPullRequestRoutingRouteScreen,
+} from "./features/settings/SettingsEnvironmentSubpages";
+import { SettingsDiffsRouteScreen } from "./features/settings/SettingsDiffsRouteScreen";
 import { SettingsFollowUpRouteScreen } from "./features/settings/SettingsFollowUpRouteScreen";
+import { SettingsLinkEnvironmentRouteScreen } from "./features/settings/SettingsLinkEnvironmentRouteScreen";
 import { SettingsLanguageRouteScreen } from "./features/settings/SettingsLanguageRouteScreen";
 import {
   SettingsEnvironmentMaintenanceRouteScreen,
@@ -213,6 +221,11 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsAccessClient: msg("Client"),
   SettingsAccessPermissions: msg("Your permissions"),
   SettingsPairingLink: msg("New pairing link"),
+  SettingsLinkEnvironment: msg("Link an environment"),
+  SettingsLinkedEnvironments: msg("Linked environments"),
+  SettingsEnvironmentRoute: msg({ context: "a way to reach a machine" })`Route`,
+  SettingsEnvironmentDiagnosis: msg("What went wrong"),
+  SettingsPullRequestRouting: msg("Pull request routing"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
   SettingsSourceControlHost: msg({
@@ -225,6 +238,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsIssueTracker: msg("Issue tracker"),
   SettingsEnvironmentAgentBehavior: msg("Threads"),
   SettingsWorktrees: msg("Worktrees"),
+  SettingsDiffs: msg("Diffs"),
   SettingsLabs: msg("Labs"),
   SettingsProviderAccounts: msg("Providers"),
   SettingsProviderEnvironments: msg("Account"),
@@ -334,6 +348,26 @@ const SETTINGS_SCREENS = {
     screen: SettingsPairingLinkRouteScreen,
     options: settingsPage(),
   }),
+  SettingsLinkEnvironment: createNativeStackScreen({
+    screen: SettingsLinkEnvironmentRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsLinkedEnvironments: createNativeStackScreen({
+    screen: SettingsLinkedEnvironmentsRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsEnvironmentRoute: createNativeStackScreen({
+    screen: SettingsConnectionRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsEnvironmentDiagnosis: createNativeStackScreen({
+    screen: SettingsEnvironmentDiagnosisRouteScreen,
+    options: settingsPage(),
+  }),
+  SettingsPullRequestRouting: createNativeStackScreen({
+    screen: SettingsPullRequestRoutingRouteScreen,
+    options: settingsPage(),
+  }),
   // Old links to New threads and Agent behavior open Threads, which absorbed them.
   SettingsEnvironmentNewThreads: createNativeStackScreen({
     screen: SettingsThreadsRouteScreen,
@@ -369,6 +403,11 @@ const SETTINGS_SCREENS = {
   SettingsWorktrees: createNativeStackScreen({
     screen: SettingsWorktreesRouteScreen,
     linking: "settings/worktrees",
+    options: settingsPage(),
+  }),
+  SettingsDiffs: createNativeStackScreen({
+    screen: SettingsDiffsRouteScreen,
+    linking: "settings/diffs",
     options: settingsPage(),
   }),
   SettingsLabs: createNativeStackScreen({

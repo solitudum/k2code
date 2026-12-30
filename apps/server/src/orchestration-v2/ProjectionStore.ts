@@ -313,7 +313,7 @@ export type ProjectionSettlementCandidate = Pick<
   | "pendingBackgroundTasks"
   | "pendingGuestMessageCount"
 > &
-  Pick<OrchestrationV2AppThread, "lastSnoozeWakeAt"> & {
+  Pick<OrchestrationV2AppThread, "lastSnoozeWakeAt" | "settleOnMerge"> & {
     /** Latest user or MCP agent message; automatic server and provider wakes are excluded. */
     readonly latestResumingMessageAt: DateTime.Utc | null;
     /** The displayed run ended on blocked tool calls, and the thread was not opened since. */
@@ -1603,6 +1603,7 @@ function preserveRunRecordedFields(
     current.restartCancelledBackgroundWork !== undefined
       ? { restartCancelledBackgroundWork: current.restartCancelledBackgroundWork }
       : {}),
+    ...(current.restartNoteRead === true ? { restartNoteRead: true as const } : {}),
     ...(next.explicitQueue === undefined && current.explicitQueue !== undefined
       ? { explicitQueue: current.explicitQueue }
       : {}),
@@ -1799,6 +1800,7 @@ export function applyToProjection(
       return {
         ...base,
         thread:
+          event.cleanup !== true &&
           event.payload.appThreadId === base.thread.id &&
           !isQueuedProviderThreadPlaceholder(event.payload)
             ? {
@@ -2197,6 +2199,7 @@ const SweepThread = OrchestrationV2AppThreadJsonSchema.mapFields((fields) => ({
   snoozedUntil: fields.snoozedUntil,
   snoozedAt: fields.snoozedAt,
   lastSnoozeWakeAt: fields.lastSnoozeWakeAt,
+  settleOnMerge: fields.settleOnMerge,
 }));
 const decodeSweepThread = Schema.decodeUnknownEffect(Schema.fromJsonString(SweepThread));
 
@@ -3871,8 +3874,11 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
                 payload_json = ${keepRecordedRunOutput(
                   keepRecordedRunField(
                     keepRecordedRunField(
-                      keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
-                      "$.restartCancelledBackgroundWork",
+                      keepRecordedRunField(
+                        keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
+                        "$.restartCancelledBackgroundWork",
+                      ),
+                      "$.restartNoteRead",
                     ),
                     "$.explicitQueue",
                   ),
@@ -4223,6 +4229,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
                 payload_json = excluded.payload_json
             `);
               if (
+                event.cleanup !== true &&
                 event.payload.appThreadId !== null &&
                 !isQueuedProviderThreadPlaceholder(event.payload)
               ) {
@@ -4241,7 +4248,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
                   const updatedThread = {
                     ...thread,
                     activeProviderThreadId: event.payload.id,
-                    updatedAt: event.cleanup === true ? thread.updatedAt : event.payload.updatedAt,
+                    updatedAt: event.payload.updatedAt,
                   };
                   const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread);
                   writes.push(sql`
@@ -8122,8 +8129,10 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
                       AND json_extract(requested.payload_json, '$.delegatedTaskId') IS NOT NULL
                       AND requested.status IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
                       AND task.child_thread_id = child.thread_id
-                      AND json_extract(task.payload_json, '$.origin') = 'app_owned'
-                      AND json_extract(task.payload_json, '$.result') IS NULL
+                      AND CASE WHEN json_valid(task.payload_json)
+                        THEN json_extract(task.payload_json, '$.origin') = 'app_owned'
+                          AND json_extract(task.payload_json, '$.result') IS NULL
+                        ELSE 0 END
                   ) OR (
                     -- Check the transfer first so delivered tasks need no latest-run lookup.
                     NOT EXISTS (
@@ -8134,7 +8143,9 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
                     )
                     AND (SELECT status FROM orchestration_v2_projection_runs
                          WHERE thread_id = child.thread_id
-                           AND NOT (status = 'queued' AND json_extract(payload_json, '$.queueHeld') IS 1)
+                           AND NOT (status = 'queued' AND CASE WHEN json_valid(payload_json)
+                             THEN json_extract(payload_json, '$.queueHeld') IS 1
+                             ELSE 0 END)
                          ORDER BY ordinal DESC LIMIT 1
                     ) IN ('completed', 'interrupted', 'failed', 'cancelled', 'rolled_back')
                   ))
@@ -15244,8 +15255,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
           : sql`AND t.updated_at BETWEEN
               (SELECT MIN(updated_at) FROM orchestration_v2_projection_threads WHERE project_id = ${projectId})
               AND (SELECT MAX(updated_at) FROM orchestration_v2_projection_threads WHERE project_id = ${projectId})`;
-      const candidates = sql`
-        SELECT t.thread_id, t.updated_at FROM orchestration_v2_projection_threads t ${source}
+      const filters = sql`
           AND ${indexedField("$.lineage.sideChat")} IS NOT 1
           AND ${indexedField("$.lineage.workflowStep")} IS NOT 1
           ${
@@ -15253,16 +15263,24 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
               ? sql`AND ${indexedField("$.lineage.relationshipToParent")} IS NOT 'subagent'`
               : sql``
           }
-          ${projectId === null ? sql`` : sql`AND t.project_id = ${projectId}`}
-          ${projectRange}`;
+          ${projectId === null ? sql`` : sql`AND t.project_id = ${projectId}`}`;
+      const candidates = sql`
+        SELECT t.thread_id, t.updated_at FROM orchestration_v2_projection_threads t
+        ${source} ${filters} ${projectRange}`;
       const slice = (threads: Array<{ id: ThreadId; updatedAt: string }>, start: number) =>
         threads
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
           .slice(start, start + limit);
-      // Avoid the temporary tables when the entire archive fits on the first page.
-      if (archived && cursor === 0) {
+      // A small project's oldest and newest threads can span the entire active index.
+      // Probe just that project before scanning unrelated threads in the timestamp range.
+      if (cursor === 0 && (archived || projectId !== null)) {
+        const firstPage = archived
+          ? candidates
+          : sql`SELECT t.thread_id, t.updated_at FROM orchestration_v2_projection_threads t
+                INDEXED BY orchestration_v2_projection_threads_project_settled_idx
+                WHERE t.deleted_at IS NULL AND t.archived_at IS NULL ${filters}`;
         const all = yield* sql<{ thread_id: ThreadId; updated_at: string }>`
-          ${candidates} LIMIT ${limit + 1}
+          ${firstPage} LIMIT ${limit + 1}
         `;
         if (all.length <= limit) {
           return {
@@ -15467,10 +15485,12 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
         readonly share_id: string;
         readonly title: string;
         readonly guest_name: string | null;
+        readonly expires_at: string;
       }>`
         SELECT thread_id, title,
           json_extract(payload_json, '$.guestShare.id') AS share_id,
-          json_extract(payload_json, '$.guestShare.guestName') AS guest_name
+          json_extract(payload_json, '$.guestShare.guestName') AS guest_name,
+          json_extract(payload_json, '$.guestShare.expiresAt') AS expires_at
         FROM orchestration_v2_projection_threads
           INDEXED BY orchestration_v2_projection_threads_guest_share_idx
         WHERE CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.guestShare.id') END IS NOT NULL
@@ -15483,6 +15503,7 @@ const layerBase: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreServices> 
         shareId: GuestShareId.make(row.share_id),
         title: row.title,
         guestName: row.guest_name,
+        expiresAt: row.expires_at,
       }));
     }, Effect.mapError(shellSnapshotReadError));
 

@@ -139,8 +139,9 @@ const make = Effect.gen(function* () {
       switch (event.type) {
         case "run.updated": {
           const run = event.payload;
+          if (run.completedAt === null || !isNew(run.completedAt)) return;
           // A queued run cancelled before it started did no work worth telling of.
-          if (run.startedAt === null || run.completedAt === null || !isNew(run.completedAt)) return;
+          if (run.startedAt === null && run.status === "cancelled") return;
           if (
             run.status !== "completed" &&
             run.status !== "failed" &&
@@ -150,8 +151,11 @@ const make = Effect.gen(function* () {
             return;
           }
           const thread = yield* projections.getThread(event.threadId);
+          // Retrying a worktree setup ends the same run again, and the hub drops an id it has seen.
+          const settledId =
+            run.startedAt === null ? `${run.id}:${DateTime.formatIso(run.completedAt)}` : run.id;
           const settled: MilestoneEvent = {
-            ...envelope(`thread.run_settled:${run.id}`, thread, run.completedAt, {
+            ...envelope(`thread.run_settled:${settledId}`, thread, run.completedAt, {
               type: "agent",
               id: run.providerInstanceId,
             }),
