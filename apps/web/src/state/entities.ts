@@ -16,7 +16,7 @@ import type {
 import {
   EMPTY_THREAD_HISTORY_META,
   type EnvironmentThreadStatus,
-  type ThreadHistoryMeta,
+  type ThreadHistoryControls,
   type ThreadSyncError,
 } from "@t3tools/client-runtime/state/threads";
 import {
@@ -96,7 +96,7 @@ const EMPTY_THREAD_ERROR_ATOM = Atom.make<ThreadSyncError | null>(null).pipe(
 const EMPTY_UPDATED_AT_ATOM = Atom.make<DateTime.Utc | null>(null).pipe(
   Atom.withLabel("web-thread-updated-at:empty"),
 );
-const EMPTY_THREAD_HISTORY_ATOM = Atom.make<ThreadHistoryMeta>(EMPTY_THREAD_HISTORY_META).pipe(
+const EMPTY_THREAD_HISTORY_ATOM = Atom.make<ThreadHistoryControls>(EMPTY_THREAD_HISTORY_META).pipe(
   Atom.withLabel("web-thread-history:empty"),
 );
 
@@ -402,9 +402,9 @@ export function useThreadError(ref: ScopedThreadRef | null): ThreadSyncError | n
   );
 }
 
-export function useThreadHistory(ref: ScopedThreadRef | null): ThreadHistoryMeta {
+export function useThreadHistory(ref: ScopedThreadRef | null): ThreadHistoryControls {
   return useAtomValue(
-    ref === null ? EMPTY_THREAD_HISTORY_ATOM : environmentThreadDetails.historyAtom(ref),
+    ref === null ? EMPTY_THREAD_HISTORY_ATOM : environmentThreadDetails.historyControlsAtom(ref),
   );
 }
 

@@ -2001,6 +2001,12 @@ function deriveTimelineTurnFolds(
   });
 }
 
+interface WorkGroupSummary {
+  readonly entries: ReadonlyArray<WorkLogEntry>;
+  readonly summary: string;
+  readonly summaryKind: ToolGroupSummaryKind;
+}
+
 export function deriveMessagesTimelineRows(
   input: {
     locale?: string;
@@ -2029,6 +2035,10 @@ export function deriveMessagesTimelineRows(
     revealedMessageId?: MessageId | null;
   },
   resolve: MessageResolver = mSource,
+  groups?: {
+    readonly previous: ReadonlyMap<string, WorkGroupSummary> | undefined;
+    readonly next: Map<string, WorkGroupSummary>;
+  },
 ): MessagesTimelineRow[] {
   // A pending steer hasn't started a reply yet. Keep the current tools and live
   // thinking row together until the provider places the steer in the transcript.
@@ -2729,7 +2739,11 @@ export function deriveMessagesTimelineRows(
         } else {
           const groupId = workGroupId(timelineEntry.id);
           const expanded = input.expandedWorkGroupIds?.has(groupId) ?? false;
-          const summaryKind = toolGroupSummaryKind(visibleGroupedEntries);
+          const prior = groups?.previous?.get(groupId);
+          const unchanged =
+            prior !== undefined &&
+            prior.entries.length === visibleGroupedEntries.length &&
+            visibleGroupedEntries.every((entry, index) => entry === prior.entries[index]);
           const primarySourceEntry = visibleGroupedEntries.find(
             (entry) => entry.toolSource !== undefined,
           );
@@ -2749,6 +2763,18 @@ export function deriveMessagesTimelineRows(
           const latestToolEntry = visibleGroupedEntries.findLast(workLogEntryIsToolLike);
           const singleEntry =
             visibleGroupedEntries.length === 1 ? (visibleGroupedEntries[0] ?? null) : null;
+          const summary = unchanged
+            ? prior.summary
+            : singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
+              ? singleEntry.label
+              : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary;
+          const summaryKind = unchanged
+            ? prior.summaryKind
+            : toolGroupSummaryKind(visibleGroupedEntries);
+          groups?.next.set(
+            groupId,
+            unchanged ? prior : { entries: visibleGroupedEntries, summary, summaryKind },
+          );
           nextRows.push({
             kind: "work-toggle",
             id: `work-toggle:${timelineEntry.id}`,
@@ -2758,10 +2784,7 @@ export function deriveMessagesTimelineRows(
             groupId,
             hiddenCount: visibleGroupedEntries.length,
             expanded,
-            summary:
-              singleEntry !== null && !workLogEntryIsToolLike(singleEntry)
-                ? singleEntry.label
-                : summarizeToolGroup(visibleGroupedEntries, resolve, input.locale).summary,
+            summary,
             summaryKind,
             ...(groupToolSurface ? { toolSurface: groupToolSurface } : {}),
             ...(groupToolIcon ? { toolIcon: groupToolIcon } : {}),
@@ -3166,6 +3189,8 @@ const WORKTREE_SETUP_ROW_ID = "worktree-setup-row";
 export type MessagesTimelineRowsInput = Parameters<typeof deriveMessagesTimelineRows>[0];
 
 interface MessagesTimelineRowsProjection {
+  readonly groups: ReadonlyMap<string, WorkGroupSummary>;
+  readonly resolve: MessageResolver;
   readonly input: MessagesTimelineRowsInput;
   readonly rows: MessagesTimelineRow[];
 }
@@ -3389,12 +3414,19 @@ export function deriveMessagesTimelineRowsWithState(
   previous: MessagesTimelineRowsProjection | null = null,
   resolve: MessageResolver = mSource,
 ): MessagesTimelineRowsProjection {
-  return {
-    input,
-    rows:
-      (previous === null ? null : replaceStreamingMessageRows(input, previous)) ??
-      deriveMessagesTimelineRows(input, resolve),
-  };
+  if (previous) {
+    const rows = replaceStreamingMessageRows(input, previous);
+    if (rows) return { input, rows, groups: previous.groups, resolve: previous.resolve };
+  }
+  const groups = new Map<string, WorkGroupSummary>();
+  const rows = deriveMessagesTimelineRows(input, resolve, {
+    previous:
+      previous?.resolve === resolve && previous.input.locale === input.locale
+        ? previous.groups
+        : undefined,
+    next: groups,
+  });
+  return { input, rows, groups, resolve };
 }
 
 export function computeStableMessagesTimelineRows(

@@ -62,6 +62,7 @@ if (import.meta.main) {
 
   // V8 otherwise lets the heap reach about four times its live data before a full collection,
   // and shrinks it only when the process goes idle, which a server with working agents never does.
+  // The packaged compile cache is built under the same flag (SERVER_V8_FLAG).
   NodeV8.setFlagsFromString("--heap-growing-percent=50");
 
   // The launcher owns shutdown until its child exits, so it bypasses the Effect CLI runtime.

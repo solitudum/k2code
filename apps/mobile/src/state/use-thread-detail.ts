@@ -10,6 +10,7 @@ import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   type EnvironmentThreadState,
   type ThreadSyncError,
+  type ThreadHistoryControls,
 } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
@@ -41,7 +42,7 @@ const EMPTY_THREAD_STATUS_ATOM = Atom.make<EnvironmentThreadState["status"]>(
 const EMPTY_THREAD_ERROR_ATOM = Atom.make<Option.Option<ThreadSyncError>>(Option.none()).pipe(
   Atom.withLabel("mobile-thread-error:empty"),
 );
-const EMPTY_THREAD_HISTORY_ATOM = Atom.make<EnvironmentThreadState["history"]>(
+const EMPTY_THREAD_HISTORY_ATOM = Atom.make<ThreadHistoryControls>(
   EMPTY_ENVIRONMENT_THREAD_STATE.history,
 ).pipe(Atom.withLabel("mobile-thread-history:empty"));
 
@@ -63,12 +64,12 @@ export function useSelectedThreadDetailError(): Option.Option<ThreadSyncError> {
   );
 }
 
-export function useSelectedThreadDetailHistory(): EnvironmentThreadState["history"] {
+export function useSelectedThreadDetailHistory(): ThreadHistoryControls {
   const { selectedThreadDetailRef } = useThreadSelection();
   return useAtomValue(
     selectedThreadDetailRef === null
       ? EMPTY_THREAD_HISTORY_ATOM
-      : environmentThreadDetails.historyAtom(selectedThreadDetailRef),
+      : environmentThreadDetails.historyControlsAtom(selectedThreadDetailRef),
   );
 }
 

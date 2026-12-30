@@ -366,6 +366,55 @@ function wholeCjkFontsOnlyPlugin(): Plugin {
   };
 }
 
+// Rolldown leaves tagged templates verbatim even in ASCII output. Lower them after GT hashes
+// the messages so both the cooked and raw strings survive escaping, including String.raw regexes.
+function lowerWideTemplatesPlugin(): Plugin {
+  return {
+    name: "t3code:lower-wide-templates",
+    apply: "build",
+    enforce: "post",
+    transform: {
+      filter: { id: /\.[jt]sx?$/, code: /[\w)]`[^`]*[^\u0000-\u00ff]/u },
+      async handler(code, id) {
+        const { transform } = await import("esbuild");
+        const result = await transform(code, {
+          sourcefile: id,
+          sourcemap: true,
+          supported: { "template-literal": false },
+        });
+        return { code: result.code, map: result.map };
+      },
+    },
+  };
+}
+
+// Dictionaries download on demand and are read once, so escaped Cyrillic or CJK would only make them larger.
+function unescapeTranslationsPlugin(): Plugin {
+  const escapes =
+    /\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})|\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|[^])/gi;
+  const isTranslation = (chunk: { facadeModuleId: string | null }) =>
+    /[/\\]i18n[/\\]translations[/\\]/.test(chunk.facadeModuleId ?? "");
+  return {
+    name: "t3code:unescape-translations",
+    apply: "build",
+    // The name is hashed before the rewrite, and browsers keep a hashed file for a year.
+    augmentChunkHash: (chunk) => (isTranslation(chunk) ? "utf8" : undefined),
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== "chunk" || !isTranslation(output)) continue;
+        output.code = output.code.replace(escapes, (escape, high, low, unit, byte) => {
+          if (high) return String.fromCharCode(parseInt(high, 16), parseInt(low, 16));
+          const code = parseInt(unit ?? byte, 16);
+          const printable = code >= 0xa0 && code !== 0x2028 && code !== 0x2029;
+          return printable && (code < 0xd800 || code > 0xdfff) && code !== 0xfeff
+            ? String.fromCharCode(code)
+            : escape;
+        });
+      }
+    },
+  };
+}
+
 // Bundled dev never evicts emitted files from memory (vitejs/vite#23781), so hashed names keep
 // a copy of every changed chunk from every rebuild. Fixed names overwrite the previous copy.
 function bundledDevStableNamesPlugin(): Plugin {
@@ -460,6 +509,8 @@ export default defineConfig(({ command, mode }) => {
         ? import("@generaltranslation/compiler").then(({ vite }) => vite())
         : undefined,
       react({ compiler: true }),
+      lowerWideTemplatesPlugin(),
+      unescapeTranslationsPlugin(),
       tailwindPlugins(bundledDev),
       warmBundledDevPlugin(),
       bundledDev ? bundledDevStableNamesPlugin() : undefined,
@@ -567,6 +618,8 @@ export default defineConfig(({ command, mode }) => {
       rolldownOptions: {
         input: ["index.html", "epub-preview.html"],
         output: {
+          // A single character outside Latin-1 makes V8 retain the entire chunk's source as UTF-16.
+          charset: "ascii",
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>
             asset.originalFileNames.some((path) => /[/\\]pdfjs-dist[/\\]wasm[/\\]/.test(path))

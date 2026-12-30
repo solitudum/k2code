@@ -1124,8 +1124,18 @@ it("holds the outline and selected values through tool calls and follows the run
     occurredAt: later,
     payload: { id: NodeId.make(id), runId: run.id, kind: "tool", status },
   });
-  const state = (projection: OrchestrationV2ThreadProjection) =>
-    AsyncResult.success({ ...EMPTY_ENVIRONMENT_THREAD_STATE, data: Option.some(projection) });
+  const state = (projection: OrchestrationV2ThreadProjection, loading = false) =>
+    AsyncResult.success({
+      ...EMPTY_ENVIRONMENT_THREAD_STATE,
+      data: Option.some(projection),
+      history: {
+        ...EMPTY_ENVIRONMENT_THREAD_STATE.history,
+        hasMoreHistory: true,
+        historyCursor: "older",
+        loading,
+        latestLocalTurnOrdinal: projection.turnItems.at(-1)?.ordinal ?? null,
+      },
+    });
   let projection: OrchestrationV2ThreadProjection = {
     ...withItem({
       ...assistant,
@@ -1138,13 +1148,15 @@ it("holds the outline and selected values through tool calls and follows the run
   const stateAtom = Atom.make(state(projection));
   const details = createEnvironmentThreadDetailAtoms(() => stateAtom);
   const registry = AtomRegistry.make();
-  const counts = { structure: 0, outline: 0, runtime: 0, userRows: 0 };
+  const counts = { structure: 0, outline: 0, runtime: 0, userRows: 0, history: 0 };
   const atoms = {
+    history: details.historyControlsAtom(ref),
     structure: details.quietThreadAtom(ref),
     outline: details.threadOutlineAtom(ref),
     runtime: details.structureValueAtom(ref, selectRuntimeStatus),
     userRows: details.quietVisibleTurnItemsValueAtom(ref, selectUserRows),
   };
+  registry.subscribe(atoms.history, () => counts.history++);
   registry.subscribe(atoms.structure, () => counts.structure++);
   registry.subscribe(atoms.outline, () => counts.outline++);
   registry.subscribe(atoms.runtime, () => counts.runtime++);
@@ -1178,7 +1190,11 @@ it("holds the outline and selected values through tool calls and follows the run
     outline: 0,
     runtime: 0,
     userRows: 0,
+    history: 0,
   });
+  expect(registry.get(details.historyAtom(ref)).latestLocalTurnOrdinal).toBe(3);
+  registry.set(stateAtom, state(projection, true));
+  expect(registry.get(atoms.history)).toMatchObject({ hasMoreHistory: true, loading: true });
   expect(registry.get(atoms.structure)?.projection.visibleTurnItems).toHaveLength(3);
 
   apply({

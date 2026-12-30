@@ -42,6 +42,11 @@ export type ThreadHistoryMeta = {
   readonly gaps?: ReadonlyArray<ThreadHistoryGap>;
 };
 
+export type ThreadHistoryControls = Pick<
+  ThreadHistoryMeta,
+  "hasMoreHistory" | "loading" | "error" | "gaps"
+>;
+
 export function oldestHistorySeam(
   items: ReadonlyArray<OrchestrationV2ProjectedTurnItem>,
 ): ThreadHistoryGapSeam | undefined {
@@ -817,7 +822,7 @@ export function historyGapSeamsByRow<Row extends { readonly id: string }>(
   return byRow;
 }
 
-export function shouldShowLoadEarlierControl(history: ThreadHistoryMeta): boolean {
+export function shouldShowLoadEarlierControl(history: ThreadHistoryControls): boolean {
   return history.hasMoreHistory || history.error !== null;
 }
 
