@@ -25,4 +25,13 @@ describe("sameData", () => {
     expect(sameData(left, right)).toBe(expected);
     expect(sameData(right, left)).toBe(expected);
   });
+
+  it("counts data nested past the stack as different", () => {
+    const nested = () => {
+      let value: unknown = [];
+      for (let depth = 0; depth < 100_000; depth += 1) value = [value];
+      return value;
+    };
+    expect(sameData(nested(), nested())).toBe(false);
+  });
 });

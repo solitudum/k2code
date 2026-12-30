@@ -1,5 +1,8 @@
 import * as Equal from "effect/Equal";
 
+// Tool payloads can nest deeper than the stack allows. Data past this counts as different.
+const MAX_DEPTH = 200;
+
 /**
  * Structural equality for decoded wire data: plain objects and arrays compare by content, values
  * like `DateTime` by their own `Equal`, and a missing field equals an undefined one.
@@ -8,7 +11,12 @@ import * as Equal from "effect/Equal";
  * thread's rows on each live update cost hundreds of ms on a mid-range Android phone.
  */
 export function sameData(left: unknown, right: unknown): boolean {
+  return sameWithin(left, right, MAX_DEPTH);
+}
+
+function sameWithin(left: unknown, right: unknown, depth: number): boolean {
   if (left === right) return true;
+  if (depth === 0) return false;
   if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
     return false;
   }
@@ -17,7 +25,7 @@ export function sameData(left: unknown, right: unknown): boolean {
     for (let index = 0; index < left.length; index += 1) {
       const leftItem = left[index];
       const rightItem = right[index];
-      if (leftItem !== rightItem && !sameData(leftItem, rightItem)) return false;
+      if (leftItem !== rightItem && !sameWithin(leftItem, rightItem, depth - 1)) return false;
     }
     return true;
   }
@@ -32,7 +40,7 @@ export function sameData(left: unknown, right: unknown): boolean {
   for (const key in leftRecord) {
     const leftValue = leftRecord[key];
     const rightValue = rightRecord[key];
-    if (leftValue !== rightValue && !sameData(leftValue, rightValue)) return false;
+    if (leftValue !== rightValue && !sameWithin(leftValue, rightValue, depth - 1)) return false;
   }
   for (const key in rightRecord) {
     if (rightRecord[key] !== undefined && !Object.hasOwn(leftRecord, key)) return false;

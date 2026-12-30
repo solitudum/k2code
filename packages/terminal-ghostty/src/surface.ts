@@ -1348,11 +1348,11 @@ export class GhosttyTerminalSurface {
     }
     const point = this.core.screenPointToViewport(0, match.row);
     if (point === null) return;
-    // Columns come from the cells, as wide characters take two columns for one character.
-    // Read them directly: a render can defer during synchronized output and leave the snapshot stale.
-    // The full render requested below repaints every row this read marked clean.
-    this.snapshot = this.core.snapshot();
-    const row = this.snapshot.rowData[point.y];
+    // Ghostty replaces rows in place. Keep the last painted rows intact when search
+    // reads ahead during synchronized output, and repaint the rows it marks clean.
+    if (this.snapshot) this.snapshot = { ...this.snapshot, rowData: this.snapshot.rowData.slice() };
+    this.forceFullRender = true;
+    const row = this.core.snapshot().rowData[point.y];
     if (!row) return;
     const lengths: number[] = [];
     const offsets = findThreadSearchOccurrences(terminalRowText(row, false), query, lengths);
@@ -1372,7 +1372,6 @@ export class GhosttyTerminalSurface {
     this.selectionMode = "cell";
     this.selectionBase = null;
     this.options.onSelectionChange();
-    this.forceFullRender = true;
     this.requestRender();
   }
 
@@ -2592,7 +2591,8 @@ export class GhosttyTerminalSurface {
       this.cancelRender();
       return;
     }
-    if (this.deferSynchronizedRender()) return;
+    const deferred = this.deferSynchronizedRender();
+    if (deferred && this.canvas.width !== 0) return;
     const canvasConfiguration = this.pendingCanvasConfiguration;
     if (canvasConfiguration !== null) {
       this.pendingCanvasConfiguration = null;
@@ -2602,20 +2602,24 @@ export class GhosttyTerminalSurface {
       this.canvasConfigured = true;
       this.canvasDevicePixelRatio = canvasConfiguration.ratio;
     }
-    const previousBackground = this.snapshot?.background;
-    this.snapshot = this.core.snapshot();
-    // Only a full render repaints the padding around the rows in the new default background.
-    if (previousBackground && !ghosttyColorsEqual(previousBackground, this.snapshot.background)) {
-      this.forceFullRender = true;
+    // A released canvas needs the last complete frame while Ghostty builds the next one.
+    if (!deferred) {
+      const previousBackground = this.snapshot?.background;
+      this.snapshot = this.core.snapshot();
+      // Only a full render repaints the padding around the rows in the new default background.
+      if (previousBackground && !ghosttyColorsEqual(previousBackground, this.snapshot.background)) {
+        this.forceFullRender = true;
+      }
+      if (!this.blinkEnabled()) this.cursorOn = true;
     }
-    if (!this.blinkEnabled()) this.cursorOn = true;
+    if (!this.snapshot) return;
     // Move the origin only on full repaint; dirty-row updates cannot mix origins.
-    const scrollState = this.readScrollbarState();
+    const scrollState = deferred ? this.scrollbarState : this.readScrollbarState();
     const anchorBottom = scrollState !== null && scrollState.total > scrollState.len;
     const nextOriginY = terminalContentOriginY(
       this.mountHeight,
       CONTENT_PADDING,
-      this.rows,
+      this.snapshot.rows,
       this.metrics.height,
       anchorBottom,
     );
@@ -2624,8 +2628,10 @@ export class GhosttyTerminalSurface {
       this.originY = nextOriginY;
       this.forceFullRender = true;
     }
-    this.updateLinkRowStability(geometryChanged);
-    this.refreshHoveredLink();
+    if (!deferred) {
+      this.updateLinkRowStability(geometryChanged);
+      this.refreshHoveredLink();
+    }
     renderGhosttySnapshot({
       context: this.context,
       snapshot: this.snapshot,
@@ -2643,6 +2649,7 @@ export class GhosttyTerminalSurface {
         ? { selectionBackground: this.theme.selectionBackground }
         : {}),
     });
+    if (deferred) return;
     const output = this.snapshot.rowData.map(accessibleRowText).join("").trimEnd();
     if (this.accessibleOutput.textContent !== output) this.accessibleOutput.textContent = output;
     this.positionInput();

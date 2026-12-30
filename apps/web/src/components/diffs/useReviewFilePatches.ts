@@ -154,6 +154,7 @@ export function useReviewFilePatches({
     requestFiles(wanted.slice(0, size).map((file) => file.path));
   });
   const { fileStates, files: loadedFiles } = cache.loadedFiles(rows, patches);
+  const previewFiles = cache.previewFiles(source ? null : preview);
   return {
     fileStates,
     isPending:
@@ -161,7 +162,7 @@ export function useReviewFilePatches({
       [...livePatches.values()].some((patch) => patch._tag === "Initial" || patch.waiting),
     retry,
     requestFile,
-    renderableFiles: source ? loadedFiles : cache.previewFiles(preview),
+    renderableFiles: source ? loadedFiles : previewFiles,
     remainingFileCount: source ? files.length - settledFileCount : 0,
     loadNextFiles,
   };
@@ -316,7 +317,10 @@ function createReviewPatchCache() {
       return shown?.patches ?? live;
     },
     previewFiles(preview: RenderablePatch | null) {
-      if (preview?.kind !== "files") return NO_FILES;
+      if (preview?.kind !== "files") {
+        previewed = undefined;
+        return NO_FILES;
+      }
       if (previewed?.preview !== preview) {
         const files = preview.files.toSorted((a, b) =>
           filePathCollator.compare(resolveFileDiffPath(a), resolveFileDiffPath(b)),
