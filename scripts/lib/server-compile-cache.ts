@@ -8,6 +8,9 @@ import * as NodeZlib from "node:zlib";
 import * as NodeURL from "node:url";
 import { enableRuntimeCompileCache } from "./compile-cache.ts";
 
+// V8 rejects cached code made under other flags; apps/server/src/bin.ts sets this one before it loads the CLI.
+export const SERVER_V8_FLAG = "--heap-growing-percent=50";
+
 export const runtimeIdentity = () =>
   [
     process.versions.electron,
@@ -154,6 +157,9 @@ export async function generatePreparedServerCache(resourcesInput: string): Promi
   const result = NodeModule.enableCompileCache({ directory: prepared, portable: true });
   if (result.status !== NodeModule.constants.compileCacheStatus.ENABLED)
     throw new Error("Cannot enable release compile cache");
+  // The app compares its identity before bin.ts sets the flag.
+  const runtime = runtimeIdentity();
+  NodeV8.setFlagsFromString(SERVER_V8_FLAG);
   const files = NodeFS.readdirSync(dist);
   const clis = files.filter((file) => /^binCli-.*\.mjs$/.test(file));
   if (clis.length > 1) throw new Error("Ambiguous bundled CLI entry");
@@ -178,7 +184,7 @@ export async function generatePreparedServerCache(resourcesInput: string): Promi
     throw new Error("Packaged engine cache key format is unsupported");
   NodeFS.writeFileSync(
     NodePath.join(prepared, "manifest.json"),
-    JSON.stringify({ format: 1, runtime: runtimeIdentity(), entries }),
+    JSON.stringify({ format: 1, runtime, entries }),
   );
   NodeFS.rmSync(active, { recursive: true });
 }
