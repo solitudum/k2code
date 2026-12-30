@@ -613,8 +613,9 @@ export const ClientSettingsSchema = Schema.Struct({
   sideThreadOpenTarget: SideThreadOpenTarget.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDE_THREAD_OPEN_TARGET)),
   ),
-  fileLinkOpenTarget: FileLinkOpenTarget.pipe(
-    Schema.withDecodingDefault(Effect.succeed("dialog" as const)),
+  // Upstream's `fileLinkOpenTarget` defaults to "dialog" and saves that with every other setting.
+  k2FileLinkOpenTarget: FileLinkOpenTarget.pipe(
+    Schema.withDecodingDefault(Effect.succeed("panel" as const)),
   ),
   proactivePanelsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   showSkillsInSlashMenu: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),

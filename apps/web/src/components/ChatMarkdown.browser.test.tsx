@@ -1019,12 +1019,8 @@ describe("ChatMarkdown media previews", () => {
       threadRef,
       agentDirectories: () => ({ worked: [() => ["/agent"]] }),
     });
-    contextMenuChoice.value = "preview-media";
-    await act(async () =>
-      screen.container
-        .querySelector("a")!
-        .dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
-    );
+    using openFile = vi.spyOn(useRightPanelStore.getState(), "openFile");
+    await act(async () => screen.container.querySelector("a")!.click());
 
     await vi.waitFor(() =>
       expect(workspaceSearch).toHaveBeenCalledWith({
@@ -1032,6 +1028,7 @@ describe("ChatMarkdown media previews", () => {
         input: { resource: expect.objectContaining({ path: "/agent/shot.png" }) },
       }),
     );
+    expect(openFile).not.toHaveBeenCalled();
   });
 
   it("names a linked audio file by its decoded filename and plays the escaped URL", async () => {

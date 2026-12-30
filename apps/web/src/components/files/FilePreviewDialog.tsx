@@ -100,7 +100,7 @@ export function openFileLinkFromChat(
 ): void {
   const panels = useRightPanelStore.getState();
   if (
-    getClientSettings().fileLinkOpenTarget === "panel" ||
+    getClientSettings().k2FileLinkOpenTarget === "panel" ||
     relativePath === "." ||
     /[\\/]$/.test(relativePath)
   ) {

@@ -87,6 +87,7 @@ Everything T3 Code does, plus the features below. Each one links to its full gui
 - Turn off **Settings → K2 Code → Threads → Settle threads automatically** to keep every thread until you settle it, even after a quiet scheduled run. [Automatic settlement](./docs/user/thread-sidebar.md)
 - On web and desktop, drag a thread group's heading between **Pinned** and **Active** to pin or unpin the whole group. [Thread groups](./docs/user/thread-sidebar.md#thread-groups-beta)
 - When Codex finishes a browser task, the reply shows **Browser task finished** with the task title instead of a raw `::browser-complete` line. [Agent browser access](./docs/user/browser.md#agent-browser-access)
+- On web and desktop, a click on an image or video link in a chat opens its preview, and any other file opens in the right panel. To open files over the chat instead, set **Settings → Chat → Open file links in** to **Dialog**. [Reading and editing files](./docs/user/diffs.md)
 - **Settings → Appearance → Environment identification** offers a **Mist** background for the sidebar header with built-in themes. [Appearance](./docs/user/appearance.md)
 - Provider rows in **Settings → Providers** display each account's signed-in email and plan (including Google Workspace plans for Antigravity). Emails stay blurred until clicked; turn off **Settings → K2 Code → Providers → Blur account emails** to always show them. [Antigravity](./docs/user/providers-antigravity.md#models-planning-and-goals)
 
