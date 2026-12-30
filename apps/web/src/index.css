@@ -168,6 +168,16 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --workspace-controls-right: calc(env(safe-area-inset-right) + 0.75rem);
   --workspace-native-controls-inset: 0px;
   --workspace-titlebar-scroll-fade-height: 1.5rem;
+  --workspace-titlebar-scroll-fade: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgb(0 0 0 / 10%) 10%,
+    rgb(0 0 0 / 30%) 24%,
+    rgb(0 0 0 / 58%) 42%,
+    rgb(0 0 0 / 82%) 62%,
+    rgb(0 0 0 / 96%) 82%,
+    black 100%
+  );
   --chat-content-max-width: 46rem;
   --html-preview-max-width: var(--chat-content-max-width);
   --thread-details-panel-width: 17.5rem;
@@ -661,17 +671,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 
 @utility topbar-scroll-fade {
   -webkit-mask-image:
-    linear-gradient(
-      to bottom,
-      transparent 0%,
-      rgb(0 0 0 / 10%) 10%,
-      rgb(0 0 0 / 30%) 24%,
-      rgb(0 0 0 / 58%) 42%,
-      rgb(0 0 0 / 82%) 62%,
-      rgb(0 0 0 / 96%) 82%,
-      black 100%
-    ),
-    linear-gradient(black, black), linear-gradient(black, black);
+    var(--workspace-titlebar-scroll-fade), linear-gradient(black, black),
+    linear-gradient(black, black);
   -webkit-mask-position: top, bottom, right;
   -webkit-mask-repeat: no-repeat;
   -webkit-mask-size:
@@ -679,23 +680,44 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
     var(--app-scrollbar-width) 100%;
   mask-image:
-    linear-gradient(
-      to bottom,
-      transparent 0%,
-      rgb(0 0 0 / 10%) 10%,
-      rgb(0 0 0 / 30%) 24%,
-      rgb(0 0 0 / 58%) 42%,
-      rgb(0 0 0 / 82%) 62%,
-      rgb(0 0 0 / 96%) 82%,
-      black 100%
-    ),
-    linear-gradient(black, black), linear-gradient(black, black);
+    var(--workspace-titlebar-scroll-fade), linear-gradient(black, black),
+    linear-gradient(black, black);
   mask-position: top, bottom, right;
   mask-repeat: no-repeat;
   mask-size:
     100% calc(var(--workspace-titlebar-scroll-fade-height) + 1px),
     100% calc(100% - var(--workspace-titlebar-scroll-fade-height)),
     var(--app-scrollbar-width) 100%;
+}
+
+/* On solid black, masking the strip instead of the scroller preserves the fade without a
+   viewport-sized render pass. Light surfaces round differently and themes can add wallpaper. */
+@utility topbar-fade-overlay {
+  @media screen and (forced-colors: none) {
+    @supports (mask-composite: subtract) {
+      html:not([data-theme-id]) &:has(> .topbar-scroll-fade) {
+        position: relative;
+
+        & > .topbar-scroll-fade {
+          isolation: isolate;
+          mask: none;
+        }
+
+        &::after {
+          content: "";
+          pointer-events: none;
+          position: absolute;
+          inset: 0 var(--app-scrollbar-width) auto 0;
+          height: var(--workspace-titlebar-scroll-fade-height);
+          background: var(--background);
+          mask-image: linear-gradient(black, black), var(--workspace-titlebar-scroll-fade);
+          mask-composite: subtract;
+          mask-size: 100% calc(100% + 1px);
+          mask-repeat: no-repeat;
+        }
+      }
+    }
+  }
 }
 
 /* Virtualizers own their native scroll element, so they cannot use ScrollArea's
