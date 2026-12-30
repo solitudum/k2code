@@ -124,7 +124,7 @@ export function createWorkspaceFocusController(doc: Document) {
   // conversation's scroller) standing in for it. Chromium's :focus-visible also matches a
   // clicked area after any later key press, so the ring and window return read this mark.
   let keyboardArea: HTMLElement | undefined;
-  let previousTarget: EventTarget | null = null;
+  let previousTarget: WeakRef<EventTarget> | undefined;
   const unmarkKeyboardArea = () => {
     keyboardArea?.removeAttribute("data-workspace-keyboard-focus");
     keyboardArea = undefined;
@@ -146,8 +146,8 @@ export function createWorkspaceFocusController(doc: Document) {
     cancelBusyRecovery();
     if (event.target !== keyboardArea) unmarkKeyboardArea();
     // Window activation refocuses the same element; only focus arriving from elsewhere counts.
-    const arrived = event.target !== previousTarget;
-    previousTarget = event.target;
+    const arrived = event.target !== previousTarget?.deref();
+    previousTarget = event.target ? new WeakRef(event.target) : undefined;
     if (!isHTMLElementOfAnyWindow(event.target)) return;
     const area = workspaceArea(event.target);
     if (!area?.dataset.workspaceArea) return;
@@ -333,10 +333,18 @@ export function createWorkspaceFocusController(doc: Document) {
   // returns to a remounted control, else its area, or the composer for a finished timeline prompt.
   const recover = (event: FocusEvent) => {
     const lost = event.target;
-    if (!isHTMLElementOfAnyWindow(lost) || event.relatedTarget) return;
-    const dialog = lost.closest<HTMLElement>(DIALOG_SELECTOR);
+    if (!isHTMLElementOfAnyWindow(lost)) return;
     const area = workspaceArea(lost);
     const areaName = area?.dataset.workspaceArea;
+    const key = area?.dataset.workspaceFocusKey ?? areaName;
+    if (key) {
+      const control = lastFocused.get(key)?.element.deref();
+      if (control && event.composedPath().includes(control)) {
+        lastFocused.set(key, rememberControl(control));
+      }
+    }
+    if (event.relatedTarget) return;
+    const dialog = lost.closest<HTMLElement>(DIALOG_SELECTOR);
     const recoveryArea = areaName === "conversation" ? "composer" : areaName;
     // A side chat reuses the main chat's area names and control labels, so focus stays in its chat.
     const pane = lost.closest("[data-side-chat-pane]");

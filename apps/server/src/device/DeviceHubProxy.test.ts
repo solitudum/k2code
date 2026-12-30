@@ -15,6 +15,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
@@ -69,6 +70,7 @@ const makeTestDeviceHost = (input: {
   readonly screenshots: Array<{ readonly hostId: DeviceHostId; readonly deviceId: DeviceId }>;
 }): DeviceHost.DeviceHost["Service"] => {
   const unexpected = Effect.die("Unexpected device operation");
+  let running = true;
   const ready: DeviceHost.DeviceHostReady = {
     nodePath: "node",
     hub: { origin: "http://hub.test", token: "hub-token" },
@@ -116,9 +118,11 @@ const makeTestDeviceHost = (input: {
     platformAvailability: (platform) => Effect.succeed({ platform, available: true }),
     ensureReady: () => Effect.succeed(ready),
     ensureAgentReady: () => unexpected,
-    current: Effect.succeed(ready),
+    current: Effect.sync(() => (running ? ready : null)),
     stopAgent: Effect.void,
-    stop: Effect.void,
+    stop: Effect.sync(() => {
+      running = false;
+    }),
   });
 };
 
@@ -163,12 +167,10 @@ const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (options?: {
   const hosts = new Map(
     hostIds.map((id) => [id, makeTestDeviceHost({ id, upstream: options?.upstream, screenshots })]),
   );
-  const layerDevices = Layer.effect(
-    DeviceService.DeviceService,
-    DeviceService.makeWithHosts(hosts),
-  ).pipe(
-    Layer.provide(ServerSettings.layerTest({ enableDeviceSupport: true })),
-    Layer.provide(NodeCrypto.layer),
+  const devices = yield* DeviceService.makeWithHosts(hosts).pipe(
+    Effect.provide(
+      Layer.merge(ServerSettings.layerTest({ enableDeviceSupport: true }), NodeCrypto.layer),
+    ),
   );
 
   const { handler } = yield* Effect.acquireRelease(
@@ -178,7 +180,7 @@ const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (options?: {
           Layer.provideMerge(Layer.succeed(Clock.Clock, clock)),
           Layer.provideMerge(Layer.succeed(EnvironmentAuth.EnvironmentAuth, auth)),
           Layer.provideMerge(Layer.succeed(SessionStore.SessionStore, sessions)),
-          Layer.provideMerge(layerDevices),
+          Layer.provideMerge(Layer.succeed(DeviceService.DeviceService, devices)),
           Layer.provideMerge(Layer.succeed(HttpClient.HttpClient, client)),
         ),
         { disableLogger: true },
@@ -192,6 +194,7 @@ const makeProxyFixture = Effect.fn("makeProxyFixture")(function* (options?: {
 
   return {
     handler,
+    local: hosts.get(LOCAL_DEVICE_HOST_ID)!,
     auth,
     sessions,
     issueBearer,
@@ -232,7 +235,9 @@ it.layer(makeAuthLayer("t3-device-hub-proxy-"))("device hub proxy", (it) => {
       const stream = new ReadableStream<Uint8Array>({
         start: (controller) => controller.enqueue(new Uint8Array([1])),
       });
-      const { handler, sessions, issueBearer, finalized } = yield* makeProxyFixture({ stream });
+      const { handler, sessions, issueBearer, finalized, local } = yield* makeProxyFixture({
+        stream,
+      });
       const session = yield* issueBearer([AuthOrchestrationReadScope]);
       const response = yield* Effect.promise(() =>
         handler(
@@ -247,9 +252,15 @@ it.layer(makeAuthLayer("t3-device-hub-proxy-"))("device hub proxy", (it) => {
         done: false,
         value: new Uint8Array([1]),
       });
+      yield* TestClock.adjust("10 minutes");
+      expect(yield* local.current).not.toBeNull();
       yield* sessions.revoke(session.sessionId);
       expect((yield* Effect.promise(() => reader.read())).done).toBe(true);
       expect(finalized()).toBe(1);
+      yield* TestClock.adjust("5 minutes");
+      expect(yield* local.current).not.toBeNull();
+      yield* TestClock.adjust("5 minutes");
+      expect(yield* local.current).toBeNull();
     }),
   );
 

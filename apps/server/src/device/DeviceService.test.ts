@@ -345,6 +345,14 @@ const fixture = Effect.fn("fixture")(function* (
       ],
       hubInstalled: true,
       agentDeviceInstalled: false,
+      tools: {
+        hub: {
+          requiredVersion: "1",
+          installedVersions: ["1"],
+          runningVersion: starts.at(-1) === "start" ? "1" : null,
+        },
+        agent: { requiredVersion: "1", installedVersions: [], runningVersion: null },
+      },
     })),
     platformAvailability: (platform) =>
       (options.onPlatformAvailability ?? Effect.void).pipe(
@@ -445,7 +453,7 @@ describe("device setup consent", () => {
 
   it.effect("stops unused local helpers, but never under an open device", () =>
     Effect.gen(function* () {
-      const { service, starts } = yield* fixture();
+      const { service, starts, listing } = yield* fixture();
       const stops = () => starts.filter((entry) => entry === "stop").length;
       yield* service.configure({ enabled: true });
       yield* service.list;
@@ -455,7 +463,9 @@ describe("device setup consent", () => {
       expect(stops()).toBe(1);
 
       const threadId = ThreadId.make("idle-helpers");
+      listing.afterNextResult = TestClock.adjust("10 minutes");
       yield* service.open({ threadId, deviceId: "Pixel_API_35", platform: "android" });
+      expect(stops()).toBe(1);
       yield* TestClock.adjust("1 hour");
       expect(stops()).toBe(1);
       yield* service.close({ threadId });
@@ -771,6 +781,13 @@ it.effect(
       });
       yield* service.agentReadinessIfSupported();
       expect((yield* service.state).hostStatuses.local).toEqual(failed.hostStatuses.local);
+      expect(failed.hosts[0]?.tools?.hub.runningVersion).toBe("1");
+      yield* TestClock.adjust("10 minutes");
+      const idle = yield* service.state;
+      expect(idle.hosts[0]?.tools?.hub.runningVersion).toBeNull();
+      expect(idle.hostStatus).toBe("idle");
+      expect(idle.hostStatusDetail).toBe(simctlMessage);
+      expect(idle.hostStatuses.local).toEqual({ ...failed.hostStatuses.local, status: "idle" });
       yield* Ref.set(discoveryErrors, []);
       const recovered = yield* service.list;
       expect(recovered.devices.map((device) => device.id)).toEqual(["Pixel_API_35"]);
