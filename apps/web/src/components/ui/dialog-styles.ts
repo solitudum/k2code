@@ -2,6 +2,8 @@ const DIALOG_BACKDROP_BASE_CLASS =
   "fixed inset-0 z-50 transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0";
 
 const DIALOG_BACKDROP_CLASS = `dialog-backdrop ${DIALOG_BACKDROP_BASE_CLASS}`;
+// A blur this large keeps about 100 MB of GPU memory for as long as the page stays open.
+const DIALOG_PAGE_BACKDROP_CLASS = `${DIALOG_BACKDROP_BASE_CLASS} bg-background/80`;
 const DIALOG_MEDIA_BACKDROP_CLASS = `${DIALOG_BACKDROP_BASE_CLASS} bg-black/75 backdrop-blur-none`;
 
 // Placement only, without the open and close motion.
@@ -20,6 +22,7 @@ const DIALOG_MOBILE_SHEET_CLASS =
 export {
   DIALOG_BACKDROP_CLASS,
   DIALOG_MEDIA_BACKDROP_CLASS,
+  DIALOG_PAGE_BACKDROP_CLASS,
   DIALOG_MOBILE_SHEET_CLASS,
   DIALOG_POPUP_CLASS,
   DIALOG_POPUP_LAYOUT_CLASS,

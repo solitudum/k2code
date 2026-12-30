@@ -161,6 +161,16 @@ import { OpenCode2ProviderCapabilities } from "../capabilities.ts";
 type EventOf<T extends OpenCodeEvent["type"]> = Extract<OpenCodeEvent, { readonly type: T }>;
 type Tokens = EventOf<"session.step.ended">["data"]["tokens"];
 
+type RuntimeInstructions = Parameters<typeof buildRuntimeInstructions>[0];
+type RuntimePolicy = ProviderAdapter.ProviderAdapterRuntimePolicy;
+
+interface InstructionSource {
+  readonly runtime: Pick<RuntimeInstructions, "agentFeedback" | "harness">;
+  readonly policy: Pick<RuntimePolicy, "cwd" | "workspace">;
+  readonly thread: Pick<RuntimeInstructions, "model" | "reasoningEffort">;
+  readonly guidance: ReadonlyArray<string | undefined>;
+}
+
 interface TurnOwner {
   readonly appThread: OrchestrationV2AppThread;
   readonly threadId: OrchestrationV2AppThread["id"];
@@ -168,10 +178,7 @@ interface TurnOwner {
   readonly runOrdinal: number;
   readonly rootNodeId: ProviderAdapter.ProviderAdapterTurnInput["rootNodeId"];
   readonly modelSelection: ModelSelection;
-  readonly runtimePolicy: Pick<
-    ProviderAdapter.ProviderAdapterRuntimePolicy,
-    "cwd" | "groupInstructions"
-  >;
+  readonly runtimePolicy: Pick<RuntimePolicy, "cwd">;
 }
 
 interface ActiveTurn {
@@ -398,6 +405,8 @@ interface ThreadState {
     };
   }>;
   instructions: string | undefined;
+  /** What the latest turn's instructions were built from, so a steer can bring newer rules. */
+  instructionSource: InstructionSource | undefined;
   /** What this thread's native subagents are told, and the sessions that have it. */
   subagentInstructions: { readonly value: string; readonly sessions: Set<string> } | undefined;
   readonly deliveredAppNotes: DeliveredAppNotes;
@@ -1179,6 +1188,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       mcp: undefined,
       userMcp: [],
       instructions: undefined,
+      instructionSource: undefined,
       subagentInstructions: undefined,
       deliveredAppNotes: new Map(),
     });
@@ -6069,6 +6079,39 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       return status === "connected";
     });
 
+    /** OpenCode shows the model a changed entry at its next step, also in the middle of a turn. */
+    const writeInstructions = Effect.fnUntraced(function* (
+      sessionId: string,
+      state: ThreadState,
+      { standards, groupInstructions }: Pick<RuntimePolicy, "standards" | "groupInstructions">,
+    ) {
+      const source = state.instructionSource;
+      if (source === undefined) return;
+      const runtime = {
+        ...source.runtime,
+        runtimePolicy: {
+          ...source.policy,
+          ...(standards && { standards }),
+          ...(groupInstructions && { groupInstructions }),
+        },
+      };
+      const withGuidance = (runtimeInstructions: string) =>
+        [runtimeInstructions, ...source.guidance].filter(Boolean).join("\n\n");
+      // A subagent can run another model or variant than its thread, so its copy names neither.
+      const forSubagents = withGuidance(buildRuntimeInstructions(runtime));
+      if (forSubagents !== state.subagentInstructions?.value) {
+        state.subagentInstructions = { value: forSubagents, sessions: new Set() };
+      }
+      const instructions = withGuidance(buildRuntimeInstructions({ ...runtime, ...source.thread }));
+      if (instructions === state.instructions) return;
+      yield* client.session.instructions.entry.put({
+        sessionID: Session.ID.make(sessionId),
+        key: INSTRUCTIONS_KEY,
+        value: instructions,
+      });
+      state.instructions = instructions;
+    });
+
     const prepareTurn = Effect.fnUntraced(function* (
       sessionId: string,
       state: ThreadState,
@@ -6133,11 +6176,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
               environment: connection.environment,
             }),
       );
-      const runtime = {
-        agentFeedback: mcpAvailable ? (turnInput.agentFeedback ?? "off") : "off",
-        harness: "OpenCode",
-        runtimePolicy: turnInput.runtimePolicy,
-      };
       const guidance = [
         t3OrchestrationSystemPrompt(
           mcpAvailable,
@@ -6148,30 +6186,17 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           ? 'To wait for a background shell you started (tests, a build), call `t3_background_wait` with `taskIds: ["<shellId>"]` before you end your turn. If it ends only after the user acts, such as approving a sign-in link you sent, also pass `needsUserAction: true`. Do not mark work you leave running, or PRs.'
           : undefined,
       ];
-      const withGuidance = (runtimeInstructions: string) =>
-        [runtimeInstructions, ...guidance]
-          .filter((part) => part !== undefined && part.length > 0)
-          .join("\n\n");
-      // A subagent can run another model or variant than its thread, so its copy names neither.
-      const forSubagents = withGuidance(buildRuntimeInstructions(runtime));
-      if (forSubagents !== state.subagentInstructions?.value) {
-        state.subagentInstructions = { value: forSubagents, sessions: new Set() };
-      }
-      const instructions = withGuidance(
-        buildRuntimeInstructions({
-          ...runtime,
-          model: turnInput.modelSelection.model,
-          reasoningEffort: variant,
-        }),
-      );
-      if (instructions !== state.instructions) {
-        yield* client.session.instructions.entry.put({
-          sessionID: Session.ID.make(sessionId),
-          key: INSTRUCTIONS_KEY,
-          value: instructions,
-        });
-        state.instructions = instructions;
-      }
+      const { cwd, workspace } = turnInput.runtimePolicy;
+      state.instructionSource = {
+        runtime: {
+          agentFeedback: mcpAvailable ? (turnInput.agentFeedback ?? "off") : "off",
+          harness: "OpenCode",
+        },
+        policy: { cwd, ...(workspace && { workspace }) },
+        thread: { model: turnInput.modelSelection.model, reasoningEffort: variant },
+        guidance,
+      };
+      yield* writeInstructions(sessionId, state, turnInput.runtimePolicy);
     });
 
     const beginTurn = Effect.fn("OpenCode2Adapter.beginTurn")(function* (
@@ -7002,6 +7027,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             }
           };
           const { images, messageText, skills } = yield* Effect.gen(function* () {
+            yield* writeInstructions(sessionId, state, steerInput).pipe(
+              Effect.timeout(REQUEST_REPLY_TIMEOUT),
+              Effect.ignore({ log: true }),
+            );
             const images = yield* promptImages(steerInput.message.attachments);
             const messageText = trimMessageText(
               yield* providerMessageTextWithAttachmentPaths({
@@ -7057,11 +7086,6 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             }),
           );
           if (settled) return;
-          const groupUpdate =
-            steerInput.groupInstructions?.digest !==
-            turn.input.runtimePolicy.groupInstructions?.digest
-              ? steerInput.groupInstructions?.block
-              : undefined;
           const { stopRequests } = turn;
           yield* PromptImages.promptWithoutDamagedImages(
             images,
@@ -7076,10 +7100,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
                 sessionID: Session.ID.make(sessionId),
                 id: inboxID,
                 text: PromptImages.withLeftOutImages(
-                  withAppNotes(
-                    admission.appNotes ?? [],
-                    groupUpdate ? `${groupUpdate}\n\n${messageText}` : messageText,
-                  ),
+                  withAppNotes(admission.appNotes ?? [], messageText),
                   leftOut,
                 ),
                 ...PromptImages.promptImageFiles(images),

@@ -19,6 +19,7 @@ import {
   DIALOG_MEDIA_BACKDROP_CLASS,
   DIALOG_MEDIA_POPUP_CLASS,
   DIALOG_MOBILE_SHEET_CLASS,
+  DIALOG_PAGE_BACKDROP_CLASS,
   DIALOG_POPUP_CLASS,
 } from "~/components/ui/dialog-styles";
 import { ScrollArea } from "~/components/ui/scroll-area";
@@ -106,18 +107,21 @@ function DialogClose(props: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+const BACKDROP_CLASSES = {
+  default: DIALOG_BACKDROP_CLASS,
+  media: DIALOG_MEDIA_BACKDROP_CLASS,
+  page: DIALOG_PAGE_BACKDROP_CLASS,
+};
+
 function DialogBackdrop({
   className,
   variant = "default",
   ...props
-}: DialogPrimitive.Backdrop.Props & { variant?: "default" | "media" }) {
+}: DialogPrimitive.Backdrop.Props & { variant?: keyof typeof BACKDROP_CLASSES }) {
   return (
     <DialogPrimitive.Backdrop
       forceRender
-      className={cn(
-        variant === "media" ? DIALOG_MEDIA_BACKDROP_CLASS : DIALOG_BACKDROP_CLASS,
-        className,
-      )}
+      className={cn(BACKDROP_CLASSES[variant], className)}
       data-slot="dialog-backdrop"
       {...props}
     />

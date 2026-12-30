@@ -2533,6 +2533,53 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     }),
   );
 
+  it.effect("gives a running turn new rules once, in OpenCode's instructions entry", () =>
+    Effect.gen(function* () {
+      const nextId = MessageId.make(`message:${threadId}:steer:2`);
+      const nextInbox = `msg_t3_steer_${SESSION}:${nextId}`;
+      const rules = {
+        standards: { block: "Use pnpm", digest: "pnpm" },
+        groupInstructions: { block: "Use Turkish", digest: "tr" },
+      };
+      const { harness, thread } = yield* openResumed([
+        ...promptSeq(),
+        execStart(),
+        ...instructionsPut(
+          SESSION,
+          buildRuntimeInstructions({
+            harness: "OpenCode",
+            model: bigPickle.model,
+            runtimePolicy: { cwd: null, ...rules },
+          }),
+        ),
+        ...steerSeq(STEER_ID, "steered", { sessionID: SESSION, id: STEER_ID, text: "steered" }),
+        ...steerSeq(nextInbox, "steered", { sessionID: SESSION, id: nextInbox, text: "steered" }),
+        delivered(STEER_ID),
+        delivered(nextInbox),
+        execOk(),
+        ...promptSeq(),
+        execOk(),
+      ]);
+      const turn = yield* thread.startTurn("hi");
+      const { id: providerTurnId } = yield* turn.awaitStarted();
+      for (const messageId of [STEER_MSG_ID, nextId]) {
+        yield* harness.session.steerTurn!({
+          threadId: turn.threadId,
+          runId: turn.runId,
+          providerThread: turn.providerThread,
+          providerTurnId,
+          message: AdapterHarness.turnMessage("steered", { messageId }),
+          ...rules,
+        });
+      }
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.equal(
+        (yield* thread.turn("hi", { runtimePolicy: rules })).terminal.status,
+        "completed",
+      );
+    }),
+  );
+
   it.effect("moves a command to the background when it starts with a steer still unread", () =>
     Effect.gen(function* () {
       const shell = toolOk("call-shell", "shell", { command: "sleep 90" }, [

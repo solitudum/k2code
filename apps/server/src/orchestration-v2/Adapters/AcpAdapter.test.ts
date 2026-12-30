@@ -4142,6 +4142,59 @@ describe("AcpAdapter", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect.each<{
+    readonly from: "head" | "earlier turn";
+    readonly rules: "same" | "cleared";
+    readonly sent: "nothing" | "rules" | "clear notice";
+  }>([
+    { from: "head", rules: "same", sent: "nothing" },
+    { from: "head", rules: "cleared", sent: "clear notice" },
+    { from: "earlier turn", rules: "same", sent: "rules" },
+    { from: "earlier turn", rules: "cleared", sent: "clear notice" },
+  ])("a fork from $from with $rules rules gets $sent", ({ from, rules, sent }) =>
+    Effect.gen(function* () {
+      const standards = { block: "Use pnpm", digest: "pnpm" };
+      const acp = yield* openAcpHarness({
+        flavor: {
+          forkFromTurn: {
+            supported: () => true,
+            nativeTurnId: () => undefined,
+            forkMeta: (turnId) => ({ turnId }),
+          },
+        },
+        runtime: { onForkSession: (id) => Effect.succeed(acpStartResult(`${id}-fork`)) },
+      });
+      const turns = yield* Effect.forEach([{}, { standards }], (runtimePolicy) =>
+        Effect.gen(function* () {
+          const turn = yield* acp.thread.startTurn("Work", { runtimePolicy });
+          const started = yield* turn.awaitStarted();
+          yield* turn.awaitTerminal();
+          return {
+            ...started,
+            nativeTurnRef: { driver: ACP_TEST_DRIVER, nativeId: started.id, strength: "strong" },
+          } as const;
+        }),
+      );
+      const targetThreadId = ThreadId.make("thread-acp-forked-rules");
+      const forked = yield* acp.harness.session.forkThread({
+        sourceProviderThread: acp.thread.currentProviderThread(),
+        sourceProviderTurns: turns,
+        providerTurnId: turns[from === "head" ? 1 : 0]!.id,
+        targetThreadId,
+      });
+      const input = yield* acp.turnInputFor(forked, "Continue", 3, targetThreadId);
+      yield* acp.harness.session.startTurn({
+        ...input,
+        runtimePolicy: { ...input.runtimePolicy, ...(rules === "same" ? { standards } : {}) },
+      });
+      yield* acp.harness.awaitEventOf("turn.terminal", (e) => e.runOrdinal === 3);
+      const prompt = promptText(acp.controller().prompts().at(-1));
+      assert.equal(prompt.includes(standards.block), sent === "rules");
+      assert.equal(prompt.includes("no longer apply"), sent === "clear notice");
+      assert.equal(prompt.includes("<runtime_info>"), sent !== "nothing");
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   // Kept as it.live for loopback NodeHttp SSE server (zero agent subprocesses!).
   it.live("Stop closes an MCP-over-ACP call stalled on its SSE response", () =>
     Effect.gen(function* () {

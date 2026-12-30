@@ -59,6 +59,9 @@ export function buildRuntimeInstructions(runtime: {
 export const CLEARED_SESSION_INSTRUCTIONS =
   "The earlier project standards and group instructions no longer apply.";
 
+/** Matches no digest: the conversation may hold older instructions, so the next prompt states the current ones. */
+export const UNKNOWN_INSTRUCTIONS_DIGEST = "unknown";
+
 /** Providers with one session prompt refresh both blocks together. */
 export function sessionInstructions({
   standards,
