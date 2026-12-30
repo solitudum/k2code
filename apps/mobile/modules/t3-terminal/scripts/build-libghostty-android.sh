@@ -81,6 +81,13 @@ ensure_ghostty_source() {
     die "expected Ghostty ${GHOSTTY_REVISION}, found ${actual_revision}"
 }
 
+# Zig asks Codeberg for this package although Ghostty mirrors it, and crashes when Codeberg is down.
+fetch_mirrored_aro() {
+  local url
+  url="$(grep -oE 'https://deps\.files\.ghostty\.org/aro-[^"]+' "${GHOSTTY_SOURCE_DIR}/build.zig.zon")"
+  "${GHOSTTY_ZIG}" fetch "${url}" >/dev/null
+}
+
 apply_ghostty_patches() {
   [[ -d "${PATCH_DIR}" ]] || return
 
@@ -112,6 +119,7 @@ fi
 
 ensure_zig
 ensure_ghostty_source
+fetch_mirrored_aro
 apply_ghostty_patches
 
 strip_tool="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt"

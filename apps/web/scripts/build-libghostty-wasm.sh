@@ -91,8 +91,16 @@ ensure_ghostty_source() {
     die "expected Ghostty ${GHOSTTY_REVISION}, found ${actual_revision}"
 }
 
+# Zig asks Codeberg for this package although Ghostty mirrors it, and crashes when Codeberg is down.
+fetch_mirrored_aro() {
+  local url
+  url="$(grep -oE 'https://deps\.files\.ghostty\.org/aro-[^"]+' "${GHOSTTY_SOURCE_DIR}/build.zig.zon")"
+  "${GHOSTTY_ZIG}" fetch "${url}" >/dev/null
+}
+
 ensure_zig
 ensure_ghostty_source
+fetch_mirrored_aro
 
 build_root="$(mktemp -d)"
 trap 'rm -rf "${build_root}"' EXIT
