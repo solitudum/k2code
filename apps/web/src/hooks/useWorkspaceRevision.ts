@@ -9,6 +9,7 @@ import { useId, useState } from "react";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
+import { useFrameAtomValue } from "./useFrameAtomValue";
 
 export interface WorkspaceVisit {
   readonly threadKey: string | null;
@@ -110,11 +111,12 @@ export function useWorkspaceVisit(input: {
 }
 
 export function useWorkspaceMutationId(detailRef: ScopedThreadRef | null): string | null {
-  return useAtomValue(workspaceMutationIdAtom(detailRef));
+  return useFrameAtomValue(workspaceMutationIdAtom(detailRef));
 }
 
-export function useThreadWorkspaceRevision(workspace: ThreadWorkspace): string | null {
-  return workspaceRevisionOf(workspace.visit, useWorkspaceMutationId(workspace.detailRef)).revision;
+export function useThreadWorkspaceRevision(workspace: ThreadWorkspace | undefined): string | null {
+  const mutationId = useWorkspaceMutationId(workspace?.detailRef ?? null);
+  return workspace ? workspaceRevisionOf(workspace.visit, mutationId).revision : null;
 }
 
 /** The mutation id Files reads under: a checkout, reset or pull moves Git's head without one. */

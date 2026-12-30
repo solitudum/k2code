@@ -15,6 +15,7 @@ import {
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { useAtomValue } from "@effect/atom-react";
 import {
   ChevronDownIcon,
@@ -28,7 +29,7 @@ import { memo, useState } from "react";
 
 import { textDirection } from "~/textDirection";
 import { cn } from "~/lib/utils";
-import { useQuietThreadProjection } from "~/state/entities";
+import { useThreadStructureValue } from "~/state/entities";
 import { filesystemEnvironment, useFilesystemReadAccess } from "~/state/filesystem";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -268,6 +269,9 @@ function OtherRepositoryItems(props: {
   ));
 }
 
+const selectChangedRepositories = (thread: ThreadStructure | null) =>
+  thread === null ? [] : threadChangedRepositories(thread);
+
 /**
  * Git state and actions for the tracked repositories a thread changed or the user added, or for
  * the worktrees in its task folder. Folded sections are not rendered, so they hold no subscription.
@@ -278,7 +282,10 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
     environmentId: props.environmentId,
     threadId: props.threadId,
   };
-  const structure = useQuietThreadProjection(props.isServerThread ? threadRef : null);
+  const changed = useThreadStructureValue(
+    props.isServerThread ? threadRef : null,
+    selectChangedRepositories,
+  );
   const pinned = useThreadRepositoryPins(threadRef);
   const pin = useThreadRepositoryPinsStore((state) => state.pin);
   const unpin = useThreadRepositoryPinsStore((state) => state.unpin);
@@ -298,7 +305,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
 
   const { taskFolder } = props;
   const sections = threadRepositorySections({
-    changed: structure === null ? [] : threadChangedRepositories(structure.projection),
+    changed,
     pinned,
     threadCwd: props.threadCwd,
     showAll,
