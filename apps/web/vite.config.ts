@@ -393,7 +393,7 @@ function unescapeTranslationsPlugin(): Plugin {
   const escapes =
     /\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})|\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|[^])/gi;
   const isTranslation = (chunk: { facadeModuleId: string | null }) =>
-    chunk.facadeModuleId?.includes("/i18n/translations/") === true;
+    /[/\\]i18n[/\\]translations[/\\]/.test(chunk.facadeModuleId ?? "");
   return {
     name: "t3code:unescape-translations",
     apply: "build",
