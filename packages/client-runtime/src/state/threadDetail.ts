@@ -41,6 +41,7 @@ import type {
   ThreadStructureTurnItem,
   ThreadStructureVisibleTurnItem,
 } from "./models.ts";
+import type { ThreadHistoryControls } from "./threadHistoryMerge.ts";
 import { EMPTY_ENVIRONMENT_THREAD_STATE, type EnvironmentThreadState } from "./threadState.ts";
 import {
   createQuestionHistoryProjector,
@@ -1110,6 +1111,18 @@ export function createEnvironmentThreadDetailAtoms<E>(
     ),
   );
 
+  // In paged threads each new tool item advances the sync watermark without changing the controls.
+  const historyControlsAtomFamily = Atom.family((key: string) =>
+    Atom.make((get): ThreadHistoryControls => {
+      const { hasMoreHistory, loading, error, gaps } = get(historyAtomFamily(key));
+      return { hasMoreHistory, loading, error, ...(gaps ? { gaps } : {}) };
+    }).pipe(
+      Atom.withEquality(sameData),
+      Atom.setIdleTTL(0),
+      Atom.withLabel(`environment-thread-history-controls:${key}`),
+    ),
+  );
+
   const workspaceMutationIdAtomFamily = Atom.family((key: string) =>
     Atom.make((get) =>
       deriveWorkspaceMutationId(
@@ -1163,6 +1176,7 @@ export function createEnvironmentThreadDetailAtoms<E>(
     errorOptionAtom: (ref: ScopedThreadRef) => errorOptionAtomFamily(threadKey(ref)),
     errorAtom: (ref: ScopedThreadRef) => errorAtomFamily(threadKey(ref)),
     historyAtom: (ref: ScopedThreadRef) => historyAtomFamily(threadKey(ref)),
+    historyControlsAtom: (ref: ScopedThreadRef) => historyControlsAtomFamily(threadKey(ref)),
   };
 }
 

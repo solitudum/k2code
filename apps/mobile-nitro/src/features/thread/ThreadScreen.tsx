@@ -1654,7 +1654,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     hasMoreHistory,
     loading: historyLoading,
     error: historyError,
-  } = useAtomValue(environmentThreadDetails.historyAtom(threadRef));
+  } = useAtomValue(environmentThreadDetails.historyControlsAtom(threadRef));
   const threadError = useAtomValue(environmentThreadDetails.errorAtom(threadRef));
   const loadError =
     projection === null && threadError !== null ? threadErrorText(threadError, m) : null;
