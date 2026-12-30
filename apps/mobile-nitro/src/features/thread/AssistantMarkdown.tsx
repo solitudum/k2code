@@ -22,8 +22,15 @@ export function AssistantMarkdown({
 }) {
   const theme = useTheme();
   const m = useMessages();
-  const shown = useMemo(() => markdownWithCodexArtifactTemplateNames(text, m), [text, m]);
-  const segments = useMemo(() => splitAssistantDirectives(shown), [shown]);
+  const templatesAsCards = props.renderTemplate !== undefined;
+  const shown = useMemo(
+    () => (templatesAsCards ? text : markdownWithCodexArtifactTemplateNames(text, m)),
+    [templatesAsCards, text, m],
+  );
+  const segments = useMemo(
+    () => splitAssistantDirectives(shown, { templateCards: templatesAsCards }),
+    [shown, templatesAsCards],
+  );
   const markdown = (source: string, key: number) =>
     threadRef ? (
       <MessageMarkdown

@@ -243,7 +243,11 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
         description: "Omit message and attachments for idle.",
       }),
     ),
-    attachments: Schema.optional(Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8))),
+    attachments: Schema.optional(
+      Schema.Array(McpAttachmentInput).check(Schema.isMaxLength(8)).annotate({
+        description: "Fresh t3_attachment_prepare_upload ids, not sent ones.",
+      }),
+    ),
     outputSchema: Schema.optional(
       Schema.Record(Schema.String, Schema.Json).annotate({
         description: "As in t3_thread_send. Needs a prompt.",
@@ -268,6 +272,7 @@ const ThreadLaunchTool = Tool.make("t3_thread_launch", {
     modelSelection: ModelSelection,
     runId: Schema.NullOr(RunId),
     status: Schema.NullOr(OrchestrationV2RunStatus),
+    next: Schema.optional(Schema.String),
   }),
   dependencies: [
     ...shared.dependencies,

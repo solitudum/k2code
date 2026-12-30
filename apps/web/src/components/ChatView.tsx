@@ -161,7 +161,7 @@ import {
   threadSupportsProviderHandoff,
 } from "@t3tools/client-runtime/state/thread-workflows";
 import { canContinueConversation, resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
-import { HandoffRow, PendingMergeBackRow } from "./chat/V2LifecycleRow";
+import { PendingMergeBackRow } from "./chat/V2LifecycleRow";
 import {
   codexFeedbackMessage,
   isCompleteTurnItemRow,
@@ -2256,8 +2256,11 @@ export default function ChatView(props: ChatViewProps) {
     sendInFlightRef,
   });
 
-  const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
-    useComposerFocus(composerRef);
+  const {
+    focusComposer: focusComposerStable,
+    restoreComposerFocus,
+    scheduleComposerFocus: scheduleComposerFocusStable,
+  } = useComposerFocus(composerRef);
   const canInterruptRunningThread =
     canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
   const onInterrupt = async () => {
@@ -2645,7 +2648,7 @@ export default function ChatView(props: ChatViewProps) {
     workspaceLayoutElement,
     !embedded,
     terminalUiState.terminalOpen,
-    isCoarsePointer ? ignoreComposerFocus : focusComposerStable,
+    isCoarsePointer ? ignoreComposerFocus : restoreComposerFocus,
   );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window focus listener that refocuses the composer after the window regains focus on a fine pointer
@@ -3110,10 +3113,9 @@ export default function ChatView(props: ChatViewProps) {
       pendingHandoffSelection.instanceId,
       providerStatuses,
     );
-  const pendingHandoff = usePendingHandoffRow(
+  const hasPendingHandoff = useHasPendingHandoff(
     environmentId,
     providerEnvironmentId,
-    gitCwd,
     useThreadStructureValue(routeThreadDetailRef, selectPendingHandoffSource),
     pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
     freshSessionPending,
@@ -3141,7 +3143,7 @@ export default function ChatView(props: ChatViewProps) {
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
   const composerContextWindow =
-    pendingHandoff === null && !freshSessionPending ? activeContextWindow : null;
+    !hasPendingHandoff && !freshSessionPending ? activeContextWindow : null;
   const resumeCompactionDeadlineMs =
     composerContextWindow &&
     resolveIdleCompaction(
@@ -4087,11 +4089,8 @@ export default function ChatView(props: ChatViewProps) {
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns &&
-    missingWorkspace === null ? (
-      pendingHandoff
-    ) : (
+    missingWorkspace === null ? null : (
       <>
-        {pendingHandoff}
         {mergeBackPending ? (
           <div className="chat-content-lane">
             <PendingMergeBackRow />
@@ -4654,6 +4653,7 @@ export default function ChatView(props: ChatViewProps) {
                             ) : null}
                             {!composerMounted ? null : (
                               <ChatComposer
+                                embedded={embedded}
                                 onPromptEdit={prepareWorktreeOnEdit}
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
@@ -4775,6 +4775,7 @@ export default function ChatView(props: ChatViewProps) {
                                 resolvedTheme={resolvedTheme}
                                 settings={settings}
                                 keybindings={keybindings}
+                                scriptKeybindings={scriptKeybindings}
                                 getShortcutContext={getShortcutContextStable}
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
                                 gitCwd={gitCwd}
@@ -5209,11 +5210,10 @@ export default function ChatView(props: ChatViewProps) {
   );
 }
 
-// Keep a standalone handoff footer stable when provider checks only change timestamps.
-function usePendingHandoffRow(
+// Keep idle-compaction checks stable when provider checks only change timestamps.
+function useHasPendingHandoff(
   environmentId: EnvironmentId,
   providerEnvironmentId: EnvironmentId | undefined,
-  cwd: string | null,
   projection: ReturnType<typeof selectPendingHandoffSource>,
   selection: ModelSelection | null | undefined,
   freshSession: boolean,
@@ -5222,18 +5222,7 @@ function usePendingHandoffRow(
     providersIgnoringCheckedAtAtom(providerEnvironmentId ?? environmentId),
   );
   const available = providerEnvironmentId === undefined ? EMPTY_PROVIDERS : providers;
-  const endpoints = resolvePendingHandoff(projection, selection, available, freshSession);
-  if (endpoints === null) return null;
-  return (
-    <div className="chat-content-lane">
-      <HandoffRow
-        environmentId={environmentId}
-        endpoints={endpoints}
-        providers={resolveProvidersForCwd(available, cwd)}
-        pending
-      />
-    </div>
-  );
+  return resolvePendingHandoff(projection, selection, available, freshSession) !== null;
 }
 
 // Chromium on Linux pastes PRIMARY into the focused editable unless the middle mouseup is cancelled.

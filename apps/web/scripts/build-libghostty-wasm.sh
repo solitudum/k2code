@@ -91,8 +91,21 @@ ensure_ghostty_source() {
     die "expected Ghostty ${GHOSTTY_REVISION}, found ${actual_revision}"
 }
 
+# Zig asks Codeberg for this package although Ghostty mirrors it, and crashes when Codeberg is down.
+# The mirror holds Zig's own cache file, so it goes there as is. `zig fetch` would give it another hash.
+cache_mirrored_aro() {
+  local zon="${GHOSTTY_SOURCE_DIR}/build.zig.zon" cache url hash
+  cache="$("${GHOSTTY_ZIG}" env | sed -n 's/^ *\.global_cache_dir = "\(.*\)",$/\1/p')"
+  url="$(grep -oE 'https://deps\.files\.ghostty\.org/aro-[^"]+' "${zon}")"
+  hash="$(sed -n 's/^ *\.hash = "\(aro-.*\)",$/\1/p' "${zon}")"
+  [[ -n "${cache}" && -n "${hash}" ]] || die "could not read Zig's cache folder or Ghostty's aro package"
+  mkdir -p "${cache}/p"
+  curl -fsSL --retry 3 "${url}" -o "${cache}/p/${hash}.tar.gz"
+}
+
 ensure_zig
 ensure_ghostty_source
+cache_mirrored_aro
 
 build_root="$(mktemp -d)"
 trap 'rm -rf "${build_root}"' EXIT

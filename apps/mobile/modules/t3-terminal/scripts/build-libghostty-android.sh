@@ -81,6 +81,18 @@ ensure_ghostty_source() {
     die "expected Ghostty ${GHOSTTY_REVISION}, found ${actual_revision}"
 }
 
+# Zig asks Codeberg for this package although Ghostty mirrors it, and crashes when Codeberg is down.
+# The mirror holds Zig's own cache file, so it goes there as is. `zig fetch` would give it another hash.
+cache_mirrored_aro() {
+  local zon="${GHOSTTY_SOURCE_DIR}/build.zig.zon" cache url hash
+  cache="$("${GHOSTTY_ZIG}" env | sed -n 's/^ *\.global_cache_dir = "\(.*\)",$/\1/p')"
+  url="$(grep -oE 'https://deps\.files\.ghostty\.org/aro-[^"]+' "${zon}")"
+  hash="$(sed -n 's/^ *\.hash = "\(aro-.*\)",$/\1/p' "${zon}")"
+  [[ -n "${cache}" && -n "${hash}" ]] || die "could not read Zig's cache folder or Ghostty's aro package"
+  mkdir -p "${cache}/p"
+  curl -fsSL --retry 3 "${url}" -o "${cache}/p/${hash}.tar.gz"
+}
+
 apply_ghostty_patches() {
   [[ -d "${PATCH_DIR}" ]] || return
 
@@ -98,6 +110,13 @@ apply_ghostty_patches() {
   done
 }
 
+# A local build still produces all four libraries. CI builds one ABI per runner.
+requested_abi="${1-all}"
+case "$requested_abi" in
+  all | arm64-v8a | armeabi-v7a | x86 | x86_64) ;;
+  *) die "unknown Android ABI: $requested_abi" ;;
+esac
+
 if [[ -z "${ANDROID_NDK_HOME}" ]]; then
   die "ANDROID_NDK_HOME must point to an installed Android NDK"
 fi
@@ -105,6 +124,7 @@ fi
 
 ensure_zig
 ensure_ghostty_source
+cache_mirrored_aro
 apply_ghostty_patches
 
 strip_tool="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt"
@@ -124,6 +144,7 @@ mkdir -p "${VENDOR_DIR}/include"
 
 for entry in "${targets[@]}"; do
   abi="${entry%%:*}"
+  [[ "$requested_abi" == all || "$abi" == "$requested_abi" ]] || continue
   target="${entry#*:}"
   prefix="${build_root}/${abi}"
   log "building ${abi} (${target})"
@@ -145,8 +166,11 @@ for entry in "${targets[@]}"; do
     "${MODULE_DIR}/android/src/main/jniLibs/${abi}/libghostty-vt.so"
 done
 
-rm -rf "${VENDOR_DIR}/include/ghostty"
-cp -R "${build_root}/arm64-v8a/include/ghostty" "${VENDOR_DIR}/include/ghostty"
-cp "${GHOSTTY_SOURCE_DIR}/LICENSE" "${VENDOR_DIR}/LICENSE"
-printf '%s\n' "${GHOSTTY_REVISION}" > "${VENDOR_DIR}/VERSION"
+# The canonical headers come from the arm64 build.
+if [[ "$requested_abi" == all || "$requested_abi" == arm64-v8a ]]; then
+  rm -rf "${VENDOR_DIR}/include/ghostty"
+  cp -R "${build_root}/arm64-v8a/include/ghostty" "${VENDOR_DIR}/include/ghostty"
+  cp "${GHOSTTY_SOURCE_DIR}/LICENSE" "${VENDOR_DIR}/LICENSE"
+  printf '%s\n' "${GHOSTTY_REVISION}" > "${VENDOR_DIR}/VERSION"
+fi
 log "done"
