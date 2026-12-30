@@ -289,6 +289,7 @@ import {
 import {
   buildRuntimeInstructions,
   CLEARED_SESSION_INSTRUCTIONS,
+  UNKNOWN_INSTRUCTIONS_DIGEST,
   sessionInstructions,
 } from "@t3tools/provider-core/server/runtimeInstructions";
 import {
@@ -3857,6 +3858,20 @@ const claudeCursorBeforeCompaction = (
   return earlierTurn === undefined ? null : claudeTurnCursor(earlierTurn);
 };
 
+/** A fork from an earlier turn may lack the turn that delivered the newest instructions. */
+const forkedInstructionsDigest = ({
+  sourceProviderThread: source,
+  sourceProviderTurns = [],
+  providerTurnId,
+}: ProviderAdapter.ProviderAdapterForkThreadInput) => {
+  const digest = source.nativeMetadata?.claudeDeliveredInstructionsDigest;
+  const turns = sourceProviderTurns.filter((turn) => turn.providerThreadId === source.id);
+  const boundary = turns.find((turn) => turn.id === providerTurnId);
+  const leavesTurnsOut =
+    boundary !== undefined && turns.some((turn) => turn.ordinal > boundary.ordinal);
+  return digest && leavesTurnsOut ? UNKNOWN_INSTRUCTIONS_DIGEST : digest;
+};
+
 const resolveClaudeForkUpToMessageId = Effect.fn("ClaudeAdapter.resolveForkUpToMessageId")(
   function* (input: ProviderAdapter.ProviderAdapterForkThreadInput) {
     if (input.providerTurnId === undefined || input.sourceProviderTurns === undefined) {
@@ -4215,6 +4230,9 @@ const claudeAppContextDigests = (appContext: ClaudeAppContext): ReadonlyMap<stri
     ]),
   );
 
+/** Recorded once rules were withdrawn. Null means the conversation never held any. */
+const CLEARED_INSTRUCTIONS_DIGEST = "cleared";
+
 // Claude snapshots the system prompt on the first request. Even a resumed process
 // needs later changes in the conversation, alongside any new MCP app notes.
 const withClaudePromptContext = (
@@ -4239,8 +4257,11 @@ const withClaudePromptContext = (
   }
   const { instructions, appContext } = input;
   const digest = instructions?.digest ?? null;
-  const changed = !input.freshSession && digest !== (input.deliveredDigest ?? null);
-  const instructionsDigest = input.freshSession || changed ? digest : undefined;
+  const delivered =
+    input.deliveredDigest === CLEARED_INSTRUCTIONS_DIGEST ? null : (input.deliveredDigest ?? null);
+  const changed = !input.freshSession && digest !== delivered;
+  const recordedDigest = changed ? (digest ?? CLEARED_INSTRUCTIONS_DIGEST) : undefined;
+  const instructionsDigest = input.freshSession ? digest : recordedDigest;
   const digests = claudeAppContextDigests(appContext);
   const notes = appContext.filter(
     (entry) => input.seenAppContext?.get(entry.key) !== digests.get(entry.key),
@@ -20367,8 +20388,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 const { rollbackKeptBackgroundWork: _ended, ...row } = remembered;
                 yield* rememberProviderThread(row);
               }
-              // The rewound history may no longer hold the turns that carried app notes.
-              deliveredAppContext.set(resolveAdoptedNativeThreadId(nativeThreadId), new Map());
+              // The rewound history may no longer hold the turns that carried app notes or new rules.
+              const rewoundThreadId = resolveAdoptedNativeThreadId(nativeThreadId);
+              deliveredAppContext.set(rewoundThreadId, new Map());
+              const hadInstructions = Boolean(
+                deliveredInstructions.get(rewoundThreadId) ??
+                rollbackInput.providerThread.nativeMetadata?.claudeDeliveredInstructionsDigest,
+              );
+              if (hadInstructions) {
+                deliveredInstructions.set(rewoundThreadId, UNKNOWN_INSTRUCTIONS_DIGEST);
+              }
               const now = yield* DateTime.now;
               const stoppedPrompt = claudeStoppedPromptUuid(target);
               const recordedCursor =
@@ -20424,7 +20453,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                   ...providerThread,
                   ...(rollbackInput.providerThread.nativeMetadata === null
                     ? {}
-                    : { nativeMetadata }),
+                    : {
+                        nativeMetadata: {
+                          ...nativeMetadata,
+                          ...(hadInstructions && {
+                            claudeDeliveredInstructionsDigest: UNKNOWN_INSTRUCTIONS_DIGEST,
+                          }),
+                        },
+                      }),
                   providerSessionId: input.providerSessionId,
                   nativeConversationHeadRef:
                     resumeSessionAt === null
@@ -20521,6 +20557,16 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
               // usage even at an earlier fork point; this is conservative.
               const claudeAttachmentBudget =
                 forkInput.sourceProviderThread.nativeMetadata?.claudeAttachmentBudget;
+              const instructionsDigest = forkedInstructionsDigest(forkInput);
+              const nativeMetadata = {
+                ...(forked.headMessageId === undefined
+                  ? {}
+                  : { forkHeadMessageId: forked.headMessageId }),
+                ...(claudeAttachmentBudget === undefined ? {} : { claudeAttachmentBudget }),
+                ...(instructionsDigest === undefined
+                  ? {}
+                  : { claudeDeliveredInstructionsDigest: instructionsDigest }),
+              };
               return makeProviderThread({
                 idAllocator,
                 providerInstanceId: adapterOptions.instanceId,
@@ -20534,16 +20580,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                     ? {}
                     : { providerTurnId: forkInput.providerTurnId }),
                 },
-                ...(forked.headMessageId === undefined && claudeAttachmentBudget === undefined
-                  ? {}
-                  : {
-                      nativeMetadata: {
-                        ...(forked.headMessageId === undefined
-                          ? {}
-                          : { forkHeadMessageId: forked.headMessageId }),
-                        ...(claudeAttachmentBudget === undefined ? {} : { claudeAttachmentBudget }),
-                      },
-                    }),
+                ...(Object.keys(nativeMetadata).length === 0 ? {} : { nativeMetadata }),
                 now,
               });
             },

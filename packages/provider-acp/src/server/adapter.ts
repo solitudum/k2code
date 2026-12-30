@@ -171,6 +171,7 @@ import {
 import {
   buildRuntimeInstructions,
   CLEARED_SESSION_INSTRUCTIONS,
+  UNKNOWN_INSTRUCTIONS_DIGEST,
   sessionInstructions,
 } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -1122,6 +1123,21 @@ function forkFromTurnMetaFor(input: {
   return input.flavor.forkFromTurn.forkMeta(ref.nativeId);
 }
 
+/** A fork from an earlier turn may lack the turn that delivered the newest instructions. */
+function forkedInstructions(
+  source: OrchestrationV2ProviderThread,
+  nativeThreadId: string,
+  fromHead: boolean,
+) {
+  const recorded = source.nativeMetadata?.deliveredInstructions;
+  if (recorded === undefined || recorded.nativeThreadId !== source.nativeThreadRef?.nativeId)
+    return undefined;
+  if (fromHead) return { ...recorded, nativeThreadId };
+  return recorded.standards === undefined
+    ? undefined
+    : { nativeThreadId, standards: UNKNOWN_INSTRUCTIONS_DIGEST };
+}
+
 function isCompactionMessage(message: ProviderAdapter.ProviderAdapterTurnMessage): boolean {
   return message.text.trim() === "/compact" && message.attachments.length === 0;
 }
@@ -1429,6 +1445,7 @@ function makeProviderThread(input: {
   readonly ownerNodeId?: OrchestrationV2ProviderThread["ownerNodeId"];
   readonly forkedFrom?: OrchestrationV2ProviderThread["forkedFrom"];
   readonly itemIdentityVersion?: 2;
+  readonly deliveredInstructions?: ReturnType<typeof forkedInstructions>;
   readonly now: DateTime.Utc;
 }): OrchestrationV2ProviderThread {
   return {
@@ -1457,7 +1474,12 @@ function makeProviderThread(input: {
     nativeMetadata:
       input.itemIdentityVersion === undefined
         ? null
-        : { itemIdentityVersion: input.itemIdentityVersion },
+        : {
+            itemIdentityVersion: input.itemIdentityVersion,
+            ...(input.deliveredInstructions === undefined
+              ? {}
+              : { deliveredInstructions: input.deliveredInstructions }),
+          },
     createdAt: input.now,
     updatedAt: input.now,
   };
@@ -14870,6 +14892,11 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                     providerSessionId: input.providerSessionId,
                     nativeThreadId: forked.sessionId,
                     itemIdentityVersion: 2,
+                    deliveredInstructions: forkedInstructions(
+                      forkInput.sourceProviderThread,
+                      forked.sessionId,
+                      forkMeta === undefined,
+                    ),
                     ...(forkInput.ownerNodeId === undefined
                       ? {}
                       : { ownerNodeId: forkInput.ownerNodeId }),

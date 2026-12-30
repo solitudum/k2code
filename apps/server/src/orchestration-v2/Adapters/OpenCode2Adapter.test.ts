@@ -2533,6 +2533,62 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
     }),
   );
 
+  it.effect("gives a running turn new rules once, in OpenCode's instructions entry", () =>
+    Effect.gen(function* () {
+      const nextId = MessageId.make(`message:${threadId}:steer:2`);
+      const nextInbox = `msg_t3_steer_${SESSION}:${nextId}`;
+      const rules = {
+        standards: { block: "Use pnpm", digest: "pnpm" },
+        groupInstructions: { block: "Use Turkish", digest: "tr" },
+      };
+      const changedEntry = {
+        sessionID: SESSION,
+        key: "t3-code",
+        value: buildRuntimeInstructions({
+          harness: "OpenCode",
+          model: bigPickle.model,
+          runtimePolicy: { cwd: null, ...rules },
+        }),
+      };
+      const { harness, thread } = yield* openResumed([
+        ...promptSeq(),
+        execStart(),
+        ...req("session.instructions.entry.put", changedEntry, {
+          status: 500,
+          body: { _tag: "UnknownError", message: "Write failed" },
+        }),
+        ...req("session.instructions.entry.put", changedEntry),
+        ...steerSeq(STEER_ID, "steered", { sessionID: SESSION, id: STEER_ID, text: "steered" }),
+        ...steerSeq(nextInbox, "steered", { sessionID: SESSION, id: nextInbox, text: "steered" }),
+        delivered(STEER_ID),
+        delivered(nextInbox),
+        execOk(),
+        ...promptSeq(),
+        execOk(),
+      ]);
+      const turn = yield* thread.startTurn("hi");
+      const { id: providerTurnId } = yield* turn.awaitStarted();
+      const steer = (messageId: MessageId) =>
+        harness.session.steerTurn!({
+          threadId: turn.threadId,
+          runId: turn.runId,
+          providerThread: turn.providerThread,
+          providerTurnId,
+          message: AdapterHarness.turnMessage("steered", { messageId }),
+          ...rules,
+        });
+      // The message must not reach OpenCode without the rules, so the server retries it.
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(steer(STEER_MSG_ID))));
+      yield* steer(STEER_MSG_ID);
+      yield* steer(nextId);
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.equal(
+        (yield* thread.turn("hi", { runtimePolicy: rules })).terminal.status,
+        "completed",
+      );
+    }),
+  );
+
   it.effect("moves a command to the background when it starts with a steer still unread", () =>
     Effect.gen(function* () {
       const shell = toolOk("call-shell", "shell", { command: "sleep 90" }, [

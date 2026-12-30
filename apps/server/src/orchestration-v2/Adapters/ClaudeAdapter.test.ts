@@ -6833,13 +6833,15 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         assert.equal(yield* runTurn(3, group), plain);
 
         const persisted = h.lastProviderThread();
-        const nativeId = persisted.nativeThreadRef!.nativeId;
+        const nativeId = persisted.nativeThreadRef!.nativeId!;
         const projectDir = path.join(configDir, "projects", "-workspace");
         yield* fileSystem.makeDirectory(projectDir, { recursive: true });
-        yield* fileSystem.writeFileString(
-          path.join(projectDir, `${nativeId}.jsonl`),
-          `{"type":"user","message":{"role":"user","content":"Hello"},"sessionId":${JSON.stringify(nativeId)}}\n`,
-        );
+        const saveTranscript = (sessionId: string) =>
+          fileSystem.writeFileString(
+            path.join(projectDir, `${sessionId}.jsonl`),
+            `{"type":"user","message":{"role":"user","content":"Hello"},"sessionId":${JSON.stringify(sessionId)}}\n`,
+          );
+        yield* saveTranscript(nativeId);
         h = yield* makeClaudeHarness({ environment });
         providerThread = yield* h.runtime.resumeThread({
           providerThread: yield* decodeProviderThreadJson(
@@ -6855,6 +6857,78 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
         assert.include(yield* runTurn(7), "no longer apply");
         assert.equal(yield* runTurn(8), plain);
       }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each<{
+    readonly from: "head" | "earlier turn" | "rewind";
+    readonly rules: "same" | "cleared after" | "cleared before";
+    readonly sent: "nothing" | "rules" | "clear notice";
+  }>([
+    { from: "head", rules: "same", sent: "nothing" },
+    { from: "head", rules: "cleared after", sent: "clear notice" },
+    { from: "head", rules: "cleared before", sent: "nothing" },
+    { from: "earlier turn", rules: "same", sent: "rules" },
+    { from: "earlier turn", rules: "cleared before", sent: "clear notice" },
+    { from: "rewind", rules: "same", sent: "rules" },
+    { from: "rewind", rules: "cleared before", sent: "clear notice" },
+  ])("a conversation copied from $from, rules $rules: sends $sent", ({ from, rules, sent }) =>
+    Effect.gen(function* () {
+      const standards = { block: "Use pnpm", digest: "pnpm" };
+      const h = yield* makeClaudeHarness({
+        environment: yield* savedClaudeHome("forked-native-session"),
+        query: { onForkSession: () => Effect.succeed({ sessionId: "forked-native-session" }) },
+      });
+      const turns = yield* Effect.forEach(
+        [{}, { standards }, ...(rules === "cleared before" ? [{}] : [])],
+        (runtimePolicy, index) =>
+          Effect.gen(function* () {
+            yield* h.startTurn("Work", {
+              attemptId: RunAttemptId.make(`rules-${index}`),
+              providerTurnOrdinal: index + 1,
+              runtimePolicy,
+            });
+            yield* h.claude.emitAndWait(F.assistantText("Done.", { uuid: `reply-${index}` }));
+            yield* h.finishTurn("Done.");
+            return h.lastProviderTurn();
+          }),
+      );
+      const source = h.lastProviderThread();
+      const boundary = turns.at(from === "head" ? -1 : -2)!;
+      const copied =
+        from === "rewind"
+          ? (yield* h.runtime.rollbackThread({
+              providerThread: source,
+              target: {
+                type: "provider_turn",
+                checkpointId: CheckpointId.make("cp-rules"),
+                appRunOrdinal: boundary.ordinal,
+                providerTurn: boundary,
+              },
+              providerThreadTurns: turns,
+            })).providerThread
+          : yield* h.runtime.forkThread({
+              sourceProviderThread: source,
+              sourceProviderTurns: turns,
+              providerTurnId: boundary.id,
+              targetThreadId: h.threadId,
+            });
+      // The record must also be right for a server that restarts before the next turn.
+      assert.equal(
+        copied.nativeMetadata?.claudeDeliveredInstructionsDigest ===
+          source.nativeMetadata?.claudeDeliveredInstructionsDigest,
+        from === "head",
+      );
+      yield* h.startTurn("Continue", {
+        attemptId: RunAttemptId.make("rules-copied"),
+        providerThread: yield* decodeProviderThreadJson(yield* encodeProviderThreadJson(copied)),
+        providerTurnOrdinal: turns.length + 1,
+        nativeThreadHasTurns: true,
+        runtimePolicy: rules === "same" ? { standards } : {},
+      });
+      const prompt = encodeJsonString(h.claude.offers().at(-1)!.message.content);
+      assert.equal(prompt.includes(standards.block), sent === "rules");
+      assert.equal(prompt.includes("no longer apply"), sent === "clear notice");
+    }).pipe(Effect.provide(layerAdapterTest)),
   );
 
   it.effect.each(["fresh", "legacy"] as const)(
