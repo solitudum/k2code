@@ -392,13 +392,16 @@ function lowerWideTemplatesPlugin(): Plugin {
 function unescapeTranslationsPlugin(): Plugin {
   const escapes =
     /\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})|\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|[^])/gi;
+  const isTranslation = (chunk: { facadeModuleId: string | null }) =>
+    chunk.facadeModuleId?.includes("/i18n/translations/") === true;
   return {
     name: "t3code:unescape-translations",
     apply: "build",
+    // The name is hashed before the rewrite, and browsers keep a hashed file for a year.
+    augmentChunkHash: (chunk) => (isTranslation(chunk) ? "utf8" : undefined),
     generateBundle(_options, bundle) {
       for (const output of Object.values(bundle)) {
-        if (output.type !== "chunk") continue;
-        if (!output.facadeModuleId?.includes("/i18n/translations/")) continue;
+        if (output.type !== "chunk" || !isTranslation(output)) continue;
         output.code = output.code.replace(escapes, (escape, high, low, unit, byte) => {
           if (high) return String.fromCharCode(parseInt(high, 16), parseInt(low, 16));
           const code = parseInt(unit ?? byte, 16);
