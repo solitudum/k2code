@@ -388,6 +388,30 @@ function lowerWideTemplatesPlugin(): Plugin {
   };
 }
 
+// Dictionaries download on demand and are read once, so escaped Cyrillic or CJK would only make them larger.
+function unescapeTranslationsPlugin(): Plugin {
+  const escapes =
+    /\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})|\\(?:u([0-9a-f]{4})|x([0-9a-f]{2})|[^])/gi;
+  return {
+    name: "t3code:unescape-translations",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== "chunk") continue;
+        if (!output.facadeModuleId?.includes("/i18n/translations/")) continue;
+        output.code = output.code.replace(escapes, (escape, high, low, unit, byte) => {
+          if (high) return String.fromCharCode(parseInt(high, 16), parseInt(low, 16));
+          const code = parseInt(unit ?? byte, 16);
+          const printable = code >= 0xa0 && code !== 0x2028 && code !== 0x2029;
+          return printable && (code < 0xd800 || code > 0xdfff) && code !== 0xfeff
+            ? String.fromCharCode(code)
+            : escape;
+        });
+      }
+    },
+  };
+}
+
 // Bundled dev never evicts emitted files from memory (vitejs/vite#23781), so hashed names keep
 // a copy of every changed chunk from every rebuild. Fixed names overwrite the previous copy.
 function bundledDevStableNamesPlugin(): Plugin {
@@ -483,6 +507,7 @@ export default defineConfig(({ command, mode }) => {
         : undefined,
       react({ compiler: true }),
       lowerWideTemplatesPlugin(),
+      unescapeTranslationsPlugin(),
       tailwindPlugins(bundledDev),
       warmBundledDevPlugin(),
       bundledDev ? bundledDevStableNamesPlugin() : undefined,
