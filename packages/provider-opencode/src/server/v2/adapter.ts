@@ -6087,23 +6087,27 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
     ) {
       const source = state.instructionSource;
       if (source === undefined) return;
-      const runtime = {
-        ...source.runtime,
-        runtimePolicy: {
-          ...source.policy,
-          ...(standards && { standards }),
-          ...(groupInstructions && { groupInstructions }),
-        },
-      };
+      const runtimePolicy = { ...source.policy, ...(standards && { standards }) };
       const withGuidance = (runtimeInstructions: string) =>
         [runtimeInstructions, ...source.guidance].filter(Boolean).join("\n\n");
       // A subagent can run another model or variant than its thread, so its copy names neither.
-      const forSubagents = withGuidance(buildRuntimeInstructions(runtime));
+      // Group instructions are for the thread alone.
+      const forSubagents = withGuidance(
+        buildRuntimeInstructions({ ...source.runtime, runtimePolicy }),
+      );
       if (forSubagents !== state.subagentInstructions?.value) {
         state.subagentInstructions = { value: forSubagents, sessions: new Set() };
       }
-      const instructions = withGuidance(buildRuntimeInstructions({ ...runtime, ...source.thread }));
+      const instructions = withGuidance(
+        buildRuntimeInstructions({
+          ...source.runtime,
+          ...source.thread,
+          runtimePolicy: { ...runtimePolicy, ...(groupInstructions && { groupInstructions }) },
+        }),
+      );
       if (instructions === state.instructions) return;
+      // A write that fails or times out may still have landed, so the next one cannot be skipped.
+      state.instructions = undefined;
       yield* client.session.instructions.entry.put({
         sessionID: Session.ID.make(sessionId),
         key: INSTRUCTIONS_KEY,
@@ -7028,8 +7032,8 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
           };
           const { images, messageText, skills } = yield* Effect.gen(function* () {
             yield* writeInstructions(sessionId, state, steerInput).pipe(
+              exclusive(steerInput.providerThread),
               Effect.timeout(REQUEST_REPLY_TIMEOUT),
-              Effect.ignore({ log: true }),
             );
             const images = yield* promptImages(steerInput.message.attachments);
             const messageText = trimMessageText(
@@ -7046,7 +7050,7 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
             );
             return { images, messageText, skills };
           }).pipe(
-            Effect.onInterrupt(() =>
+            Effect.onError(() =>
               lock.withPermit(
                 Effect.gen(function* () {
                   releaseSubmission(false);

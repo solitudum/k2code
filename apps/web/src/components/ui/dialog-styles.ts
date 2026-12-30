@@ -2,7 +2,7 @@ const DIALOG_BACKDROP_BASE_CLASS =
   "fixed inset-0 z-50 transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0";
 
 const DIALOG_BACKDROP_CLASS = `dialog-backdrop ${DIALOG_BACKDROP_BASE_CLASS}`;
-// A blur this large keeps about 100 MB of GPU memory for as long as the page stays open.
+// A window-sized blur holds 40 to 120 MB of GPU memory for as long as the page stays open.
 const DIALOG_PAGE_BACKDROP_CLASS = `${DIALOG_BACKDROP_BASE_CLASS} bg-background/80`;
 const DIALOG_MEDIA_BACKDROP_CLASS = `${DIALOG_BACKDROP_BASE_CLASS} bg-black/75 backdrop-blur-none`;
 

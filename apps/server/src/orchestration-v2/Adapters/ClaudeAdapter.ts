@@ -4230,6 +4230,9 @@ const claudeAppContextDigests = (appContext: ClaudeAppContext): ReadonlyMap<stri
     ]),
   );
 
+/** Recorded once rules were withdrawn. Null means the conversation never held any. */
+const CLEARED_INSTRUCTIONS_DIGEST = "cleared";
+
 // Claude snapshots the system prompt on the first request. Even a resumed process
 // needs later changes in the conversation, alongside any new MCP app notes.
 const withClaudePromptContext = (
@@ -4254,8 +4257,11 @@ const withClaudePromptContext = (
   }
   const { instructions, appContext } = input;
   const digest = instructions?.digest ?? null;
-  const changed = !input.freshSession && digest !== (input.deliveredDigest ?? null);
-  const instructionsDigest = input.freshSession || changed ? digest : undefined;
+  const delivered =
+    input.deliveredDigest === CLEARED_INSTRUCTIONS_DIGEST ? null : (input.deliveredDigest ?? null);
+  const changed = !input.freshSession && digest !== delivered;
+  const recordedDigest = changed ? (digest ?? CLEARED_INSTRUCTIONS_DIGEST) : undefined;
+  const instructionsDigest = input.freshSession ? digest : recordedDigest;
   const digests = claudeAppContextDigests(appContext);
   const notes = appContext.filter(
     (entry) => input.seenAppContext?.get(entry.key) !== digests.get(entry.key),

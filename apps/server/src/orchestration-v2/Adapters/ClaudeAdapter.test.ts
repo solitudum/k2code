@@ -6861,59 +6861,67 @@ describe("ClaudeAdapter MCP apps, startup status & elicitations", () => {
 
   it.effect.each<{
     readonly from: "head" | "earlier turn" | "rewind";
-    readonly rules: "same" | "cleared";
+    readonly rules: "same" | "cleared after" | "cleared before";
     readonly sent: "nothing" | "rules" | "clear notice";
   }>([
     { from: "head", rules: "same", sent: "nothing" },
-    { from: "head", rules: "cleared", sent: "clear notice" },
+    { from: "head", rules: "cleared after", sent: "clear notice" },
+    { from: "head", rules: "cleared before", sent: "nothing" },
     { from: "earlier turn", rules: "same", sent: "rules" },
-    { from: "earlier turn", rules: "cleared", sent: "clear notice" },
+    { from: "earlier turn", rules: "cleared before", sent: "clear notice" },
     { from: "rewind", rules: "same", sent: "rules" },
-  ])("a conversation copied from $from with $rules rules gets $sent", ({ from, rules, sent }) =>
+    { from: "rewind", rules: "cleared before", sent: "clear notice" },
+  ])("a conversation copied from $from, rules $rules: sends $sent", ({ from, rules, sent }) =>
     Effect.gen(function* () {
       const standards = { block: "Use pnpm", digest: "pnpm" };
-      const environment = yield* savedClaudeHome("forked-native-session");
       const h = yield* makeClaudeHarness({
-        environment,
+        environment: yield* savedClaudeHome("forked-native-session"),
         query: { onForkSession: () => Effect.succeed({ sessionId: "forked-native-session" }) },
       });
-      yield* h.startTurn("One");
-      yield* h.claude.emitAndWait(F.assistantText("Done.", { uuid: "first-reply" }));
-      yield* h.finishTurn("Done.");
-      const first = h.lastProviderTurn();
-      yield* h.startTurn("Two", {
-        attemptId: RunAttemptId.make("rules-2"),
-        providerTurnOrdinal: 2,
-        runtimePolicy: { standards },
-      });
-      yield* h.finishTurn("Done.");
+      const turns = yield* Effect.forEach(
+        [{}, { standards }, ...(rules === "cleared before" ? [{}] : [])],
+        (runtimePolicy, index) =>
+          Effect.gen(function* () {
+            yield* h.startTurn("Work", {
+              attemptId: RunAttemptId.make(`rules-${index}`),
+              providerTurnOrdinal: index + 1,
+              runtimePolicy,
+            });
+            yield* h.claude.emitAndWait(F.assistantText("Done.", { uuid: `reply-${index}` }));
+            yield* h.finishTurn("Done.");
+            return h.lastProviderTurn();
+          }),
+      );
       const source = h.lastProviderThread();
-      const second = h.lastProviderTurn();
-      assert.equal(source.nativeMetadata?.claudeDeliveredInstructionsDigest, standards.digest);
-
+      const boundary = turns.at(from === "head" ? -1 : -2)!;
       const copied =
         from === "rewind"
           ? (yield* h.runtime.rollbackThread({
               providerThread: source,
               target: {
                 type: "provider_turn",
-                checkpointId: CheckpointId.make("cp-1"),
-                appRunOrdinal: 1,
-                providerTurn: first,
+                checkpointId: CheckpointId.make("cp-rules"),
+                appRunOrdinal: boundary.ordinal,
+                providerTurn: boundary,
               },
-              providerThreadTurns: [first, second],
-              restoreFiles: false,
+              providerThreadTurns: turns,
             })).providerThread
           : yield* h.runtime.forkThread({
               sourceProviderThread: source,
-              sourceProviderTurns: [first, second],
-              providerTurnId: from === "head" ? second.id : first.id,
+              sourceProviderTurns: turns,
+              providerTurnId: boundary.id,
               targetThreadId: h.threadId,
             });
-      yield* h.startTurn("Three", {
-        attemptId: RunAttemptId.make("rules-3"),
+      // The record must also be right for a server that restarts before the next turn.
+      assert.equal(
+        copied.nativeMetadata?.claudeDeliveredInstructionsDigest ===
+          source.nativeMetadata?.claudeDeliveredInstructionsDigest,
+        from === "head",
+      );
+      yield* h.startTurn("Continue", {
+        attemptId: RunAttemptId.make("rules-copied"),
         providerThread: yield* decodeProviderThreadJson(yield* encodeProviderThreadJson(copied)),
-        providerTurnOrdinal: 3,
+        providerTurnOrdinal: turns.length + 1,
         nativeThreadHasTurns: true,
         runtimePolicy: rules === "same" ? { standards } : {},
       });

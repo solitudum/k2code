@@ -2541,17 +2541,23 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
         standards: { block: "Use pnpm", digest: "pnpm" },
         groupInstructions: { block: "Use Turkish", digest: "tr" },
       };
+      const changedEntry = {
+        sessionID: SESSION,
+        key: "t3-code",
+        value: buildRuntimeInstructions({
+          harness: "OpenCode",
+          model: bigPickle.model,
+          runtimePolicy: { cwd: null, ...rules },
+        }),
+      };
       const { harness, thread } = yield* openResumed([
         ...promptSeq(),
         execStart(),
-        ...instructionsPut(
-          SESSION,
-          buildRuntimeInstructions({
-            harness: "OpenCode",
-            model: bigPickle.model,
-            runtimePolicy: { cwd: null, ...rules },
-          }),
-        ),
+        ...req("session.instructions.entry.put", changedEntry, {
+          status: 500,
+          body: { _tag: "UnknownError", message: "Write failed" },
+        }),
+        ...req("session.instructions.entry.put", changedEntry),
         ...steerSeq(STEER_ID, "steered", { sessionID: SESSION, id: STEER_ID, text: "steered" }),
         ...steerSeq(nextInbox, "steered", { sessionID: SESSION, id: nextInbox, text: "steered" }),
         delivered(STEER_ID),
@@ -2562,8 +2568,8 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
       ]);
       const turn = yield* thread.startTurn("hi");
       const { id: providerTurnId } = yield* turn.awaitStarted();
-      for (const messageId of [STEER_MSG_ID, nextId]) {
-        yield* harness.session.steerTurn!({
+      const steer = (messageId: MessageId) =>
+        harness.session.steerTurn!({
           threadId: turn.threadId,
           runId: turn.runId,
           providerThread: turn.providerThread,
@@ -2571,7 +2577,10 @@ it.layer(testLayer)("OpenCode2 adapter", (it) => {
           message: AdapterHarness.turnMessage("steered", { messageId }),
           ...rules,
         });
-      }
+      // The message must not reach OpenCode without the rules, so the server retries it.
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(steer(STEER_MSG_ID))));
+      yield* steer(STEER_MSG_ID);
+      yield* steer(nextId);
       assert.equal((yield* turn.awaitTerminal()).status, "completed");
       assert.equal(
         (yield* thread.turn("hi", { runtimePolicy: rules })).terminal.status,
