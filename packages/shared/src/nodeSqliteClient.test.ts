@@ -334,7 +334,7 @@ it.effect("reuses a worker query after an iterator constraint failure", () =>
 );
 
 // Start before the writer opens so its startup reply shares the fake clock. Workers keep real timers.
-const fakeCheckpointNotifications = Effect.acquireRelease(
+const fakeSetTimeout = Effect.acquireRelease(
   Effect.sync(() => vi.useFakeTimers({ toFake: ["setTimeout"] })),
   () => Effect.sync(() => vi.useRealTimers()),
 );
@@ -342,7 +342,7 @@ const fakeCheckpointNotifications = Effect.acquireRelease(
 it.effect("notifies the checkpoint worker once per 50 ms window, including the trailing one", () =>
   Effect.gen(function* () {
     const { filename } = yield* makeTempDatabase;
-    yield* fakeCheckpointNotifications;
+    yield* fakeSetTimeout;
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       using notifications = vi.spyOn(checkpointWorkers.at(-1)!, "postMessage");
@@ -762,6 +762,45 @@ it.effect.each([
     ),
 );
 
+it.effect("stops a burst reader after an idle minute, never inside a transaction", () =>
+  Effect.gen(function* () {
+    yield* fakeSetTimeout;
+    yield* withReaderClient((sql) =>
+      Effect.gen(function* () {
+        const hold = Effect.fnUntraced(function* () {
+          const entered = yield* Deferred.make<void>();
+          const gate = yield* Deferred.make<void>();
+          const fiber = yield* countEntries(sql).pipe(
+            Effect.andThen(Deferred.succeed(entered, undefined)),
+            Effect.andThen(Deferred.await(gate)),
+            Effect.andThen(countEntries(sql)),
+            sql.withTransaction,
+            SqliteClient.readOnly,
+            Effect.forkChild({ startImmediately: true }),
+          );
+          yield* Deferred.await(entered);
+          return Deferred.succeed(gate, undefined).pipe(Effect.andThen(Fiber.join(fiber)));
+        });
+        const releaseFirst = yield* hold();
+        const startedBefore = startedWorkers.length;
+        assert.deepEqual(yield* readConnection(sql), { count: 1, connection: ["reader"] });
+        const releaseBurst = yield* hold();
+        assert.equal(startedWorkers.length, startedBefore + 1);
+        const burst = startedWorkers.at(-1)!;
+
+        vi.advanceTimersByTime(60_000);
+        assert.equal(yield* releaseBurst, 1);
+        vi.advanceTimersByTime(60_000);
+        yield* Effect.promise(() => workerExits.get(burst)!);
+
+        assert.deepEqual(yield* readConnection(sql), { count: 1, connection: ["reader"] });
+        assert.equal(startedWorkers.length, startedBefore + 2);
+        assert.equal(yield* releaseFirst, 1);
+      }),
+    );
+  }).pipe(Effect.scoped),
+);
+
 it.effect("finishes masked database cleanup after its caller is interrupted", () =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
@@ -848,7 +887,7 @@ it.effect("drains a small WAL after a reader releases frame zero without another
   Effect.gen(function* () {
     const { filename, other } = yield* makeTempDatabase;
     other.exec("PRAGMA wal_checkpoint(TRUNCATE); BEGIN; SELECT * FROM counters");
-    yield* fakeCheckpointNotifications;
+    yield* fakeSetTimeout;
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
       const worker = checkpointWorkers.at(-1)!;
@@ -878,7 +917,7 @@ it.effect("checkpoints at the frame threshold without spinning after a pinned at
   Effect.gen(function* () {
     const { filename, other } = yield* makeTempDatabase;
     other.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    yield* fakeCheckpointNotifications;
+    yield* fakeSetTimeout;
     yield* Effect.acquireUseRelease(
       Effect.sync(() => {
         checkpointWorkerOverrides.frames = 4;
