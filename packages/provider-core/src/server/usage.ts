@@ -87,6 +87,8 @@ export interface ProviderUsageInstance<Config> {
   readonly config: Config | undefined;
   readonly environment: NodeJS.ProcessEnv;
   readonly configured: boolean;
+  /** Turned off or removed: its history counts, but its CLI and sign-in must stay unused. */
+  readonly inactive?: true;
 }
 
 export interface ProviderUsageScan {
@@ -103,6 +105,8 @@ export interface ProviderUsageScan {
 
 export interface ProviderUsageScanInput<Config> {
   readonly instances: ReadonlyArray<ProviderUsageInstance<Config>>;
+  /** Accounts kept out of Usage. A folder shared with one is not read for a removed account. */
+  readonly declined?: ReadonlyArray<ProviderUsageInstance<Config>>;
   readonly settings: ServerSettings;
   readonly windowStartMs: number;
   readonly retentionCutoffMs: number;

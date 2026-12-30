@@ -56,6 +56,7 @@ import { resolveSymlinkTarget } from "@t3tools/shared/symlink";
 import { isAgentMcpServerOff } from "@t3tools/shared/agentTools";
 import * as ServerConfig from "./config.ts";
 import { withManagedAccountHome } from "./provider/managedAccountHome.ts";
+import { rememberRemovedInstances } from "./provider/removedProviderInstances.ts";
 import { type DeepPartial, deepMerge } from "@t3tools/shared/Struct";
 import { fromJsonStringPretty, fromLenientJson } from "@t3tools/shared/schemaJson";
 import {
@@ -497,6 +498,7 @@ const makeTest = Effect.fn("serverSettings.makeTest")(function* (
         const current = yield* Ref.get(currentSettingsRef);
         if (guard && !guard(current)) return resolveTextGenerationProvider(current);
         return yield* update(current).pipe(
+          Effect.map((next) => rememberRemovedInstances(current, next)),
           Effect.flatMap(normalizeServerSettings),
           Effect.tap((nextSettings) => Ref.set(currentSettingsRef, nextSettings)),
           Effect.map(resolveTextGenerationProvider),
@@ -1847,7 +1849,10 @@ const make = Effect.gen(function* () {
         // After vetting, which can keep stored variables a policy hides from clients.
         const persisted = yield* persistSettingsSecrets(
           current,
-          withoutRemovedSecretProviderReferences(current, vettedProviders.settings),
+          rememberRemovedInstances(
+            current,
+            withoutRemovedSecretProviderReferences(current, vettedProviders.settings),
+          ),
         );
         const next = yield* normalizeServerSettings(persisted.settings);
         const resolved = yield* Effect.uninterruptibleMask(() =>

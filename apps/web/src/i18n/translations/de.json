@@ -13574,7 +13574,7 @@
   "e9b1eeb16e23e6ed": "K2 Code registriert selbst einen Client, wenn sich der Server per OAuth anmeldet und das erlaubt.",
   "37f256b063265e91": "Diese Umgebung unterstützt diese Einstellung nicht. Aktualisiere K2 Code dort.",
   "136d2ef3b8ce4eab": ["Konto ", ["account"], " entfernen?"],
-  "bdf9730580801f17": "K2 Code meldet es vorher ab. Der Thread-Verlauf bleibt erhalten.",
+  "97c0c3c2a2eee43d": "K2 Code meldet es vorher ab. Der Thread-Verlauf und der Tokenverbrauch bleiben erhalten.",
   "aa49b86012ef115a": "Konto entfernt, aber nicht abgemeldet",
   "9d409f2c95a8c845": "Die Anmeldung ist weiterhin auf diesem Gerät gespeichert.",
   "3b07b7e1b4fc5b5d": "Aktualisiere K2 Code in dieser Umgebung, um sie umzubenennen.",

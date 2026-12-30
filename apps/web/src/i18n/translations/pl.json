@@ -14243,7 +14243,7 @@
   "e9b1eeb16e23e6ed": "K2 Code sam rejestruje klienta, gdy serwer loguje przez OAuth i na to pozwala.",
   "37f256b063265e91": "To środowisko nie obsługuje tego ustawienia. Zaktualizuj na nim K2 Code.",
   "136d2ef3b8ce4eab": ["Usunąć konto ", ["account"], "?"],
-  "bdf9730580801f17": "K2 Code najpierw je wyloguje. Historia wątków zostanie zachowana.",
+  "97c0c3c2a2eee43d": "K2 Code najpierw je wyloguje. Historia wątków i zużycie tokenów zostaną zachowane.",
   "aa49b86012ef115a": "Usunięto konto, ale nie wylogowano",
   "9d409f2c95a8c845": "Dane logowania nadal są zapisane na tym urządzeniu.",
   "3b07b7e1b4fc5b5d": "Zaktualizuj K2 Code w tym środowisku, aby zmienić jego nazwę.",

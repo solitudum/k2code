@@ -43,6 +43,7 @@ export class CursorUsageAccounts extends Context.Service<
       readonly instances: ReadonlyArray<{
         readonly instanceId: ProviderInstanceId;
         readonly environment: NodeJS.ProcessEnv;
+        readonly inactive?: true;
       }>;
       readonly windowStartMs: number;
       readonly retentionCutoffMs: number;
@@ -212,6 +213,7 @@ const make = Effect.gen(function* () {
     windowStartMs: number,
     retentionStartMs: number,
     awaitRefresh: boolean,
+    active: boolean,
   ) {
     yield* ensureLoaded;
     const credentialKey = `api-key:${Hex.encode(yield* digest.digest(Digest.sha256, new TextEncoder().encode(credential.apiKey)))}`;
@@ -219,6 +221,7 @@ const make = Effect.gen(function* () {
     const recentFailure = failures.get(credentialKey);
     let refreshing = false;
     if (
+      active &&
       (recentFailure === undefined || nowMs - recentFailure.atMs >= CURSOR_ACCOUNT_TTL_MS) &&
       !isCursorCacheFresh(caches.get(credentialKey), nowMs, retentionStartMs)
     ) {
@@ -238,7 +241,7 @@ const make = Effect.gen(function* () {
     const cache = caches.get(credentialKey);
     const failure = refreshing ? undefined : failures.get(credentialKey);
     const failureMessage = failure === undefined ? undefined : failure.error;
-    if (failureMessage === null) return null;
+    if (failureMessage === null || (!active && cache === undefined)) return null;
     if (cache === undefined) {
       return {
         dir: "cursor-account",
@@ -277,6 +280,7 @@ const make = Effect.gen(function* () {
             ),
       );
       const uniqueApiKeys = [...new Set(apiKeys.filter((apiKey) => apiKey !== undefined))];
+      const activeApiKeys = new Set(apiKeys.filter((_, index) => !instances[index]?.inactive));
       if (uniqueApiKeys.length > 0) {
         const sources: ReadonlyArray<ProviderUsageScan | null> = yield* Effect.forEach(
           uniqueApiKeys,
@@ -286,6 +290,7 @@ const make = Effect.gen(function* () {
               windowStartMs,
               retentionCutoffMs,
               awaitRefresh,
+              activeApiKeys.has(apiKey),
             ),
           { concurrency: 2 },
         );

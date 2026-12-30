@@ -7,7 +7,6 @@ import {
   type ProviderInstanceConfig,
 } from "@t3tools/contracts/providerInstance";
 import {
-  providerInstanceConfigEnabledFlag,
   resolveProviderInstanceEnabled,
   type ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts/settings";
@@ -54,6 +53,7 @@ import * as CrossReviewStore from "../crossReview/CrossReviewStore.ts";
 import { makeThreadUsageReader } from "./threadUsageReport.ts";
 import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts";
 import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
+import { USAGE_FOLDER_VARIABLES, usageAccounts } from "../provider/removedProviderInstances.ts";
 import * as CodexSampleUsage from "./CodexSampleUsage.ts";
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
@@ -240,26 +240,6 @@ const CachedSource = Schema.Struct({
   // Keep canonical roots when a symlink disappears, so its cached files still belong here.
   transcriptDirs: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 });
-
-// The retired Grok driver always resolves as disabled, so its usage follows the saved flags instead.
-function grokInstanceEnabled(
-  instance: Pick<ProviderInstanceConfig, "enabled" | "config">,
-): boolean {
-  const configEnabled = providerInstanceConfigEnabledFlag(instance.config);
-  return (
-    instance.enabled !== false &&
-    configEnabled !== false &&
-    (instance.enabled === true || configEnabled === true)
-  );
-}
-
-function usageInstanceEnabled(
-  instance: Pick<ProviderInstanceConfig, "driver" | "enabled" | "config">,
-): boolean {
-  return instance.driver === "grok"
-    ? grokInstanceEnabled(instance)
-    : resolveProviderInstanceEnabled(instance);
-}
 
 function isLaterRead(a: CachedFile, b: CachedFile): boolean {
   return a.mtimeMs > b.mtimeMs || (a.mtimeMs === b.mtimeMs && a.size > b.size);
@@ -860,32 +840,31 @@ export const make = Effect.gen(function* () {
     ),
   );
 
-  // Only enabled instances, and only those the user allowed; the rest are never read.
+  // Only instances the user allowed are read, also once they are off or removed.
   const usageInstances = Effect.fn("UsageService.usageInstances")(function* <Config>(
     driver: ProviderDriver<Config, unknown, unknown>,
     settings: ServerSettingsValue,
-    access: "allowed" | "unasked" = "allowed",
+    access: "allowed" | "denied" | "unasked" = "allowed",
   ) {
-    const entries = Object.entries(settings.providerInstances).filter(
+    const isConfigured = (id: string) => Object.hasOwn(settings.providerInstances, id);
+    const entries = Object.entries(usageAccounts(settings)).filter(
       ([, instance]) => instance.driver === driver.driverKind,
     );
     const defaultId = defaultInstanceIdForDriver(driver.driverKind);
-    if (
-      driver.metadata.hasDefaultInstance !== false &&
-      !Object.hasOwn(settings.providerInstances, defaultId)
-    ) {
+    if (driver.metadata.hasDefaultInstance !== false && !isConfigured(defaultId)) {
       entries.push([defaultId, { driver: driver.driverKind }]);
     }
     const decodeConfig = Schema.decodeUnknownOption(driver.configSchema);
     return yield* Effect.forEach(
-      entries.filter(
-        ([, instance]) =>
-          usageInstanceEnabled(instance) &&
-          (access === "allowed"
-            ? instance.usageAccess === "allowed"
-            : instance.usageAccess === undefined),
-      ),
+      entries.filter(([id, instance]) => {
+        if (access === "allowed") return instance.usageAccess === "allowed";
+        if (access === "denied") return instance.usageAccess === "denied" && isConfigured(id);
+        return instance.usageAccess === undefined && resolveProviderInstanceEnabled(instance);
+      }),
       Effect.fnUntraced(function* ([id, instance]) {
+        const inactive =
+          access === "denied" ||
+          (access === "allowed" && !(isConfigured(id) && resolveProviderInstanceEnabled(instance)));
         const instanceConfig: ProviderUsageInstance<Config> = {
           instanceId: ProviderInstanceId.make(id),
           config: Option.getOrUndefined(decodeConfig(instance.config ?? {})),
@@ -893,7 +872,8 @@ export const make = Effect.gen(function* () {
             instance.environment,
             hostEnvironment,
           ),
-          configured: Object.hasOwn(settings.providerInstances, id),
+          configured: isConfigured(id),
+          ...(inactive ? { inactive } : {}),
         };
         return instanceConfig;
       }),
@@ -950,9 +930,26 @@ export const make = Effect.gen(function* () {
       );
     const sources = yield* Effect.forEach(transcriptReaders, ({ driver, reader }) =>
       Effect.gen(function* () {
-        const directories = yield* Effect.forEach(
-          yield* usageInstances(driver, settings),
-          (instance) => reader.directories(instance, { awaitRefresh }),
+        const locate = (instance: ProviderUsageInstance<unknown>) =>
+          reader.directories(instance, { awaitRefresh });
+        const instances = yield* usageInstances(driver, settings);
+        // A removed account must not bring back a folder the user since kept out of Usage.
+        const declined = instances.every(({ configured }) => configured)
+          ? []
+          : yield* Effect.forEach(yield* usageInstances(driver, settings, "denied"), locate);
+        const canonical = ({ dir }: { readonly dir: string }) =>
+          resolvePathWithFallback(dir, undefined);
+        const declinedDirs = new Set(yield* Effect.forEach(declined.flat(), canonical));
+        const directories = yield* Effect.forEach(instances, (instance) =>
+          locate(instance).pipe(
+            Effect.flatMap(
+              Effect.filter((found) =>
+                instance.configured
+                  ? Effect.succeed(true)
+                  : Effect.map(canonical(found), (dir) => !declinedDirs.has(dir)),
+              ),
+            ),
+          ),
         );
         return {
           provider: reader.provider,
@@ -963,11 +960,8 @@ export const make = Effect.gen(function* () {
     );
     // The retired ACP driver still has transcripts on disk. Honor existing usage grants.
     const grokDirectories = yield* Effect.forEach(
-      Object.values(settings.providerInstances).filter(
-        (instance) =>
-          instance.driver === "grok" &&
-          instance.usageAccess === "allowed" &&
-          usageInstanceEnabled(instance),
+      Object.values(usageAccounts(settings)).filter(
+        (instance) => instance.driver === "grok" && instance.usageAccess === "allowed",
       ),
       (instance) =>
         Effect.gen(function* () {
@@ -1209,26 +1203,11 @@ export const make = Effect.gen(function* () {
       : undefined;
   });
 
-  const SAFE_USAGE_ENV_KEYS = new Set([
-    "CLAUDE_CONFIG_DIR",
-    "CODEX_HOME",
-    "COPILOT_HOME",
-    "HOME",
-    "USERPROFILE",
-    "PI_CODING_AGENT_DIR",
-    "PI_CODING_AGENT_SESSION_DIR",
-    "GROK_HOME",
-    "OPENCODE_DATA_DIR",
-    "XDG_DATA_HOME",
-    "ANTIGRAVITY_DATA_DIR",
-    "MUSE_HOME",
-  ]);
-
   const persistedSummarySettings = (settings: ServerSettingsValue) => ({
     usageHistoryRetentionDays: settings.usageHistoryRetentionDays,
     usagePriceOverrides: settings.usagePriceOverrides,
     usageModelAliases: settings.usageModelAliases,
-    providerInstances: Object.entries(settings.providerInstances)
+    providerInstances: Object.entries(usageAccounts(settings))
       .map(([id, instance]) => {
         const instanceConfig =
           typeof instance.config === "object" && instance.config !== null
@@ -1245,7 +1224,7 @@ export const make = Effect.gen(function* () {
         }
         for (const variable of instance.environment ?? []) {
           const normalizedName = normalizeEnvName(variable.name);
-          if (!SAFE_USAGE_ENV_KEYS.has(normalizedName)) continue;
+          if (!USAGE_FOLDER_VARIABLES.has(normalizedName)) continue;
           // Like mergeProviderInstanceEnvironment, an unresolved secret reference unsets the name.
           if (typeof variable.value !== "string") {
             safeEnvMap.set(normalizedName, null);
@@ -1278,7 +1257,7 @@ export const make = Effect.gen(function* () {
         return [
           id,
           instance.driver,
-          usageInstanceEnabled(instance),
+          resolveProviderInstanceEnabled(instance),
           instance.usageAccess ?? null,
           typeof instanceConfig?.["setupMode"] === "string" ? instanceConfig["setupMode"] : null,
           typeof instanceConfig?.["homePath"] === "string" ? instanceConfig["homePath"] : null,
@@ -1877,10 +1856,13 @@ export const make = Effect.gen(function* () {
     const scans = Effect.forEach(
       scanReaders,
       ({ driver, reader }) =>
-        usageInstances(driver, settings).pipe(
-          Effect.flatMap((instances) =>
+        Effect.all({
+          instances: usageInstances(driver, settings),
+          declined: usageInstances(driver, settings, "denied"),
+        }).pipe(
+          Effect.flatMap((accounts) =>
             reader.scan({
-              instances,
+              ...accounts,
               settings,
               windowStartMs,
               retentionCutoffMs,
@@ -2135,10 +2117,10 @@ export const make = Effect.gen(function* () {
         resolved.dirs.every(
           (source) => (coveredSince.get(coverageKey(source)) ?? Infinity) <= windowStartMs,
         );
-      // With no enabled usage grant, no reader can return history, so a cold provisional answer
+      // With no usage grant, no reader can return history, so a cold provisional answer
       // skips the remote pricing fetch while still loading saved rates and their background refresh.
-      const hasAllowedUsageInstance = Object.values(settings.providerInstances).some(
-        (instance) => instance.usageAccess === "allowed" && usageInstanceEnabled(instance),
+      const hasAllowedUsageInstance = Object.values(usageAccounts(settings)).some(
+        (instance) => instance.usageAccess === "allowed",
       );
       const skipsPricing = provisional && !fromMemory && !hasAllowedUsageInstance;
       const [, collected] = yield* Effect.all(

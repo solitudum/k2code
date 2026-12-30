@@ -1,7 +1,7 @@
 import { useEnvironmentSymbol } from "../../state/environmentSymbol";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useAtomValue } from "@effect/atom-react";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { usageAccountName } from "@t3tools/client-runtime/state/provider-instance-display";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -705,6 +705,7 @@ function CodexAccountUsage({
   const gt = useGT();
   const locale = useFormattingLocale();
   const providers = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
   if (!accounts.some((account) => account.instanceId !== null)) return null;
   const showEnvironment = new Set(accounts.map((account) => account.environmentId)).size > 1;
   const ordered = [...accounts].sort((a, b) =>
@@ -713,12 +714,14 @@ function CodexAccountUsage({
   return (
     <SettingsSection title={gt`Usage by Codex account`}>
       {ordered.map((account, index) => {
-        const provider = providers
-          .get(account.environmentId)
-          ?.find((provider) => provider.instanceId === account.instanceId);
-        const label = provider
-          ? resolveProviderInstanceDisplayName(provider)
-          : (account.instanceId ?? gt`Unattributed usage`);
+        const label =
+          account.instanceId === null
+            ? gt`Unattributed usage`
+            : usageAccountName(
+                account.instanceId,
+                providers.get(account.environmentId),
+                configs.get(account.environmentId)?.settings,
+              );
         return (
           <View
             key={JSON.stringify([account.environmentId, account.instanceId])}

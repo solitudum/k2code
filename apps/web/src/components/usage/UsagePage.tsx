@@ -71,7 +71,7 @@ import { Button, InlineButton } from "../ui/button";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ProjectPinButton } from "../ProjectPinButton";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import { usageAccountName } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   Menu,
   MenuCheckboxItem,
@@ -1368,6 +1368,7 @@ function CodexAccountUsage({
   const gt = useGT();
   const locale = useLocale();
   const providers = useAtomValue(environmentPresentations.providersByEnvironmentAtom);
+  const configs = useAtomValue(environmentPresentations.serverConfigsAtom);
   if (!accounts.some((account) => account.instanceId !== null)) return null;
   const showEnvironment = new Set(accounts.map((account) => account.environmentId)).size > 1;
   const ordered = accounts.toSorted((a, b) =>
@@ -1378,12 +1379,14 @@ function CodexAccountUsage({
       <h2 className="text-sm font-medium text-foreground">{gt`Usage by Codex account`}</h2>
       <dl className="space-y-1.5">
         {ordered.map((account) => {
-          const provider = providers
-            .get(account.environmentId)
-            ?.find((provider) => provider.instanceId === account.instanceId);
-          const label = provider
-            ? resolveProviderInstanceDisplayName(provider)
-            : (account.instanceId ?? gt`Unattributed usage`);
+          const label =
+            account.instanceId === null
+              ? gt`Unattributed usage`
+              : usageAccountName(
+                  account.instanceId,
+                  providers.get(account.environmentId),
+                  configs.get(account.environmentId)?.settings,
+                );
           return (
             <div
               key={JSON.stringify([account.environmentId, account.instanceId])}

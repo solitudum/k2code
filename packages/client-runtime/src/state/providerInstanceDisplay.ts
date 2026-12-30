@@ -28,6 +28,20 @@ export function resolveProviderInstanceDisplayName(
   return trimmedSnapshotName || kindLabel;
 }
 
+/** The name of the account usage is counted for, also once the account was removed. */
+export function usageAccountName(
+  instanceId: ProviderInstanceId,
+  providers: readonly ServerProvider[] | undefined,
+  settings: ServerConfig["settings"] | undefined,
+): string {
+  const account =
+    providers?.find((provider) => provider.instanceId === instanceId) ??
+    settings?.removedProviderInstances[instanceId];
+  return account === undefined
+    ? instanceId
+    : resolveProviderInstanceDisplayName({ ...account, instanceId });
+}
+
 // Stripping punctuation from "#️⃣ Work" leaves marks that cannot supply an initial.
 const hasVisibleGlyph = (text: string) => /[^\p{M}\u200d]/u.test(text);
 

@@ -954,6 +954,7 @@ export const openCodeUsageReader: ProviderUsageReader<OpenCodeSettings, OpenCode
   awaitPersisted: awaitOpenCodeUsageCachePersisted,
   scan: Effect.fn("openCodeUsageReader.scan")(function* ({
     instances,
+    declined = [],
     windowStartMs,
     retentionCutoffMs,
     fromMemory,
@@ -963,8 +964,15 @@ export const openCodeUsageReader: ProviderUsageReader<OpenCodeSettings, OpenCode
     if (stateDir !== undefined) yield* loadDiskCacheForStateDir(stateDir);
     const path = yield* Path.Path;
     const roots = new Set<string>();
-    for (const instance of instances) {
-      for (const root of yield* resolveOpenCodeDataDirs(instance.environment)) roots.add(root);
+    const declinedRoots = new Set(
+      (yield* Effect.forEach(declined, ({ environment }) =>
+        resolveOpenCodeDataDirs(environment),
+      )).flat(),
+    );
+    for (const { configured, environment } of instances) {
+      for (const root of yield* resolveOpenCodeDataDirs(environment)) {
+        if (configured || !declinedRoots.has(root)) roots.add(root);
+      }
     }
     const filterFiles = (
       files: readonly { readonly path: string; readonly records: readonly UsageRecord[] }[],

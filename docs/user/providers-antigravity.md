@@ -51,11 +51,12 @@ API keys are stored outside `settings.json`, and ambient `GEMINI_API_KEY` / Goog
 
 Choose **Add account** in **Settings → Providers**, pick **Antigravity**, name it, and sign in with the Google account it should use. Each account keeps its own sign-in, while runtimes are shared on disk.
 
-| Action                              | Effect                                                                  |
-| ----------------------------------- | ----------------------------------------------------------------------- |
-| **Disable**                         | Stops sessions; keeps saved login and history.                          |
-| **Sign out** (or `/logout` in chat) | Stops sessions and removes saved login; keeps history.                  |
-| **Remove downloaded runtime**       | Deletes shared runtime after instances are disabled; keeps credentials. |
+| Action                              | Effect                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------ |
+| **Disable**                         | Stops sessions; keeps saved login and history.                                 |
+| **Sign out** (or `/logout` in chat) | Stops sessions and removes saved login; keeps history.                         |
+| **Remove**                          | Signs out and removes the account; keeps threads and past [usage](./usage.md). |
+| **Remove downloaded runtime**       | Deletes shared runtime after instances are disabled; keeps credentials.        |
 
 ## Usage and troubleshooting
 

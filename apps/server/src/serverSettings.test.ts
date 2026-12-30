@@ -194,17 +194,22 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
-  it.effect("removing a custom provider instance drops the preferences that name it", () =>
+  it.effect("removing a custom provider instance keeps only what finds its usage history", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
       const removed = ProviderInstanceId.make("pi_work");
       const kept = ProviderInstanceId.make("codex");
       const projectId = ProjectId.make("project-a");
-      yield* service.updateProviderInstance({
-        operation: "create",
-        instanceId: removed,
-        instance: { driver: ProviderDriverKind.make("pi"), enabled: true },
-      });
+      const sessions = { name: "PI_CODING_AGENT_DIR", value: "/work/pi", sensitive: false };
+      const instance = {
+        driver: ProviderDriverKind.make("pi"),
+        displayName: "Work",
+        enabled: true,
+        usageAccess: "allowed" as const,
+        config: { launchArgs: "--api-key argument-secret --session-dir '/work/my sessions'" },
+        environment: [sessions, { name: "API_TOKEN", value: "plain-secret", sensitive: false }],
+      };
+      yield* service.updateProviderInstance({ operation: "create", instanceId: removed, instance });
       yield* service.updateSettings({
         favorites: [
           { provider: removed, model: "anthropic/claude-fable-5-2" },
@@ -232,6 +237,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         [kept]: { hiddenModels: ["astra"], modelOrder: [] },
       });
       assert.isUndefined(settings.projectSettingsOverrides[projectId]?.defaultModelSelection);
+      const { settingsPath } = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const saved = yield* decodeServerSettingsJson(yield* fs.readFileString(settingsPath));
+      assert.deepEqual(saved.removedProviderInstances, settings.removedProviderInstances);
+      assert.deepEqual(settings.removedProviderInstances, {
+        [removed]: {
+          driver: instance.driver,
+          displayName: "Work",
+          usageAccess: "allowed",
+          config: { launchArgs: '--session-dir "/work/my sessions"' },
+          environment: [sessions],
+        },
+      });
+
+      const again = yield* service.updateProviderInstance({
+        operation: "create",
+        instanceId: removed,
+        instance,
+      });
+      assert.deepEqual(again.removedProviderInstances, {});
     }).pipe(Effect.provide(layerServerSettings())),
   );
 

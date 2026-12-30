@@ -123,7 +123,7 @@ export const museUsageReader: ProviderUsageReader<
   provider: "muse",
   format: museUsageFormat,
   directories: Effect.fn("museUsageReader.directories")(function* (
-    { config, environment },
+    { config, environment, inactive },
     { awaitRefresh },
   ) {
     const path = yield* Path.Path;
@@ -140,6 +140,7 @@ export const museUsageReader: ProviderUsageReader<
       binaryPath,
       environment: providerProbeEnvironment(makeMuseEnvironment(processEnvironment)),
       awaitRefresh,
+      ...(inactive ? { savedOnly: true } : {}),
     });
     if (Option.isNone(museHome)) return [{ dir: binaryPath, refreshing: true }];
     return museHome.value

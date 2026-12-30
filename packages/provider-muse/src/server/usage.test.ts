@@ -243,6 +243,16 @@ describe("Muse history discovery", () => {
         .pipe(Effect.provide(Layer.fresh(MuseUsageHome.layer).pipe(Layer.provide(hostLayer))));
       expect(second).toEqual([{ dir: path.join(museHome, "sessions"), fileName: "session.jsonl" }]);
       expect(create).toHaveBeenCalledTimes(1);
+
+      // Once off, a changed environment must not start the CLI to look again.
+      const off = yield* museUsageReader
+        .directories(
+          { ...instance, environment: { UNRELATED: "changed" }, inactive: true },
+          AWAIT_REFRESH,
+        )
+        .pipe(Effect.provide(Layer.fresh(MuseUsageHome.layer).pipe(Layer.provide(hostLayer))));
+      expect(off).toEqual(first);
+      expect(create).toHaveBeenCalledTimes(1);
     }).pipe(Effect.provide([NodeServices.layer, NodeCrypto.layer]), onPath),
   );
 });
