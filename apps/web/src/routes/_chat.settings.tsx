@@ -183,7 +183,10 @@ function SettingsContentLayout() {
               <AppRouteModalClose />
             </div>
           </header>
-          <div key={`${contentScopeKey}:${restoreSignal}`} className="min-h-0 flex flex-1 flex-col">
+          <div
+            key={`${contentScopeKey}:${restoreSignal}`}
+            className="min-h-0 flex flex-1 flex-col dark:topbar-fade-overlay"
+          >
             <SettingsScopeBoundary pathname={pathname}>
               <Outlet />
             </SettingsScopeBoundary>
