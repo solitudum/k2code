@@ -808,7 +808,7 @@ describe("UsageService", () => {
   );
 
   it.effect(
-    "isolates sample receipts when another Codex instance is unasked, denied or disabled",
+    "counts another Codex instance's sample receipts until it is denied, also once off or removed",
     () =>
       Effect.gen(function* () {
         const { home, settings } = yield* setup;
@@ -862,8 +862,16 @@ describe("UsageService", () => {
           assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 18);
           yield* setHidden({ ...hidden, usageAccess: "denied" });
           assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
-          yield* setHidden({ ...hidden, enabled: false, usageAccess: "allowed" });
+          const removeHidden = Effect.flatMap(config.getSettings, (current) => {
+            const { [hiddenId]: _removed, ...providerInstances } = current.providerInstances;
+            return config.updateSettings({ providerInstances });
+          });
+          yield* removeHidden;
           assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 5);
+          yield* setHidden({ ...hidden, enabled: false, usageAccess: "allowed" });
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 18);
+          yield* removeHidden;
+          assert.strictEqual(totalOutputTokens(yield* service.readSummary(WINDOW)), 18);
         }).pipe(Effect.provide(layerService({ prefix: "sample-isolation", home, settings })));
       }).pipe(Effect.scoped),
   );
@@ -1923,6 +1931,20 @@ describe("UsageService", () => {
           assert.deepStrictEqual(after.state.calls, [
             { sinceMs: CURSOR_NOW - HOUR_MS, untilMs: CURSOR_NOW + 2 * 60 * 1000 },
           ]);
+
+          const settingsService = yield* ServerSettings.ServerSettingsService;
+          const { providerInstances } = yield* settingsService.getSettings;
+          const cursorId = ProviderInstanceId.make("cursor");
+          yield* settingsService.updateSettings({
+            providerInstances: {
+              ...providerInstances,
+              [cursorId]: { ...providerInstances[cursorId]!, enabled: false },
+            },
+          });
+          yield* TestClock.adjust(Duration.minutes(2));
+          const off = yield* restarted.readSummary({ ...WINDOW, awaitRefresh: true });
+          assert.deepStrictEqual(off.buckets, original.buckets);
+          assert.strictEqual(after.state.calls.length, 1);
         }).pipe(
           Effect.provide(
             layerService({
@@ -2156,6 +2178,10 @@ describe("UsageService", () => {
             .reduce((sum, bucket) => sum + bucket.totals.outputTokens, 0),
           7,
         );
+        const settingsService = yield* ServerSettings.ServerSettingsService;
+        yield* settingsService.updateSettings({ providerInstances: {} });
+        const removed = yield* service.readSummary(WINDOW);
+        assert.deepStrictEqual(removed.buckets, summary.buckets);
       }).pipe(
         Effect.provide(
           layerService({ prefix, home, settings: withDefaultInstances(settings, "antigravity") }),
@@ -2207,7 +2233,7 @@ describe("UsageService", () => {
       }),
   );
 
-  it.effect("reads enabled accounts once across shared and aliased homes", () =>
+  it.effect("reads accounts once across shared and aliased homes, also when off or removed", () =>
     Effect.gen(function* () {
       const { transcript, settings, home } = yield* setup;
       const codexHome = NodePath.join(home, "codex-account");
@@ -2257,7 +2283,60 @@ describe("UsageService", () => {
           }) + "\n",
         );
       });
-      const service = yield* UsageService.make.pipe(
+      yield* Effect.gen(function* () {
+        const settingsService = yield* ServerSettings.ServerSettingsService;
+        const service = yield* UsageService.make;
+        const summary = yield* service.readSummary(WINDOW);
+        // claude-work is off, and its 7 tokens still count.
+        assert.strictEqual(totalOutputTokens(summary), 59);
+        assert.deepStrictEqual(summary.accessRequests, []);
+        yield* Effect.promise(() =>
+          NodeFSP.rename(
+            NodePath.join(codexHome, "sessions", "rollout.jsonl"),
+            NodePath.join(codexHome, "sessions", "moved.jsonl"),
+          ),
+        );
+        const moved = yield* service.readSummary(WINDOW);
+        assert.deepStrictEqual(moved.buckets, summary.buckets);
+        yield* Effect.promise(() =>
+          NodeFSP.rm(NodePath.join(codexHome, "sessions"), { recursive: true }),
+        );
+        const removed = yield* service.readSummary(WINDOW);
+        assert.deepStrictEqual(removed.buckets, summary.buckets);
+
+        const sources = summary.sources.filter((source) => source.status === "ok");
+        assert.strictEqual(sources.length, 4);
+        assert.strictEqual(
+          sources.reduce((sum, source) => sum + source.scannedFiles, 0),
+          4,
+        );
+        assert.strictEqual(
+          sources.filter((source) => source.fingerprint.provider === "codex").length,
+          1,
+        );
+
+        const { providerInstances } = yield* settingsService.getSettings;
+        const shadowId = ProviderInstanceId.make("codex-shadow");
+        const shadow = providerInstances[shadowId]!;
+        const defaults = Object.fromEntries(
+          Object.entries(providerInstances).filter(([id]) => id in settings.providerInstances),
+        );
+        const keepOnly = (instance: ProviderInstanceConfig) =>
+          settingsService.updateSettings({
+            providerInstances: { ...defaults, [shadowId]: instance },
+          });
+        yield* keepOnly(shadow);
+        const alone = yield* service.readSummary(WINDOW);
+        assert.deepStrictEqual(alone.buckets, summary.buckets);
+
+        // The removed codex-work shares this folder, which its remaining account now keeps out.
+        yield* keepOnly({ ...shadow, usageAccess: "denied" });
+        const declined = yield* service.readSummary(WINDOW);
+        assert.deepStrictEqual(
+          declined.buckets,
+          summary.buckets.filter((bucket) => bucket.provider !== "codex"),
+        );
+      }).pipe(
         Effect.provide(
           layerService({
             prefix: "usage-service-accounts-test",
@@ -2301,39 +2380,6 @@ describe("UsageService", () => {
           }),
         ),
       );
-      const summary = yield* service.readSummary(WINDOW);
-      // claude-work is disabled, so its 7 tokens are neither read nor offered for access.
-      assert.strictEqual(totalOutputTokens(summary), 52);
-      assert.isFalse(
-        summary.sources.some(
-          (source) => source.fingerprint.resolvedHomePath === NodePath.join(claudeHome, "projects"),
-        ),
-      );
-      assert.deepStrictEqual(summary.accessRequests, []);
-      yield* Effect.promise(() =>
-        NodeFSP.rename(
-          NodePath.join(codexHome, "sessions", "rollout.jsonl"),
-          NodePath.join(codexHome, "sessions", "moved.jsonl"),
-        ),
-      );
-      const moved = yield* service.readSummary(WINDOW);
-      assert.deepStrictEqual(moved.buckets, summary.buckets);
-      yield* Effect.promise(() =>
-        NodeFSP.rm(NodePath.join(codexHome, "sessions"), { recursive: true }),
-      );
-      const removed = yield* service.readSummary(WINDOW);
-      assert.deepStrictEqual(removed.buckets, summary.buckets);
-
-      const sources = summary.sources.filter((source) => source.status === "ok");
-      assert.strictEqual(sources.length, 3);
-      assert.strictEqual(
-        sources.reduce((sum, source) => sum + source.scannedFiles, 0),
-        3,
-      );
-      assert.strictEqual(
-        sources.filter((source) => source.fingerprint.provider === "codex").length,
-        1,
-      );
     }),
   );
 
@@ -2376,6 +2422,11 @@ describe("UsageService", () => {
         assert.strictEqual(totalOutputTokens(allowed), 5);
         assert.deepStrictEqual(allowed.accessRequests, []);
 
+        // Resetting a default account keeps its answer.
+        yield* settingsService.updateSettings({ providerInstances: {} });
+        const reset = yield* service.readSummary(WINDOW);
+        assert.isFalse(reset.accessRequests?.some(({ provider }) => provider === "claude"));
+
         // Denying stops counting history already scanned, and a denied agent is not asked again.
         yield* setClaude({ ...claude, enabled: true, usageAccess: "denied" });
         const denied = yield* service.readSummary(WINDOW);
@@ -2405,10 +2456,10 @@ describe("UsageService", () => {
           config: { homePath: NodePath.join(home, "claude") },
           enabled: true,
         };
-        const disabledAllowed = {
+        const denied = {
           driver: ProviderDriverKind.make("codex"),
-          enabled: false,
-          usageAccess: "allowed" as const,
+          enabled: true,
+          usageAccess: "denied" as const,
         };
         const provisional = { ...WINDOW, provisional: true };
         const ratePayload = () =>
@@ -2423,7 +2474,7 @@ describe("UsageService", () => {
             settingsService.updateSettings({ providerInstances });
           yield* setInstances({
             [ProviderInstanceId.make("claudeAgent")]: claude,
-            [ProviderInstanceId.make("codex")]: disabledAllowed,
+            [ProviderInstanceId.make("codex")]: denied,
           });
           const service = yield* UsageService.make;
           const asked = yield* service.readSummary(provisional);
@@ -2436,7 +2487,7 @@ describe("UsageService", () => {
 
           yield* setInstances({
             [ProviderInstanceId.make("claudeAgent")]: { ...claude, usageAccess: "allowed" },
-            [ProviderInstanceId.make("codex")]: disabledAllowed,
+            [ProviderInstanceId.make("codex")]: denied,
           });
           const priced = yield* service.readSummary(provisional);
           assert.strictEqual(coldFetches, 1);

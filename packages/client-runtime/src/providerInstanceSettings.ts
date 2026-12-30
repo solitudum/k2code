@@ -592,7 +592,9 @@ export function providerInstanceRemovalPrompt(
   if (!isDefault && isManagedAccount(explicitInstance, { driver, instanceId })) {
     return {
       question: resolve(msg`Remove the ${{ account: provider }} account?`),
-      consequence: resolve(msg("K2 Code signs it out first. Thread history is kept.")),
+      consequence: resolve(
+        msg("K2 Code signs it out first. Thread history and token usage are kept."),
+      ),
     };
   }
   if (!isDefault) {

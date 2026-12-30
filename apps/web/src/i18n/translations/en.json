@@ -12786,7 +12786,7 @@
   "e9b1eeb16e23e6ed": "K2 Code registers a client itself when the server signs in with OAuth and allows it.",
   "37f256b063265e91": "This environment does not support this setting. Update K2 Code on it.",
   "136d2ef3b8ce4eab": ["Remove the ", ["account"], " account?"],
-  "bdf9730580801f17": "K2 Code signs it out first. Thread history is kept.",
+  "97c0c3c2a2eee43d": "K2 Code signs it out first. Thread history and token usage are kept.",
   "aa49b86012ef115a": "Account removed, but not signed out",
   "9d409f2c95a8c845": "Its sign-in is still saved on this device.",
   "3b07b7e1b4fc5b5d": "Update K2 Code on this environment to rename it.",

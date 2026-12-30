@@ -13379,7 +13379,7 @@
   "e9b1eeb16e23e6ed": "K2 Code enregistre lui-même un client quand le serveur se connecte avec OAuth et le permet.",
   "37f256b063265e91": "Cet environnement ne prend pas en charge ce paramètre. Mettez-y K2 Code à jour.",
   "136d2ef3b8ce4eab": ["Supprimer le compte ", ["account"], " ?"],
-  "bdf9730580801f17": "K2 Code le déconnecte d’abord. L’historique des fils est conservé.",
+  "97c0c3c2a2eee43d": "K2 Code le déconnecte d’abord. L’historique des fils et l’utilisation des tokens sont conservés.",
   "aa49b86012ef115a": "Compte supprimé, mais pas déconnecté",
   "9d409f2c95a8c845": "Sa connexion reste enregistrée sur cet appareil.",
   "3b07b7e1b4fc5b5d": "Mettez à jour K2 Code dans cet environnement pour le renommer.",

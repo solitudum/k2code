@@ -34,6 +34,8 @@ export class MuseUsageHome extends Context.Service<
       readonly binaryPath: string;
       readonly environment: NodeJS.ProcessEnv;
       readonly awaitRefresh: boolean;
+      /** Answers without starting the CLI, for an account that is turned off. */
+      readonly savedOnly?: boolean;
     }) => Effect.Effect<Option.Option<string | undefined>>;
   }
 >()("@t3tools/provider-muse/server/MuseUsageHome") {}
@@ -148,7 +150,7 @@ const make = Effect.gen(function* () {
     },
   );
   const resolve: MuseUsageHome["Service"]["resolve"] = Effect.fn("MuseUsageHome.resolve")(
-    function* ({ binaryPath, environment, awaitRefresh }) {
+    function* ({ binaryPath, environment, awaitRefresh, savedOnly = false }) {
       // Cache keys compare structurally. Omitted and undefined variables both
       // disappear from the child process environment and must share an entry.
       const key = {
@@ -174,6 +176,11 @@ const make = Effect.gen(function* () {
             return Option.some(saved);
           }
         }
+      }
+      if (savedOnly) {
+        // The saved key holds the whole environment, which drifts while nothing refreshes it.
+        const [home, ...others] = new Set(savedHomes.values());
+        return Option.some(others.length === 0 ? home : undefined);
       }
       // Spawn failures surface asynchronously; without this a missing CLI would report as pending.
       const resolveExecutable = yield* SpawnExecutableResolution;

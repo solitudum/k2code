@@ -13060,7 +13060,7 @@
   "e9b1eeb16e23e6ed": "K2 Code registrerar själv en klient när servern loggar in med OAuth och tillåter det.",
   "37f256b063265e91": "Miljön stöder inte den här inställningen. Uppdatera K2 Code där.",
   "136d2ef3b8ce4eab": ["Ta bort kontot ", ["account"], "?"],
-  "bdf9730580801f17": "K2 Code loggar ut det först. Trådhistoriken behålls.",
+  "97c0c3c2a2eee43d": "K2 Code loggar ut det först. Trådhistoriken och tokenanvändningen behålls.",
   "aa49b86012ef115a": "Kontot togs bort men loggades inte ut",
   "9d409f2c95a8c845": "Inloggningen finns fortfarande sparad på den här enheten.",
   "3b07b7e1b4fc5b5d": "Uppdatera K2 Code i den här miljön för att byta namn på den.",

@@ -13280,7 +13280,7 @@
   "e9b1eeb16e23e6ed": "O K2 Code registra um cliente sozinho quando o servidor faz login com OAuth e permite isso.",
   "37f256b063265e91": "Este ambiente não suporta esta configuração. Atualize o K2 Code nele.",
   "136d2ef3b8ce4eab": ["Remover a conta ", ["account"], "?"],
-  "bdf9730580801f17": "O K2 Code sai dela primeiro. O histórico das threads é mantido.",
+  "97c0c3c2a2eee43d": "O K2 Code sai dela primeiro. O histórico das threads e o consumo de tokens são mantidos.",
   "aa49b86012ef115a": "Conta removida, mas sem sair",
   "9d409f2c95a8c845": "O login continua salvo neste dispositivo.",
   "3b07b7e1b4fc5b5d": "Atualize o K2 Code neste ambiente para renomeá-lo.",

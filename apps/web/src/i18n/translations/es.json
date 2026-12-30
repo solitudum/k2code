@@ -13326,7 +13326,7 @@
   "e9b1eeb16e23e6ed": "K2 Code registra un cliente por sí mismo cuando el servidor inicia sesión con OAuth y lo permite.",
   "37f256b063265e91": "Este entorno no admite este ajuste. Actualiza K2 Code en él.",
   "136d2ef3b8ce4eab": ["¿Quitar la cuenta ", ["account"], "?"],
-  "bdf9730580801f17": "K2 Code cierra primero su sesión. Se conserva el historial de los hilos.",
+  "97c0c3c2a2eee43d": "K2 Code cierra primero su sesión. Se conservan el historial de los hilos y el consumo de tokens.",
   "aa49b86012ef115a": "Cuenta quitada, pero sin cerrar sesión",
   "9d409f2c95a8c845": "Su inicio de sesión sigue guardado en este dispositivo.",
   "3b07b7e1b4fc5b5d": "Actualiza K2 Code en este entorno para cambiarle el nombre.",

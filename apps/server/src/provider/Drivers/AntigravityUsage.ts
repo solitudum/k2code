@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
 import { resolveAntigravityInstanceDirectories } from "../antigravityAuthSupport.ts";
+import { usageAccounts } from "../removedProviderInstances.ts";
 import {
   ANTIGRAVITY_CACHE_FILE_NAME,
   antigravityRateModel,
@@ -46,7 +47,8 @@ export class AntigravityUsage extends Context.Service<
   {
     readonly scan: (input: {
       readonly instances: ReadonlyArray<ProviderUsageInstance<AntigravitySettings>>;
-      /** Configured instances that are off or not allowed; their T3-managed profiles stay unread. */
+      readonly declined?: ReadonlyArray<ProviderUsageInstance<AntigravitySettings>>;
+      /** Instances that are not allowed; their T3-managed profiles stay unread. */
       readonly unreadInstanceIds: ReadonlyArray<ProviderInstanceId>;
       readonly windowStartMs: number;
       readonly retentionCutoffMs: number;
@@ -235,6 +237,7 @@ const make = Effect.gen(function* () {
 
   const scan: AntigravityUsage["Service"]["scan"] = Effect.fn("AntigravityUsage.scan")(function* ({
     instances,
+    declined = [],
     unreadInstanceIds,
     windowStartMs,
     retentionCutoffMs,
@@ -245,7 +248,13 @@ const make = Effect.gen(function* () {
     if (instances.length === 0) return [];
     yield* ensureLoaded;
     const roots: Array<string> = [];
-    for (const instance of instances) roots.push(...(yield* dataRoots(instance.environment)));
+    const declinedRoots = new Set(
+      (yield* Effect.forEach(declined, ({ environment }) => dataRoots(environment))).flat(),
+    );
+    for (const { configured, environment } of instances) {
+      const shared = yield* dataRoots(environment);
+      roots.push(...(configured ? shared : shared.filter((root) => !declinedRoots.has(root))));
+    }
     for (const { instanceId } of instances) {
       roots.push(path.join(yield* profileDirectory(instanceId), "antigravity-acp"));
     }
@@ -422,9 +431,17 @@ export const antigravityUsageReader: ProviderUsageReader<AntigravitySettings, An
   provider: "antigravity",
   rateModel: antigravityRateModel,
   awaitPersisted: () => AntigravityUsage.pipe(Effect.flatMap((usage) => usage.awaitPersisted)),
-  scan: ({ instances, settings, windowStartMs, retentionCutoffMs, fromMemory, maxStaleMs }) => {
+  scan: ({
+    instances,
+    declined,
+    settings,
+    windowStartMs,
+    retentionCutoffMs,
+    fromMemory,
+    maxStaleMs,
+  }) => {
     const read = new Set(instances.map(({ instanceId }) => instanceId));
-    const unreadInstanceIds = Object.entries(settings.providerInstances)
+    const unreadInstanceIds = Object.entries(usageAccounts(settings))
       .filter(
         ([id, instance]) =>
           instance.driver === "antigravity" && !read.has(ProviderInstanceId.make(id)),
@@ -434,6 +451,7 @@ export const antigravityUsageReader: ProviderUsageReader<AntigravitySettings, An
       Effect.flatMap((usage) =>
         usage.scan({
           instances,
+          ...(declined === undefined ? {} : { declined }),
           unreadInstanceIds,
           windowStartMs,
           retentionCutoffMs,
