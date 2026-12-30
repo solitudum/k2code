@@ -1311,10 +1311,18 @@ const make = Effect.fn("makeWithDatabase")(function* (
     if (reader === readers[0]) return;
     // oxlint-disable-next-line effecttsgo/global-timers -- An unscoped client must not keep the process alive.
     reader.idleTimer ??= setTimeout(() => {
-      if (!reader.claimed) reader.stop();
+      if (reader.claimed) return;
+      // Recovery starts a worker without claiming its slot.
+      if (readerPool.unavailable) reader.idleTimer?.refresh();
+      else reader.stop();
     }, OVERFLOW_READER_IDLE_MS).unref();
     reader.idleTimer.refresh();
   };
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      for (const reader of readers) clearTimeout(reader.idleTimer);
+    }),
+  );
   // One permit per slot, so a queued read waits for any reader, not one it picked while all were busy.
   const readerAdmission = yield* Semaphore.make(readers.length);
 
