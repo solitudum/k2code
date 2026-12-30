@@ -234,6 +234,7 @@ import { render } from "../../../test/render";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { GitActionsControl } from "../GitActionsControl";
+import { advanceWorkspaceVisit } from "../../hooks/useWorkspaceRevision";
 import { PopoverCreateHandle } from "../ui/popover";
 import { toastManager } from "../ui/toast";
 import { ChatCanvasContext } from "./ChatCanvasContext";
@@ -401,7 +402,14 @@ function Panel({
           showOpenInPicker={false}
           openInShortcutEnabled={false}
           gitCwd={state.folder}
-          workspaceMutationId={null}
+          workspace={{
+            detailRef: null,
+            visit: advanceWorkspaceVisit(
+              null,
+              { threadKey: null, unloaded: false, mutationId: null },
+              "test",
+            ),
+          }}
           isGitRepo={isGitRepo}
           offersWorkspaceModes={offersWorkspaceModes}
           forceNewWorktree={forceNewWorktree}

@@ -141,6 +141,7 @@ import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
+import { type ThreadWorkspace, useThreadWorkspaceRevision } from "~/hooks/useWorkspaceRevision";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
 export interface GitActionsTarget {
@@ -162,7 +163,7 @@ interface GitActionsViewProps {
   showActions?: boolean;
   showChanges?: boolean;
   onOpenChanges?: () => void;
-  workspaceMutationId?: string | null;
+  workspace?: ThreadWorkspace;
 }
 
 interface GitActionsControlProps extends GitActionsViewProps {
@@ -1031,7 +1032,7 @@ function CheckoutGitActionsControl({
   showActions = true,
   showChanges = true,
   onOpenChanges,
-  workspaceMutationId = null,
+  workspace,
 }: GitActionsControlProps) {
   const gt = useGT();
   const formatDiffCount = new Intl.NumberFormat(useFormattingLocale()).format;
@@ -1100,6 +1101,7 @@ function CheckoutGitActionsControl({
   // Same input and workspace revision as the Diff panel's branch query, so both read one
   // cached result, under the same status detail.
   const changesStatusRevision = branchChangesStatusRevision(gitStatusForActions) ?? null;
+  const workspaceMutationId = useThreadWorkspaceRevision(showChanges ? workspace : undefined);
   const changesPreview = useEnvironmentQuery(
     showChanges &&
       isRepo &&

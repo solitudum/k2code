@@ -8,6 +8,7 @@ import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 
 import type { ComposerThreadTarget, DraftId } from "../../composerDraftStore";
 import { useT3ProjectFileState } from "../../hooks/useT3ProjectFileScripts";
+import type { ThreadWorkspace } from "../../hooks/useWorkspaceRevision";
 import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
@@ -78,7 +79,7 @@ interface ThreadDetailsPanelProps extends Pick<
   showOpenInPicker: boolean;
   openInShortcutEnabled: boolean;
   gitCwd: string | null;
-  workspaceMutationId: string | null;
+  workspace: ThreadWorkspace;
   isGitRepo: boolean;
   /** False when no worktree can come from this folder, so it offers no workspace modes. */
   offersWorkspaceModes: boolean;
@@ -324,7 +325,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 showChanges={showChanges}
                 gitCwd={props.gitCwd}
                 name={props.activeProjectName ?? ""}
-                workspaceMutationId={props.workspaceMutationId}
+                workspace={props.workspace}
                 activeThreadRef={activeThreadRef}
                 {...(props.draftId ? { draftId: props.draftId } : {})}
                 {...(props.onOpenChanges ? { onOpenChanges: props.onOpenChanges } : {})}

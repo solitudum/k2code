@@ -35,6 +35,7 @@ import type {
 } from "@t3tools/contracts/orchestrationV2";
 import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
 import * as Atom from "effect/reactivity/Atom";
+import { useFrameAtomValue } from "../hooks/useFrameAtomValue";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentProjects } from "./projects";
 import { useEnvironmentQuery } from "./query";
@@ -370,10 +371,9 @@ const selectThreadNodes = (thread: EnvironmentThreadStructure | null) =>
 
 /** The thread's execution nodes, which the outline leaves out: every tool call replaces them. */
 export function useThreadNodes(ref: ScopedThreadRef | null): ThreadStructure["nodes"] {
-  return useAtomValue(
-    ref === null ? EMPTY_THREAD_PROJECTION_ATOM : environmentThreadDetails.quietThreadAtom(ref),
-    selectThreadNodes,
-  );
+  const thread =
+    ref === null ? EMPTY_THREAD_PROJECTION_ATOM : environmentThreadDetails.quietThreadAtom(ref);
+  return useFrameAtomValue(Atom.map(thread, selectThreadNodes));
 }
 
 /** The detail's live visit mark, which the thread structure leaves out. */
@@ -432,7 +432,7 @@ export function useThreadVisibleTurnItems(
 export function useTimelineVisibleTurnItems(
   ref: ScopedThreadRef | null,
 ): ReadonlyArray<OrchestrationV2ProjectedTurnItem> {
-  return useAtomValue(
+  return useFrameAtomValue(
     ref === null
       ? EMPTY_VISIBLE_TURN_ITEMS_ATOM
       : environmentThreadDetails.timelineVisibleTurnItemsAtom(ref),
@@ -444,7 +444,7 @@ export function useAssistantMessageText(
   ref: ScopedThreadRef | null,
   itemId: string | undefined,
 ): string | null {
-  return useAtomValue(
+  return useFrameAtomValue(
     ref === null || itemId === undefined
       ? EMPTY_ASSISTANT_MESSAGE_TEXT_ATOM
       : environmentThreadDetails.assistantMessageTextAtom(ref, itemId),
