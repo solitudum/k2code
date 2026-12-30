@@ -366,6 +366,28 @@ function wholeCjkFontsOnlyPlugin(): Plugin {
   };
 }
 
+// Rolldown leaves tagged templates verbatim even in ASCII output. Lower them after GT hashes
+// the messages so both the cooked and raw strings survive escaping, including String.raw regexes.
+function lowerWideTemplatesPlugin(): Plugin {
+  return {
+    name: "t3code:lower-wide-templates",
+    apply: "build",
+    enforce: "post",
+    transform: {
+      filter: { id: /\.[jt]sx?$/, code: /[\w)]`[^`]*[^\u0000-\u00ff]/u },
+      async handler(code, id) {
+        const { transform } = await import("esbuild");
+        const result = await transform(code, {
+          sourcefile: id,
+          sourcemap: true,
+          supported: { "template-literal": false },
+        });
+        return { code: result.code, map: result.map };
+      },
+    },
+  };
+}
+
 // Bundled dev never evicts emitted files from memory (vitejs/vite#23781), so hashed names keep
 // a copy of every changed chunk from every rebuild. Fixed names overwrite the previous copy.
 function bundledDevStableNamesPlugin(): Plugin {
@@ -460,6 +482,7 @@ export default defineConfig(({ command, mode }) => {
         ? import("@generaltranslation/compiler").then(({ vite }) => vite())
         : undefined,
       react({ compiler: true }),
+      lowerWideTemplatesPlugin(),
       tailwindPlugins(bundledDev),
       warmBundledDevPlugin(),
       bundledDev ? bundledDevStableNamesPlugin() : undefined,
@@ -567,6 +590,8 @@ export default defineConfig(({ command, mode }) => {
       rolldownOptions: {
         input: ["index.html", "epub-preview.html"],
         output: {
+          // A single character outside Latin-1 makes V8 retain the entire chunk's source as UTF-16.
+          charset: "ascii",
           // PDF.js resolves decoder modules and ICC data relative to wasmUrl.
           assetFileNames: (asset) =>
             asset.originalFileNames.some((path) => /[/\\]pdfjs-dist[/\\]wasm[/\\]/.test(path))
