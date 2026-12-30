@@ -695,7 +695,11 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
 @utility topbar-fade-overlay {
   @media screen and (forced-colors: none) {
     @supports (mask-composite: subtract) {
-      html:not([data-theme-id]) &:has(> .topbar-scroll-fade) {
+      /* The strip would cover the F6 focus ring, which the mask leaves visible. */
+      html:not([data-theme-id])
+        &:has(> .topbar-scroll-fade:not([data-workspace-keyboard-focus]:focus)):not(
+          [data-workspace-keyboard-focus]:focus *
+        ) {
         position: relative;
 
         & > .topbar-scroll-fade {
