@@ -612,7 +612,7 @@ export function useSettingsRestore(onRestored?: () => void) {
     ...(settings.sideThreadOpenTarget !== DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget
       ? [gt`Open subagents and side chats in`]
       : []),
-    ...(settings.fileLinkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget
+    ...(settings.k2FileLinkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.k2FileLinkOpenTarget
       ? [gt`Open file links in`]
       : []),
     ...(settings.toolCallVisibility !== DEFAULT_UNIFIED_SETTINGS.toolCallVisibility
@@ -757,7 +757,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sendShortcut: DEFAULT_UNIFIED_SETTINGS.sendShortcut,
       followUpBehavior: DEFAULT_UNIFIED_SETTINGS.followUpBehavior,
       sideThreadOpenTarget: DEFAULT_UNIFIED_SETTINGS.sideThreadOpenTarget,
-      fileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget,
+      k2FileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.k2FileLinkOpenTarget,
       toolCallVisibility: DEFAULT_UNIFIED_SETTINGS.toolCallVisibility,
       openThreadsAtLastUserMessage: DEFAULT_UNIFIED_SETTINGS.openThreadsAtLastUserMessage,
       screenReaderAnnouncements: DEFAULT_UNIFIED_SETTINGS.screenReaderAnnouncements,
@@ -1588,14 +1588,14 @@ export function ChatSettingsPanel() {
       <SettingsSection {...subsection("file-links")}>
         <SettingsRow
           {...setting("file-link-open-target")}
-          description={gt`Where a click on a file in the chat opens it. The dialog leaves the side panel as it is.`}
+          description={gt`Where a click on a file in the chat opens it. Images and videos always open in their own preview.`}
           resetAction={
-            settings.fileLinkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget ? (
+            settings.k2FileLinkOpenTarget !== DEFAULT_UNIFIED_SETTINGS.k2FileLinkOpenTarget ? (
               <SettingResetButton
                 ariaLabel={gt`Reset where file links open to default`}
                 onClick={() =>
                   updateSettings({
-                    fileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.fileLinkOpenTarget,
+                    k2FileLinkOpenTarget: DEFAULT_UNIFIED_SETTINGS.k2FileLinkOpenTarget,
                   })
                 }
               />
@@ -1603,10 +1603,10 @@ export function ChatSettingsPanel() {
           }
           control={
             <Select
-              value={settings.fileLinkOpenTarget}
+              value={settings.k2FileLinkOpenTarget}
               onValueChange={(value) => {
                 if (value === "dialog" || value === "panel") {
-                  updateSettings({ fileLinkOpenTarget: value });
+                  updateSettings({ k2FileLinkOpenTarget: value });
                 }
               }}
             >
@@ -1616,7 +1616,7 @@ export function ChatSettingsPanel() {
                 aria-label={gt`Open file links in`}
               >
                 <SelectValue>
-                  {settings.fileLinkOpenTarget === "dialog" ? gt`Dialog` : gt`Side panel`}
+                  {settings.k2FileLinkOpenTarget === "dialog" ? gt`Dialog` : gt`Side panel`}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>

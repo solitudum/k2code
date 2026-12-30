@@ -139,7 +139,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   };
 
   const handleOpenInFilePreview = () => {
-    if (threadRef && panelPath) {
+    if (threadRef && panelPath && (isDirectory || !onOpenMedia)) {
       onOpenInPanel(panelPath, isDirectory);
       return;
     }
