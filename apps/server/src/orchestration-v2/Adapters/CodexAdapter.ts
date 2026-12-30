@@ -9781,6 +9781,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                     mcpSession: reloadedSession,
                     mcpServerNames: reloadServerNames,
                     modelSelection: turnInput.modelSelection,
+                    runtimePolicy: turnInput.runtimePolicy,
                     reasoningEffort: codexReasoningEffort(models, turnInput.modelSelection),
                     autoCompactTokenLimit,
                   }),

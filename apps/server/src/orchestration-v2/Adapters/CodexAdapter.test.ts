@@ -49,6 +49,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
+import * as Redacted from "effect/Redacted";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -2255,6 +2256,7 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
         const command = { id: "bg-cmd", command: "sleep 60", processId: "4242" };
         const { thread, controller, nativeThreadId } = yield* openCodexHarness({
           scenario,
+          runtimePolicy: { environment: { GH_TOKEN: Redacted.make("work-token") } },
           client: {
             onTurnStart: ({ threadId, turnId, controller }) =>
               Effect.gen(function* () {
@@ -2311,6 +2313,11 @@ describe("CodexAdapter model, approvals, MCP & steering", () => {
           requests[3]?.params,
           "config.mcp_servers\\.notes.url",
           "http://127.0.0.1:43123/mcp/up/~sender",
+        );
+        assert.nestedPropertyVal(
+          requests[3]?.params,
+          "config.shell_environment_policy\\.set\\.GH_TOKEN",
+          "work-token",
         );
       }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );

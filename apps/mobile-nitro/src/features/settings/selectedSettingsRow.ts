@@ -7,6 +7,7 @@ import type {
 } from "../../routes.ts";
 
 const SERVER_SETTINGS_PAGES: ReadonlySet<string> = new Set<ServerSettingsPage>([
+  "k2",
   "threads",
   "source-control",
   "worktrees",

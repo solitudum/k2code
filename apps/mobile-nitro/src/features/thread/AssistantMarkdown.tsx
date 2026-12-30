@@ -27,7 +27,10 @@ export function AssistantMarkdown({
     () => (templatesAsCards ? text : markdownWithCodexArtifactTemplateNames(text, m)),
     [templatesAsCards, text, m],
   );
-  const segments = useMemo(() => splitAssistantDirectives(shown), [shown]);
+  const segments = useMemo(
+    () => splitAssistantDirectives(shown, { templateCards: templatesAsCards }),
+    [shown, templatesAsCards],
+  );
   const markdown = (source: string, key: number) =>
     threadRef ? (
       <MessageMarkdown
