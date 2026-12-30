@@ -602,7 +602,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   // Pragmas callers set on the writer, such as foreign_keys; a replacement starts with them.
   const settings = new Map<string, string>();
   let writerClosed = false;
-  let retired: Promise<unknown> | undefined;
+  const retiring = new Set<Promise<unknown>>();
 
   const start = () => {
     const worker = new NodeWorkerThreads.Worker(workerSource, {
@@ -834,23 +834,26 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     Effect.promise(async () => {
       writerClosed = options.role === "writer";
       const open = current;
-      await retired;
-      if (open === undefined) return;
-      if (options.role === "writer") {
-        await new Promise<void>((resolve) => {
-          open.worker.once("exit", () => resolve());
-          open.worker.ref();
-          // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
-          open.worker.postMessage({ type: "close" });
-        });
+      if (open !== undefined) {
+        if (options.role === "writer") {
+          await new Promise<void>((resolve) => {
+            open.worker.once("exit", () => resolve());
+            open.worker.ref();
+            // oxlint-disable-next-line unicorn/require-post-message-target-origin -- Node workers do not accept a target origin.
+            open.worker.postMessage({ type: "close" });
+          });
+        }
+        await open.worker.terminate();
       }
-      await open.worker.terminate();
+      await Promise.all(retiring);
     }),
   );
 
   const retire = (worker: NodeWorkerThreads.Worker) => {
     if (current?.worker === worker) current = undefined;
-    retired = worker.terminate();
+    const stopped = worker.terminate();
+    retiring.add(stopped);
+    void stopped.then(() => retiring.delete(stopped));
   };
 
   const acquire = Effect.suspend((): Effect.Effect<SqlConnection.Connection, SqlError.SqlError> => {
@@ -926,6 +929,7 @@ const makeReader = Effect.fnUntraced(function* (
   const scope = yield* Effect.scope;
   const context = yield* Effect.context<never>();
 
+  let recovering = false;
   const recover = (delay: Duration.Duration): Effect.Effect<void> =>
     Effect.sleep(delay).pipe(
       Effect.andThen(acquire),
@@ -959,12 +963,22 @@ const makeReader = Effect.fnUntraced(function* (
               if (pool.unavailable) return Effect.undefined;
               pool.unavailable = true;
               const { reason, permanent } = startFailure(error);
+              recovering = !permanent;
               // Pool state belongs to the client: never log or retry with the failed read's services.
               return Effect.logWarning("SQLite reader worker unavailable; reads use the writer", {
                 reason,
               }).pipe(
                 Effect.andThen(
-                  permanent ? Effect.void : Effect.forkIn(recover(READER_RETRY_DELAY), scope),
+                  permanent
+                    ? Effect.void
+                    : recover(READER_RETRY_DELAY).pipe(
+                        Effect.ensuring(
+                          Effect.sync(() => {
+                            recovering = false;
+                          }),
+                        ),
+                        Effect.forkIn(scope),
+                      ),
                 ),
                 Effect.updateContext((_: Context.Context<never>) => context),
                 Effect.as(undefined),
@@ -972,7 +986,12 @@ const makeReader = Effect.fnUntraced(function* (
             }),
           ),
   );
-  return { acquire: acquireOrFallBack, stop };
+  // Recovery starts a worker that no read has claimed yet.
+  const stopIdle = () => {
+    if (!recovering) stop();
+    return !recovering;
+  };
+  return { acquire: acquireOrFallBack, stopIdle };
 });
 
 // A checkpoint copies WAL pages into the database and syncs it. On the writer's thread every
@@ -1313,10 +1332,7 @@ const make = Effect.fn("makeWithDatabase")(function* (
     if (reader === readers[0]) return;
     // oxlint-disable-next-line effecttsgo/global-timers -- An unscoped client must not keep the process alive.
     reader.idleTimer ??= setTimeout(() => {
-      if (reader.claimed) return;
-      // Recovery starts a worker without claiming its slot.
-      if (readerPool.unavailable) reader.idleTimer?.refresh();
-      else reader.stop();
+      if (!reader.claimed && !reader.stopIdle()) reader.idleTimer?.refresh();
     }, OVERFLOW_READER_IDLE_MS).unref();
     reader.idleTimer.refresh();
   };
