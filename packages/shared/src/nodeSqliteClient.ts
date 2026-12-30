@@ -602,6 +602,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
   // Pragmas callers set on the writer, such as foreign_keys; a replacement starts with them.
   const settings = new Map<string, string>();
   let writerClosed = false;
+  let retired: Promise<unknown> | undefined;
 
   const start = () => {
     const worker = new NodeWorkerThreads.Worker(workerSource, {
@@ -833,6 +834,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
     Effect.promise(async () => {
       writerClosed = options.role === "writer";
       const open = current;
+      await retired;
       if (open === undefined) return;
       if (options.role === "writer") {
         await new Promise<void>((resolve) => {
@@ -848,7 +850,7 @@ const makeWorkerConnection = Effect.fnUntraced(function* (options: {
 
   const retire = (worker: NodeWorkerThreads.Worker) => {
     if (current?.worker === worker) current = undefined;
-    void worker.terminate();
+    retired = worker.terminate();
   };
 
   const acquire = Effect.suspend((): Effect.Effect<SqlConnection.Connection, SqlError.SqlError> => {
